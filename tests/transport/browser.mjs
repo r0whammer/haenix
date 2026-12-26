@@ -8,6 +8,19 @@ assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
 const authorization = "Bearer " + readFileSync(tmp + "/session", "utf8");
 const api = "/api/machines";
 const headers = { origin, authorization };
+for (const name of ["compute", "switch", "recovery"]) {
+  const field = { ["X-Haenix-" + name]: "{}" };
+  for (const requestHeaders of [
+    { origin, ...field },
+    { authorization, ...field },
+    { ...headers, "X-Haenix-Preview": "{}" },
+    { ...headers, ...field, "X-Haenix-Review": "{}" },
+  ]) {
+    const response = await fetch(origin + "/api/" + name, { method: "POST", headers: requestHeaders });
+    assert.equal(response.status, 403);
+    assert.equal(await response.text(), "Forbidden");
+  }
+}
 for (const [path, options] of [
   [api, { headers: { authorization } }],
   [api, { headers: { ...headers, origin: "null" } }],

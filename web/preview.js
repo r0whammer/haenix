@@ -14,7 +14,14 @@ async function editorRequest(machine, changes, signal) {
     window.dispatchEvent(new CustomEvent("haenix-invalidate", { detail: { machine } }));
   }
   if (!response.ok) throw new Error("Preview unavailable. Check the selection and reconnect.");
-  return response.json();
+  const data = await response.json();
+  if (!signal.aborted && !edits.length && Array.isArray(data.fields)) {
+    const { fields, inspector, diagnostics } = data;
+    window.dispatchEvent(new CustomEvent("haenix-settings", {
+      detail: { machine, fields, inspector, diagnostics },
+    }));
+  }
+  return data;
 }
 
 async function reviewRequest(action, machine, changes, approval, signal) {

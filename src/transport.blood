@@ -4,6 +4,7 @@ priv enum Invalid { Input }
 
 @derive(Copy)
 priv struct Permissions {
+    build: bool = false,
     plan: bool = false, writable: bool = false, trusted: bool = false, admin: bool = false,
 }
 
@@ -14,11 +15,12 @@ priv fn permissions(flags: Vec<str>) -> Option<Permissions> {
             "--allow-plan" => p.plan = true,
             "--allow-write" => p.writable = true,
             "--trust-evaluation" => p.trusted = true,
+            "--allow-build" => p.build = true,
             "--allow-admin" => p.admin = true,
             _ => return .None,
         }
     }
-    if (p.writable && !p.plan) || (p.admin && !p.writable) { return .None }
+    if (p.writable && !p.plan) || (p.admin && !p.writable) || (p.build && !p.trusted) { return .None }
     .Some(p)
 }
 
@@ -99,11 +101,11 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.s
     let path = std.sys.Env.arg(2) ?? ""
     let port = std.num.parse_u16(std.sys.Env.arg(3) ?? "0") ?? 1
     let flags: Vec<str> = []
-    for index in 4..8 {
+    for index in 4..9 {
         if std.sys.Env.arg(index) is .Some(flag) { flags.push(flag.clone()) }
     }
     let .Some(scope) = permissions(flags) else { fail .Input }
-    if (port > 0 && port < 1024) || std.sys.Env.arg(8) is .Some { .. } { fail .Input }
+    if (port > 0 && port < 1024) || std.sys.Env.arg(9) is .Some { .. } { fail .Input }
     let state = Browser { root: root.clone(), scope }
     refresh(mut state)?
     let pages = load_assets(assets)?
@@ -192,8 +194,11 @@ priv fn route(raw: str, host: str, token: str) -> str {
             haenix.render.valid_name(payload) { return "operations:$payload" }
         if !payload.starts_with("{") { return "" }
         if selector == "x-haenix-preview" && request == "POST /api/preview HTTP/1.1" { return payload }
-        if selector == "x-haenix-setup" && request == "POST /api/setup HTTP/1.1" { return "setup:$payload" }
-        if selector == "x-haenix-review" && request == "POST /api/review HTTP/1.1" { return "review:$payload" }
+        for operation in ["setup", "review", "compute", "switch", "recovery"] {
+            if selector == "x-haenix-$operation" && request == "POST /api/$operation HTTP/1.1" {
+                return "$operation:$payload"
+            }
+        }
         return ""
     }
     if request == "POST /api/machines HTTP/1.1" && origin && auth { return "machines" }

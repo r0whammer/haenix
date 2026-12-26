@@ -9,7 +9,11 @@ test "launcher privileges are explicit and independent from evaluation" {
     let .Some(write) = permissions(["--allow-write", "--allow-plan"]) else { assert false; return }
     assert write.plan && write.writable && !write.admin && !write.trusted
     let .Some(trust) = permissions(["--trust-evaluation"]) else { assert false; return }
-    assert trust.trusted && !trust.plan && !trust.writable
+    assert trust.trusted && !trust.plan && !trust.writable && !trust.build
+    assert permissions(["--allow-build"]) is .None
+    assert permissions(["--allow-plan", "--allow-write", "--allow-build"]) is .None
+    let .Some(builder) = permissions(["--allow-build", "--trust-evaluation"]) else { assert false; return }
+    assert builder.build && builder.trusted && !builder.plan && !builder.writable && !builder.admin
 }
 
 test "one bare read requires the exact origin, authority and session" {
@@ -27,7 +31,7 @@ test "one bare read requires the exact origin, authority and session" {
     assert route("$preview$authority$auth$selection\r\n", host, token) == ""
     assert route("$preview$headers$selection\r\n", host, "other") == ""
     assert route("$first$headers$selection\r\n", host, token) == ""
-    for operation in ["setup", "review"] {
+    for operation in ["setup", "review", "compute", "switch", "recovery"] {
         let line = "POST /api/$operation HTTP/1.1\r\n"
         let field = "X-Haenix-$operation: {}\r\n"
         assert route("$line$headers$field\r\n", host, token) == "$operation:{}"
