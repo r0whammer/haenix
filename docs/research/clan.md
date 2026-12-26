@@ -46,13 +46,11 @@ The draft 2020-12 result had a boolean with default false and a nullable enum us
 
 The converter directly uses clanLib.toUpperFirst and clanLib.concatMapListToAttrs. Its flattenOneOf helper uses clanLib.replaceElemAt. Isolate those three helpers with tests for naming, duplicate keys and replacement order before considering an extraction. No full-tree conversion was attempted.
 
-### Next experiments
+### M2 schema comparison
 
 The converter distinguishes input and output requiredness, suppresses non-JSON defaults and defaultText as literal values, deals with freeform submodules through additionalProperties and flattens alternatives including null. Read-only handling depends on context. A schema cannot represent arbitrary Nix functions, lazy computation, assertions or every merge rule.
 
-1. Evaluate only a selected option subtree from each locked NixOS and Home Manager module set. Start with boolean, enum, list, nullable, attribute set, nested submodule, function and read-only examples. Keep API request schemas separate.
-2. Record path, type, description, declarations, safe literal default, default explanation, writable status and unsupported reason. Resolve effective values separately on an allowlist. Never serialize the entire evaluated configuration.
-3. Compare the candidate converter against these fixtures. If extraction pulls in Clan-specific types or forces unrelated evaluation, implement a narrower projection. Preserve unknown expressions as source. Test edits through Nix, including an assertion failure and a handwritten override.
+The [measured comparison](schema.md) covers selected SSH options and controlled declarations in both module systems. Keep the narrow projection for research. No extraction is planned. Future editor work should track paths, descriptions, declarations and safe literal defaults separately from allowlisted effective values. Preserve unknown expressions as source and validate edits through Nix.
 
 ## Historical app
 

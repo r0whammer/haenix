@@ -1,0 +1,26 @@
+namespace haenix.nix
+
+@derive(std.Json)
+priv struct SchemaProbe {
+    nixos: bool,
+    home: bool,
+    schemaAccepts: bool,
+    valid: bool,
+    invalid: bool,
+}
+
+@timeout(ms: 240000)
+test "locked SSH schemas preserve unsupported fields and cannot validate port bounds" {
+    provide { std.sys.SystemProcess } {
+        let limits = Limits { timeout_ns: 90000000000 }
+        // Prime the fixture independently of test order, without archiving the worktree.
+        let archive = run_json<Archive>("nix", "tests/fixtures/homes", [
+            "flake", "archive", "--no-update-lock-file", "--json", "path:.",
+        ], limits)
+        assert archive is .Ok { .. }
+        let result = eval_json<SchemaProbe>(".", ["--file", "tests/schema/check.nix"], limits)
+        let .Ok(probe) = result else { assert false; return }
+        assert probe.nixos && probe.home
+        assert probe.schemaAccepts && probe.valid && !probe.invalid
+    }
+}
