@@ -79,6 +79,11 @@ priv fn exercise(remote: bool, outcome: str) needs { std.sys.Clock, std.sys.Cloc
     assert dispatched
     assert !observe(mut s.entries[0], mut rt.targets[0], .Switch, .Unreachable, .Pending)
     assert response(mut s, mut rt, status).contains("uncertain")
+    if outcome == "mismatch" {
+        assert observe(mut s.entries[0], mut rt.targets[0], .Switch, old, .Settled)
+        assert std.json.decode<Screen>(response(mut s, mut rt, status))?.code == "mismatch"
+        return
+    }
     let live = review.change.before.clone()
     live.profile = review.change.candidate.clone()
     live.running = "new"
@@ -95,13 +100,25 @@ priv fn exercise(remote: bool, outcome: str) needs { std.sys.Clock, std.sys.Cloc
     } else {
         assert result.recovery && result.observation.contains("inactive")
         assert s.entries[0].worker.attempted is .Some { .. }
+        let now = std.sys.Clock.now()
+        let route: haenix.activation.Route = if remote { .Ssh } else { .Local }
+        let undo = haenix.operation.Authorization {
+            id: s.entries[0].worker.id, stage: .Rollback,
+            permit: haenix.activation.authorize(review.before, route, now + 30000000000, now)?,
+        }
+        assert haenix.operation.dispatch(mut rt.targets[0], s.entries[0].worker, undo, review.before, next, now)
+        assert std.json.decode<Screen>(response(mut s, mut rt, status))?.code == "rollbackPending"
+        assert observe(mut s.entries[0], mut rt.targets[0], .Rollback, old, .RollbackSucceeded)
+        assert std.json.decode<Screen>(response(mut s, mut rt, status))?.code == "restored"
+        std.sys.Clock.Test.advance(std.time.nanos(5000000000))
+        assert std.json.decode<Screen>(response(mut s, mut rt, status))?.code == "rollbackHistorical"
     }
 }
 
 test "switch requires native identity, one confirmation, fresh dispatch and settled health on both routes" {
     provide { std.sys.Clock.Test } {
         for remote in [false, true] {
-            for outcome in ["healthy", "failed", "drift", "identity", "transfer", "expiry"] {
+            for outcome in ["healthy", "failed", "mismatch", "drift", "identity", "transfer", "expiry"] {
                 exercise(remote, outcome)?
             }
         }

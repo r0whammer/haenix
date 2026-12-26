@@ -14,6 +14,8 @@ Use a single serialized owner for the session, operation runtime and guest execu
 
 ## Browser contract
 
+The switch panel distinguishes a settled generation mismatch from a pending handoff. During recovery it reports pending or failed rollback, and only reports current restoration when the prior generation and passing health are freshly observed. After the sample expires, the panel labels restoration as historical.
+
 Send a bodyless authenticated POST to `/api/switch` with `X-Haenix-Switch` containing JSON such as `{"machine":"lab","action":"status","digest":""}`. For `approve`, echo only the selected review's digest in the same three fields. The [response adapter](../src/switch_response.blood) rejects extra fields. After a lost reply read status again. The panel never retries a confirmation automatically. The host calls `window.haenixSwitch(machine, session)` on selection. Failures link to `#recovery-panel`.
 
 Run `nix develop -c blood test -k switch` to exercise both routes with controlled observations. These tests cover authorization, transfer failure, stale builds, changed identity, interruption, service failure and observation expiry. They do not exercise a live executor. The [activation lab](vm-activation.md) describes the separate VM transport tests.

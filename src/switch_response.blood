@@ -41,6 +41,19 @@ priv fn screen(mut entry: Entry, target: haenix.operation.Target, req: Request) 
     else if record.stage == .Transfer {
         ui.code = if record.outcome == .Failed { "transferFailed" } else { "transfer" }
         ui.recovery = record.outcome == .Failed
+    } else if record.stage == .Rollback {
+        ui.recovery = true
+        ui.code = "recovery"
+        if record.outcome == .Uncertain { ui.code = "rollbackPending" }
+        if record.outcome == .Failed { ui.code = "rollbackFailed" }
+        if record.outcome == .Restored {
+            ui.code = "rollbackHistorical"
+            if view.target is .Confirmed { generations } && generations.active == r.previous &&
+                generations.health == .Passing { ui.code = "restored" }
+        }
+    } else if record.outcome == .Failed {
+        ui.code = "mismatch"
+        ui.recovery = true
     } else if record.stage == .Switch {
         if record.outcome == .Uncertain { ui.code = "uncertain"; ui.recovery = true }
         else if now >= entry.permit.expires { ui.code = "expired" }
@@ -56,7 +69,7 @@ priv fn screen(mut entry: Entry, target: haenix.operation.Target, req: Request) 
             if view.target is .Confirmed { generations } && generations.active == r.proposed &&
                 generations.health == .Passing { ui.code = "verified" }
         }
-    } else if record.stage == .Rollback { ui.code = "recovery"; ui.recovery = true }
+    }
     if req.action == "approve" {
         if !ui.confirm || req.digest != entry.digest { return "{\"code\":\"stale\"}" }
         entry.approved = true
