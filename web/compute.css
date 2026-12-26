@@ -1,0 +1,22 @@
+#compute:not(:empty) {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  padding: clamp(16px, 3vw, 28px);
+  margin-block: 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#compute [role="status"] { color: var(--ink); font-weight: 600; margin-block: .5rem }
+#compute code, #compute pre {
+  display: block;
+  padding: .75rem;
+  margin-block: .6rem;
+  border-radius: 6px;
+  background: var(--canvas);
+  white-space: pre-wrap;
+}
+#compute details { margin-top: .5rem }
+#compute summary { color: var(--accent); cursor: pointer }
+#compute footer { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem }
+#compute button:first-child:enabled { color: var(--accent); background: var(--tint) }
