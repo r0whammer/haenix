@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "machines": [
+    {
+      "name": "homelab",
+      "system": "x86_64-linux",
+      "hardware": "evaluation-tmpfs",
+      "timeZone": "UTC",
+      "stateVersion": "26.05"
+    }
+  ]
+}
