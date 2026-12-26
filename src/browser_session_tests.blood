@@ -1,5 +1,30 @@
 namespace haenix.transport
 
+test "setup registers targets once and reviewed saves retain operation history" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let state = Browser { root: root.clone(), scope: Permissions { plan: true, writable: true } }
+        refresh(mut state)?
+        assert state.runtime.targets.len() == 0 && state.compute.targets.len() == 0
+        let input = std.sys.Fs.read_text("tests/fixtures/v2/haenix.json")?
+        let plan = haenix.project.plan_initial(root, input, .Create)?
+        haenix.project.create_project(root, input, .Create, plan.approval)?
+        refresh(mut state)?
+        assert state.runtime.targets[0].name == "homelab" && state.compute.targets[0].name == "homelab"
+        state.runtime.targets[0].sampled = 17
+        state.compute.targets[0].serial = 3
+        let request = FileRequest { action: "review", approval: "",
+            request: "{\"machine\":\"homelab\",\"changes\":[{\"path\":\"time.timeZone\",\"value\":\"Europe/Berlin\"}]}" }
+        request.approval = std.json.decode<Files>(files(mut state, std.json.encode(request)))?.approval
+        request.action = "save"
+        assert files(mut state, std.json.encode(request)) == "{\"code\":\"ok\"}"
+        assert state.reviewed == "" && state.input != input && current(state)
+        assert state.runtime.targets[0].sampled == 17 && state.compute.targets[0].serial == 3
+    }
+}
+
 test "file review binds browser scope, exact proposal and external changes" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
         let tmp = std.r#test.TempDir.new()?
