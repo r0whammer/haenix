@@ -1,0 +1,53 @@
+namespace haenix.backup
+
+priv fn policy() -> Policy {
+    Policy {
+        service: "forgejo", database: "forgejo", state: "/var/lib/forgejo",
+        consistency: "stop-writers-pg-dump-and-state", keep: 2, hourUTC: 2
+    }
+}
+
+priv fn invalid(p: Policy, names: Vec<str>) -> bool {
+    try { let days = catalog(p, names)?
+        false } catch { _ => true }
+}
+
+test "nightly backup selects once and expires only completed older snapshots" {
+    let p = policy()
+    assert !due(p, [], 20000, 1)?
+    assert due(p, [], 20000, 2)?
+    assert !due(p, ["20000"], 20000, 2)?
+    assert !due(p, ["20001"], 20000, 2)?
+    assert expired(p, ["20000", "20002"])? == []
+    assert expired(p, ["20000", "20001", "20002", "20003"])? == [20000, 20001]
+    assert invalid(p, ["20001", "20000"])
+    assert invalid(p, ["20000", "20000"])
+    assert invalid(p, ["../20000"])
+    assert invalid(p, ["020000"])
+    p.keep = 0
+    assert invalid(p, [])
+    p.keep = 1
+    p.database = "vaultwarden"
+    assert invalid(p, [])
+}
+
+priv fn refused(p: Policy, day: str, hash: str, lab: str, token: str) -> bool {
+    try { authorize(p, day, hash, lab, token)?
+        false } catch { _ => true }
+}
+
+test "restore approval binds operation, service policy, snapshot, bytes and disposable lab" {
+    let p = policy()
+    let hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    let digest = review(p, "20000", hash, "one")?
+    let token = "RESTORE-$digest"
+    authorize(p, "20000", hash, "one", token)?
+    assert refused(p, "20000", hash, "one", "")
+    assert refused(p, "20000", hash, "one", digest)
+    assert refused(p, "20000", hash, "two", token)
+    assert refused(p, "20001", hash, "one", token)
+    p.service = "vaultwarden"
+    p.database = "vaultwarden"
+    p.state = "/var/lib/vaultwarden"
+    assert refused(p, "20000", hash, "one", token)
+}

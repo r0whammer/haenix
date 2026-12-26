@@ -1,0 +1,59 @@
+namespace haenix.backup
+
+pub enum Failure { Invalid, Denied }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct Policy {
+    service: str, database: str, state: str, consistency: str, hourUTC: u16, keep: u16
+}
+
+pub fn validate(p: Policy) fails { Failure } {
+    if (p.service != "forgejo" && p.service != "vaultwarden") ||
+        p.database != p.service || p.state != "/var/lib/${p.service}" ||
+        p.consistency != "stop-writers-pg-dump-and-state" ||
+        p.hourUTC >= 24 || p.keep == 0 { fail .Invalid }
+}
+
+// UTC days since epoch. The lab adapter enumerates completed archives oldest first.
+pub fn catalog(p: Policy, names: Vec<str>) -> Vec<u16> fails { Failure } {
+    validate(p)?
+    let days: Vec<u16> = []
+    let last: u16 = 0
+    for name in names {
+        let day = std.num.parse_u16(name) ?? 0
+        if day < 10000 || day <= last || name != "$day" { fail .Invalid }
+        days.push(day)
+        last = day
+    }
+    days
+}
+
+pub fn due(p: Policy, names: Vec<str>, today: u16, hour: u16) -> bool fails { Failure } {
+    let days = catalog(p, names)?
+    if today < 10000 || hour >= 24 { fail .Invalid }
+    for day in days { if day >= today { return false } }
+    hour == p.hourUTC
+}
+
+// Called only after publication. Interrupted pruning can be retried.
+pub fn expired(p: Policy, names: Vec<str>) -> Vec<u16> fails { Failure } {
+    let days = catalog(p, names)?
+    let old: Vec<u16> = []
+    for i in 0..days.len() {
+        if days.len() - i > p.keep.to_u64() { old.push(days[i]) }
+    }
+    old
+}
+
+pub fn review(p: Policy, name: str, checksum: str, lab: str) -> str fails { Failure } {
+    let days = catalog(p, [name.clone()])?
+    if checksum.len() != 64 || lab == "" { fail .Invalid }
+    let plan = "haenix/restore/v1/$lab/isolated/${std.json.encode(p)}/$name/$checksum"
+    std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(plan).view_of()))
+}
+
+pub fn authorize(p: Policy, name: str, checksum: str, lab: str, approval: str) fails { Failure } {
+    let digest = review(p, name, checksum, lab)?
+    if approval != "RESTORE-$digest" { fail .Denied }
+}
