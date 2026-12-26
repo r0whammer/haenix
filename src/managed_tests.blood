@@ -1,0 +1,99 @@
+namespace haenix.managed
+
+test "legacy migration preview preserves handwritten overrides and native bytes" {
+    provide { std.sys.SystemFs } {
+        let path = "tests/fixtures/homelab.json"
+        let local = "tests/fixtures/homelab/machines/homelab/local.nix"
+        let input = std.sys.Fs.read_text(path)?
+        let prior = std.sys.Fs.read_text(local)?
+        let .Ok(old) = decode(input) else { assert false; return }
+        assert old.version == 1
+        let .Ok(plan) = plan_upgrade(input) else { assert false; return }
+        assert plan.path == "haenix.json" && plan.before == input
+        assert std.sys.Fs.read_text(path)? == input
+        assert std.sys.Fs.read_text(local)? == prior
+        assert prior.contains("America/New_York")
+        let .Ok(files) = haenix.render.render(input) else { assert false; return }
+        for file in files {
+            let name = file.path.clone()
+            assert file.source == std.sys.Fs.read_text("tests/fixtures/homelab/$name")?
+        }
+        assert accept_upgrade("$input\n", plan) is .Err(.StalePlan)
+        let .Ok(bytes) = accept_upgrade(input, plan) else { assert false; return }
+        let .Ok(upgraded) = decode(bytes) else { assert false; return }
+        old.version = 2
+        assert upgraded == old
+        assert upgraded.machines[0].services.len() == 0
+        assert upgraded.machines[0].users.len() == 0
+        assert plan_upgrade(bytes) is .Err(.UnsupportedVersion)
+        let encoded = std.json.encode(upgraded)
+        assert bytes == "$encoded\n"
+        plan.after = input.clone()
+        assert accept_upgrade(input, plan) is .Err(.StalePlan)
+    }
+}
+
+test "canonical input survives reordering and scopes references to one machine" {
+    provide { std.sys.SystemFs } {
+        let input = std.sys.Fs.read_text("tests/fixtures/v2/haenix.json")?
+        let .Ok(project) = decode(input) else { assert false; return }
+        assert resolve(project, "homelab", "media", "alice") is .Ok { .. }
+        assert resolve(project, "unknown", "media", "alice") is .Err(.DanglingReference)
+        let other = project.machines[0].clone()
+        other.name = "zulu"
+        other.services[0].id = "other"
+        other.users[0].name = "anna"
+        project.machines.push(other.clone())
+        assert resolve(project, "homelab", "other", "alice") is .Err(.DanglingReference)
+        assert resolve(project, "zulu", "other", "alice") is .Err(.DanglingReference)
+        let expected = std.json.encode(project)
+        let m = project.machines[0].clone()
+        m.users[0].programs = ["neovim", "git"]
+        m.users = [m.users[1].clone(), m.users[0].clone()]
+        project.machines = [other, m]
+        let .Ok(sorted) = decode(std.json.encode(project)) else { assert false; return }
+        assert std.json.encode(sorted) == expected
+        let second = other.services[0].clone()
+        second.id = "video"
+        other.services.push(second.clone())
+        project.machines = [other.clone()]
+        let ordered = std.json.encode(project)
+        project.machines[0].services = [second, other.services[0].clone()]
+        let .Ok(reordered) = decode(std.json.encode(project)) else { assert false; return }
+        assert std.json.encode(reordered) == ordered
+    }
+}
+
+test "reject mixed versions, ambiguous identities and unsupported settings" {
+    provide { std.sys.SystemFs } {
+        let input = std.sys.Fs.read_text("tests/fixtures/v2/haenix.json")?
+        assert decode("{\"version\":9}") is .Err(.UnsupportedVersion)
+        assert decode(std.text.replace(input, "\"version\": 2", "\"version\": 1")) is .Err(.InvalidInput)
+        assert decode(std.text.replace(input, "\"role\"", "\"extra\":0,\"role\"")) is .Err(.InvalidInput)
+        assert decode(std.text.replace(input, "\"role\"", "\"role\":\"admin\",\"role\"")) is .Err(.InvalidInput)
+        assert decode(std.text.replace(input, "bob", "alice")) is .Err(.DuplicateIdentity)
+        assert decode(std.text.replace(input, "git", "neovim")) is .Err(.DuplicateIdentity)
+        let .Ok(project) = decode(input) else { assert false; return }
+        let machine = project.machines[0].clone()
+        project.machines.push(machine.clone())
+        assert decode(std.json.encode(project)) is .Err(.DuplicateIdentity)
+        project.machines = [machine.clone()]
+        project.machines[0].services.push(machine.services[0].clone())
+        assert decode(std.json.encode(project)) is .Err(.DuplicateIdentity)
+        for value in ["../data", "/srv/../etc", "/srv//dir", "/var/lib/", "/etc/data"] {
+            assert decode(std.text.replace(input, "/var/lib/jellyfin", value)) is .Err(.InvalidService)
+        }
+        for value in ["localhost", "https://example.test", "a..test", "bad.test:80", "a.test/path"] {
+            assert decode(std.text.replace(input, "media.example.test", value)) is .Err(.InvalidService)
+        }
+        for value in ["local", "8096", "\"jellyfin\""] {
+            assert decode(std.text.replace(input, value, "0")) is .Err { .. }
+        }
+        for value in ["admin", "zsh", "git", "bob"] {
+            assert decode(std.text.replace(input, value, "invalid!")) is .Err(.InvalidUser)
+        }
+        assert decode(std.text.replace(input, "alice-login", "/etc/key")) is .Err(.InvalidCredential)
+        assert decode(std.text.replace(input, "local", "lan")) is .Ok { .. }
+        assert decode(std.text.replace(input, "media.example.test", "")) is .Ok { .. }
+    }
+}

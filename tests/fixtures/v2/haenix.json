@@ -1,0 +1,39 @@
+{
+  "version": 2,
+  "machines": [
+    {
+      "name": "homelab",
+      "system": "x86_64-linux",
+      "hardware": "evaluation-tmpfs",
+      "timeZone": "UTC",
+      "stateVersion": "26.05",
+      "services": [
+        {
+          "id": "media",
+          "kind": "jellyfin",
+          "exposure": "local",
+          "storage": "/var/lib/jellyfin",
+          "route": "media.example.test",
+          "credentialRef": "",
+          "port": 8096
+        }
+      ],
+      "users": [
+        {
+          "name": "alice",
+          "role": "admin",
+          "shell": "zsh",
+          "credentialRef": "alice-login",
+          "programs": ["git", "neovim"]
+        },
+        {
+          "name": "bob",
+          "role": "member",
+          "shell": "bash",
+          "credentialRef": "",
+          "programs": ["htop"]
+        }
+      ]
+    }
+  ]
+}

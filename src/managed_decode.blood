@@ -1,0 +1,129 @@
+namespace haenix.managed
+
+@derive(std.Json)
+priv struct Header { version: u32 }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct LegacyMachine {
+    name: str,
+    system: str,
+    hardware: str,
+    timeZone: str,
+    stateVersion: str,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct Legacy { version: u32, machines: Vec<LegacyMachine> }
+
+priv fn parse(input: str) -> Project fails { Failure } {
+    let header = try { std.json.decode<Header>(input)? } catch { _ => fail .InvalidInput }
+    if header.version == 2 {
+        return try { std.json.decode<Project>(input)? } catch { _ => fail .InvalidInput }
+    }
+    if header.version != 1 { fail .UnsupportedVersion }
+    let old = try { std.json.decode<Legacy>(input)? } catch { _ => fail .InvalidInput }
+    let machines: Vec<Machine> = []
+    for m in old.machines {
+        machines.push(Machine {
+            name: m.name.clone(), system: m.system.clone(), hardware: m.hardware.clone(),
+            timeZone: m.timeZone.clone(), stateVersion: m.stateVersion.clone(),
+            services: [], users: [],
+        })
+    }
+    Project { version: 1, machines }
+}
+
+priv fn valid_text(value: str) -> bool {
+    for i in 0..value.len {
+        let c = value.byte(i)
+        if c < 32 && c != '\n' && c != '\r' && c != '\t' { return false }
+    }
+    true
+}
+
+priv fn valid_route(route: str) -> bool {
+    if route == "" { return true }
+    if route.len > 253 || !route.contains(".") || route.starts_with(".") ||
+        route.ends_with(".") || route.contains("..") { return false }
+    for label in route.split(".") {
+        if !haenix.render.valid_name(label) { return false }
+    }
+    true
+}
+
+priv fn valid_storage(path: str) -> bool {
+    if !path.starts_with("/var/lib/") && !path.starts_with("/srv/") { return false }
+    if path.ends_with("/") || path.contains("//") { return false }
+    for part in path.split("/") {
+        if part != "" && !haenix.render.valid_name(part) { return false }
+    }
+    true
+}
+
+priv fn credential(value: str) fails { Failure } {
+    if value != "" && !haenix.render.valid_name(value) { fail .InvalidCredential }
+}
+
+priv fn validate(mut m: Machine) fails { Failure } {
+    if !haenix.render.valid_name(m.name) || m.system != "x86_64-linux" ||
+        m.hardware != "evaluation-tmpfs" || !valid_text(m.timeZone) ||
+        !valid_text(m.stateVersion) { fail .InvalidInput }
+    m.services.sort_by(|a: Service, b: Service| -> Ordering { a.id.cmp(b.id) })
+    for i in 0..m.services.len() {
+        let s = m.services[i]
+        if i > 0 && s.id == m.services[i - 1].id { fail .DuplicateIdentity }
+        if !haenix.render.valid_name(s.id) || s.kind != "jellyfin" ||
+            (s.exposure != "local" && s.exposure != "lan") || s.port != 8096 ||
+            !valid_storage(s.storage) || !valid_route(s.route) { fail .InvalidService }
+        credential(s.credentialRef)?
+    }
+    m.users.sort_by(|a: User, b: User| -> Ordering { a.name.cmp(b.name) })
+    for i in 0..m.users.len() {
+        m.users[i].programs.sort_by(|a: str, b: str| -> Ordering { a.cmp(b) })
+        let u = m.users[i]
+        if i > 0 && u.name == m.users[i - 1].name { fail .DuplicateIdentity }
+        if !haenix.render.valid_name(u.name) || u.name.len > 32 ||
+            u.name == "root" || u.name == "nobody" || u.name == "jellyfin" || u.name == "caddy" ||
+            (u.role != "admin" && u.role != "member") ||
+            (u.shell != "bash" && u.shell != "zsh") { fail .InvalidUser }
+        credential(u.credentialRef)?
+        for j in 0..u.programs.len() {
+            let p = u.programs[j]
+            if j > 0 && p == u.programs[j - 1] { fail .DuplicateIdentity }
+            if p != "git" && p != "neovim" && p != "direnv" && p != "htop" { fail .InvalidUser }
+        }
+    }
+}
+
+priv fn checked(input: str) -> Project fails { Failure } {
+    let project = parse(input)?
+    if project.machines.len() == 0 { fail .InvalidInput }
+    project.machines.sort_by(|a: Machine, b: Machine| -> Ordering { a.name.cmp(b.name) })
+    for i in 0..project.machines.len() {
+        if i > 0 && project.machines[i].name == project.machines[i - 1].name {
+            fail .DuplicateIdentity
+        }
+        validate(mut project.machines[i])?
+    }
+    project
+}
+
+pub fn decode(input: str) -> Result<Project, Failure> {
+    try { .Ok(checked(input)?) } catch { reason => .Err(reason) }
+}
+
+// Resolve a form's selection against the same machine after edits or renames.
+pub fn resolve(project: Project, machine: str, service: str, user: str) -> Result<(Service, User), Failure> {
+    for m in project.machines {
+        if m.name != machine { continue }
+        for s in m.services {
+            if s.id != service { continue }
+            for u in m.users {
+                if u.name == user { return .Ok((s.clone(), u.clone())) }
+            }
+        }
+    }
+    .Err(.DanglingReference)
+}
