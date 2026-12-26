@@ -44,6 +44,12 @@ network namespace acts as a client. It uses a temporary address mapping
 and the guest CA to check HTTPS and attempts direct access to TCP 8096.
 This checks the routed case without relying on a live DNS or target host.
 
+The NixOS guest passed under QEMU software emulation in about 14 minutes.
+Both TCP listeners were present. Local HTTP and CA-verified client HTTPS
+returned `Healthy`. The client could not reach TCP 8096 through the NixOS
+firewall. Allow time for first-run database migrations. A 3 GiB guest
+left only 1.4 GiB free on tmpfs, below Jellyfin's 2 GiB startup check.
+
 In a separate Ubuntu network namespace check, Jellyfin 12.4 listened on
 `0.0.0.0:8096` and Caddy 2.11.9 on `*:443`. The guest Caddyfile was used
 with automatic trust installation skipped and logs redirected to scratch
