@@ -1,0 +1,60 @@
+namespace haenix.target
+
+priv fn lab() -> Target {
+    Target {
+        name: "lab", system: "x86_64-linux", stateVersion: "25.11",
+        rootUuid: "8e201a23-47d6-4a7b-a0b0-761c9bf4c496", hardware: "hardware.nix",
+    }
+}
+
+test "selection is pure and refuses synthetic, malformed and unsupported targets" {
+    let target = lab()
+    select(target)?
+    target.hardware = "evaluation-tmpfs"
+    assert try { select(target)?; false } catch { Refusal.SyntheticRoot => true, _ => ? }
+    target.hardware = "../hardware.nix"
+    assert try { select(target)?; false } catch { Refusal.InvalidTarget => true, _ => ? }
+    target = lab()
+    target.system = "aarch64-linux"
+    assert try { select(target)?; false } catch { Refusal.UnsupportedSystem => true, _ => ? }
+    target = lab()
+    target.rootUuid = "none"
+    assert try { select(target)?; false } catch { Refusal.InvalidTarget => true, _ => ? }
+}
+
+@timeout(ms: 600000)
+test "local guest review binds the effective root, installed state version and source bytes" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let target = lab()
+        let fixture = "tests/fixtures/target"
+        for file in ["flake.nix", "flake.lock"] {
+            std.sys.write_text("$root/$file", std.sys.Fs.read_text("$fixture/$file")?)?
+        }
+        assert try { validate(root, target)?; false } catch { std.sys.IoError { kind: .NotFound, .. } => true, _ => ? }
+        let path = "$root/hardware.nix"
+        let hardware = std.sys.Fs.read_text("$fixture/hardware.nix")?
+        std.sys.write_text(path, hardware)?
+        let before = std.json.encode(sources(root, target)?)
+        let review = validate(root, target)?
+        assert review.drvPath.ends_with(".drv")
+        assert revalidate(root, target, review.digest)?.drvPath == review.drvPath
+        assert std.json.encode(sources(root, target)?) == before
+        assert std.sys.Fs.list(root)?.len() == 3
+
+        target.stateVersion = "26.05"
+        assert try { validate(root, target)?; false } catch { Refusal.Incompatible => true, _ => ? }
+        target = lab()
+        target.rootUuid = "12345678-47d6-4a7b-a0b0-761c9bf4c496"
+        assert try { validate(root, target)?; false } catch { Refusal.Mismatch => true, _ => ? }
+        target = lab()
+        std.sys.write_text(path, "# reviewed separately\n$hardware")?
+        assert try { revalidate(root, target, review.digest)?; false } catch { Refusal.Stale => true, _ => ? }
+
+        // A valid derivation and a plausible target description do not bless tmpfs.
+        std.sys.write_text(path, "{ fileSystems.\"/\" = { device = \"none\"; fsType = \"tmpfs\"; }; }\n")?
+        assert try { revalidate(root, target, review.digest)?; false } catch { Refusal.SyntheticRoot => true, _ => ? }
+    }
+}

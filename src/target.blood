@@ -1,0 +1,59 @@
+namespace haenix.target
+
+// A local installation identified independently of the flake being reviewed.
+@derive(std.Json)
+pub struct Target {
+    name: str,
+    system: str,
+    stateVersion: str,
+    rootUuid: str,
+    hardware: str,
+}
+
+pub enum Refusal {
+    InvalidTarget, UnsupportedSystem, SyntheticRoot, UnsafeSource,
+    Evaluation, Mismatch, Incompatible, Stale,
+}
+
+pub struct Review { digest: str, drvPath: str }
+
+priv fn valid_uuid(uuid: str) -> bool {
+    if uuid.len != 36 || uuid == "00000000-0000-0000-0000-000000000000" { return false }
+    for i in 0..uuid.len {
+        let c = uuid.byte(i)
+        if i == 8 || i == 13 || i == 18 || i == 23 {
+            if c != '-' { return false }
+        } else if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') { return false }
+    }
+    true
+}
+
+pub fn select(target: Target) fails { Refusal } {
+    if target.hardware == "evaluation-tmpfs" { fail .SyntheticRoot }
+    if target.system != "x86_64-linux" { fail .UnsupportedSystem }
+    if !haenix.render.valid_name(target.name) || target.hardware != "hardware.nix" ||
+        target.stateVersion == "" || !valid_uuid(target.rootUuid) { fail .InvalidTarget }
+}
+
+priv fn hash(text: str) -> str {
+    std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(text).view_of()))
+}
+
+priv fn fingerprint(root: str, file: str) -> str needs { std.sys.Fs } fails { Refusal, std.sys.IoError, std.Malformed } {
+    let path = "$root/$file"
+    if !(std.sys.Fs.lstat(path)?.kind is .File) { fail .UnsafeSource }
+    hash(std.sys.Fs.read_text(path)?)
+}
+
+@derive(std.Json)
+priv struct Sources { flake: str, lock: str, hardware: str }
+
+priv fn sources(root: str, target: Target) -> Sources needs { std.sys.Fs } fails { Refusal, std.sys.IoError, std.Malformed } {
+    if !root.starts_with("/") || root == "/" || std.sys.Fs.resolve(root)? != root ||
+        !(std.sys.Fs.lstat(root)?.kind is .Dir) { fail .UnsafeSource }
+    Sources {
+        flake: fingerprint(root, "flake.nix")?,
+        lock: fingerprint(root, "flake.lock")?,
+        hardware: fingerprint(root, target.hardware)?,
+    }
+}

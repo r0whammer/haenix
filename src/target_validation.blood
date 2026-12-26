@@ -1,0 +1,51 @@
+namespace haenix.target
+
+@derive(std.Json)
+priv struct Definition { file: str, sha256: str }
+
+@derive(std.Json)
+priv struct Effective {
+    name: str, system: str, stateVersion: str,
+    device: str, fsType: str, roots: Vec<Definition>, drvPath: str,
+}
+
+priv fn check(target: Target, actual: Effective, hardware: str) fails { Refusal } {
+    if actual.fsType != "ext4" || !actual.device.starts_with("/dev/disk/by-uuid/") {
+        fail .SyntheticRoot
+    }
+    let uuid = target.rootUuid
+    if actual.name != target.name || actual.device != "/dev/disk/by-uuid/$uuid" { fail .Mismatch }
+    if actual.system != target.system || actual.stateVersion != target.stateVersion ||
+        actual.roots.len() != 1 || !actual.roots[0].file.ends_with("/hardware.nix") ||
+        actual.roots[0].sha256 != hardware || !actual.drvPath.starts_with("/nix/store/") ||
+        !actual.drvPath.ends_with(".drv") { fail .Incompatible }
+}
+
+@derive(std.Json)
+priv struct Evidence { root: str, target: Target, files: Sources, drvPath: str }
+
+pub fn validate(root: str, target: Target) -> Review needs { std.sys.Fs, std.sys.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
+    select(target)?
+    let files = sources(root, target)?
+    let name = target.name
+    let projection = "m: let c = m.config; r = c.fileSystems.\"/\";"
+    projection.push(" defs = builtins.filter (d: d.value ? \"/\") m.options.fileSystems.definitionsWithLocations;")
+    projection.push(" in { name = c.networking.hostName; system = m.pkgs.stdenv.hostPlatform.system;")
+    projection.push(" inherit (c.system) stateVersion; inherit (r) device fsType;")
+    projection.push(" roots = map (d: { inherit (d) file; sha256 = builtins.hashFile \"sha256\" d.file; }) defs;")
+    projection.push(" drvPath = c.system.build.toplevel.drvPath; }")
+    let .Ok(actual) = haenix.nix.eval_json<Effective>(root, [
+        ".#nixosConfigurations.$name", "--apply", projection,
+        "--option", "allow-import-from-derivation", "false",
+    ], haenix.nix.Limits { timeout_ns: 120000000000 }) else { fail .Evaluation }
+    check(target, actual, files.hardware)?
+    if std.json.encode(files) != std.json.encode(sources(root, target)?) { fail .Stale }
+    let evidence = Evidence { root: root.clone(), target: target.clone(), files, drvPath: actual.drvPath.clone() }
+    Review { digest: hash(std.json.encode(evidence)), drvPath: actual.drvPath.clone() }
+}
+
+pub fn revalidate(root: str, target: Target, digest: str) -> Review needs { std.sys.Fs, std.sys.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
+    let current = validate(root, target)?
+    if current.digest != digest { fail .Stale }
+    current
+}
