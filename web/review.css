@@ -1,0 +1,21 @@
+#edit-review {
+  padding: 0 clamp(16px, 3vw, 32px) 24px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+#edit-review details { border-top: 1px solid var(--edge); padding: 12px 0 }
+#edit-review summary { cursor: pointer; font-family: monospace; font-weight: 600 }
+#edit-review summary small { display: block; color: var(--muted); margin-left: 1.3em }
+#edit-review strong { display: block; margin-top: 16px }
+#edit-review pre {
+  white-space: pre-wrap;
+  max-height: 24rem;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--canvas);
+  border-left: 3px solid #c55c55;
+}
+#edit-review pre:last-of-type { border-color: #399578 }
+#edit-review button { margin: 4px 8px 4px 0; white-space: normal }
+#edit-review > div:last-child button:last-child { background: var(--accent); color: var(--paper) }
