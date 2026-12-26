@@ -1,4 +1,9 @@
 const byId = id => document.getElementById(id);
+// CSS handles the live palette, including OS changes while System is selected.
+byId("theme").addEventListener("change", ({ target }) => {
+  if (window.haenixSetTheme) window.haenixSetTheme(target.value);
+  else window.webkit?.messageHandlers?.haenixTheme?.postMessage(target.value);
+});
 const form = byId("auth");
 const input = byId("key");
 const machines = byId("machines");
@@ -292,7 +297,10 @@ async function read() {
     byId("login").hidden = true;
     byId("workspace").hidden = byId("disconnect").hidden = false;
     status.textContent = opening ? "" : "Snapshot refreshed.";
-    if (opening) byId("overview").focus();
+    if (opening) {
+      byId("overview").focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
     window.setupConnected?.(data);
   } catch {
     if (!controller.signal.aborted) disconnect(errors[hub.view(0, 0, 0)]);

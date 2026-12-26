@@ -9,6 +9,17 @@
     throw new Error("Workspace check timed out");
   }
   if (find("#machines").value !== "homelab") return false;
+  const theme = find("#theme");
+  if (theme.getBoundingClientRect().top < 0) return false;
+  const browser = typeof window.haenixSetTheme === "function";
+  if (theme.value !== (browser ? "dark" : "system")) return false;
+  const choose = value => {
+    theme.value = value;
+    theme.dispatchEvent(new Event("change"));
+    return getComputedStyle(find("#overview")).backgroundColor;
+  };
+  if (choose("light") === choose("dark")) return false;
+  if (browser) choose("system");
   find("#toggle").click();
   if (find("#inspector").hidden) return false;
   find("#close").click();

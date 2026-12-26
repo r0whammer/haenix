@@ -30,6 +30,18 @@ case $frontend in
   *) exit 2 ;;
 esac
 bash scripts/web-build.sh "$tmp"
+# Restore the preference before first paint, outside the project and browser profile.
+themeDir=${XDG_CONFIG_HOME:-$HOME/.config}/haenix
+themeFile=
+if mkdir -p -- "$themeDir"; then
+  themeFile=$themeDir/theme
+  if [[ -f $themeFile && ! -L $themeFile ]]; then
+    theme=$(head -c 8 -- "$themeFile" 2>/dev/null || true)
+    case $theme in
+      dark|light) sed -i "s/<option value=\"$theme\">/<option value=\"$theme\" selected>/" "$tmp/assets/index.html" ;;
+    esac
+  fi
+fi
 touch "$tmp/session" "$tmp/address"
 "$tmp/server" "$project" "$tmp/assets" "$tmp/session" 0 "$@" >"$tmp/address" &
 pid=$!
@@ -39,4 +51,4 @@ for ((i=0; i<600; i++)); do
   sleep .05
 done
 [[ ${url:-} =~ ^http://127\.0\.0\.1:[0-9]+/$ ]] || { echo "No local address." >&2; exit 1; }
-"${launch[@]}" "$url" <"$tmp/session"
+"${launch[@]}" "$url" "$themeFile" <"$tmp/session"

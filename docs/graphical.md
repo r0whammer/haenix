@@ -41,6 +41,9 @@ The first launch downloads Chromium and the Playwright driver from the locked fl
 
 ## Shared workspace
 
+Use **Theme** in the header to select **Light**, **Dark** or **System**.
+Both launchers [remember the same preference](hub.md#appearance) across projects.
+
 Both commands build the same native Blood server and the same Blood/Wasm module. Wasm runs the control logic. HTML and CSS define the layout, and JavaScript connects controls to the DOM. Font metrics and built-in controls can differ between engines.
 
 The launcher starts the server on an available loopback port. Each host reads the private key through standard input and signs in once at the original address. Keep the terminal open. Close the desktop window or browser tab to stop the server and remove temporary files. After disconnect or reload, relaunch for a fresh session.

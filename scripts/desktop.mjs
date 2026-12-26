@@ -5,7 +5,7 @@ import GLib from "gi://GLib";
 import Gio from "gi://Gio";
 import System from "system";
 
-const [url] = ARGV;
+const [url, themeFile] = ARGV;
 const app = new Gtk.Application({
   application_id: "org.haenix.Workspace", flags: Gio.ApplicationFlags.NON_UNIQUE,
 });
@@ -18,6 +18,17 @@ function fail() {
 
 app.connect("activate", () => {
   const view = new WebKit.WebView({ network_session: WebKit.NetworkSession.new_ephemeral() });
+  if (themeFile) {
+    const manager = view.get_user_content_manager();
+    manager.connect("script-message-received::haenixTheme", (_, message) => {
+      if (view.get_uri() !== url || !message.is_string()) return;
+      const value = message.to_string();
+      if (!["system", "light", "dark"].includes(value)) return;
+      try { GLib.file_set_contents(themeFile, value); }
+      catch { printerr("Could not save the color theme."); }
+    });
+    manager.register_script_message_handler("haenixTheme", null);
+  }
   const window = new Gtk.ApplicationWindow({
     application: app, title: "Haenix", default_width: 1280, default_height: 850, child: view,
   });

@@ -1,9 +1,9 @@
 // One isolated browser context per native server. Never print driver errors
 // here, as they can contain form inputs.
-import { readFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 
-const [, , driver, executablePath, url] = process.argv;
+const [, , driver, executablePath, url, themeFile] = process.argv;
 const { chromium } = await import(driver);
 let browser;
 try {
@@ -12,6 +12,14 @@ try {
     handleSIGINT: true, handleSIGTERM: true,
   });
   const page = await browser.newPage({ viewport: null });
+  if (themeFile) await page.exposeBinding("haenixSetTheme", ({ frame }, value) => {
+    if (frame !== page.mainFrame() || frame.url() !== url || !["system", "light", "dark"].includes(value)) return;
+    try {
+      const tmp = themeFile + "." + process.pid;
+      writeFileSync(tmp, value, { flag: "wx", mode: 0o600 });
+      renameSync(tmp, themeFile);
+    } catch { console.error("Could not save the color theme."); }
+  });
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await page.locator("#key:enabled").waitFor();
   if (page.url() !== url) throw new Error();

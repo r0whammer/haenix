@@ -13,11 +13,19 @@ the running machine can all differ. The hub reuses the editor's initial
 It drops saved summaries on save, invalidation, loss of trust or disconnect.
 Refresh reads the server snapshot. Restart to pick up external changes.
 
+## Appearance
+
+Choose **Light**, **Dark** or **System** from **Theme** in the header.
+System is the default and follows the color scheme reported by the host.
+The desktop and browser launchers share the preference in
+`$XDG_CONFIG_HOME/haenix/theme` (normally `~/.config/haenix/theme`).
+The current window changes immediately. Other windows pick up the saved
+choice on their next launch. A browser opened manually with `scripts/web.sh`
+uses a window-only preference. Theme changes leave project files untouched.
+
 ## Deployment navigation
 
-Choose **System theme**, **Light** or **Dark** in the header. The selection
-lasts for the current window and does not change the project. On desktop
-the rail stays within reach as you scroll through long file reviews.
+On desktop the rail stays within reach as you scroll through long file reviews.
 
 Use **Deployment** in the rail, then Tab to reach project file review,
 validation, switch review, history or recovery when available. Enter moves

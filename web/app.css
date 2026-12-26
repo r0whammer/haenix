@@ -14,6 +14,7 @@
 :root:has(#theme [value=light]:checked) { color-scheme: light }
 :root:has(#theme [value=dark]:checked) { color-scheme: dark }
 #theme { width: auto; font-size: 13px; margin: 0; padding-inline: 8px }
+.theme-label { font-size: 13px; color: var(--muted) }
 * { box-sizing: border-box }
 body, h1, h2, p, dl, dd { margin: 0 }
 body { overflow-wrap: anywhere }
@@ -168,6 +169,7 @@ body > svg { position: absolute }
   #feature ol li + li::before { display: none }
 }
 @media (max-width: 680px) {
+  .theme-label { display: none }
   #login { grid-template-columns: 100%; margin-top: 0 }
   .intro svg { width: 140px; margin-bottom: 12px }
   header:has(#disconnect:not([hidden])) .local { display: none }
