@@ -1,20 +1,25 @@
 namespace haenix
 
-pub const HELP: str = "Haenix — manage NixOS and Home Manager configurations\n\nUsage: haenix [OPTION]\n       haenix open ROOT\n       haenix inspect MACHINE\n\n  open ROOT        Read project metadata without evaluation (canonical absolute root)\n  inspect MACHINE  Trust and evaluate the current flake for effective settings\n  -h, --help       Show this help\n  -V, --version    Show the version\n"
+pub const HELP: str = "Haenix — manage NixOS and Home Manager configurations\n\nUsage: haenix [OPTION]\n       haenix open ROOT\n       haenix plan ROOT [--read-only]\n       haenix mcp ROOT [--read-only]\n       haenix inspect MACHINE\n\n  open ROOT        Read project metadata without evaluation (canonical absolute root)\n  plan ROOT        Preview changed paths and digest without writing\n  mcp ROOT         Serve read and plan over stdio (--read-only denies plan)\n  inspect MACHINE  Trust and evaluate the current flake for effective settings\n  -h, --help       Show this help\n  -V, --version    Show the version\n"
 
 pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let arg = std.sys.Env.arg(0) ?? "--help"
-    if arg == "open" && std.sys.Env.arg(2) is .None {
+    if (arg == "open" || arg == "plan" || arg == "mcp") && std.sys.Env.arg(3) is .None {
         let root = std.sys.Env.arg(1) ?? ""
-        if root != "" {
-            let report = try { haenix.project.open(root)? } catch {
-                _ => {
-                    std.sys.Stdio.write_err_bytes("Unsafe or unreadable project. Select a canonical absolute directory.\n")?
-                    std.sys.Process.exit(1)
-                    return
-                }
+        let restricted = (std.sys.Env.arg(2) ?? "") == "--read-only"
+        if root != "" && (std.sys.Env.arg(2) is .None || (arg != "open" && restricted)) {
+            let principal = haenix.access.Principal { root: root.clone(), can_plan: arg != "open" && !restricted }
+            if arg == "mcp" { return haenix.mcp.serve(principal)? }
+            let op: haenix.access.Operation = if arg == "open" { .Read } else { .Plan }
+            let result = haenix.access.execute(principal, haenix.access.Request { root, operation: op })
+            if result.workspace is .Some(report) {
+                std.sys.Stdio.write_out("${std.json.encode(report)}\n")?
+            } else if arg == "open" {
+                std.sys.Stdio.write_err_bytes("Unsafe or unreadable project. Select a canonical absolute directory.\n")?
+            } else {
+                std.sys.Stdio.write_out("${std.json.encode(result)}\n")?
             }
-            std.sys.Stdio.write_out("${std.json.encode(report)}\n")?
+            if !result.ok { std.sys.Process.exit(1) }
             return
         }
     }

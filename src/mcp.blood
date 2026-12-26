@@ -1,0 +1,115 @@
+namespace haenix.mcp
+
+priv const INFO: str = "{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"haenix\",\"version\":\"0.1.0\"}}"
+priv const TOOLS: str = "{\"tools\":[{\"name\":\"read\",\"description\":\"Read project metadata without evaluation\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}},{\"name\":\"plan\",\"description\":\"Preview changed paths and digest without writing\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}}]}"
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct Message {
+    jsonrpc: str,
+    method: str,
+    id: Option<std.json.Value> = .None,
+    params: Option<std.json.Value> = .None,
+}
+
+@derive(std.Json)
+priv struct Client { name: str, version: str }
+
+@derive(std.Json)
+priv struct Init { protocolVersion: str, capabilities: std.json.Value, clientInfo: Client }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct Call {
+    name: str,
+    arguments: std.json.Value = empty_object(),
+    _meta: Option<std.json.Value> = .None,
+}
+
+priv fn empty_object() -> std.json.Value {
+    .Object { keys: std.buf.new<str>(), values: std.buf.new<std.json.Value>() }
+}
+
+priv enum Phase { New, Starting, Ready }
+
+priv fn error(id: str, code: i32, message: str) -> str {
+    "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":$code,\"message\":\"$message\"}}"
+}
+
+priv fn reply(id: str, body: str) -> str {
+    "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":$body}"
+}
+
+priv fn call(p: haenix.access.Principal, id: str, params: str) -> str needs { std.sys.Fs } {
+    let tool = try { std.json.decode<Call>(params)? } catch { _ => return error(id, -32602, "Invalid params") }
+    if std.json.encode(tool.arguments) != "{}" { return error(id, -32602, "Expected empty arguments") }
+    let operation: haenix.access.Operation = match tool.name {
+        "read" => .Read,
+        "plan" => .Plan,
+        _ => return error(id, -32602, "Unknown tool"),
+    }
+    let result = haenix.access.execute(p, haenix.access.Request { root: p.root.clone(), operation })
+    let data = std.json.encode(result)
+    let text = std.json.encode(data)
+    let failed = !result.ok
+    reply(id, "{\"content\":[{\"type\":\"text\",\"text\":$text}],\"structuredContent\":$data,\"isError\":$failed}")
+}
+
+// An empty response suppresses output for notifications.
+priv fn dispatch(p: haenix.access.Principal, mut phase: Phase, line: str) -> str needs { std.sys.Fs } {
+    let msg = try { std.json.decode<Message>(line)? } catch {
+        _ => {
+            let _ = try { std.json.decode<std.json.Value>(line)? } catch { _ => return error("null", -32700, "Parse error") }
+            return error("null", -32600, "Invalid request")
+        }
+    }
+    if msg.jsonrpc != "2.0" { return error("null", -32600, "Invalid request") }
+    let .Some(key) = msg.id else {
+        let cursor = std.json.Cursor.new(line)
+        if try { let _ = cursor.field("id")?; true } catch { _ => false } {
+            return error("null", -32600, "Invalid id")
+        }
+        if msg.method == "notifications/initialized" && phase is .Starting { phase = .Ready }
+        return ""
+    }
+    if !(key is .Str { .. } || key is .Number { .. }) { return error("null", -32600, "Invalid id") }
+    let id = std.json.encode(key)
+    if key is .Number { .. } {
+        let _ = try { std.json.decode<i64>(id)? } catch { _ => return error("null", -32600, "Invalid id") }
+    }
+    let params = "{}"
+    if msg.params is .Some(value) { params = std.json.encode(value) }
+    if msg.method == "ping" { return reply(id, "{}") }
+    if msg.method == "initialize" && phase is .New {
+        let init = try { std.json.decode<Init>(params)? } catch { _ => return error(id, -32602, "Invalid params") }
+        if !(init.capabilities is .Object { .. }) { return error(id, -32602, "Invalid capabilities") }
+        phase = .Starting
+        return reply(id, INFO)
+    }
+    if !(phase is .Ready) { return error(id, -32002, "Not initialized") }
+    match msg.method {
+        "tools/list" => reply(id, TOOLS),
+        "tools/call" => call(p, id, params),
+        _ => error(id, -32601, "Method not found"),
+    }
+}
+
+pub fn serve(p: haenix.access.Principal) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let phase = Phase.New
+    let frame = std.bytes.Bytes.new()
+    let oversized = false
+    loop {
+        let chunk = std.bytes.Bytes.new()
+        if std.sys.Stdio.read_in(mut chunk)? == 0 { return }
+        for byte in chunk.view_of() {
+            if byte == 10 {
+                let line = try { frame.to_str()? } catch { _ => "" }
+                let response = if oversized { error("null", -32600, "Frame too large") } else { dispatch(p, mut phase, line) }
+                if response != "" { std.sys.Stdio.write_out("$response\n")? }
+                frame.clear()
+                oversized = false
+            } else if frame.len() < 65536 { frame.push_byte(byte) }
+            else { oversized = true }
+        }
+    }
+}

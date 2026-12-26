@@ -1,0 +1,48 @@
+namespace haenix.access
+
+// Constructed by the trusted launcher, never decoded from a client request.
+pub struct Principal { root: str, can_plan: bool }
+pub enum Operation { Read, Plan }
+pub struct Request { root: str, operation: Operation }
+
+@derive(std.Json)
+pub struct Response {
+    ok: bool,
+    code: str,
+    digest: str,
+    paths: Vec<str>,
+    manual: bool,
+    workspace: Option<haenix.project.Workspace>,
+}
+
+pub fn failure(code: str) -> Response {
+    Response { ok: false, code: code.clone(), digest: "", paths: [], manual: false, workspace: .None }
+}
+
+priv fn run(req: Request) -> Response needs { std.sys.Fs } fails { haenix.project.Conflict, std.sys.IoError, std.Malformed } {
+    let result = Response { ok: true, code: "ok", digest: "", paths: [], manual: false, workspace: .None }
+    match req.operation {
+        .Read => result.workspace = .Some(haenix.project.open(req.root)?),
+        .Plan => {
+            let plan = haenix.project.preview(req.root)?
+            result.digest = plan.approval.clone()
+            result.manual = plan.manual_flake is .Some { .. }
+            for change in plan.changes { result.paths.push(change.path.clone()) }
+        },
+    }
+    result
+}
+
+pub fn execute(principal: Principal, request: Request) -> Response needs { std.sys.Fs } {
+    if principal.root != request.root || (!principal.can_plan && request.operation is .Plan) {
+        return failure("denied")
+    }
+    try { run(request)? } catch {
+        haenix.project.Conflict.UnsafePath => failure("unsafe_path"),
+        haenix.project.Conflict.InvalidInput => failure("invalid_input"),
+        haenix.project.Conflict.Ownership => failure("conflict"),
+        haenix.project.Conflict.Pending => failure("conflict"),
+        haenix.project.Conflict.Stale => failure("conflict"),
+        _ => failure("unreadable"),
+    }
+}
