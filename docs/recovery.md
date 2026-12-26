@@ -22,3 +22,5 @@ The launcher alone cannot issue permits, probe a guest or execute rollback. Sess
 ## Verification
 
 Run `nix develop -c blood test -k recovery` for request parsing, selection binding, expiry, cancellation, replay and existing worker coverage. These checks do not operate a machine. The [health drill](health.md) covers the service decision in a disposable VM. End-to-end browser verification additionally requires a guest driver and independent approvals. Check the saved module bytes, Git HEAD and guest data marker before and after the attempt.
+
+Run `nix develop -c bash tests/vm-recovery/run.sh` to reuse the isolated health guest with a passive [recovery checker](../tests/vm-recovery/main.blood). The driver tries a missing generation, then selects the recorded prior generation in a separate step. The checker verifies the failed and recovered observations and the guest data marker. It imports each terminal outcome into an empty journal to check failure reporting and stale preview rejection. The drill has no complete inventory or project build comparison. It deliberately withholds current status and does not exercise browser dispatch.
