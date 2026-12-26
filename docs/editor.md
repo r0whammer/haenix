@@ -18,7 +18,16 @@ termination. Editing invalidates the preview. **Discard draft** restores
 the machine’s saved controls after confirmation. Navigation retains drafts
 by machine in memory. Disconnect asks before discarding pending work across
 machines. The browser may show its own warning on reload or close. Forced
-session termination clears all panels. This editor has no write operation.
+session termination clears all panels.
+
+With plan access, **Review files** requests a second review bound to the
+project files. This digest covers the whole project write. The source digest
+above covers only one generated module. Compare the before and after texts,
+including formatting changes to managed JSON. With write access,
+**Accept and save** rechecks the plan and publishes it without activation.
+For an interrupted write, keep the same session and use **Resume accepted
+save** only for that proposal. After external changes, restart the server
+and review again.
 
 ## Integration
 

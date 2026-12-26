@@ -2,7 +2,7 @@
 set -euo pipefail
 dir=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
 project=$(realpath -e -- "$1") || { echo "Select an existing project directory." >&2; exit 2; }
-test -f "$project/haenix.json" || { echo "Select the directory containing haenix.json." >&2; exit 2; }
+test -d "$project" || { echo "Select a project directory." >&2; exit 2; }
 umask 077
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   tmp=$(mktemp -d /tmp/haenix-session.XXXXXXXX)

@@ -1,7 +1,7 @@
 // Browser and process interop. Blood tests exercise the view and label policy.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { copyFileSync, existsSync, readFileSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 
@@ -10,9 +10,12 @@ const { chromium } = await import(driver);
 const browser = await chromium.launch({ executablePath });
 let previous;
 try {
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     if (attempt === 2) copyFileSync("tests/fixtures/v2/haenix.json", tmp + "/Café/haenix.json");
-    const child = spawn("bash", [tmp + "/bundle/run", tmp + "/Café", "0", "--allow-plan"]);
+    const root = tmp + (attempt === 3 ? "/new" : "/Café");
+    if (attempt === 3) mkdirSync(root);
+    const child = spawn("bash", [tmp + "/bundle/run", root, "0", "--allow-plan",
+      ...(attempt === 3 ? ["--allow-write"] : [])]);
     const stopped = once(child, "exit");
     let log = "";
     for (const stream of [child.stdout, child.stderr]) stream.on("data", chunk => log += chunk);
@@ -27,7 +30,7 @@ try {
       assert.equal(statSync(path).mode & 0o777, 0o600);
       const key = readFileSync(path, "utf8");
       assert.ok(/^[0-9a-f]{64}$/.test(key) && !log.includes(key));
-      const page = await browser.newPage({ viewport: { width: [1200, 360, 960][attempt], height: 800 } });
+      const page = await browser.newPage({ viewport: { width: [1200, 360, 960, 1200][attempt], height: 800 } });
       page.setDefaultTimeout(6000);
       const requests = [];
       page.on("request", req => requests.push(req.url()));
@@ -48,6 +51,35 @@ try {
       const response = page.waitForResponse(res => res.url() === origin + "api/machines");
       await connect(key);
       const payload = await (await response).text();
+      if (attempt === 3) {
+        const click = name => page.getByRole("button", { name, exact: true }).click();
+        await click("New project");
+        await page.locator("#setup-machine").fill("atlas");
+        await click("Choose services");
+        await page.locator("#setup-service").selectOption("https-local");
+        await click("Review files");
+        assert.ok(!existsSync(root + "/haenix.json"));
+        await page.locator("#setup-trust").check();
+        await click("Save project");
+        await page.getByRole("heading", { name: "atlas" }).waitFor();
+        const saved = () => JSON.parse(readFileSync(root + "/haenix.json", "utf8")).machines[0];
+        assert.equal(saved().timeZone, "UTC");
+        await page.locator("#config [data-edit=system]").click();
+        const zone = page.locator("#editor .edit-row").filter({ hasText: "time.timeZone" }).locator("select");
+        await zone.selectOption({ label: "Europe/Berlin" });
+        await click("Review changes");
+        await page.getByText("Review ready. No files written.").waitFor();
+        await click("Review files");
+        await page.locator("#edit-review").getByText("haenix.json", { exact: false }).first().waitFor();
+        assert.equal(saved().timeZone, "UTC");
+        const published = page.waitForResponse(res => res.url() === origin + "api/machines");
+        await click("Accept and save");
+        await published;
+        assert.equal(saved().timeZone, "Europe/Berlin");
+        assert.match(readFileSync(root + "/machines/atlas/generated.nix", "utf8"), /Europe\/Berlin/);
+        await page.close();
+        continue;
+      }
       assert.ok(!/credentialRef|alice-login|storage|programs|approval|timeZone/.test(payload));
       await page.locator("#workspace").waitFor();
       assert.equal(await page.locator("#branch").textContent(), "hub-test");
@@ -85,7 +117,7 @@ try {
           await page.locator(selector).click();
           assert.deepEqual(await page.evaluate(() => window.selectionEvent), { machine: "homelab", section });
           if (section === "people") {
-            await page.locator("#editor input[type=checkbox]").last().check();
+            await page.locator("#editor .edit-row").filter({ hasText: "users.bob.programs.git" }).locator("input").check();
             await page.getByRole("button", { name: "Review changes", exact: true }).click();
             await page.getByText("Review ready. No files written.").waitFor();
             assert.match(await page.locator("#editor").innerText(), /programs.git.enable = true/);

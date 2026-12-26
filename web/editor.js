@@ -70,7 +70,7 @@
         "No pending changes.", "Pending changes · " + changes.size,
         "Preparing source diff…", "Review ready. No files written.",
         "Review unavailable. Check diagnostics or retry.",
-        "Snapshot changed. Reload settings before reviewing again."
+        "Snapshot changed. Restart the local server to read external changes."
       ][state];
       discard.textContent = state === 5 ? "Reload settings" : "Discard draft";
       publish(machine, changes, digest);

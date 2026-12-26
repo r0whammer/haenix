@@ -53,7 +53,7 @@
     const { machine, count, digest } = detail;
     if (machine !== selected) return;
     clear();
-    if (!count) return;
+    if (!count || !digest) return;
     const changes = { ...detail.changes };
     const notice = node("p", "");
     notice.setAttribute("role", "status");
@@ -128,7 +128,7 @@
       if (action === "review") return display(result);
       interrupted = null;
       body.replaceChildren();
-      notice.textContent = "Files saved. Restart Haenix to reload the project.";
+      notice.textContent = "Files saved. Refreshing project.";
       window.dispatchEvent(new CustomEvent("haenix-saved", { detail: { machine, digest } }));
     }
   });

@@ -1,7 +1,7 @@
 # Local machine workspace
 
 On Ubuntu x86-64 with flake-enabled Nix, start from the Haenix checkout root.
-Use a Linux checkout under WSL. Select a trusted project directory containing
+Use a Linux checkout under WSL. Select an empty directory, a standalone flake for [adoption](setup.md), or a trusted project containing
 a [v1](decisions/0002-managed-input.md) or [v2](decisions/0025-managed-v2.md) `haenix.json` file.
 
 ```bash
@@ -13,6 +13,17 @@ to include pending project files and enable project review. The default
 session can inspect machines and [preview in-memory edits](editor.md)
 without obtaining a project plan. The hub shows the scope granted by the
 launcher. A planning grant alone does not authorize saving or switching.
+
+For a disposable writable project, run the following in Bash.
+
+```bash
+project=$(mktemp -d)
+nix develop -c bash scripts/web.sh "$project" 0 --allow-plan --allow-write
+```
+
+On an empty directory, open **New project**. Select the evaluation machine and review the initial files before accepting. Subsequent edits use **Review files** and **Accept and save**. Saving changes only the approved project files. Changes to account roles or new accounts also require `--allow-admin`. A handwritten flake may need explicit imports. Review these manually.
+
+Use `--trust-evaluation` separately to [inspect saved Nix values](editor-evaluation.md) on a trusted, store-safe project. Nix can copy source files into its store. Keep secrets outside the project. This switch does not grant permission to write.
 
 The locked development shell builds the native transport and a freestanding
 Blood/Wasm module. The first run downloads tools. The launcher packages just
