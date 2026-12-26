@@ -22,4 +22,6 @@
 
 The CLI, [stdio MCP](mcp.md), [terminal](tui.md) and [browser API](transport.md) share plan authorization. The [machine hub](web.md) supports [in-memory previews](editor.md). Connecting the [draft model](draft.md) to authorized saves and trusted evaluation remains open.
 
+The [activation lab](vm-activation.md) verified local and SSH switches inside disposable NixOS guests. Both routes rejected a target mismatch and a failed transfer. After interruption between selecting the profile and switching, the driver checked the observed state before retrying and verified generation 2. Mid-switch crashes, boot persistence and production deployment remain unverified.
+
 The [operation journal](history.md) handles reconnects while its process survives. The [disk lab](vm-disk.md) tests a disposable Linux image. Keep guest activation, generation rollback and persistent data restoration as separate acceptance checks.
