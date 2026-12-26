@@ -1,0 +1,24 @@
+namespace haenix.editor
+
+test "editor limits changes to selected fields and excludes credential references" {
+    provide { std.sys.SystemFs } {
+        let input = std.sys.Fs.read_text("tests/fixtures/v2/haenix.json")?
+        let req = Request { machine: "homelab", changes: [
+            Edit { path: "users.bob.programs.git", value: "true" },
+            Edit { path: "services.media.exposure", value: "lan" },
+        ] }
+        let .Some(json) = preview(input, std.json.encode(req)) else { assert false; return }
+        let report = std.json.decode<Preview>(json)?
+        assert report.digest is .Some { .. }
+        assert report.diff.contains("allowedTCPPorts = [ 443 ]")
+        assert report.diff.contains("programs.git.enable = true")
+        assert !json.contains("alice-login")
+        req.changes.push(Edit { path: "users.bob.programs.git", value: "false" })
+        assert preview(input, std.json.encode(req)) is .None
+        req.changes = [Edit { path: "users.bob.role", value: "admin" }]
+        assert preview(input, std.json.encode(req)) is .None
+        req.changes = []
+        let .Some(saved) = preview(input, std.json.encode(req)) else { assert false; return }
+        assert std.json.decode<Preview>(saved)?.digest is .None
+    }
+}
