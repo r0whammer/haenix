@@ -1,0 +1,19 @@
+namespace haenix
+
+pub const HELP: str = "Haenix — manage NixOS and Home Manager configurations\n\nUsage: haenix [OPTION]\n\n  -h, --help       Show this help\n  -V, --version    Show the version\n"
+
+pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+    let arg = std.sys.Env.arg(0) ?? "--help"
+    if std.sys.Env.arg(1) is .None {
+        if arg == "--help" || arg == "-h" {
+            std.sys.Stdio.write_out(HELP)?
+            return
+        }
+        if arg == "--version" || arg == "-V" {
+            std.sys.Stdio.write_out("haenix 0.1.0\n")?
+            return
+        }
+    }
+    std.sys.Stdio.write_err_bytes("Invalid arguments. Run haenix --help.\n")?
+    std.sys.Process.exit(2)
+}

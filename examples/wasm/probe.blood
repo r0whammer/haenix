@@ -1,0 +1,14 @@
+namespace probe
+
+@export("valid_port")
+pub fn valid_port(port: u32) -> u32 {
+    if port > 0 && port <= 65535 { return 1 }
+    0
+}
+
+test "TCP service port boundaries" {
+    assert valid_port(0) == 0
+    assert valid_port(1) == 1
+    assert valid_port(65535) == 1
+    assert valid_port(65536) == 0
+}

@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+
+blood check
+blood test
+blood build -o "$out/haenix"
+
+cli() {
+  "$out/haenix" "$@" >"$out/stdout" 2>"$out/stderr"
+  test ! -s "$out/stderr"
+}
+cli --help
+grep -Fq 'Usage: haenix' "$out/stdout"
+grep -Fq -- '--version' "$out/stdout"
+cp "$out/stdout" "$out/help"
+cli
+cmp "$out/help" "$out/stdout"
+cli -h
+cmp "$out/help" "$out/stdout"
+for flag in --version -V; do
+  cli "$flag"
+  printf 'haenix 0.1.0\n' | cmp - "$out/stdout"
+done
+
+invalid() {
+  local status=0
+  "$out/haenix" "$@" >"$out/stdout" 2>"$out/stderr" || status=$?
+  test "$status" = 2
+  test ! -s "$out/stdout"
+  printf 'Invalid arguments. Run haenix --help.\n' | cmp - "$out/stderr"
+}
+invalid --unknown
+invalid ""
+invalid --version extra
+invalid --help --version
+
+(
+  cd examples/wasm
+  blood test
+  BLOOD_CC="$HAENIX_WASM_CC" blood build --emit cdylib --target wasm32-unknown-unknown -o "$out/probe.wasm"
+)
+node tests/wasm.mjs "$out/probe.wasm"
+echo "Haenix checks passed."

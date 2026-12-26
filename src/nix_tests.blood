@@ -1,0 +1,14 @@
+namespace haenix
+
+test "Nix evaluates a literal through an argument vector" {
+    let cmd = std.sys.command("nix")
+    cmd.args.push("eval")
+    cmd.args.push("--offline")
+    cmd.args.push("--expr")
+    cmd.args.push("20 + 22")
+    cmd.timeout_ns = 10000000000
+    let result = provide { std.sys.SystemProcess } { std.sys.Process.run_status(cmd)? }
+    assert !result.timed_out
+    assert result.status == std.sys.Exit.Code { code: 0 }
+    assert result.stdout == "42\n"
+}

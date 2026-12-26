@@ -1,0 +1,8 @@
+Package {
+    name: "haenix-wasm"
+    version: "0.1.0"
+    toolchain: "0.0.23"
+    entry: "probe.valid_port"
+    caps: []
+    ffi: Ffi { symbols: ["valid_port"] }
+}
