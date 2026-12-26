@@ -1,0 +1,50 @@
+namespace haenix.health
+
+// Opaque identities from a trusted activation adapter, never shell arguments.
+@derive(std.Json)
+pub struct Generation { link: str, system: str }
+
+@derive(std.Json)
+pub struct Observation {
+    target: str,
+    service: str,
+    profile: Generation,
+    running: str,
+    active: bool,
+}
+
+@derive(std.Json)
+pub struct Change { before: Observation, candidate: Generation }
+
+pub enum Scope { SystemOnly, Migration, Restore }
+
+@derive(std.Eq, Copy)
+pub enum Decision {
+    Healthy, Rollback, Restored, ManualRecovery, SeparateDataApproval,
+}
+
+priv fn matches(change: Change, live: Observation, expected: Generation) -> bool {
+    let old = change.before
+    old.target != "" && old.service != "" && old.active &&
+        old.profile.link != "" && old.profile.system != "" && old.running == old.profile.system &&
+        change.candidate.link != "" && change.candidate.link != old.profile.link &&
+        change.candidate.system != "" && change.candidate.system != old.profile.system &&
+        live.target == old.target && live.service == old.service &&
+        live.profile.link == expected.link && live.profile.system == expected.system &&
+        live.running == expected.system
+}
+
+// Only a confirmed inactive service on the reviewed generation permits rollback.
+// Missing observations (including timeouts) must stop at the adapter boundary.
+pub fn assess(change: Change, live: Observation, scope: Scope) -> Decision {
+    if !(scope is .SystemOnly) { return .SeparateDataApproval }
+    if !matches(change, live, change.candidate) { return .ManualRecovery }
+    if live.active { return .Healthy }
+    .Rollback
+}
+
+pub fn verify(change: Change, attempted: Observation, succeeded: bool, after: Observation) -> Decision {
+    if !succeeded || assess(change, attempted, .SystemOnly) != .Rollback ||
+        !matches(change, after, change.before.profile) || !after.active { return .ManualRecovery }
+    .Restored
+}

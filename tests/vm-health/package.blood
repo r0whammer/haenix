@@ -1,0 +1,8 @@
+Package {
+    name: "haenix-health"
+    version: "0.1.0"
+    toolchain: "0.0.23"
+    src: "src"
+    entry: "haenix.health.main"
+    caps: [.Env, .Process]
+}

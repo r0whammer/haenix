@@ -1,0 +1,49 @@
+namespace haenix.health
+
+priv fn sample(link: str, system: str, active: bool) -> Observation {
+    Observation {
+        target: "lab", service: "probe.service", profile: Generation { link: link.clone(), system: system.clone() },
+        running: system.clone(), active,
+    }
+}
+
+test "rollback needs a healthy baseline, exact candidate and system-only scope" {
+    let old = sample("1", "good", true)
+    let live = sample("2", "bad", true)
+    let change = Change { before: old.clone(), candidate: live.profile.clone() }
+    assert assess(change, live, .SystemOnly) == .Healthy
+    assert verify(change, live, true, old) == .ManualRecovery
+    live.active = false
+    assert assess(change, live, .Migration) == .SeparateDataApproval
+    assert assess(change, live, .Restore) == .SeparateDataApproval
+    assert assess(change, live, .SystemOnly) == .Rollback
+    assert verify(change, live, true, old) == .Restored
+    assert verify(change, live, false, old) == .ManualRecovery
+    assert verify(change, live, true, live) == .ManualRecovery
+    old.active = false
+    assert verify(change, live, true, old) == .ManualRecovery
+    change.before.active = false
+    assert assess(change, live, .SystemOnly) == .ManualRecovery
+}
+
+test "drift in identity, generation or running system blocks recovery" {
+    let old = sample("1", "good", true)
+    let live = sample("2", "bad", false)
+    let change = Change { before: old.clone(), candidate: live.profile.clone() }
+    old.running = "bad"
+    assert verify(change, live, true, old) == .ManualRecovery
+    old.running = "good"
+    old.profile.link = "3"
+    assert verify(change, live, true, old) == .ManualRecovery
+    live.target = "other"
+    assert assess(change, live, .SystemOnly) == .ManualRecovery
+    live.target = "lab"
+    live.service = "other.service"
+    assert assess(change, live, .SystemOnly) == .ManualRecovery
+    live.service = "probe.service"
+    live.running = "good"
+    assert assess(change, live, .SystemOnly) == .ManualRecovery
+    live.running = "bad"
+    live.profile.link = "3"
+    assert assess(change, live, .SystemOnly) == .ManualRecovery
+}
