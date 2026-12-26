@@ -1,0 +1,43 @@
+namespace parity
+
+@derive(std.Json)
+priv struct Plan { ok: bool, code: str, digest: str, paths: Vec<str>, manual: bool }
+
+@derive(std.Json)
+priv struct ResultBody { structuredContent: Plan, isError: bool }
+
+@derive(std.Json)
+priv struct Reply { id: u32, result: ResultBody }
+
+@derive(std.Json)
+priv struct Browser { bare: u32, status: u32, body: Plan }
+
+pub fn main() needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    for mode in ["allowed", "denied"] {
+        let cli = std.json.decode<Plan>(std.sys.Fs.read_text("$mode/cli")?)?
+        let lines = std.sys.Fs.read_text("$mode/mcp")?.trim().split("\n")
+        assert lines.len() == 2
+        let mcp = std.json.decode<Reply>(lines[1])?
+        let web = std.json.decode<Browser>(std.sys.Fs.read_text("$mode/browser")?)?
+        assert web.bare == 403 && web.status == 200
+        assert mcp.id == 2 && mcp.result.isError == !cli.ok
+        assert std.json.encode(cli) == std.json.encode(mcp.result.structuredContent)
+        assert std.json.encode(cli) == std.json.encode(web.body)
+
+        let tui = std.sys.Fs.read_text("$mode/tui")?
+        assert std.text.contains(tui, "Generated  machines/atlas/generated.nix\n")
+        if mode == "allowed" {
+            assert cli.ok && cli.code == "ok" && cli.digest.len == 64 && cli.paths.len() > 0
+            assert std.text.contains(tui, "Plan digest  ${cli.digest}\n")
+            assert !std.text.contains(tui, "Plan error")
+            for path in cli.paths { assert std.text.contains(tui, "  $path\n") }
+        } else {
+            assert !cli.ok && cli.code == "denied" && cli.digest == "" && cli.paths.len() == 0
+            assert std.text.contains(tui, "Plan error  denied\n")
+            assert !std.text.contains(tui, "Plan digest")
+        }
+        let cancel = std.sys.Fs.read_text("$mode/cancel")?
+        assert cancel.split("Preview cancelled.").len() == 3
+        assert !std.text.contains(cancel, "Plan digest") && !std.text.contains(cancel, "Plan error")
+    }
+}
