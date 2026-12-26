@@ -14,8 +14,8 @@ directory and a new empty mode 0600 file in a private temporary directory
 outside the project and Nix store. The launcher owns cleanup. Omit the port
 or pass zero to let the kernel choose one. Explicit ports start at 1024.
 
-Startup reads up to 1 MiB of regular, non-symlink `haenix.json`, validates
-it with the renderer and freezes the project basename and up to 256 machine
+Startup reads up to 1 MiB of regular, non-symlink `haenix.json`, uses
+`haenix.project.list_machines` for managed projects and read-only input previews and freezes the project basename and up to 256 machine
 names. The asset allowlist is `index.html` at `/`, `app.css`, `host.js`,
 `app.wasm` and `mark.svg`, each at most 8 MiB. The request handler has only
 network and clock capabilities. It cannot reopen a project, evaluate Nix,

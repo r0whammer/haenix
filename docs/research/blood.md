@@ -11,7 +11,7 @@ Run `nix develop -c bash tests/check.sh`. Initial downloads require network acce
 | Root package check and native build | Help, aliases, version and bad input work as a real process. Tests check stream separation, exact version, exit 2 and rejection of extra arguments without echoing input. No parser dependency. |
 | [Process tests](../../src/nix_tests.blood) | Blood evaluates an offline Nix expression in a specified directory and decodes the answer and directory name into a typed struct. Failure probes cover missing executable, timeout, disabled limits, stream overflow, nonzero status and malformed JSON. |
 | [Freestanding module](../../examples/wasm/probe.blood) | A Blood test checks the valid service port range. Compile the exported function as a cdylib for wasm32-unknown-unknown. Node instantiates it with zero imports and verifies six values, including a negative JS input converted to an unsigned Wasm argument. No WASI required. |
-| Browser readiness | Numeric ABI proven in V8. No DOM binding, string transfer, event loop, layout, browser compatibility or shared UI build tested. Next test a bounded UTF-8 buffer, pointer validation, lifetime and repeated events in a real browser. |
+| Browser readiness | The [workspace](../web.md) uses freestanding Wasm with a scalar byte interface and JavaScript DOM bindings. Chromium tests exercise bounded UTF-8, 1,000 events and session handling. Other browsers remain unverified. |
 
 ## Integration findings
 
@@ -33,3 +33,7 @@ These are observed integration constraints. No independent compiler defect has b
 - [Testing](https://github.com/anomalyco/blood/blob/v0.0.23/docs/guide/testing.md). The runner can reuse passing results. Check executed and cached counts when diagnosing host changes. Host-service tests belong in *_tests.blood. Investigate MemFs and captured Stdio providers for failure injection and seeded tests for renderer invariants.
 - [HTTP](https://github.com/anomalyco/blood/tree/0dcae5ee85d9eefcf4204f1474747be670412dad/pkg/http) has client and server code, routing and SSE. [MCP](https://github.com/anomalyco/blood/tree/0dcae5ee85d9eefcf4204f1474747be670412dad/pkg/mcp) declares no capabilities and depends on jsonrpc. It is a protocol core and still needs transport, policy and resource limits. [Terminal](https://github.com/anomalyco/blood/tree/0dcae5ee85d9eefcf4204f1474747be670412dad/pkg/terminal) includes a frame encoder and host-specific FFI. These are candidates from source inspection. None is integrated or tested here.
 - [Upstream warning](https://github.com/anomalyco/blood/blob/0dcae5ee85d9eefcf4204f1474747be670412dad/README.md) identifies ownership gaps, unaudited TLS and cryptography, and pre-1.0 compatibility risk. Do not implement a credential system or expose an unaudited network listener on this evidence. Keep OpenSSH and Nix as process boundaries and defer transport selection.
+
+### Web package discovery
+
+With 0.0.23, naming the namespace source `workspace.blood` beside `package.blood` made `blood test` reject the first word `namespace` at 1:1. Blood treats that filename as workspace metadata. Keep the web package source in `web/hub.blood`. The native source under `src/workspace.blood` is below the package root and works.

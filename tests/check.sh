@@ -45,6 +45,14 @@ invalid --unknown
 invalid ""
 invalid --version extra
 invalid --help --version
+invalid open
+invalid open a b
+mkdir "$out/project"
+cp tests/fixtures/combined.json "$out/project/haenix.json"
+cli open "$out/project"
+grep -Fq '"kind":"input"' "$out/stdout"
+grep -Fq '"name":"atlas"' "$out/stdout"
+grep -Fq '"managed":false' "$out/stdout"
 invalid inspect
 invalid inspect ../outside
 invalid inspect homelab extra

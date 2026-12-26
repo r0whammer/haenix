@@ -7,15 +7,11 @@ priv struct Workspace { version: u32, project: str, machines: Vec<str> }
 
 priv fn snapshot(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, Invalid, std.Malformed } {
     if root == "/" || std.sys.Fs.resolve(root)? != root { fail .Input }
-    let data = std.sys.Fs.read_regular_bounded_nofollow("$root/haenix.json", 1048576)?
-    let .Ok(files) = haenix.render.render(data.to_str()?) else { fail .Input }
+    let _ = std.sys.Fs.read_regular_bounded_nofollow("$root/haenix.json", 1048576)?
+    let entries = try { haenix.project.list_machines(root)? } catch { _ => fail .Input }
     let machines: Vec<str> = []
-    for file in files {
-        if file.path.ends_with("/generated.nix") {
-            machines.push(std.path.file_name(std.path.parent(file.path) ?? "") ?? "")
-        }
-    }
-    if machines.len() > 256 { fail .Input }
+    for machine in entries { machines.push(machine.name.clone()) }
+    if machines.len() == 0 || machines.len() > 256 { fail .Input }
     std.json.encode(Workspace { version: 1, project: std.path.file_name(root) ?? "", machines: machines })
 }
 

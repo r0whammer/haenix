@@ -2,7 +2,7 @@
 
 On Ubuntu x86-64 with flake-enabled Nix, start from the Haenix checkout root.
 Use a Linux checkout under WSL. Select a trusted project directory containing
-a [v1](decisions/0002-managed-input.md) `haenix.json` file.
+a [v1](decisions/0002-managed-input.md) or [v2](decisions/0025-managed-v2.md) `haenix.json` file.
 
 ```bash
 nix develop -c bash scripts/web.sh /absolute/path/to/project
@@ -21,7 +21,7 @@ It does not need a CDN, the wireframes or a browser extension.
    shell commands, logs and URLs. The server authorizes anyone with the key
    who can send requests locally.
 3. Check the project name and use the machine selector. The snapshot lists
-   names from the managed input at startup. **Refresh** requests that snapshot
+   managed names or an input-only preview at startup. **Refresh** requests that snapshot
    again. Restart to see disk changes. This view cannot evaluate Nix, edit
    files or activate a system.
 4. **Disconnect** clears the page and its in-memory key. Reload also requires
@@ -34,7 +34,7 @@ It does not need a CDN, the wireframes or a browser extension.
 
 - The default port is assigned by the OS. An optional final argument selects
   a port from 1024 through 65535. On conflict, omit it and use the new address.
-- If startup fails, check the directory, permissions and v1 input. The server
+- If startup fails, check the directory, permissions and project input. The server
   accepts up to 256 machine names. Restore missing source assets from the
   same revision and rerun the command.
 - If controls remain disabled, check JavaScript and WebAssembly support.
