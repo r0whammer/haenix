@@ -1,6 +1,8 @@
 # Roadmap
 
-These are acceptance criteria. Only M0 and M1 have implementation or research results.
+[GitHub milestones](https://github.com/r0whammer/haenix/milestones?state=all) track progress. This document defines the exit criteria. Within each milestone, P0 issues unblock dependent work, P1 issues deliver core functionality and P2 issues cover follow-up work.
+
+Start [M2](https://github.com/r0whammer/haenix/milestone/3) with the [reference flake](https://github.com/r0whammer/haenix/issues/3) and [Blood process adapter](https://github.com/r0whammer/haenix/issues/4). They can proceed independently.
 
 | Phase | Deliverable | Exit check |
 | --- | --- | --- |
