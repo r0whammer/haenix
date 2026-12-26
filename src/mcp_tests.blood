@@ -1,0 +1,37 @@
+namespace haenix.mcp
+
+test "principal scope and plan permission precede filesystem access" {
+    provide { std.sys.SystemFs } {
+        let p = haenix.access.Principal { root: "invalid", can_plan: false }
+        for op in [haenix.access.Operation.Read, haenix.access.Operation.Plan] {
+            let request = haenix.access.Request { root: "/outside", operation: op }
+            assert haenix.access.execute(p, request).code == "denied"
+        }
+        let plan = haenix.access.Request { root: "invalid", operation: .Plan }
+        assert haenix.access.execute(p, plan).code == "denied"
+        let read = haenix.access.Request { root: "invalid", operation: .Read }
+        assert haenix.access.execute(p, read).code == "unsafe_path"
+    }
+}
+
+test "MCP rejects unknown operations, duplicate keys and client authority" {
+    provide { std.sys.SystemFs } {
+        let p = haenix.access.Principal { root: "invalid", can_plan: true }
+        let phase = Phase.New
+        let list = "{\"jsonrpc\":\"2.0\",\"method\":\"tools/list\",\"id\":1}"
+        assert dispatch(p, mut phase, list) == error("1", -32002, "Not initialized")
+        assert dispatch(p, mut phase, "{") == error("null", -32700, "Parse error")
+        phase = .Ready
+        for name in ["shell", "apply", "write", "activate", "inspect"] {
+            assert call(p, "1", "{\"name\":\"$name\"}") == error("1", -32602, "Unknown tool")
+        }
+        for name in ["read", "plan"] {
+            for key in ["root", "path", "command", "write", "activate", "can_plan"] {
+                let params = "{\"name\":\"$name\",\"arguments\":{\"$key\":\"../outside\"}}"
+                assert call(p, "1", params) == error("1", -32602, "Expected empty arguments")
+            }
+        }
+        assert call(p, "1", "{\"name\":\"plan\",\"name\":\"read\"}") == error("1", -32602, "Invalid params")
+        assert call(p, "1", "{\"name\":\"plan\",\"arguments\":null}") == error("1", -32602, "Expected empty arguments")
+    }
+}
