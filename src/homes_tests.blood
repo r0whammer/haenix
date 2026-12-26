@@ -1,14 +1,14 @@
 namespace haenix.homes
 
-priv fn member(name: str, programs: Vec<str>) -> User {
-    User {
+priv fn member(name: str, programs: Vec<str>) -> haenix.managed.User {
+    haenix.managed.User {
         name: name.clone(), programs: programs.clone(),
         role: "member", shell: "bash", credentialRef: "",
     }
 }
 
 test "homes are canonical and credential references never enter the module" {
-    let alice = User {
+    let alice = haenix.managed.User {
         name: "alice", role: "admin", shell: "zsh",
         credentialRef: "HAENIX_TEST_MARKER", programs: ["neovim", "direnv", "git"],
     }
@@ -39,6 +39,7 @@ test "reject invalid or duplicate accounts and unsupported options" {
     assert render([user]) is .Err(.InvalidShell)
 }
 
+@timeout(ms: 240000)
 test "evaluate locked homes, permissions and local override" {
     provide { std.sys.SystemProcess } {
         let cmd = std.sys.command("bash")

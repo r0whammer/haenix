@@ -1,7 +1,7 @@
 namespace haenix.render
 
-priv fn machine(name: str, zone: str) -> Machine {
-    Machine {
+priv fn machine(name: str, zone: str) -> haenix.managed.LegacyMachine {
+    haenix.managed.LegacyMachine {
         name: name.clone(),
         system: "x86_64-linux",
         hardware: "evaluation-tmpfs",
@@ -10,8 +10,8 @@ priv fn machine(name: str, zone: str) -> Machine {
     }
 }
 
-priv fn input(machines: Vec<Machine>) -> str {
-    std.json.encode(Project { version: 1, machines: machines.clone() })
+priv fn input(machines: Vec<haenix.managed.LegacyMachine>) -> str {
+    std.json.encode(haenix.managed.Legacy { version: 1, machines: machines.clone() })
 }
 
 test "reference output matches the checked-in flake and module on every render" {
@@ -50,9 +50,9 @@ test "invalid identities and ambiguous input never yield partial output" {
     for name in ["", "a.b", "../host", "/root", "-host", "host-", "a b", "x\";", "$${throw 1}", "a/b"] {
         assert render(input([machine(name, "UTC")])) is .Err(.InvalidName)
     }
-    assert render(input([machine("one", "UTC"), machine("one", "GMT")])) is .Err(.DuplicateName)
+    assert render(input([machine("one", "UTC"), machine("one", "GMT")])) is .Err(.DuplicateIdentity)
     assert render(input([machine("one", "a\x00b")])) is .Err(.InvalidString)
-    assert render("{\"version\":2,\"machines\":[]}") is .Err(.UnsupportedVersion)
+    assert render("{\"version\":3,\"machines\":[]}") is .Err(.UnsupportedVersion)
     assert render("{\"version\":1,\"machines\":[]}") is .Err(.InvalidInput)
     assert render("broken") is .Err(.InvalidInput)
 }

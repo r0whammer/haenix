@@ -1,24 +1,14 @@
 namespace haenix.homes
 
-@derive(std.Json)
-@std.Json(deny_unknown_fields: true)
-pub struct User {
-    name: str,
-    role: str,
-    shell: str,
-    credentialRef: str,
-    programs: Vec<str>,
-}
-
 @derive(std.Eq, Copy)
 pub enum Failure { InvalidName, DuplicateName, InvalidRole, InvalidShell, InvalidProgram, DuplicateProgram }
 
 // Render one NixOS module. Credential references belong to the separate
 // credential workflow and never participate in rendering or diagnostics.
-pub fn render(users: Vec<User>) -> Result<str, Failure> {
+pub fn render(users: Vec<haenix.managed.User>) -> Result<str, Failure> {
     if users.len() == 0 { return .Ok("{ }\n") }
     let ordered = users.clone()
-    ordered.sort_by(|a: User, b: User| -> Ordering { a.name.cmp(b.name) })
+    ordered.sort_by(|a: haenix.managed.User, b: haenix.managed.User| -> Ordering { a.name.cmp(b.name) })
     let text = "{ lib, pkgs, ... }:\n{\n"
     text.push("  home-manager.useGlobalPkgs = true;\n")
     text.push("  home-manager.sharedModules = [\n    {\n")

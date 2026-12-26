@@ -1,7 +1,7 @@
 namespace haenix.services
 
-priv fn media(exposure: str, route: str) -> Service {
-    Service {
+priv fn media(exposure: str, route: str) -> haenix.managed.Service {
+    haenix.managed.Service {
         id: "media", kind: "jellyfin", port: 8096, storage: "/srv/media/jellyfin",
         route: route.clone(), exposure: exposure.clone(), credentialRef: "unused-reference",
     }

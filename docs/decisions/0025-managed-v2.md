@@ -10,7 +10,7 @@ The root still requires an integer version and a nonempty machines array. Versio
 | --- | --- |
 | Service id | Machine-local stable identifier using the machine name grammar in decision 0002. |
 | kind, port | `jellyfin` and integer `8096`. The service renderer checks provider and endpoint conflicts across entries. |
-| exposure | `local` leaves the direct service port closed in the firewall. `lan` requests direct access. |
+| exposure | `local` leaves the direct service port closed in the firewall. `lan` opens TCP 8096 without a route or only TCP 443 with a route. This applies to all interfaces. See [service exposure](../services.md). |
 | route | Empty disables proxying. Otherwise use a lowercase DNS name with at least two machine-name labels and at most 253 bytes. The Caddy route targets the containing service on the same machine. Review proxy exposure separately from direct access. |
 | storage | Explicit absolute directory beneath `/var/lib/` or `/srv/`. Each component follows the machine name grammar. No traversal, empty components or trailing slash. |
 | User name | Stable machine-local login following the machine name grammar, at most 32 bytes. Reserve root, nobody, caddy and jellyfin. |

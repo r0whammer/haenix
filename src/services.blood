@@ -1,17 +1,5 @@
 namespace haenix.services
 
-@derive(std.Json)
-@std.Json(deny_unknown_fields: true)
-pub struct Service {
-    id: str,
-    kind: str,
-    exposure: str,
-    storage: str,
-    route: str,
-    credentialRef: str,
-    port: u32,
-}
-
 @derive(std.Eq, Copy)
 pub enum Failure {
     InvalidService,
@@ -96,7 +84,7 @@ priv fn valid_storage(path: str) -> bool {
 }
 
 // Return a complete native module only after resolving the entire machine.
-pub fn render(services: Vec<Service>) -> Result<str, Failure> {
+pub fn render(services: Vec<haenix.managed.Service>) -> Result<str, Failure> {
     if services.len() == 0 { return .Ok("{}\n") }
     let endpoints: Vec<Endpoint> = []
     for service in services {

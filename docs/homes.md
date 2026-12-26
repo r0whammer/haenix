@@ -1,11 +1,9 @@
 # Home Manager profiles
 
 [The Blood renderer](../src/homes.blood) exposes
-`haenix.homes.render(users: Vec<haenix.homes.User>) -> Result<str, haenix.homes.Failure>`.
+`haenix.homes.render(users: Vec<haenix.managed.User>) -> Result<str, haenix.homes.Failure>`.
 It produces a complete NixOS module in memory. Pass the v2 fields
-`name`, `role`, `shell`, `credentialRef` and `programs` for each user. The caller
-owns flake composition and project writes. Include the generated module alongside
-`home-manager.nixosModules.home-manager` and the user-owned local module.
+`name`, `role`, `shell`, `credentialRef` and `programs` for each user. The project renderer adds the pinned Home Manager input if any machine has users and imports its NixOS module on those machines. Existing flakes and locks remain user-owned. Review the proposed imports and update the lock separately when adding users.
 An empty list produces an empty module.
 
 Names follow the machine name grammar with a 32-byte limit. The renderer rejects

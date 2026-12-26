@@ -14,6 +14,7 @@ All functions below are in `haenix.project`. Bind the root to the user's selecti
 | kind | Meaning |
 | --- | --- |
 | empty | Empty directory, optionally containing only Git metadata |
+| input | Valid input without a flake or manifest. Proposed paths are read-only and marked unmanaged. |
 | standalone | Flake without Haenix input or ownership metadata. Machine discovery would require evaluation. |
 | haenix | Input, flake and managed machine ownership pass static review. A missing lock is reported. |
 | unsupported | Other directory, incomplete or conflicting metadata, drift or pending recovery |

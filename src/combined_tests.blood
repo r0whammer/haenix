@@ -1,0 +1,24 @@
+namespace haenix.project
+
+@timeout(ms: 300000)
+test "a version two homelab evaluates services and user profiles together" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let plan = plan_initial(root, input, .Create)?
+        create_project(root, input, .Create, plan.approval)?
+        assert std.sys.Fs.read_text("$root/flake.lock")? == std.sys.Fs.read_text("tests/fixtures/homes/flake.lock")?
+        assert list_machines(root)?[0].name == "atlas"
+        std.sys.write_text("$root/machines/atlas/local.nix", "{ time.timeZone = \"Europe/London\"; }\n")?
+        assert preview(root)?.changes.len() == 0
+        let cmd = std.sys.command("bash")
+        std.sys.arg(mut cmd, "tests/combined.sh")
+        std.sys.arg(mut cmd, root)
+        cmd.timeout_ns = 240000000000
+        let output = std.sys.run_bytes(cmd, 65536)?
+        assert !output.timed_out && !output.truncated
+        assert output.status == std.sys.Exit.Code { code: 0 }
+    }
+}

@@ -41,6 +41,9 @@ pub struct Project { version: u32, machines: Vec<Machine> }
 @derive(std.Eq, Copy)
 pub enum Failure {
     InvalidInput,
+    InvalidName,
+    InvalidString,
+    UnsupportedTarget,
     UnsupportedVersion,
     DuplicateIdentity,
     DanglingReference,

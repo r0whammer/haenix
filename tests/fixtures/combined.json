@@ -1,0 +1,39 @@
+{
+  "version": 2,
+  "machines": [
+    {
+      "name": "atlas",
+      "system": "x86_64-linux",
+      "hardware": "evaluation-tmpfs",
+      "timeZone": "UTC",
+      "stateVersion": "26.05",
+      "services": [
+        {
+          "id": "media",
+          "kind": "jellyfin",
+          "exposure": "lan",
+          "storage": "/var/lib/jellyfin",
+          "route": "media.home.arpa",
+          "credentialRef": "",
+          "port": 8096
+        }
+      ],
+      "users": [
+        {
+          "name": "mira",
+          "role": "admin",
+          "shell": "bash",
+          "credentialRef": "",
+          "programs": ["git", "direnv"]
+        },
+        {
+          "name": "owen",
+          "role": "member",
+          "shell": "bash",
+          "credentialRef": "",
+          "programs": ["git"]
+        }
+      ]
+    }
+  ]
+}

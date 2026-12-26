@@ -1,31 +1,7 @@
 namespace haenix.render
 
-@derive(std.Json)
-@std.Json(deny_unknown_fields: true)
-priv struct Machine {
-    name: str,
-    system: str,
-    hardware: str,
-    timeZone: str,
-    stateVersion: str,
-}
-
-@derive(std.Json)
-@std.Json(deny_unknown_fields: true)
-priv struct Project { version: u32, machines: Vec<Machine> }
-
 @derive(std.Eq)
 pub struct File { path: str, source: str }
-
-@derive(std.Eq, Copy)
-pub enum Failure {
-    InvalidInput,
-    UnsupportedVersion,
-    InvalidName,
-    DuplicateName,
-    UnsupportedTarget,
-    InvalidString,
-}
 
 // A name is used in both a literal relative path and a Nix attribute.
 pub fn valid_name(name: str) -> bool {
@@ -47,14 +23,6 @@ priv fn attribute(name: str) -> str {
     name.clone()
 }
 
-priv fn valid_string(value: str) -> bool {
-    for i in 0..value.len {
-        let c = value.byte(i)
-        if c < 32 && c != '\n' && c != '\r' && c != '\t' { return false }
-    }
-    true
-}
-
 // Escape existing backslashes first. A literal dollar cannot start interpolation.
 priv fn quoted(value: str) -> str {
     let slashes = std.text.replace(value, "\\", "\\\\")
@@ -66,8 +34,18 @@ priv fn quoted(value: str) -> str {
     "\"$tabs\""
 }
 
-priv fn module_source(machine: Machine) -> str {
+// Inline module expressions stay inside the one owned file per machine.
+// Only native renderers supply these expressions. They are never JSON fields.
+priv fn module_source(machine: haenix.managed.Machine, imports: Vec<str>) -> str {
     let text = "{ lib, ... }:\n{\n"
+    if imports.len() > 0 {
+        text.push("  imports = [\n")
+        for source in imports {
+            let body = std.text.replace(source.trim(), "\n", "\n    ")
+            text.push("    ($body)\n")
+        }
+        text.push("  ];\n\n")
+    }
     text.push("  networking.hostName = ${quoted(machine.name)};\n")
     text.push("  time.timeZone = lib.mkDefault ${quoted(machine.timeZone)};\n")
     text.push("  system.stateVersion = ${quoted(machine.stateVersion)};\n\n")
@@ -78,33 +56,42 @@ priv fn module_source(machine: Machine) -> str {
 }
 
 // Only produces candidate bytes. No filesystem, process or environment access.
-pub fn render(input: str) -> Result<Vec<File>, Failure> {
-    let project = try { std.json.decode<Project>(input)? } catch {
-        std.json.Bad { .. } => return .Err(.InvalidInput)
+pub fn render(input: str) -> Result<Vec<File>, haenix.managed.Failure> {
+    let project = match haenix.managed.decode(input) {
+        .Ok(value) => value,
+        .Err(reason) => return .Err(reason),
     }
-    if project.version != 1 { return .Err(.UnsupportedVersion) }
-    if project.machines.len() == 0 { return .Err(.InvalidInput) }
-    project.machines.sort_by(|a: Machine, b: Machine| -> Ordering { a.name.cmp(b.name) })
-
+    let homes = false
+    for m in project.machines {
+        if m.users.len() > 0 { homes = true }
+    }
     let files: Vec<File> = []
     let flake = "{\n  description = \"Haenix reference machine for evaluation only\";\n"
     flake.push("  inputs.nixpkgs.url = \"https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1151133.c6886d43ba48/nixexprs.tar.zst\";\n\n")
-    flake.push("  outputs = { nixpkgs, ... }: {\n")
-    for i in 0..project.machines.len() {
-        let machine = project.machines[i]
-        if !valid_name(machine.name) { return .Err(.InvalidName) }
-        if i > 0 && machine.name == project.machines[i - 1].name { return .Err(.DuplicateName) }
-        if machine.system != "x86_64-linux" || machine.hardware != "evaluation-tmpfs" {
-            return .Err(.UnsupportedTarget)
+    if homes {
+        flake.push("  inputs.home-manager.url = \"github:nix-community/home-manager/b6cc56a63aff4bbf35f9b147820d3ff55a4acdce\";\n")
+        flake.push("  inputs.home-manager.inputs.nixpkgs.follows = \"nixpkgs\";\n\n")
+        flake.push("  outputs = { nixpkgs, home-manager, ... }: {\n")
+    } else {
+        flake.push("  outputs = { nixpkgs, ... }: {\n")
+    }
+    for machine in project.machines {
+        let imports: Vec<str> = []
+        if machine.services.len() > 0 {
+            let .Ok(source) = haenix.services.render(machine.services) else { return .Err(.InvalidService) }
+            imports.push(source)
         }
-        if !valid_string(machine.timeZone) || !valid_string(machine.stateVersion) {
-            return .Err(.InvalidString)
+        if machine.users.len() > 0 {
+            let .Ok(source) = haenix.homes.render(machine.users) else { return .Err(.InvalidUser) }
+            imports.push(source)
         }
         let dir = "machines/${machine.name}"
         flake.push("    nixosConfigurations.${attribute(machine.name)} = nixpkgs.lib.nixosSystem {\n")
         flake.push("      system = ${quoted(machine.system)};\n")
-        flake.push("      modules = [\n        ./$dir/generated.nix\n        ./$dir/local.nix\n      ];\n    };\n")
-        files.push(File { path: "$dir/generated.nix", source: module_source(machine) })
+        flake.push("      modules = [\n")
+        if machine.users.len() > 0 { flake.push("        home-manager.nixosModules.home-manager\n") }
+        flake.push("        ./$dir/generated.nix\n        ./$dir/local.nix\n      ];\n    };\n")
+        files.push(File { path: "$dir/generated.nix", source: module_source(machine, imports) })
     }
     flake.push("  };\n}\n")
     files.push(File { path: "flake.nix", source: flake })

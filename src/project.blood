@@ -97,10 +97,11 @@ priv fn review(root: str, initial: Option<str>) -> (Plan, str, Manifest) needs {
     guards.push(Guard { path: "haenix.json", before: fingerprint(current), after: hash(input) })
     // Only pin a flake we create. A handwritten flake can have unrelated inputs.
     let pin = initial is .Some { .. } && lock == "" && read(root, "flake.nix")? is .None
+    let selected = if pin { pin_for(input)? } else { "" }
     if pin {
-        changes.push(Change { path: "flake.lock", prior_hash: "", before: "", after: PIN })
+        changes.push(Change { path: "flake.lock", prior_hash: "", before: "", after: selected.clone() })
     }
-    guards.push(Guard { path: "flake.lock", before: lock.clone(), after: if pin { hash(PIN) } else { lock.clone() } })
+    guards.push(Guard { path: "flake.lock", before: lock.clone(), after: if pin { hash(selected) } else { lock.clone() } })
     let manual: Option<str> = .None
     let index: u64 = 0
     let existing_machine = false

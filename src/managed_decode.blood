@@ -5,7 +5,7 @@ priv struct Header { version: u32 }
 
 @derive(std.Json)
 @std.Json(deny_unknown_fields: true)
-priv struct LegacyMachine {
+pub struct LegacyMachine {
     name: str,
     system: str,
     hardware: str,
@@ -15,7 +15,7 @@ priv struct LegacyMachine {
 
 @derive(std.Json)
 @std.Json(deny_unknown_fields: true)
-priv struct Legacy { version: u32, machines: Vec<LegacyMachine> }
+pub struct Legacy { version: u32, machines: Vec<LegacyMachine> }
 
 priv fn parse(input: str) -> Project fails { Failure } {
     let header = try { std.json.decode<Header>(input)? } catch { _ => fail .InvalidInput }
@@ -67,9 +67,9 @@ priv fn credential(value: str) fails { Failure } {
 }
 
 priv fn validate(mut m: Machine) fails { Failure } {
-    if !haenix.render.valid_name(m.name) || m.system != "x86_64-linux" ||
-        m.hardware != "evaluation-tmpfs" || !valid_text(m.timeZone) ||
-        !valid_text(m.stateVersion) { fail .InvalidInput }
+    if !haenix.render.valid_name(m.name) { fail .InvalidName }
+    if m.system != "x86_64-linux" || m.hardware != "evaluation-tmpfs" { fail .UnsupportedTarget }
+    if !valid_text(m.timeZone) || !valid_text(m.stateVersion) { fail .InvalidString }
     m.services.sort_by(|a: Service, b: Service| -> Ordering { a.id.cmp(b.id) })
     for i in 0..m.services.len() {
         let s = m.services[i]

@@ -32,7 +32,7 @@ priv fn finish(root: str, approval: str, initial: Option<str>) needs { std.sys.F
     let input = initial.clone() ?? (read(root, "haenix.json")? ?? "")
     let files: Vec<haenix.render.File> = [
         haenix.render.File { path: "haenix.json", source: input.clone() },
-        haenix.render.File { path: "flake.lock", source: PIN },
+        haenix.render.File { path: "flake.lock", source: pin_for(input)? },
     ]
     for file in candidates(input)? { files.push(file.clone()) }
     if receipt.version != 1 || receipt.root != root || receipt.guards.len() != files.len() ||

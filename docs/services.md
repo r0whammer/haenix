@@ -1,6 +1,6 @@
 # Machine services
 
-`haenix.services.render(services: Vec<Service>) -> Result<str, Failure>`
+`haenix.services.render(services: Vec<haenix.managed.Service>) -> Result<str, Failure>`
 returns a complete NixOS module for one machine. Empty input yields an empty
 attribute set. The function has no filesystem or process capabilities. Call it
 before planning writes and propagate any failure.
@@ -32,8 +32,7 @@ in Jellyfin would break the route. Both services' automatic firewall rules
 are disabled to avoid additional ports, including discovery.
 
 Storage sets Jellyfin's `dataDir` below `/var/lib/` or `/srv/`. Use a dedicated
-directory. NixOS creates and assigns ownership of service directories. Path
-components accept ASCII letters, digits, underscores, dots and hyphens, with
+directory. NixOS creates and assigns ownership of service directories. The managed input uses machine-name components. The lower-level module renderer also accepts ASCII letters, digits, underscores, dots and hyphens, with
 empty and traversal components rejected. Rendering cannot inspect symlinks.
 
 ## Dependencies and verification

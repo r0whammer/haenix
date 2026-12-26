@@ -3,6 +3,16 @@ namespace haenix.project
 // Keep in sync with the renderer URL and the locked development flake.
 priv const PIN: str = "{\n  \"nodes\": {\n    \"nixpkgs\": {\n      \"locked\": {\n        \"lastModified\": 1798117420,\n        \"narHash\": \"sha256-Pp3EfeqvOS99ah6ToPRxaZVO2Nim5IKTtqP9lajY4mE=\",\n        \"rev\": \"c6886d43ba48ee635b6fdd0959ce725b4d72efd2\",\n        \"type\": \"tarball\",\n        \"url\": \"https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1151133.c6886d43ba48/nixexprs.tar.zst\"\n      },\n      \"original\": {\n        \"type\": \"tarball\",\n        \"url\": \"https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1151133.c6886d43ba48/nixexprs.tar.zst\"\n      }\n    },\n    \"root\": {\n      \"inputs\": {\n        \"nixpkgs\": \"nixpkgs\"\n      }\n    }\n  },\n  \"root\": \"root\",\n  \"version\": 7\n}\n"
 
+priv const HOME_PIN: str = "{\n  \"nodes\": {\n    \"home-manager\": {\n      \"inputs\": {\n        \"nixpkgs\": [\n          \"nixpkgs\"\n        ]\n      },\n      \"locked\": {\n        \"lastModified\": 1798249372,\n        \"narHash\": \"sha256-yM6W4sQ/zq3zhPxuGWHf+3YWEmdH2kLDiOzrBLToFt4=\",\n        \"owner\": \"nix-community\",\n        \"repo\": \"home-manager\",\n        \"rev\": \"b6cc56a63aff4bbf35f9b147820d3ff55a4acdce\",\n        \"type\": \"github\"\n      },\n      \"original\": {\n        \"owner\": \"nix-community\",\n        \"repo\": \"home-manager\",\n        \"rev\": \"b6cc56a63aff4bbf35f9b147820d3ff55a4acdce\",\n        \"type\": \"github\"\n      }\n    },\n    \"nixpkgs\": {\n      \"locked\": {\n        \"lastModified\": 1798117420,\n        \"narHash\": \"sha256-Pp3EfeqvOS99ah6ToPRxaZVO2Nim5IKTtqP9lajY4mE=\",\n        \"rev\": \"c6886d43ba48ee635b6fdd0959ce725b4d72efd2\",\n        \"type\": \"tarball\",\n        \"url\": \"https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1151133.c6886d43ba48/nixexprs.tar.zst\"\n      },\n      \"original\": {\n        \"type\": \"tarball\",\n        \"url\": \"https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1151133.c6886d43ba48/nixexprs.tar.zst\"\n      }\n    },\n    \"root\": {\n      \"inputs\": {\n        \"home-manager\": \"home-manager\",\n        \"nixpkgs\": \"nixpkgs\"\n      }\n    }\n  },\n  \"root\": \"root\",\n  \"version\": 7\n}\n"
+
+priv fn pin_for(input: str) -> str fails { Conflict } {
+    let .Ok(project) = haenix.managed.decode(input) else { fail .InvalidInput }
+    for machine in project.machines {
+        if machine.users.len() > 0 { return HOME_PIN }
+    }
+    PIN
+}
+
 @derive(std.Json)
 pub struct MachineInfo { name: str, generated: str, local: str, managed: bool }
 
@@ -56,6 +66,19 @@ pub fn open(root: str) -> Workspace needs { std.sys.Fs } fails { Conflict, std.s
     let lock = read(root, "flake.lock")?
     let manifest = read(root, OWNER)?
     let input = read(root, "haenix.json")?
+    if manifest is .None && flake is .None && input is .Some(raw) {
+        let .Ok(files) = haenix.render.render(raw) else { return view }
+        view.kind = "input"
+        view.readOnlyReason = .Some("Input preview only. No ownership manifest or flake.")
+        for file in files {
+            if !file.path.ends_with("/generated.nix") { continue }
+            let name = file.path.split("/")[1]
+            view.machines.push(MachineInfo {
+                name: name.clone(), generated: file.path.clone(), local: "machines/$name/local.nix", managed: false,
+            })
+        }
+        return view
+    }
     if manifest is .None && input is .None && flake is .Some { .. } {
         view.kind = "standalone"
         view.readOnlyReason = .Some("Review adoption and add the proposed module imports manually.")
