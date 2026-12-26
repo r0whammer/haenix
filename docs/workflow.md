@@ -19,6 +19,10 @@ The workflow builds the CLI, native server and Blood/Wasm bundle. It launches lo
 
 Expect `Browser review and clean clone passed.` See [visual and keyboard acceptance #40](https://github.com/r0whammer/haenix/issues/40) for the separate interaction checks.
 
+## Verified run
+
+The automated Chromium and guest workflow passed without intervention on Ubuntu under WSL using the source at `b182e0e` with the reconnect and Git checks integrated in `0be0336` and `4cdfaed`. The QEMU driver took about 27 minutes 29 seconds under software emulation. The browser rejected a stale save without offering resume, then completed a corrected review. The guest switched from generation 1 to 2. After the service failed, the browser reconnected, cancelled one recovery preview and requested a fresh rollback. The driver confirmed generation 1 and an active service. The data marker, source hashes, Git HEAD and clean working tree survived.
+
 ## Optional guest acceptance
 
 ```bash
