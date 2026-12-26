@@ -1,0 +1,78 @@
+namespace haenix.render
+
+priv fn machine(name: str, zone: str) -> Machine {
+    Machine {
+        name: name.clone(),
+        system: "x86_64-linux",
+        hardware: "evaluation-tmpfs",
+        timeZone: zone.clone(),
+        stateVersion: "26.05",
+    }
+}
+
+priv fn input(machines: Vec<Machine>) -> str {
+    std.json.encode(Project { version: 1, machines: machines.clone() })
+}
+
+test "reference output matches the checked-in flake and module on every render" {
+    provide { std.sys.SystemFs } {
+        let json = std.sys.Fs.read_text("tests/fixtures/homelab.json")?
+        let .Ok(files) = render(json) else { assert false; return }
+        assert files.len() == 2
+        assert files[0].path == "machines/homelab/generated.nix"
+        assert files[1].path == "flake.nix"
+        for file in files {
+            assert file.source == std.sys.Fs.read_text("tests/fixtures/homelab/${file.path}")?
+        }
+        let .Ok(again) = render(json) else { assert false; return }
+        assert again == files
+    }
+}
+
+test "machine order is canonical and reserved attribute names are quoted" {
+    let .Ok(files) = render(input([machine("z-2", "UTC"), machine("let", "UTC")])) else { assert false; return }
+    let .Ok(reverse) = render(input([machine("let", "UTC"), machine("z-2", "UTC")])) else { assert false; return }
+    assert files == reverse
+    assert files[0].path == "machines/let/generated.nix"
+    assert files[1].path == "machines/z-2/generated.nix"
+    assert files[2].source.contains("nixosConfigurations.\"let\" =")
+    let expr = "builtins.attrNames ((${files[2].source}).outputs { nixpkgs = {}; }).nixosConfigurations"
+    let result = provide { std.sys.SystemProcess } {
+        haenix.nix.eval_json<Vec<str>>(".", ["--expr", expr], haenix.nix.Limits {})
+    }
+    let .Ok(names) = result else { assert false; return }
+    assert names.len() == 2
+    assert names[0] == "let"
+    assert names[1] == "z-2"
+}
+
+test "invalid identities and ambiguous input never yield partial output" {
+    for name in ["", "a.b", "../host", "/root", "-host", "host-", "a b", "x\";", "$${throw 1}", "a/b"] {
+        assert render(input([machine(name, "UTC")])) is .Err(.InvalidName)
+    }
+    assert render(input([machine("one", "UTC"), machine("one", "GMT")])) is .Err(.DuplicateName)
+    assert render(input([machine("one", "a\x00b")])) is .Err(.InvalidString)
+    assert render("{\"version\":2,\"machines\":[]}") is .Err(.UnsupportedVersion)
+    assert render("{\"version\":1,\"machines\":[]}") is .Err(.InvalidInput)
+    assert render("broken") is .Err(.InvalidInput)
+}
+
+test "strict version one schema rejects unsupported targets and unknown or repeated fields" {
+    let json = input([machine("host", "UTC")])
+    assert render(std.text.replace(json, "x86_64-linux", "other")) is .Err(.UnsupportedTarget)
+    assert render(std.text.replace(json, "evaluation-tmpfs", "real-disk")) is .Err(.UnsupportedTarget)
+    assert render(std.text.replace(json, "\"machines\"", "\"extra\":0,\"machines\"")) is .Err(.InvalidInput)
+    assert render(std.text.replace(json, "\"name\"", "\"extra\":0,\"name\"")) is .Err(.InvalidInput)
+    assert render(std.text.replace(json, "\"name\"", "\"name\":\"other\",\"name\"")) is .Err(.InvalidInput)
+}
+
+test "Nix evaluates escaped strings literally without executing interpolation" {
+    let hostile = "a\"; abort \"bad\"; # \\ $${throw 1} $$$${throw 2}\n\r\t雪"
+    let .Ok(files) = render(input([machine("host", hostile)])) else { assert false; return }
+    let expr = "((${files[0].source}) { lib.mkDefault = x: x; }).time.timeZone"
+    let result = provide { std.sys.SystemProcess } {
+        haenix.nix.eval_json<str>(".", ["--expr", expr], haenix.nix.Limits {})
+    }
+    let .Ok(value) = result else { assert false; return }
+    assert value == hostile
+}

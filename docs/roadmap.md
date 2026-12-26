@@ -2,7 +2,7 @@
 
 [GitHub milestones](https://github.com/r0whammer/haenix/milestones?state=all) track progress. This document defines the exit criteria. Within each milestone, P0 issues unblock dependent work, P1 issues deliver core functionality and P2 issues cover follow-up work.
 
-[M2](https://github.com/r0whammer/haenix/milestone/3) is in progress. The [reference flake](https://github.com/r0whammer/haenix/issues/3) and [Blood process adapter](https://github.com/r0whammer/haenix/issues/4) establish the evaluation baseline. Next is [managed input and deterministic rendering](https://github.com/r0whammer/haenix/issues/5).
+[M2](https://github.com/r0whammer/haenix/milestone/3) is in progress. The reference flake and Blood process adapter establish the evaluation baseline. The [in-memory renderer](../src/render.blood) implements [versioned JSON input](decisions/0002-managed-input.md). Next is [planning and safe writes](https://github.com/r0whammer/haenix/issues/6).
 
 | Phase | Deliverable | Exit check |
 | --- | --- | --- |
@@ -16,6 +16,6 @@
 
 ## Next pull requests
 
-1. Decide the managed input format in an ADR. Render the reference fixture in memory, compare with golden files and test quoting, interpolation and deterministic ordering.
-2. Introduce plan and write as separate operations. Test collisions and recovery in temporary directories. Extend the clean-clone check to generated projects and inspect effective overrides.
+1. Introduce plan and write as separate operations. Test collisions and recovery in temporary directories.
+2. Extend the clean-clone check to generated projects and inspect effective overrides.
 3. Prototype the [schema experiment](research/clan.md) on both module systems and publish its unsupported-type list before building forms.

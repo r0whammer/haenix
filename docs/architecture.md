@@ -4,7 +4,7 @@
 
 The root Blood package has a single entry point in [src/main.blood](../src/main.blood). It reads arguments, writes help or a version to stdout and rejects malformed calls with status 2 on stderr. It has no configuration commands. The separate [Wasm package](../examples/wasm) tests a numeric boundary with no host capabilities.
 
-The [reference flake](../tests/fixtures/homelab/flake.nix) is handwritten. It establishes the target import structure and Nix merge behavior for the future renderer. A disposable clone test checks portability without Haenix.
+The pure [renderer](../src/render.blood) decodes a versioned JSON string, validates machine identities, sorts them by name and emits project-relative paths and Nix source. Its only supported hardware profile is for evaluation. Tests compare the managed output with the handwritten [reference flake](../tests/fixtures/homelab/flake.nix) and module. A disposable clone test checks portability without Haenix. See [decision 0002](decisions/0002-managed-input.md) for the input schema and proposed write policy.
 
 The [Blood adapter](../src/nix.blood) exposes `haenix.nix.eval_json<T>` to trusted native code. It invokes Nix with offline evaluation, lock updates disabled and JSON output. The caller specifies a directory, evaluation arguments and limits. The defaults are 30 seconds and 1 MiB per stream. The adapter rejects zero limits and discards both streams on failure. Only a successful, complete response is decoded. Diagnostics contain fixed text and optionally an exit code.
 
@@ -34,7 +34,7 @@ A client cannot assign itself a principal or change an operation's class. List o
 
 ## Portable output contract
 
-Start with a small, versioned declarative input for Haenix-owned settings and an ownership manifest recording generated paths and last accepted hashes. Select the input format against M2 round-trip fixtures. Keep native Nix as the execution format.
+Use versioned JSON for managed settings and native Nix as the execution format. The future writer will track generated paths and last accepted hashes in an ownership manifest.
 
 - A standard flake and lock file expose nixosConfigurations. Create the flake once and respect subsequent user edits. Pin compatible Home Manager and Nixpkgs inputs.
 - Each machine imports generated modules plus a user-owned module and hardware definition. Make all imports explicit. Keep reusable profiles in separate modules. Preserve native merge semantics, including mkDefault and mkForce. Report when an effective value differs from a requested value.
