@@ -2,7 +2,7 @@
 
 [GitHub milestones](https://github.com/r0whammer/haenix/milestones?state=all) track progress. This document defines the exit criteria. Within each milestone, P0 issues unblock dependent work, P1 issues deliver core functionality and P2 issues cover follow-up work.
 
-[M2](https://github.com/r0whammer/haenix/milestone/3) is in progress. The [reference flake](https://github.com/r0whammer/haenix/issues/3) and [Blood process adapter](https://github.com/r0whammer/haenix/issues/4) establish the evaluation baseline. Next is [managed input and deterministic rendering](https://github.com/r0whammer/haenix/issues/5).
+[M2](https://github.com/r0whammer/haenix/milestone/3) is in progress. The reference flake and Blood process adapter establish the evaluation baseline. The [in-memory renderer](../src/render.blood) implements [versioned JSON input](decisions/0002-managed-input.md). Next is [planning and safe writes](https://github.com/r0whammer/haenix/issues/6).
 
 | Phase | Deliverable | Exit check |
 | --- | --- | --- |
@@ -11,11 +11,11 @@
 | M2 · configuration | One pinned flake and machine, ownership tracking, plan, staged write and inspect | Two renders are byte-identical. A clean Git clone evaluates with Nix alone. Hand edits, hostile strings, symlink escapes and stale plans have regression tests. |
 | M3 · services and homes | Homelab fixture with Caddy, Jellyfin, two users and distinct Home Manager profiles | Evaluate permissions, packages, firewall and proxy routes. Exercise an override and prove no secret marker leaks. Expose read and plan operations via stdio MCP with parity tests. |
 | M4 · deployment | Build, diff, explicit switch, health check and recovery | In disposable VMs exercise local and SSH activation, reject a changed plan, simulate failed health and verify generation rollback. Document data recovery separately. |
-| M5 · visual editing | Blood/Wasm controls, local HTTP adapter and Blood TUI | Edit a boolean, enum and nested option in a browser. Show source and Nix diagnostics. Preserve unsupported expressions. Verify keyboard use, authorization and identical CLI, MCP and UI plan digests. |
+| [M5 · visual editing](wireframes/README.md) | Blood/Wasm controls, local HTTP adapter and Blood TUI | Edit a boolean, enum and nested option in a browser. Show source and Nix diagnostics. Preserve unsupported expressions. Verify keyboard use, authorization and identical CLI, MCP and UI plan digests. |
 | M6 · infrastructure | Provisioning, multi-host services and recovery | In an isolated lab add Forgejo, Vaultwarden, PostgreSQL, certificates, nightly backups and restore drills. Test interrupted rollouts and refused disk changes. Evaluate Immich, Nextcloud and Tailscale separately. |
 
 ## Next pull requests
 
-1. Decide the managed input format in an ADR. Render the reference fixture in memory, compare with golden files and test quoting, interpolation and deterministic ordering.
-2. Introduce plan and write as separate operations. Test collisions and recovery in temporary directories. Extend the clean-clone check to generated projects and inspect effective overrides.
+1. Introduce plan and write as separate operations. Test collisions and recovery in temporary directories.
+2. Extend the clean-clone check to generated projects and inspect effective overrides.
 3. Prototype the [schema experiment](research/clan.md) on both module systems and publish its unsupported-type list before building forms.

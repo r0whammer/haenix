@@ -5,4 +5,5 @@ Package {
     src: "src"
     entry: "haenix.main"
     caps: [.Env, .Stdio, .Process]
+    test_caps: [.Fs]
 }

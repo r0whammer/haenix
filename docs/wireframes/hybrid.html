@@ -1,0 +1,2529 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Haenix · Hybrid wireframes</title>
+<style>
+:root {
+  --paper:var(--card,#fff);
+  --ink:var(--foreground,#20242b);
+  --edge:var(--border,#dcdfe4);
+  --blue:color-mix(in srgb,var(--primary,#4663ee) 53%,#8056dc);
+  --sans:"Segoe UI",var(--font-sans,system-ui,sans-serif);
+  --mono:var(--font-mono,"Cascadia Code",Consolas,monospace);
+  --r:var(--radius,11px);
+  --sub:color-mix(in srgb,var(--ink) 68%,var(--paper));
+  --pale:color-mix(in srgb,var(--ink) 3.3%,var(--paper));
+  --soft:color-mix(in srgb,var(--blue) 8%,var(--paper));
+  --strong:color-mix(in srgb,var(--blue) 93%,var(--ink));
+  --line:color-mix(in srgb,var(--blue) 34%,var(--paper));
+  --ok:#237458;
+  --warn:#966018;
+  --pad:clamp(18px,2.8vw,38px);
+  --rail:clamp(154px,19vw,216px);
+}
+@media(prefers-color-scheme:dark){:root{ --paper:var(--card,#1c2026); --ink:var(--foreground,#e8ecf1); --edge:var(--border,#3b404a); --blue:color-mix(in srgb,var(--primary,#94bcff) 38%,#b7a7ff); --ok:#78d4ad; --warn:#f1bd75 }}
+*{ box-sizing:border-box }
+body{ margin:0; font:14px/1.45 var(--sans); color:var(--ink); -webkit-font-smoothing:antialiased }
+a,select,input{ font:inherit; color:inherit; accent-color:var(--strong) }
+a,summary{ cursor:pointer }
+a{ background:none; border:0; padding:0; text-align:left; transition:background .12s ease,color .12s ease }
+a:hover{ background:var(--pale) }
+a:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{ outline:3px solid var(--blue); outline-offset:2px }
+[aria-disabled="true"]{ cursor:default; opacity:.48 }
+svg{ flex:none; width:1.25em; height:1.25em; vertical-align:middle; stroke:currentColor; stroke-width:1.65; fill:none; stroke-linecap:round; stroke-linejoin:round }
+h1,h2,h3,p,pre,fieldset{ margin:0 }
+h1{ font-size:clamp(23px,2.3vw,31px); line-height:1.2; letter-spacing:-.038em; font-weight:650 }
+h2{ font-size:17px; line-height:1.3; letter-spacing:-.02em; font-weight:640 }
+h3{ font-size:1em; font-weight:620 }
+p{ color:var(--sub); line-height:1.52 }
+small,.small{ font-size:12px; color:var(--sub) }
+strong,b{ font-weight:630 }
+code,.mono{ font: .94em/1.55 var(--mono); overflow-wrap:anywhere }
+#study{ max-width:1320px; margin:clamp(3px,1.25vw,18px) auto }
+.flex,.spread,.btn,.nav,.brand,.tag,.line,.crumb,.step,.tile,.micro,.pick,.file,.tab,.dotline,.node,.mode,.textBtn,.notice,.chip{ display:flex; align-items:center; gap:9px }
+.spread{ justify-content:space-between }
+.flex,.spread{ min-width:0 }
+.push{ margin-left:auto }
+.wrap{ flex-wrap:wrap }
+.grow{ flex:1; min-width:0 }
+.start{ align-items:flex-start }
+.end{ justify-content:flex-end }
+.g4{ gap:4px }
+.g16{ gap:16px }
+.g24{ gap:24px }
+.stack{ display:grid; gap:17px; align-content:start; min-width:0; grid-template-columns:minmax(0,1fr) }
+.compact{ gap:10px }
+.tight{ gap:4px }
+.spacer{ flex:1 }
+.sub{ color:var(--sub) }
+.accent{ color:var(--strong) }
+.green{ color:var(--ok) }
+.amber{ color:var(--warn) }
+.mt{ margin-top:14px }
+.eyebrow{ font-size:10.5px; font-weight:680; letter-spacing:.095em; color:var(--sub); text-transform:uppercase }
+.textBtn{ display:inline-flex; gap:6px; font-weight:590; color:var(--strong); border-radius:5px; line-height:1.35; padding:4px 1px }
+.textBtn:hover{ text-decoration:underline; background:none }
+.textBtn svg{ width:1.12em; height:1.12em }
+.restart{ white-space:nowrap; color:var(--sub); font-size:12px }
+.frame{ border:1px solid var(--edge); border-radius:var(--r); background:var(--paper); overflow:hidden; min-height:570px; display:flex; flex-direction:column; isolation:isolate }
+.brand{ font-size:19px; font-weight:680; letter-spacing:-.045em; gap:8px; line-height:1.2 }
+.brand svg{ width:25px; height:25px; color:var(--strong) }
+.btn,.chip,.tab{ justify-content:center; line-height:1.3; border-radius:7px; font-weight:580; font-size:13px }
+.btn{ min-height:36px; gap:7px; padding:8px 13px; border:1px solid var(--edge); background:var(--paper); text-align:center }
+.btn:hover,.chip:hover{ background:var(--pale); border-color:var(--sub) }
+.primary{ background:var(--strong); border-color:transparent; color:var(--paper) }
+.primary:hover{ background:color-mix(in srgb,var(--strong) 80%,var(--ink)); border-color:transparent }
+.btn:disabled{ background:var(--pale); color:var(--sub); border-color:var(--edge); opacity:.78 }
+.full{ width:100% }
+.micro{ font-size:12px; color:var(--sub) }
+.tag{ display:inline-flex; gap:5px; line-height:1.25; background:var(--pale); font-size:11.5px; border-radius:5px; padding:4px 7px; font-weight:580; white-space:nowrap }
+.tag.accent,.count{ background:var(--soft); color:var(--strong) }
+.tag.amber{ background:color-mix(in srgb,var(--warn) 10%,var(--paper)) }
+.tag.green{ background:color-mix(in srgb,var(--ok) 9%,var(--paper)) }
+.count{ min-width:18px; border-radius:5px; font-size:11.5px; line-height:18px; text-align:center; padding:0 4px }
+.dot{ display:inline-block; width:7px; height:7px; border-radius:50%; background:currentColor }
+.title{ display:flex; align-items:center; justify-content:space-between; gap:13px; margin-bottom:22px }
+.title p{ margin-top:6px; font-size:13px }
+.title h1{ overflow-wrap:anywhere }
+.title>.btn{ flex:none }
+.tile{ justify-content:center; width:34px; height:34px; background:var(--pale); border:1px solid var(--edge); border-radius:8px; flex:none }
+.tile svg{ width:18px; height:18px }
+.tile.accent{ background:var(--soft); border-color:var(--line) }
+.block,.route,.box{ border:1px solid var(--edge); border-radius:9px }
+.box{ padding:17px }
+.block{ overflow:hidden }
+.line{ gap:13px; text-align:left; width:100%; padding:14px 16px; line-height:1.35 }
+.line+.line,.sep{ border-top:1px solid var(--edge) }
+.line>.grow,.node>.grow{ display:grid; gap:4px }
+.line>.sub{ width:16px }
+.line .small,.line small{ line-height:1.45 }
+.footer{ display:flex; gap:12px; align-items:center; padding-top:18px; margin-top:21px; border-top:1px solid var(--edge); flex-wrap:wrap }
+.footnote{ margin-top:12px; display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12px; color:var(--sub) }
+.footnote .textBtn{ font-size:12px }
+.tabs{ display:flex; gap:3px; align-items:center; border-bottom:1px solid var(--edge); flex-wrap:wrap }
+.tab{ font-size:12.5px; gap:6px; border-radius:0; padding:12px 13px; border-bottom:2px solid transparent }
+.tab.sel{ border-color:var(--strong); background:none }
+.tab:hover{ background:var(--pale) }
+.chip{ padding:7px 10px; border:1px solid var(--edge); gap:7px; font-size:12px }
+.chip.sel{ border-color:var(--strong); color:var(--strong); background:var(--soft) }
+.notice{ font-size:13px; align-items:flex-start; line-height:1.52; background:var(--pale); border-radius:7px; padding:13px 14px; gap:10px }
+.notice svg{ margin-top:1px }
+.notice p{ margin-top:3px }
+.notice.warn{ background:color-mix(in srgb,var(--warn) 7%,var(--paper)) }
+.notice.warn>svg{ color:var(--warn) }
+.notice.ok{ background:color-mix(in srgb,var(--ok) 8%,var(--paper)) }
+.notice.ok>svg{ color:var(--ok) }
+.form{ display:grid; grid-template-columns:1fr 1fr; gap:15px }
+label.field{ display:grid; gap:6px; font-weight:560; font-size:13px }
+label.field small{ font-weight:400 }
+select,input[type=text],.input{ display:block; border:1px solid var(--edge); border-radius:6px; background:var(--paper); width:100%; min-width:0; padding:9px 10px; font-weight:450; font-size:13px }
+.input{ background:var(--pale); font-family:var(--mono) }
+.check{ display:flex; align-items:flex-start; gap:9px; cursor:pointer; font-size:13px }
+input[type=checkbox]{ margin:2px 0 0; width:16px; height:16px; flex:none }
+details{ border:1px solid var(--edge); border-radius:7px; overflow:hidden }
+summary{ font-size:13px; font-weight:600; padding:12px 14px }
+summary:hover{ background:var(--pale) }
+details>.code,.snippet{ border-top:1px solid var(--edge); background:var(--pale); padding:13px 15px }
+details>p{ padding:0 14px 12px; font-size:13px }
+.plus{ color:var(--ok) }
+.minus{ color:var(--warn) }
+.rule{ border:0; border-top:1px solid var(--edge); margin:1px 0 }
+.split{ display:grid; grid-template-columns:1fr 1fr; gap:14px }
+.divider{ height:17px; width:1px; background:var(--edge); display:inline-block }
+.mark{ height:1.2em; width:1.2em }
+.quiet{ font-size:12px }
+.just{ justify-content:center }
+.now{ color:var(--strong); font-weight:600 }
+.visually{ position:absolute; clip:rect(0,0,0,0); clip-path:inset(50%); height:1px; width:1px; overflow:hidden; white-space:nowrap }
+:root{ --tint:color-mix(in srgb,var(--strong) 3%,var(--paper)); --top:60px; --railBg:color-mix(in srgb,var(--tint) 56%,var(--pale)); --soft:color-mix(in srgb,var(--strong) 9%,var(--paper)) }
+.frame{ display:grid; grid-template-columns:var(--rail) minmax(0,1fr); min-height:602px; border-radius:calc(var(--r) + 3px) }
+.rail{ display:flex; flex-direction:column; gap:3px; padding:0 clamp(9px,1.1vw,16px) 15px; background:var(--railBg); border-right:1px solid var(--edge) }
+.brand{ height:var(--top); margin:0 7px 6px; font-size:21px; gap:9px; letter-spacing:-.05em }
+.brand svg{ width:28px; height:28px; color:var(--paper); padding:3px; border-radius:8px; background:var(--strong) }
+.rail .eyebrow{ padding:23px 10px 5px; letter-spacing:.115em; font-size:10.5px }
+.nav,.util{ min-width:0; padding:10px; gap:10px; color:var(--sub); font-size:14px; min-height:39px; border-radius:7px; font-weight:510 }
+.nav svg{ width:17px; height:17px }
+.nav:hover,.util:hover{ background:color-mix(in srgb,var(--ink) 6%,var(--paper)); color:var(--ink) }
+.frame:not(:has(.desk:target)) .nav[href="#overview"],
+.frame:has(.area-overview:target) .nav[href="#overview"],
+.frame:has(.area-system:target) .nav[href="#system"],
+.frame:has(.area-services:target) .nav[href="#services"],
+.frame:has(.area-people:target) .nav[href="#people"],
+.frame:has(.area-review:target) .nav[href="#review"],
+.frame:has(.area-history:target) .nav[href="#history"],
+.frame:has(.area-setup:target) .nav[href="#setup"]{ font-weight:630; background:color-mix(in srgb,var(--blue) 12%,var(--paper)); color:var(--strong) }
+.nav .count{ background:var(--paper); border:1px solid var(--line); font-weight:600 }
+.git{ font:12px var(--mono); padding:15px 9px 3px; color:var(--sub); border-top:1px solid var(--edge); margin-top:36px }
+.desk{ min-width:0; display:flex; flex-direction:column }
+.topbar{ display:flex; align-items:center; justify-content:space-between; min-height:var(--top); padding:0 var(--pad); border-bottom:1px solid var(--edge); gap:12px }
+.crumb{ font-size:13px; color:var(--sub); gap:11px }
+.crumb svg{ width:15px }
+.crumb a{ border-radius:4px; line-height:26px }
+.crumb strong,.ink{ color:var(--ink) }
+.crumb .dividerIcon{ opacity:.54; width:13px }
+.btn{ min-height:37px; font-size:13px; padding:9px 13px; box-shadow:0 1px 2px #161e3208; letter-spacing:-.005em }
+.btn.primary{ box-shadow:inset 0 1px 0 #ffffff18,0 2px 3px #1815640f }
+.btn.nix{ padding:7px 11px; min-height:32px; gap:7px; font-size:12.5px }
+.btn.nix[aria-expanded=true]{ background:var(--soft); border-color:var(--line); color:var(--strong) }
+.work{ display:grid; grid-template-columns:minmax(0,1fr); flex:1 }
+.frame:has(.show-nix:target) .work{ grid-template-columns:minmax(0,1fr) minmax(314px,39%) }
+.panel{ min-width:0; container-type:inline-size }
+.inside{ width:100%; max-width:1070px; margin:0 auto; padding:var(--pad) }
+.panel:not(.overview) .inside{ max-width:850px }
+.rack{ width:64px; height:62px; stroke-width:1.2; color:var(--strong) }
+.hero{ gap:14px }
+.hero h1{ font-size:clamp(29px,2.6vw,36px); line-height:1.15; letter-spacing:-.045em }
+.hero .facts{ font:12px/1.55 var(--mono); margin-top:5px; color:var(--sub) }
+.live{ font-size:12px; color:var(--sub); text-align:right }
+.live strong{ display:block; color:var(--ink); font-size:14px; margin-top:2px }
+.hero .dot{ width:7px; height:7px; margin-right:7px; background:var(--ok) }
+.feature{ margin:26px 0 27px; border:1px solid var(--line); border-radius:12px; overflow:hidden }
+.featureTop{ padding:18px 21px; display:flex; align-items:center; justify-content:space-between; gap:12px }
+.featureTop h2{ font-size:clamp(17px,1.6vw,20px); margin-top:5px }
+.featureTop .btn{ flex:none }
+.featureTop .eyebrow{ color:var(--strong); font-size:10.5px; display:flex; align-items:center; gap:6px; letter-spacing:.1em }
+.featureTop .eyebrow svg{ width:13px; height:13px; stroke-width:1.9 }
+.featureTop .subline{ font-size:12px; margin-top:5px }
+.routeMap{ display:flex; align-items:center; justify-content:center; padding:23px clamp(13px,2.6vw,31px); border-block:1px solid var(--edge); background:radial-gradient(circle at center,color-mix(in srgb,var(--strong) 19%,transparent) .75px,transparent 1px) 0 0/13px 13px,var(--tint) }
+.endpoint .grow{ flex:0 1 auto }
+.endpoint{ border-radius:9px; text-align:center; display:flex; flex-direction:column; flex:1; align-items:center; justify-content:center; gap:4px; font-size:14px; background:var(--paper); min-width:0; border:1px solid var(--edge); padding:14px 6px; box-shadow:0 2px 3px #14172907; line-height:1.3 }
+.endpoint .glyph{ width:27px; height:27px; display:grid; place-items:center; margin-bottom:5px }
+.endpoint .glyph svg{ width:25px; height:25px; stroke-width:1.5 }
+.endpoint b{ letter-spacing:-.01em }
+.endpoint small{ display:block; margin-top:4px; font-size:12px; color:var(--sub) }
+.endpoint.hot{ border-color:var(--strong); color:var(--strong); box-shadow:0 0 0 3px var(--soft) }
+.endpoint.hot .glyph{ border-radius:8px; background:var(--strong); color:var(--paper) }
+.endpoint.hot .glyph svg{ width:19px; height:19px; stroke-width:2 }
+.endpoint:hover,.cfg:hover{ background:var(--soft); border-color:var(--strong) }
+.path{ width:10%; min-width:22px; height:1px; background:var(--sub); position:relative; display:flex; align-items:center; justify-content:center; color:var(--sub) }
+.path:before,.path:after{ content:''; position:absolute }
+.path:after{ height:6px; width:6px; right:2px; border-top:1.5px solid currentColor; border-right:1.5px solid currentColor; transform:rotate(45deg) }
+.path:before{ left:-3px; width:6px; height:6px; background:currentColor; border-radius:50% }
+.path.hot{ color:var(--strong); background:repeating-linear-gradient(to right,currentColor 0 4px,transparent 4px 7px) }
+.path.off{ visibility:hidden }
+.track{ display:flex; gap:9px; align-items:center; justify-content:space-between }
+.feature .track{ padding:13px 18px }
+.track .stroke{ height:1px; background:var(--edge); flex:1; min-width:4px }
+.track .stroke.checked{ background:var(--ok) }
+.stage{ display:flex; align-items:center; gap:8px; color:var(--sub); padding:4px 3px; border-radius:5px; font-weight:520; font-size:13px }
+.stage i{ display:grid; place-items:center; border:1px solid var(--edge); border-radius:50%; width:21px; height:21px; background:var(--paper); font:600 11px var(--mono); flex:none }
+.stage.active{ color:var(--strong); font-weight:650 }
+.stage.active i{ background:var(--strong); color:var(--paper); border-color:var(--strong) }
+.stage.done i{ background:color-mix(in srgb,var(--ok) 10%,var(--paper)); border-color:transparent; color:var(--ok) }
+.stage.done svg{ stroke-width:2.6 }
+.stage[href]:hover{ background:var(--soft); color:var(--strong) }
+.stage[aria-disabled="true"]{ opacity:.7 }
+.progress{ margin:-2px 0 24px; padding:11px 14px; background:var(--railBg); border-radius:8px }
+.cfg{ display:flex; align-items:center; gap:13px; width:100%; padding:16px 2px; border-radius:4px }
+.cfg+.cfg{ border-top:1px solid var(--edge) }
+.cfg .tile{ background:var(--railBg); border:none; color:var(--sub) }
+.cfg>svg,.line>svg{ color:var(--sub); width:15px }
+.cfg .value{ margin-left:auto; color:var(--sub); font-size:13px }
+.cfg .pair,.avatar{ display:flex; align-items:center }
+.avatar{ border-radius:50%; background:var(--soft); color:var(--strong); border:2px solid var(--paper); margin-right:-5px; justify-content:center; font-size:11px; font-weight:650; width:26px; height:26px }
+.avatar:last-child{ background:color-mix(in srgb,var(--ok) 14%,var(--paper)); color:var(--ok); margin-right:0 }
+.settings .spread{ margin-bottom:6px }
+.settings .textBtn{ font-size:13px }
+.tag{ font-size:11.5px; letter-spacing:0 }
+.tab.sel{ color:var(--strong) }
+.hintbox{ background:var(--tint); padding:13px 18px; border-block:1px solid var(--edge); font-size:13px }
+.code{ font:12px/1.72 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere }
+.nixPanel{ background:var(--railBg); border-left:1px solid var(--edge); min-width:0; align-self:stretch; display:flex; flex-direction:column }
+.nixHead{ padding:18px; display:grid; gap:12px }
+.nixHead h2{ font-size:15px }
+.nixHead select{ font:12px var(--mono); padding:9px 8px }
+.nixHead .micro{ font-size:11px }
+.nixHead .eyebrow{ font-size:10px }
+.xbtn{ display:grid; place-items:center; border-radius:5px; width:26px; height:26px; color:var(--sub) }
+.xbtn:hover{ background:var(--edge) }
+.editor{ background:var(--paper); border-block:1px solid var(--edge); padding:13px 0; overflow:auto; max-height:500px }
+.editor .code{ font-size:12px; line-height:1.83 }
+.ln{ color:var(--sub); font:11px/2 var(--mono); text-align:right; padding-right:10px; user-select:none }
+.cline{ display:grid; grid-template-columns:34px minmax(0,1fr); padding:1px 10px 1px 0 }
+.cline.lit{ background:var(--soft); box-shadow:inset 2px 0 var(--strong) }
+.cline .str{ color:var(--ok) }
+.cline .key{ color:var(--strong); font-weight:580 }
+.cline .muted{ color:var(--sub); font-style:italic }
+.nixNotes{ padding:18px 17px }
+.nixNotes h3{ font-size:13px }
+.nixNotes p{ font-size:12.5px; line-height:1.6 }
+.nixNotes .textBtn{ font-size:12px }
+.nixNotes code{ font-size:12px }
+.nixNotes .flex{ flex-wrap:wrap }
+.line .grow,.stepLabel,.grow,.notice{ overflow-wrap:anywhere }
+.tag{ max-width:100% }
+.line:hover:not(a){ background:transparent }
+.stack{ gap:18px }
+.stack.compact{ gap:10px }
+.stack.tight{ gap:5px }
+.switchline{ display:flex; align-items:center; gap:12px; cursor:pointer }
+.switchline input{ flex:none; appearance:none; width:33px; height:20px; padding:3px; border-radius:20px; background:color-mix(in srgb,var(--ink) 30%,var(--paper)); margin:0; cursor:pointer }
+.switchline input:before{ content:""; display:block; width:14px; height:14px; border-radius:50%; background:var(--paper); box-shadow:0 1px 2px #0002 }
+.switchline input:checked{ background:var(--strong) }
+.switchline input:checked:before{ transform:translateX(13px) }
+.switchline input:disabled{ opacity:.65; cursor:default }
+.switchline .grow{ display:grid; gap:4px }
+.alertline{ padding:11px 14px; background:var(--soft); border-radius:7px; font-size:13px; color:var(--strong) }
+.demo{ font-size:12px; gap:12px }
+.demo select{ width:126px; font:12px var(--sans); padding:6px 7px }
+.demo .textBtn{ color:var(--sub); font-size:12px }
+#study>.footnote{ padding-top:1px }
+.footnote .noteText{ display:flex; align-items:center; gap:8px }
+.footnote .noteText svg{ width:15px; height:15px }
+@media(min-width:1100px){
+ :root{ --top:65px }
+.frame{ min-height:672px }
+.cfg{ padding-block:17px }
+.endpoint{ flex-direction:row; gap:12px; padding:19px 7px; text-align:left }
+.endpoint .glyph{ margin:0; width:32px; height:32px }
+.routeMap{ padding:28px 30px }
+.featureTop{ padding:19px 24px }
+.nav{ padding:12px; gap:12px }
+}
+@media(max-width:900px){
+ :root{ --top:55px }
+.nav{ font-size:12.5px; padding:9px 8px; gap:7px }
+.nav svg{ width:16px; height:16px }
+.rail .eyebrow{ padding:20px 8px 5px; font-size:10px }
+.brand{ font-size:19px; gap:7px }
+.brand svg{ width:26px; height:26px }
+.editor .code{ font-size:11.5px }
+.nixHead,.nixNotes{ padding:14px }
+.cline{ grid-template-columns:26px minmax(0,1fr) }
+}
+@media(min-width:650px) and (max-width:990px){
+ .frame:has(.show-nix:target){ --rail:52px }
+.frame:has(.show-nix:target) .rail{ padding-inline:6px }
+.frame:has(.show-nix:target) .brand{ justify-content:center; margin:0 auto 12px }
+.frame:has(.show-nix:target) .hideCompact,.frame:has(.show-nix:target) .rail .eyebrow,.frame:has(.show-nix:target) .rail .count{ display:none }
+.frame:has(.show-nix:target) .nav,.frame:has(.show-nix:target) .git{ justify-content:center }
+.frame:has(.show-nix:target) .git{ padding-inline:0 }
+.frame:has(.show-nix:target) .work{ grid-template-columns:minmax(0,1fr) minmax(272px,44%) }
+}
+@container(max-width:740px){
+ .endpoint{ flex-direction:column; gap:3px; font-size:13px; text-align:center; padding:13px 4px }
+.endpoint .glyph{ margin:0 0 4px; width:24px; height:24px }
+.endpoint .glyph svg{ width:23px; height:23px }
+.endpoint small{ font-size:11.5px; margin-top:3px }
+.endpoint.hot .glyph svg{ width:16px; height:16px }
+.path{ width:8% }
+.routeMap{ padding:20px 14px }
+.featureTop{ padding:15px }
+.feature .track{ padding:12px 13px }
+.track{ gap:6px }
+.stage{ font-size:12px; gap:5px }
+.stage i{ width:19px; height:19px; font-size:10px }
+.inside{ padding:20px }
+.feature{ margin:21px 0 }
+.rack{ width:54px; height:54px }
+.hero{ gap:10px }
+.hero h1{ font-size:27px }
+.btn{ font-size:12.5px; padding:8px 11px }
+.cfg{ gap:10px; padding-block:13px }
+.cfg .value{ font-size:12.5px }
+.line{ padding:13px 12px; gap:9px }
+.tab{ padding:11px }
+.stack{ gap:15px }
+.title{ margin-bottom:17px }
+.title h1{ font-size:23px }
+.progress{ margin-bottom:20px }
+.box{ padding:14px }
+}
+@container(max-width:490px){
+ .inside{ padding:16px 14px }
+.featureTop{ flex-wrap:wrap; padding:14px; gap:13px }
+.featureTop .btn{ flex:1; white-space:nowrap }
+.featureTop h2{ font-size:16px }
+.hero h1{ font-size:23px }
+.hero .facts{ font-size:10.5px; margin-top:3px }
+.live{ font-size:11px }
+.live strong{ font-size:12px }
+.rack{ width:42px; height:42px }
+.track{ gap:2px }
+.stage{ flex-direction:column; gap:4px; font-size:11px }
+.stage i{ width:18px; height:18px }
+.track .stroke{ transform:translateY(-10px) }
+.feature .track{ padding:7px 12px }
+.routeMap{ flex-direction:column; align-items:stretch; padding:9px 13px }
+.endpoint{ flex-direction:row; justify-content:flex-start; gap:9px; text-align:left; padding:8px 10px; font-size:12.5px }
+.endpoint .grow{ flex:1; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap }
+.endpoint .glyph{ margin:0; width:21px; height:21px }
+.endpoint .glyph svg{ height:18px; width:18px }
+.endpoint small{ margin-top:0; font-size:11px }
+.path{ transform:rotate(90deg); margin:7.5px 0 7.5px 14px; width:16px; min-width:16px }
+.path:before{ width:4px; height:4px; left:-1px }
+.path:after{ width:4px; height:4px }
+.settings .textBtn,.line .tile,.cfg .pair{ display:none }
+.cfg{ font-size:13px; gap:7px }
+.cfg .tile{ width:27px; height:27px }
+.cfg .value{ font-size:11.5px }
+.cfg .tag{ font-size:10px; padding:4px 5px }
+.cfg>svg{ width:12px }
+.cfg .opt{ display:none }
+.title{ flex-wrap:wrap; gap:9px }
+.title p{ font-size:12.5px }
+.title h1{ font-size:21px }
+.tag{ font-size:11px }
+.split,.form{ grid-template-columns:1fr }
+.footer{ gap:7px }
+.footer .textBtn{ font-size:12px }
+.footer .btn{ font-size:12px; padding:8px }
+.line{ padding:12px 11px; font-size:13px }
+.tab{ padding:10px 7px; font-size:12px }
+.progress{ padding:8px 12px }
+.feature{ margin-block:17px }
+.code{ font-size:11.5px }
+}
+@media(max-width:649px){
+ .frame{ display:flex; flex-direction:column }
+.rail{ display:flex; flex-direction:row; align-items:center; gap:5px; flex-wrap:wrap; padding:10px 12px; border-right:none; border-bottom:1px solid var(--edge) }
+.brand{ height:32px; margin:0 auto 0 0 }
+.rail .eyebrow,.rail .count,.git,.rail .spacer,.hideCompact{ display:none }
+.nav{ padding:8px; min-height:0; justify-content:center }
+.nav svg{ width:17px; height:17px }
+.brand .hideCompact{ display:inline }
+.topbar{ min-height:48px; padding:9px 14px }
+.desk{ flex:1 }
+.frame:has(.show-nix:target) .work{ grid-template-columns:1fr }
+.frame:has(.show-nix:target) .nixPanel{ grid-row:1; border-left:0; border-bottom:1px solid var(--edge) }
+.nixHead{ padding:10px 15px; gap:9px }
+.editor{ max-height:218px }
+.nixNotes{ padding:13px 15px }
+.footnote{ flex-wrap:wrap }
+.crumb{ font-size:12.5px; gap:6px }
+.btn.nix{ font-size:12px; padding:6px 9px }
+.crumb svg{ width:14px }
+.demo{ margin-left:auto }
+}
+@media(max-width:437px){.rail{ gap:2px; padding:8px }
+.brand{ gap:5px; font-size:16px }
+.brand svg{ width:22px; height:22px }
+.nav{ padding:6px }
+.nav svg{ width:16px; height:16px }
+.topbar{ gap:7px }
+.crumb span.optional,.crumb svg.optional{ display:none }}
+@media(max-width:350px){.brand .hideCompact{ display:none }
+.rail{ gap:1px }
+.nav{ padding:5px }}
+@media(prefers-reduced-motion:reduce){*{ transition:none!important }}
+
+/* Static documentation. Each fragment selects a fixed example. */
+a{ color:inherit; text-decoration:none }
+a[href]{ cursor:pointer }
+select:disabled,.switchline input:disabled,input:disabled{ opacity:1; color:var(--ink); -webkit-text-fill-color:var(--ink) }
+label,select:disabled,.switchline,.check,.switchline input:disabled{ cursor:default }
+.reference{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; font-size:13px; margin:12px 0; color:var(--sub) }
+.reference a{ color:var(--strong); font-weight:600 }
+.reference a:hover{ text-decoration:underline }
+.reference span{ margin-right:auto }
+#study{ width:calc(100% - 24px) }
+@media(max-width:650px){#study{ width:calc(100% - 12px) }
+.reference{ font-size:12px; gap:6px 12px }}
+.desk{ display:none; scroll-margin-top:80px }
+.desk:target,.frame:not(:has(.desk:target)) #overview{ display:flex }
+.frame:has(.saved:target) .rail .count{ display:none }
+.editor .code { white-space:normal }
+.cline { white-space:pre-wrap }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true">
+  <defs>
+    <path id="icon-alert" d="M12 3 2 20h20L12 3zM12 9v4m0 3v.2"/>
+    <path id="icon-box" d="M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 5 9-5M12 12v9"/>
+    <path id="icon-branch" d="M6 4v13M6 17q0-5 5-5t6-5M17 7a2 2 0 1 0 0-4 2 2 0 1 0 0 4M6 21a2 2 0 1 0 0-4 2 2 0 1 0 0 4"/>
+    <path id="icon-cabinet" d="M3 12h18v8H3zM6 16h.2M9 16h.2M15 16h3M7 12V6M17 12V4"/>
+    <path id="icon-check" d="M5 12l4.5 4.5L19 7"/>
+    <path id="icon-chevron" d="m9 6 6 6-6 6"/>
+    <path id="icon-clock" d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2"/>
+    <path id="icon-code" d="m7 7-5 5 5 5m10-10 5 5-5 5M14 3l-4 18"/>
+    <path id="icon-deploy" d="M3 16v4h18v-4M12 16V3M6 9l6-6 6 6"/>
+    <path id="icon-file" d="M5 2h9l5 5v15H5zM14 2v6h5M9 13h6M9 17h5"/>
+    <path id="icon-folder" d="M3 5h7l2 3h9v12H3z"/>
+    <path id="icon-globe" d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c-5 4-5 14 0 18 5-4 5-14 0-18"/>
+    <path id="icon-grid" d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>
+    <path id="icon-history" d="M3 11a9 9 0 1 1 2.5 7M3 4v7h6M12 7v6l4 2"/>
+    <path id="icon-info" d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5M12 7v.3"/>
+    <path id="icon-layers" d="m3 7 9-4 9 4-9 4-9-4zM3 12l9 4 9-4M3 17l9 4 9-4"/>
+    <path id="icon-lock" d="M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3"/>
+    <path id="icon-network" d="M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4M5 16v-4h14v4"/>
+    <path id="icon-next" d="M4 12h16M14 6l6 6-6 6"/>
+    <path id="icon-people" d="M14 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M8 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 1 0 0 7M16 3.2a3.5 3.5 0 0 1 0 6.6M17 13a5 5 0 0 1 5 5v2"/>
+    <path id="icon-person" d="M12 11a4 4 0 1 1 0-8 4 4 0 1 1 0 8M4 21a8 7 0 1 1 16 0"/>
+    <path id="icon-play" d="M5 3l15 9-15 9z"/>
+    <path id="icon-plus" d="M12 5v14M5 12h14"/>
+    <path id="icon-prev" d="M20 12H4M10 18l-6-6 6-6"/>
+    <path id="icon-restart" d="M4 11a8 8 0 1 1 1.5 6M4 4v7h7"/>
+    <path id="icon-review" d="M5 3h14v18H5zM9 9h6M12 6v6M9 16h6"/>
+    <path id="icon-router" d="M4 12h16M15 7l5 5-5 5M4 6v12"/>
+    <path id="icon-server" d="M3 3h18v7H3z M3 14h18v7H3z M6.5 6.5h.1M6.5 17.5h.1M15 6.5h3M15 17.5h3"/>
+    <path id="icon-services" d="M4 3h6v6H4zM14 15h6v6h-6zM4 15h6v6H4zM14 6h6M17 3v6"/>
+    <path id="icon-sliders" d="M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z"/>
+    <path id="icon-start" d="M4 4h16v16H4zM12 8v8M8 12h8"/>
+    <path id="icon-switch" d="M3 7h17l-4-4M21 17H4l4 4"/>
+    <path id="icon-validate" d="M12 2 3 6v6q1 7 9 10 8-3 9-10V6zM8 12l3 3 5-6"/>
+    <path id="icon-x" d="M6 6l12 12M6 18 18 6"/>
+  </defs>
+</svg>
+<div id="study">
+  <nav class="reference" aria-label="Wireframe index">
+    <span>Wireframes · Fixed examples</span>
+    <a href="#overview">Overview</a>
+    <a href="#inspector">Inspector</a>
+    <a href="#review">Review</a>
+    <a href="#failed">Failed check</a>
+    <a href="#switch">Switch</a>
+    <a href="#history">Recovery</a>
+    <a href="alternatives.html">Compare A–C</a>
+  </nav>
+  <main class="frame" aria-label="Haenix hybrid design">
+    <nav class="rail" aria-label="Project">
+      <div class="brand"><svg viewBox="0 0 26 26" aria-hidden="true" style="stroke-width:3.6"><path d="M5 4v17m16-16v17M5 16 21 9M13 4v4m0 10v4"/></svg><span class="hideCompact">Haenix</span></div>
+      <div class="eyebrow">Machine</div>
+      <a class="nav" href="#overview" title="Overview" aria-label="Overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-grid"/></svg><span class="hideCompact">Overview</span></a>
+      <a class="nav" href="#system" title="System" aria-label="System"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-sliders"/></svg><span class="hideCompact">System</span></a>
+      <a class="nav" href="#services" title="Services" aria-label="Services"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-services"/></svg><span class="hideCompact">Services</span></a>
+      <a class="nav" href="#people" title="People &amp; homes" aria-label="People &amp; homes"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-people"/></svg><span class="hideCompact">People &amp; homes</span></a>
+      <div class="eyebrow">Workflows</div>
+      <a class="nav" href="#review" title="Deployment" aria-label="Deployment"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-deploy"/></svg><span class="hideCompact">Deployment</span><span class="count push">1</span></a>
+      <a class="nav" href="#history" title="History" aria-label="History"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-history"/></svg><span class="hideCompact">History</span></a>
+      <a class="nav" href="#setup" title="Setup guide" aria-label="Setup guide"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-start"/></svg><span class="hideCompact">Setup guide</span></a>
+      <div class="spacer"></div>
+      <div class="git flex" title="Branch main"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-branch"/></svg><span class="hideCompact">main</span></div>
+    </nav>
+
+    <!-- Machine overview -->
+    <section id="overview" class="desk area-overview" aria-label="Machine overview">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+        </div>
+        <a class="btn nix" href="#source"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel overview">
+          <div class="inside">
+            <div class="hero flex">
+              <svg viewBox="0 0 64 64" class="rack" aria-hidden="true">
+              <path fill="var(--soft)" stroke="none" d="m1 44 32 15 30-15-30-15z"/>
+              <g transform="translate(0,12)">
+               <path fill="var(--soft)" d="m6 19 26-13 26 13v11L32 43 6 30z"/>
+               <path fill="var(--paper)" d="M6 19 32 6l26 13-26 13z"/>
+               <path fill="var(--line)" d="m32 32 26-13v11L32 43z"/>
+               <path d="M11 27l5 2.5M20 31.5l1 .5M37 34l14-7M37 37l14-7"/>
+               </g><g transform="translate(0,0)">
+               <path fill="var(--soft)" d="m6 19 26-13 26 13v11L32 43 6 30z"/>
+               <path fill="var(--paper)" d="M6 19 32 6l26 13-26 13z"/>
+               <path fill="var(--line)" d="m32 32 26-13v11L32 43z"/>
+               <path d="M11 27l5 2.5M20 31.5l1 .5M37 34l14-7M37 37l14-7"/>
+               </g>
+               <path stroke-width="2" d="m24 17 10 5M30 14l10 5M28 19l7-3.5"/>
+              </svg>
+              <div class="grow">
+                <h1>atlas</h1>
+                <div class="facts">NixOS · x86_64-linux</div>
+              </div>
+              <div class="live">Active system<strong><span class="dot"></span>Generation 42</strong></div>
+            </div>
+            <section class="feature">
+              <div class="featureTop">
+                <div>
+                  <div class="eyebrow"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-review"/></svg>1 pending change</div>
+                  <h2>Enable Jellyfin</h2>
+                </div>
+                <a class="btn primary" href="#review">Review changes<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+              </div>
+              <div class="routeMap">
+                <a class="endpoint" href="#caddy"><span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-globe"/></svg></span><span class="grow"><b>media.home.arpa</b><small>Private address</small></span></a>
+                <span class="path"></span>
+                <a class="endpoint" href="#caddy"><span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-cabinet"/></svg></span><span class="grow"><b>Caddy</b><small>HTTPS · 443</small></span></a>
+                <span class="path hot"></span>
+                <a class="endpoint hot" href="#jellyfin"><span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-play"/></svg></span><span class="grow"><b>Jellyfin</b><small>Local · 8096</small></span></a>
+              </div>
+              <nav class="track" aria-label="Deployment steps">
+                <a class="stage active" href="#review" aria-current="step"><i>1</i>Review</a>
+                <span class="stroke"></span><span class="stage" aria-disabled="true"><i>2</i>Validate</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Switch</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>4</i>Verify</span>
+              </nav>
+            </section>
+            <section class="settings">
+              <div class="spread">
+                <h2>Configuration</h2>
+                <a class="textBtn" href="#history"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-history"/></svg>History</a>
+              </div>
+              <a class="cfg" href="#system"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-sliders"/></svg></span><b>System</b><span class="value">New York</span><span class="tag amber">Override</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></a>
+              <a class="cfg" href="#services"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-services"/></svg></span><b>Services</b><span class="value">Caddy, Jellyfin</span><span class="tag accent">Draft</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></a>
+              <a class="cfg" href="#people"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-people"/></svg></span><b>People &amp; homes</b><span class="value">Mira, Owen</span><span class="pair"><span class="avatar">M</span><span class="avatar">O</span></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></a>
+            </section>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Overview with Nix -->
+    <section id="source" class="desk area-overview show-nix" aria-label="Overview with Nix">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+        </div>
+        <a class="btn nix" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Hide Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel overview">
+          <div class="inside">
+            <div class="hero flex">
+              <svg viewBox="0 0 64 64" class="rack" aria-hidden="true">
+              <path fill="var(--soft)" stroke="none" d="m1 44 32 15 30-15-30-15z"/>
+              <g transform="translate(0,12)">
+               <path fill="var(--soft)" d="m6 19 26-13 26 13v11L32 43 6 30z"/>
+               <path fill="var(--paper)" d="M6 19 32 6l26 13-26 13z"/>
+               <path fill="var(--line)" d="m32 32 26-13v11L32 43z"/>
+               <path d="M11 27l5 2.5M20 31.5l1 .5M37 34l14-7M37 37l14-7"/>
+               </g><g transform="translate(0,0)">
+               <path fill="var(--soft)" d="m6 19 26-13 26 13v11L32 43 6 30z"/>
+               <path fill="var(--paper)" d="M6 19 32 6l26 13-26 13z"/>
+               <path fill="var(--line)" d="m32 32 26-13v11L32 43z"/>
+               <path d="M11 27l5 2.5M20 31.5l1 .5M37 34l14-7M37 37l14-7"/>
+               </g>
+               <path stroke-width="2" d="m24 17 10 5M30 14l10 5M28 19l7-3.5"/>
+              </svg>
+              <div class="grow">
+                <h1>atlas</h1>
+                <div class="facts">NixOS · x86_64-linux</div>
+              </div>
+              <div class="live">Active system<strong><span class="dot"></span>Generation 42</strong></div>
+            </div>
+            <section class="feature">
+              <div class="featureTop">
+                <div>
+                  <div class="eyebrow"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-review"/></svg>1 pending change</div>
+                  <h2>Enable Jellyfin</h2>
+                </div>
+                <a class="btn primary" href="#review">Review changes<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+              </div>
+              <div class="routeMap">
+                <a class="endpoint" href="#caddy"><span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-globe"/></svg></span><span class="grow"><b>media.home.arpa</b><small>Private address</small></span></a>
+                <span class="path"></span>
+                <a class="endpoint" href="#caddy"><span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-cabinet"/></svg></span><span class="grow"><b>Caddy</b><small>HTTPS · 443</small></span></a>
+                <span class="path hot"></span>
+                <a class="endpoint hot" href="#jellyfin"><span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-play"/></svg></span><span class="grow"><b>Jellyfin</b><small>Local · 8096</small></span></a>
+              </div>
+              <nav class="track" aria-label="Deployment steps">
+                <a class="stage active" href="#review" aria-current="step"><i>1</i>Review</a>
+                <span class="stroke"></span><span class="stage" aria-disabled="true"><i>2</i>Validate</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Switch</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>4</i>Verify</span>
+              </nav>
+            </section>
+            <section class="settings">
+              <div class="spread">
+                <h2>Configuration</h2>
+                <a class="textBtn" href="#history"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-history"/></svg>History</a>
+              </div>
+              <a class="cfg" href="#system"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-sliders"/></svg></span><b>System</b><span class="value">New York</span><span class="tag amber">Override</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></a>
+              <a class="cfg" href="#services"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-services"/></svg></span><b>Services</b><span class="value">Caddy, Jellyfin</span><span class="tag accent">Draft</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></a>
+              <a class="cfg" href="#people"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-people"/></svg></span><b>People &amp; homes</b><span class="value">Mira, Owen</span><span class="pair"><span class="avatar">M</span><span class="avatar">O</span></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></a>
+            </section>
+          </div>
+        </section>
+        <aside class="nixPanel" aria-label="Nix inspector">
+          <div class="nixHead">
+            <div class="spread">
+              <h2 class="flex"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Nix inspector</h2>
+              <a class="xbtn" href="#overview" aria-label="Close Nix inspector"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-x"/></svg></a>
+            </div>
+            <select aria-label="Preview file" disabled>
+              <option value="0" selected>generated.nix</option>
+              <option value="1" >local.nix</option>
+              <option value="2" >flake.nix</option>
+              <option value="3" >haenix.json</option>
+            </select>
+            <div class="spread micro"><span class="flex"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-file"/></svg>Haenix managed</span><span>Read-only excerpt</span></div>
+          </div>
+          <div class="editor" tabindex="0" aria-label="machines/atlas/generated.nix">
+            <div class="code">
+              <div class="cline"><span class="ln">1</span><span>{ lib, ... }:</span></div>
+              <div class="cline"><span class="ln">2</span><span>{</span></div>
+              <div class="cline"><span class="ln">3</span><span>  networking.hostName = <span class="str">"atlas"</span>;</span></div>
+              <div class="cline"><span class="ln">4</span><span>  time.timeZone =</span></div>
+              <div class="cline"><span class="ln">5</span><span>    <span class="key">lib.mkDefault</span> <span class="str">"UTC"</span>;</span></div>
+              <div class="cline"><span class="ln">6</span><span>  services.caddy = {</span></div>
+              <div class="cline"><span class="ln">7</span><span>    enable = <span class="key">true</span>;</span></div>
+              <div class="cline"><span class="ln">8</span><span>    virtualHosts.<span class="str">"media.home.arpa"</span></span></div>
+              <div class="cline"><span class="ln">9</span><span>      .extraConfig = ''</span></div>
+              <div class="cline"><span class="ln">10</span><span>        tls internal</span></div>
+              <div class="cline"><span class="ln">11</span><span>        reverse_proxy 127.0.0.1:8096</span></div>
+              <div class="cline"><span class="ln">12</span><span>      '';</span></div>
+              <div class="cline"><span class="ln">13</span><span>  };</span></div>
+              <div class="cline lit"><span class="ln">14</span><span>  services.jellyfin = {</span></div>
+              <div class="cline lit"><span class="ln">15</span><span>    enable = <span class="key">true</span>;</span></div>
+              <div class="cline lit"><span class="ln">16</span><span>    openFirewall = <span class="key">false</span>;</span></div>
+              <div class="cline lit"><span class="ln">17</span><span>  };</span></div>
+              <div class="cline"><span class="ln">18</span><span>  home-manager.users.owen =</span></div>
+              <div class="cline"><span class="ln">19</span><span>    { pkgs, ... }: {</span></div>
+              <div class="cline"><span class="ln">20</span><span>      home.packages = [</span></div>
+              <div class="cline"><span class="ln">21</span><span>        pkgs.mpv</span></div>
+              <div class="cline"><span class="ln">22</span><span>      ];</span></div>
+              <div class="cline"><span class="ln">23</span><span>    };</span></div>
+              <div class="cline"><span class="ln">24</span><span><span class="muted">  # Other settings omitted</span></span></div>
+              <div class="cline"><span class="ln">25</span><span>}</span></div>
+            </div>
+          </div>
+          <div class="nixNotes stack compact">
+            <h3>Media service</h3>
+            <p>Jellyfin uses Caddy for HTTPS. Its own firewall port stays closed.</p>
+            <div class="flex">
+              <a class="textBtn" href="#jellyfin"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-sliders"/></svg>Jellyfin settings</a>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Setup · Project -->
+    <section id="setup" class="desk area-setup" aria-label="Setup · Project">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Project setup</span>
+        </div>
+        <a class="btn nix" href="#flake"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Project setup">
+              <a class="stage active" href="#setup" aria-current="step"><i>1</i>Project</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>2</i>Machine</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Services</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Start a project</h1>
+                <p>Explore a new project or inspect a sample flake.</p>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="flex wrap">
+                <a class="chip sel" href="#setup"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-plus"/></svg> New project</a>
+                <a class="chip" href="#import"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg> Existing flake</a>
+              </div>
+              <label class="field">Project name<span class="input">Home lab</span></label>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Example project</b>
+                  <p>Follow this guide using atlas and two sample accounts. The demonstration stays in this window.</p>
+                </div>
+              </div>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#machine">Continue<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Setup · Existing flake -->
+    <section id="import" class="desk area-setup" aria-label="Setup · Existing flake">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Project setup</span>
+        </div>
+        <a class="btn nix" href="#flake"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Project setup">
+              <a class="stage active" href="#setup" aria-current="step"><i>1</i>Project</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>2</i>Machine</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Services</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Start a project</h1>
+                <p>Explore a new project or inspect a sample flake.</p>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="flex wrap">
+                <a class="chip" href="#setup"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-plus"/></svg> New project</a>
+                <a class="chip sel" href="#import"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg> Existing flake</a>
+              </div>
+              <div class="block">
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg></span><span class="grow"><b>Home lab</b><small>~/home-lab/flake.nix</small></span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-lock"/></svg></span><span class="grow"><b>local.nix</b><small>Preserve all handwritten settings.</small></span></div>
+              </div>
+              <a class="textBtn" href="#flake"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Inspect flake</a>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#machine">Continue<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Inspect project imports -->
+    <section id="flake" class="desk area-setup show-nix" aria-label="Inspect project imports">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Project setup</span>
+        </div>
+        <a class="btn nix" href="#import"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Hide Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Project setup">
+              <a class="stage active" href="#setup" aria-current="step"><i>1</i>Project</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>2</i>Machine</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Services</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Start a project</h1>
+                <p>Explore a new project or inspect a sample flake.</p>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="flex wrap">
+                <a class="chip" href="#setup"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-plus"/></svg> New project</a>
+                <a class="chip sel" href="#import"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg> Existing flake</a>
+              </div>
+              <div class="block">
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg></span><span class="grow"><b>Home lab</b><small>~/home-lab/flake.nix</small></span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-lock"/></svg></span><span class="grow"><b>local.nix</b><small>Preserve all handwritten settings.</small></span></div>
+              </div>
+              <a class="textBtn" href="#flake"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Inspect flake</a>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#machine">Continue<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+        <aside class="nixPanel" aria-label="Nix inspector">
+          <div class="nixHead">
+            <div class="spread">
+              <h2 class="flex"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Nix inspector</h2>
+              <a class="xbtn" href="#import" aria-label="Close Nix inspector"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-x"/></svg></a>
+            </div>
+            <select aria-label="Preview file" disabled>
+              <option value="0" >generated.nix</option>
+              <option value="1" >local.nix</option>
+              <option value="2" selected>flake.nix</option>
+              <option value="3" >haenix.json</option>
+            </select>
+            <div class="spread micro"><span class="flex"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-lock"/></svg>User owned</span><span>Read-only excerpt</span></div>
+          </div>
+          <div class="editor" tabindex="0" aria-label="flake.nix">
+            <div class="code">
+              <div class="cline"><span class="ln">1</span><span><span class="muted"># Project excerpt</span></span></div>
+              <div class="cline"><span class="ln">2</span><span>nixosConfigurations.atlas =</span></div>
+              <div class="cline"><span class="ln">3</span><span>  nixpkgs.lib.nixosSystem {</span></div>
+              <div class="cline"><span class="ln">4</span><span>    system = <span class="str">"x86_64-linux"</span>;</span></div>
+              <div class="cline"><span class="ln">5</span><span>    modules = [</span></div>
+              <div class="cline lit"><span class="ln">6</span><span>      ./machines/atlas/generated.nix</span></div>
+              <div class="cline lit"><span class="ln">7</span><span>      ./machines/atlas/local.nix</span></div>
+              <div class="cline"><span class="ln">8</span><span>    ];</span></div>
+              <div class="cline"><span class="ln">9</span><span>  };</span></div>
+            </div>
+          </div>
+          <div class="nixNotes stack compact">
+            <h3>Machine imports</h3>
+            <p>This excerpt imports both modules. Nix priorities determine the effective values.</p>
+            <div class="flex">
+              <a class="textBtn" href="#time-zone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Generated Nix</a>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Setup · Machine -->
+    <section id="machine" class="desk area-setup" aria-label="Setup · Machine">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Project setup</span>
+        </div>
+        <a class="btn nix" href="#source"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Project setup">
+              <a class="stage done" href="#setup"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Project</a>
+              <span class="stroke checked"></span>
+              <a class="stage active" href="#machine" aria-current="step"><i>2</i>Machine</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Services</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Check your machine</h1>
+                <p>Confirm the example machine for the home lab.</p>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="form">
+                <label class="field">Machine name<span class="input">atlas</span></label>
+                <label class="field">Architecture<span class="input">x86_64-linux</span></label>
+              </div>
+              <label class="field">State version<span class="input">26.05</span></label>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Preserve the machine’s state version</b>
+                  <p>This setting controls compatibility defaults. Keep the existing version when upgrading NixOS.</p>
+                </div>
+              </div>
+              <a class="textBtn" href="#time-zone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Inspect settings</a>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#setup"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Back</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#choose-services">Continue<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Setup · Services -->
+    <section id="choose-services" class="desk area-setup" aria-label="Setup · Services">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Project setup</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Project setup">
+              <a class="stage done" href="#setup"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Project</a>
+              <span class="stroke checked"></span>
+              <a class="stage done" href="#machine"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Machine</a>
+              <span class="stroke checked"></span>
+              <a class="stage active" href="#choose-services" aria-current="step"><i>3</i>Services</a>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Choose services</h1>
+                <p>Choose what to include on atlas.</p>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="box stack">
+                <label class="switchline"><span class="grow"><b>Jellyfin</b><small>Run a media server on atlas.</small></span><input type="checkbox" role="switch" checked disabled></label>
+                <hr class="rule">
+                <label class="switchline"><span class="grow"><b>Private HTTPS through Caddy</b><small>Use media.home.arpa on the home network.</small></span><input type="checkbox" role="switch" checked disabled></label>
+              </div>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Review from the machine hub</b>
+                  <p>You can inspect the proposed files, then choose whether to validate and deploy.</p>
+                </div>
+              </div>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#machine"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Back</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#overview">Open atlas<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- System settings -->
+    <section id="system" class="desk area-system" aria-label="System settings">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">System</span>
+        </div>
+        <a class="btn nix" href="#time-zone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <div class="title">
+              <div>
+                <h1>System settings</h1>
+                <p>Machine identity and the clock used by atlas.</p>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="form">
+                <label class="field">Host name<span class="input">atlas</span></label>
+                <label class="field">State version<span class="input">26.05</span></label>
+              </div>
+              <label class="field">
+                Default time zone
+                <select disabled>
+                  <option selected>UTC</option>
+                  <option>Europe/Berlin</option>
+                  <option>Asia/Tokyo</option>
+                  <option>America/New_York</option>
+                </select>
+              </label>
+              <div class="notice warn">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-alert"/></svg>
+                <div class="grow">
+                  <b>Atlas would use New York</b>
+                  <p>Your <code>local.nix</code> sets <code>America/New_York</code>. That setting takes priority over the default.</p>
+                </div>
+              </div>
+              <a class="textBtn" href="#override"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>See the override</a>
+              <details>
+                <summary>Compare both definitions</summary>
+                <pre class="code"># generated.nix
+time.timeZone = lib.mkDefault "UTC";
+
+# local.nix · Handwritten
+time.timeZone = "America/New_York";</pre>
+              </details>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#review">Review changes<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Generated default -->
+    <section id="time-zone" class="desk area-system show-nix" aria-label="Generated default">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">System</span>
+        </div>
+        <a class="btn nix" href="#system"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Hide Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <div class="title">
+              <div>
+                <h1>System settings</h1>
+                <p>Machine identity and the clock used by atlas.</p>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="form">
+                <label class="field">Host name<span class="input">atlas</span></label>
+                <label class="field">State version<span class="input">26.05</span></label>
+              </div>
+              <label class="field">
+                Default time zone
+                <select disabled>
+                  <option selected>UTC</option>
+                  <option>Europe/Berlin</option>
+                  <option>Asia/Tokyo</option>
+                  <option>America/New_York</option>
+                </select>
+              </label>
+              <div class="notice warn">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-alert"/></svg>
+                <div class="grow">
+                  <b>Atlas would use New York</b>
+                  <p>Your <code>local.nix</code> sets <code>America/New_York</code>. That setting takes priority over the default.</p>
+                </div>
+              </div>
+              <a class="textBtn" href="#override"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>See the override</a>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#review">Review changes<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+        <aside class="nixPanel" aria-label="Nix inspector">
+          <div class="nixHead">
+            <div class="spread">
+              <h2 class="flex"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Nix inspector</h2>
+              <a class="xbtn" href="#system" aria-label="Close Nix inspector"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-x"/></svg></a>
+            </div>
+            <select aria-label="Preview file" disabled>
+              <option value="0" selected>generated.nix</option>
+              <option value="1" >local.nix</option>
+              <option value="2" >flake.nix</option>
+              <option value="3" >haenix.json</option>
+            </select>
+            <div class="spread micro"><span class="flex"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-file"/></svg>Haenix managed</span><span>Read-only excerpt</span></div>
+          </div>
+          <div class="editor" tabindex="0" aria-label="machines/atlas/generated.nix">
+            <div class="code">
+              <div class="cline"><span class="ln">1</span><span>{ lib, ... }:</span></div>
+              <div class="cline"><span class="ln">2</span><span>{</span></div>
+              <div class="cline"><span class="ln">3</span><span>  networking.hostName = <span class="str">"atlas"</span>;</span></div>
+              <div class="cline lit"><span class="ln">4</span><span>  time.timeZone =</span></div>
+              <div class="cline lit"><span class="ln">5</span><span>    <span class="key">lib.mkDefault</span> <span class="str">"UTC"</span>;</span></div>
+              <div class="cline"><span class="ln">6</span><span>  services.caddy = {</span></div>
+              <div class="cline"><span class="ln">7</span><span>    enable = <span class="key">true</span>;</span></div>
+              <div class="cline"><span class="ln">8</span><span>    virtualHosts.<span class="str">"media.home.arpa"</span></span></div>
+              <div class="cline"><span class="ln">9</span><span>      .extraConfig = ''</span></div>
+              <div class="cline"><span class="ln">10</span><span>        tls internal</span></div>
+              <div class="cline"><span class="ln">11</span><span>        reverse_proxy 127.0.0.1:8096</span></div>
+              <div class="cline"><span class="ln">12</span><span>      '';</span></div>
+              <div class="cline"><span class="ln">13</span><span>  };</span></div>
+              <div class="cline"><span class="ln">14</span><span>  services.jellyfin = {</span></div>
+              <div class="cline"><span class="ln">15</span><span>    enable = <span class="key">true</span>;</span></div>
+              <div class="cline"><span class="ln">16</span><span>    openFirewall = <span class="key">false</span>;</span></div>
+              <div class="cline"><span class="ln">17</span><span>  };</span></div>
+              <div class="cline"><span class="ln">18</span><span>  home-manager.users.owen =</span></div>
+              <div class="cline"><span class="ln">19</span><span>    { pkgs, ... }: {</span></div>
+              <div class="cline"><span class="ln">20</span><span>      home.packages = [</span></div>
+              <div class="cline"><span class="ln">21</span><span>        pkgs.mpv</span></div>
+              <div class="cline"><span class="ln">22</span><span>      ];</span></div>
+              <div class="cline"><span class="ln">23</span><span>    };</span></div>
+              <div class="cline"><span class="ln">24</span><span><span class="muted">  # Other settings omitted</span></span></div>
+              <div class="cline"><span class="ln">25</span><span>}</span></div>
+            </div>
+          </div>
+          <div class="nixNotes stack compact">
+            <h3>Time zone</h3>
+            <p>The generated value is a default. Your local module takes precedence.</p>
+            <div class="flex">
+              <a class="textBtn" href="#override"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-file"/></svg>Inspect local.nix</a>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Handwritten override -->
+    <section id="override" class="desk area-system show-nix" aria-label="Handwritten override">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">System</span>
+        </div>
+        <a class="btn nix" href="#system"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Hide Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <div class="title">
+              <div>
+                <h1>System settings</h1>
+                <p>Machine identity and the clock used by atlas.</p>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="form">
+                <label class="field">Host name<span class="input">atlas</span></label>
+                <label class="field">State version<span class="input">26.05</span></label>
+              </div>
+              <label class="field">
+                Default time zone
+                <select disabled>
+                  <option selected>UTC</option>
+                  <option>Europe/Berlin</option>
+                  <option>Asia/Tokyo</option>
+                  <option>America/New_York</option>
+                </select>
+              </label>
+              <div class="notice warn">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-alert"/></svg>
+                <div class="grow">
+                  <b>Atlas would use New York</b>
+                  <p>Your <code>local.nix</code> sets <code>America/New_York</code>. That setting takes priority over the default.</p>
+                </div>
+              </div>
+              <a class="textBtn" href="#override"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>See the override</a>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#review">Review changes<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+        <aside class="nixPanel" aria-label="Nix inspector">
+          <div class="nixHead">
+            <div class="spread">
+              <h2 class="flex"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Nix inspector</h2>
+              <a class="xbtn" href="#system" aria-label="Close Nix inspector"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-x"/></svg></a>
+            </div>
+            <select aria-label="Preview file" disabled>
+              <option value="0" >generated.nix</option>
+              <option value="1" selected>local.nix</option>
+              <option value="2" >flake.nix</option>
+              <option value="3" >haenix.json</option>
+            </select>
+            <div class="spread micro"><span class="flex"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-lock"/></svg>User owned</span><span>Read-only excerpt</span></div>
+          </div>
+          <div class="editor" tabindex="0" aria-label="machines/atlas/local.nix">
+            <div class="code">
+              <div class="cline"><span class="ln">1</span><span>{</span></div>
+              <div class="cline lit"><span class="ln">2</span><span>  time.timeZone = <span class="str">"America/New_York"</span>;</span></div>
+              <div class="cline"><span class="ln">3</span><span>}</span></div>
+            </div>
+          </div>
+          <div class="nixNotes stack compact">
+            <h3>Handwritten override</h3>
+            <p>This handwritten value overrides the generated default. Haenix preserves this file.</p>
+            <div class="flex">
+              <a class="textBtn" href="#time-zone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Generated Nix</a>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Services -->
+    <section id="services" class="desk area-services" aria-label="Services">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Services</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <div class="title">
+              <div>
+                <h1>Services</h1>
+                <p>Configure the web server and applications on atlas.</p>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="stack compact">
+                <div class="spread">
+                  <h2>Configured</h2>
+                </div>
+                <div class="block">
+                  <a class="line" href="#caddy"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-router"/></svg></span><span class="grow"><b>Caddy</b><small>HTTPS for media.home.arpa</small></span><span class="tag accent">Draft</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></a>
+                  <a class="line" href="#jellyfin"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-play"/></svg></span><span class="grow"><b>Jellyfin</b><small>Private media server</small></span><span class="tag accent">Draft</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></a>
+                </div>
+              </div>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Network access</b>
+                  <p>This example assumes HTTPS is restricted to the home network. Caddy forwards requests to Jellyfin on atlas.</p>
+                </div>
+              </div>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#review">Review changes<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Caddy route -->
+    <section id="caddy" class="desk area-services" aria-label="Caddy route">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Caddy</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <div class="title">
+              <div>
+                <h1>Caddy</h1>
+                <p>Review how clients reach the media server.</p>
+              </div>
+            </div>
+            <div class="stack">
+              <label class="field">Listen on<span class="input">HTTPS · 443</span></label>
+              <label class="check"><input type="checkbox" checked disabled><span>Route media.home.arpa to Jellyfin</span></label>
+              <label class="field">Destination<span class="input">127.0.0.1:8096</span></label>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Network assumptions</b>
+                  <p>This example assumes a LAN-only firewall rule, local DNS and clients that trust Caddy’s internal certificate authority. TLS alone does not limit access to your LAN.</p>
+                </div>
+              </div>
+              <a class="textBtn" href="#jellyfin"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-play"/></svg>Jellyfin settings</a>
+              <details>
+                <summary>Caddy configuration</summary>
+                <pre class="code">media.home.arpa {
+  tls internal
+  reverse_proxy 127.0.0.1:8096
+}</pre>
+              </details>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#services"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>All services</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#review">Review changes<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Jellyfin settings -->
+    <section id="jellyfin" class="desk area-services" aria-label="Jellyfin settings">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Jellyfin</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <div class="title">
+              <div>
+                <h1>Jellyfin</h1>
+                <p>Personal media server on atlas</p>
+              </div>
+              <span class="tag accent">Draft</span>
+            </div>
+            <div class="stack">
+              <div class="box stack">
+                <label class="switchline"><span class="grow"><b>Enable Jellyfin</b><small>Add the media service to your configuration.</small></span><input type="checkbox" role="switch" checked disabled></label>
+                <hr class="rule">
+                <label class="switchline"><span class="grow"><b>Use Caddy for HTTPS</b><small>Send private requests through the reverse proxy.</small></span><input type="checkbox" role="switch" checked disabled></label>
+              </div>
+              <div class="form">
+                <label class="field">Private address<span class="input">media.home.arpa</span></label>
+                <label class="field">Local destination<span class="input">127.0.0.1:8096</span></label>
+              </div>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Allow access on your home network</b>
+                  <p>This example assumes LAN-only access to Caddy. Jellyfin’s own port stays closed to incoming network traffic.</p>
+                </div>
+              </div>
+              <a class="textBtn" href="#caddy"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-router"/></svg>Inspect Caddy route</a>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#services"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>All services</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#review">Review changes<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Jellyfin with Nix -->
+    <section id="inspector" class="desk area-services show-nix" aria-label="Jellyfin with Nix">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Jellyfin</span>
+        </div>
+        <a class="btn nix" href="#jellyfin"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Hide Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <div class="title">
+              <div>
+                <h1>Jellyfin</h1>
+                <p>Personal media server on atlas</p>
+              </div>
+              <span class="tag accent">Draft</span>
+            </div>
+            <div class="stack">
+              <div class="box stack">
+                <label class="switchline"><span class="grow"><b>Enable Jellyfin</b><small>Add the media service to your configuration.</small></span><input type="checkbox" role="switch" checked disabled></label>
+                <hr class="rule">
+                <label class="switchline"><span class="grow"><b>Use Caddy for HTTPS</b><small>Send private requests through the reverse proxy.</small></span><input type="checkbox" role="switch" checked disabled></label>
+              </div>
+              <div class="form">
+                <label class="field">Private address<span class="input">media.home.arpa</span></label>
+                <label class="field">Local destination<span class="input">127.0.0.1:8096</span></label>
+              </div>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Allow access on your home network</b>
+                  <p>This example assumes LAN-only access to Caddy. Jellyfin’s own port stays closed to incoming network traffic.</p>
+                </div>
+              </div>
+              <a class="textBtn" href="#caddy"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-router"/></svg>Inspect Caddy route</a>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#services"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>All services</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#review">Review changes<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+        <aside class="nixPanel" aria-label="Nix inspector">
+          <div class="nixHead">
+            <div class="spread">
+              <h2 class="flex"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Nix inspector</h2>
+              <a class="xbtn" href="#jellyfin" aria-label="Close Nix inspector"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-x"/></svg></a>
+            </div>
+            <select aria-label="Preview file" disabled>
+              <option value="0" selected>generated.nix</option>
+              <option value="1" >local.nix</option>
+              <option value="2" >flake.nix</option>
+              <option value="3" >haenix.json</option>
+            </select>
+            <div class="spread micro"><span class="flex"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-file"/></svg>Haenix managed</span><span>Read-only excerpt</span></div>
+          </div>
+          <div class="editor" tabindex="0" aria-label="machines/atlas/generated.nix">
+            <div class="code">
+              <div class="cline"><span class="ln">1</span><span>{ lib, ... }:</span></div>
+              <div class="cline"><span class="ln">2</span><span>{</span></div>
+              <div class="cline"><span class="ln">3</span><span>  networking.hostName = <span class="str">"atlas"</span>;</span></div>
+              <div class="cline"><span class="ln">4</span><span>  time.timeZone =</span></div>
+              <div class="cline"><span class="ln">5</span><span>    <span class="key">lib.mkDefault</span> <span class="str">"UTC"</span>;</span></div>
+              <div class="cline"><span class="ln">6</span><span>  services.caddy = {</span></div>
+              <div class="cline"><span class="ln">7</span><span>    enable = <span class="key">true</span>;</span></div>
+              <div class="cline"><span class="ln">8</span><span>    virtualHosts.<span class="str">"media.home.arpa"</span></span></div>
+              <div class="cline"><span class="ln">9</span><span>      .extraConfig = ''</span></div>
+              <div class="cline"><span class="ln">10</span><span>        tls internal</span></div>
+              <div class="cline"><span class="ln">11</span><span>        reverse_proxy 127.0.0.1:8096</span></div>
+              <div class="cline"><span class="ln">12</span><span>      '';</span></div>
+              <div class="cline"><span class="ln">13</span><span>  };</span></div>
+              <div class="cline lit"><span class="ln">14</span><span>  services.jellyfin = {</span></div>
+              <div class="cline lit"><span class="ln">15</span><span>    enable = <span class="key">true</span>;</span></div>
+              <div class="cline lit"><span class="ln">16</span><span>    openFirewall = <span class="key">false</span>;</span></div>
+              <div class="cline lit"><span class="ln">17</span><span>  };</span></div>
+              <div class="cline"><span class="ln">18</span><span>  home-manager.users.owen =</span></div>
+              <div class="cline"><span class="ln">19</span><span>    { pkgs, ... }: {</span></div>
+              <div class="cline"><span class="ln">20</span><span>      home.packages = [</span></div>
+              <div class="cline"><span class="ln">21</span><span>        pkgs.mpv</span></div>
+              <div class="cline"><span class="ln">22</span><span>      ];</span></div>
+              <div class="cline"><span class="ln">23</span><span>    };</span></div>
+              <div class="cline"><span class="ln">24</span><span><span class="muted">  # Other settings omitted</span></span></div>
+              <div class="cline"><span class="ln">25</span><span>}</span></div>
+            </div>
+          </div>
+          <div class="nixNotes stack compact">
+            <h3>Media service</h3>
+            <p>Jellyfin uses Caddy for HTTPS. Its own firewall port stays closed.</p>
+            <div class="flex">
+              <a class="textBtn" href="#caddy"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-router"/></svg>Caddy settings</a>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- People · Mira -->
+    <section id="people" class="desk area-people" aria-label="People · Mira">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">People &amp; homes</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <div class="title">
+              <div>
+                <h1>People &amp; homes</h1>
+                <p>Choose a person to inspect their programs and permissions.</p>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="flex wrap">
+                <a class="chip sel" href="#people">Mira</a>
+                <a class="chip" href="#owen">Owen</a>
+              </div>
+              <div class="box stack compact">
+                <div class="spread wrap"><b>Mira</b><span class="tag">Admin</span></div>
+                <p class="small">Member of wheel. Can administer atlas.</p>
+                <hr class="rule">
+                <b>Home programs</b>
+                <div class="small">Git · Version control<br>Fish · Interactive shell</div>
+              </div>
+              <a class="textBtn" href="#owen"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-person"/></svg>Edit Owen’s programs</a>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#review">Review changes<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- People · Owen -->
+    <section id="owen" class="desk area-people" aria-label="People · Owen">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">People &amp; homes</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <div class="title">
+              <div>
+                <h1>People &amp; homes</h1>
+                <p>Choose a person to inspect their programs and permissions.</p>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="flex wrap">
+                <a class="chip" href="#people">Mira</a>
+                <a class="chip sel" href="#owen">Owen</a>
+              </div>
+              <div class="box stack compact">
+                <div class="spread wrap"><b>Owen</b><span class="tag">Standard</span></div>
+                <p class="small">Personal account. No administrator privileges.</p>
+                <hr class="rule">
+                <b>Home programs</b>
+                <div class="small">mpv · Media player</div>
+                <label class="check"><input type="checkbox" disabled><span>Install Git for Owen</span></label>
+              </div>
+              <p class="small">Changing Owen’s programs leaves Mira’s home unchanged.</p>
+              <details>
+                <summary>Home Manager preview</summary>
+                <pre class="code">home-manager.users.owen = { pkgs, ... }: {
+  home.packages = [ pkgs.mpv ];
+};</pre>
+              </details>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#review">Review changes<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Review summary -->
+    <section id="review" class="desk area-review" aria-label="Review summary">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Review</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Deployment steps">
+              <a class="stage active" href="#review" aria-current="step"><i>1</i>Review</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>2</i>Validate</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Switch</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>4</i>Verify</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Review changes</h1>
+                <p>atlas · 1 change across 3 files</p>
+              </div>
+              <span class="tag accent">Draft</span>
+            </div>
+            <div class="stack">
+              <div class="tabs">
+                <a class="tab sel" href="#review">Summary</a>
+                <a class="tab" href="#files">Files · 3</a>
+                <a class="tab" href="#diff">Nix diff</a>
+              </div>
+              <div class="block">
+                <a class="line" href="#jellyfin"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-play"/></svg></span><span class="grow"><b>Enable Jellyfin</b><small>Serve media.home.arpa through Caddy. No new firewall ports.</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></a>
+              </div>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Only project files would change</b>
+                  <p>Save settings, the generated module and the ownership record. Your local.nix, flake files and running machine stay as they are.</p>
+                </div>
+              </div>
+              <label class="check"><input type="checkbox" checked disabled><span>I reviewed the proposed file changes.</span></label>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#validate">Simulate file write<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- File ownership -->
+    <section id="files" class="desk area-review" aria-label="File ownership">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Review</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Deployment steps">
+              <a class="stage active" href="#review" aria-current="step"><i>1</i>Review</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>2</i>Validate</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Switch</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>4</i>Verify</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Review changes</h1>
+                <p>atlas · 1 change across 3 files</p>
+              </div>
+              <span class="tag accent">Draft</span>
+            </div>
+            <div class="stack">
+              <div class="tabs">
+                <a class="tab" href="#review">Summary</a>
+                <a class="tab sel" href="#files">Files · 3</a>
+                <a class="tab" href="#diff">Nix diff</a>
+              </div>
+              <div class="block">
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-file"/></svg></span><span class="grow"><b>haenix.json</b><small>Save your selected settings explicitly.</small></span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg></span><span class="grow"><b>machines/atlas/generated.nix</b><small>Regenerate the managed module.</small></span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-review"/></svg></span><span class="grow"><b>.haenix/ownership.json</b><small>Record the new hash for the generated file.</small></span></div>
+              </div>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Only project files would change</b>
+                  <p>Save settings, the generated module and the ownership record. Your local.nix, flake files and running machine stay as they are.</p>
+                </div>
+              </div>
+              <label class="check"><input type="checkbox" checked disabled><span>I reviewed the proposed file changes.</span></label>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#validate">Simulate file write<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Nix diff -->
+    <section id="diff" class="desk area-review" aria-label="Nix diff">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Review</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Deployment steps">
+              <a class="stage active" href="#review" aria-current="step"><i>1</i>Review</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>2</i>Validate</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Switch</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>4</i>Verify</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Review changes</h1>
+                <p>atlas · 1 change across 3 files</p>
+              </div>
+              <span class="tag accent">Draft</span>
+            </div>
+            <div class="stack">
+              <div class="tabs">
+                <a class="tab" href="#review">Summary</a>
+                <a class="tab" href="#files">Files · 3</a>
+                <a class="tab sel" href="#diff">Nix diff</a>
+              </div>
+              <div class="block">
+                <div class="line"><code>machines/atlas/generated.nix</code><span class="tag">Excerpt</span></div>
+                <pre class="code snippet"><span class="plus">+ services.jellyfin = {</span>
+<span class="plus">+   enable = true;</span>
+<span class="plus">+   openFirewall = false;</span>
+<span class="plus">+ };</span>
+<span class="plus">+ services.caddy.virtualHosts."media.home.arpa".extraConfig = ''</span>
+<span class="plus">+   tls internal</span>
+<span class="plus">+   reverse_proxy 127.0.0.1:8096</span>
+<span class="plus">+ '';</span></pre>
+              </div>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Only project files would change</b>
+                  <p>Save settings, the generated module and the ownership record. Your local.nix, flake files and running machine stay as they are.</p>
+                </div>
+              </div>
+              <label class="check"><input type="checkbox" checked disabled><span>I reviewed the proposed file changes.</span></label>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#validate">Simulate file write<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Evaluate configuration -->
+    <section id="validate" class="desk area-review saved" aria-label="Evaluate configuration">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Validate</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Deployment steps">
+              <a class="stage done" href="#review"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Review</a>
+              <span class="stroke checked"></span>
+              <a class="stage active" href="#validate" aria-current="step"><i>2</i>Validate</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Switch</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>4</i>Verify</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Validate atlas</h1>
+                <p>Evaluate the configuration, then build the system.</p>
+              </div>
+              <span class="tag accent">Files written</span>
+            </div>
+            <div class="stack">
+              <div class="block">
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-review"/></svg></span><span class="grow"><b>Reviewed files</b><small>Settings and generated Nix match the plan.</small></span><span class="tag green">Passed</span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-validate"/></svg></span><span class="grow"><b>Nix evaluation</b><small>Check types, options and module conflicts.</small></span><span class="tag accent">Ready</span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-box"/></svg></span><span class="grow"><b>System build</b><small>Prepare a new system without activating it.</small></span><span class="tag">Waiting</span></div>
+              </div>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Evaluation requires a trusted project</b>
+                  <p>This demo uses pinned inputs and shows an offline check.</p>
+                </div>
+              </div>
+              <a class="textBtn" href="#failed"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-alert"/></svg>Load a separate failure example</a>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#review"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Review files</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#evaluated">Simulate evaluation<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Build system -->
+    <section id="evaluated" class="desk area-review saved" aria-label="Build system">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Validate</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Deployment steps">
+              <a class="stage done" href="#review"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Review</a>
+              <span class="stroke checked"></span>
+              <a class="stage active" href="#validate" aria-current="step"><i>2</i>Validate</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Switch</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>4</i>Verify</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Validate atlas</h1>
+                <p>Evaluate the configuration, then build the system.</p>
+              </div>
+              <span class="tag accent">Evaluated</span>
+            </div>
+            <div class="stack">
+              <div class="block">
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-review"/></svg></span><span class="grow"><b>Reviewed files</b><small>Settings and generated Nix match the plan.</small></span><span class="tag green">Passed</span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-validate"/></svg></span><span class="grow"><b>Nix evaluation</b><small>Configuration accepted. The effective time zone is New York.</small></span><span class="tag green">Passed</span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-box"/></svg></span><span class="grow"><b>System build</b><small>Prepare a new system without activating it.</small></span><span class="tag accent">Ready</span></div>
+              </div>
+              <div class="notice ok">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg>
+                <div class="grow">
+                  <b>Evaluation passed</b>
+                  <p>A build can execute project code. This demo uses a simulated build.</p>
+                </div>
+              </div>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#review"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Review files</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#built">Simulate build<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Build complete -->
+    <section id="built" class="desk area-review saved" aria-label="Build complete">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Validate</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Deployment steps">
+              <a class="stage done" href="#review"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Review</a>
+              <span class="stroke checked"></span>
+              <a class="stage done" href="#validate" aria-current="step"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Validate</a>
+              <span class="stroke checked"></span>
+              <a class="stage" href="#switch"><i>3</i>Switch</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>4</i>Verify</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Validate atlas</h1>
+                <p>Evaluate the configuration, then build the system.</p>
+              </div>
+              <span class="tag green">Built</span>
+            </div>
+            <div class="stack">
+              <div class="block">
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-review"/></svg></span><span class="grow"><b>Reviewed files</b><small>Settings and generated Nix match the plan.</small></span><span class="tag green">Passed</span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-validate"/></svg></span><span class="grow"><b>Nix evaluation</b><small>Configuration accepted. The effective time zone is New York.</small></span><span class="tag green">Passed</span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-box"/></svg></span><span class="grow"><b>System build</b><small>The example system is ready.</small></span><span class="tag green">Passed</span></div>
+              </div>
+              <div class="notice ok">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg>
+                <div class="grow">
+                  <b>The example build passed</b>
+                  <p>Compare generations before approving a switch.</p>
+                </div>
+              </div>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#review"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Review files</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#switch">Review switch<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Confirm switch -->
+    <section id="switch" class="desk area-review saved" aria-label="Confirm switch">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Switch</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Deployment steps">
+              <a class="stage done" href="#review"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Review</a>
+              <span class="stroke checked"></span>
+              <a class="stage done" href="#validate"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Validate</a>
+              <span class="stroke checked"></span>
+              <a class="stage active" href="#switch" aria-current="step"><i>3</i>Switch</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>4</i>Verify</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Deploy to atlas</h1>
+                <p>Switch only after verifying the target and build.</p>
+              </div>
+              <span class="tag green">Built</span>
+            </div>
+            <div class="stack">
+              <div class="split">
+                <div class="box stack tight">
+                  <div class="eyebrow">Target</div>
+                  <h2>atlas</h2>
+                  <small>SSH · Private network</small>
+                </div>
+                <div class="box stack tight">
+                  <div class="eyebrow">Proposed switch</div>
+                  <h2>42 → 43</h2>
+                  <small>Build passed</small>
+                </div>
+              </div>
+              <div class="stack compact">
+                <div class="spread">
+                  <h2>System changes</h2>
+                </div>
+                <div class="block">
+                  <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-layers"/></svg></span><span class="grow"><b>Start Jellyfin · reload Caddy</b><small>Only the selected machine is in scope.</small></span></div>
+                  <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-history"/></svg></span><span class="grow"><b>Recovery point · 42</b><small>A system rollback leaves application data in place.</small></span></div>
+                </div>
+              </div>
+              <div class="notice warn">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-alert"/></svg>
+                <div class="grow">
+                  <b>This step would switch the running system</b>
+                  <p>The reviewed build is bound to atlas. Any change to the project or target requires a new review.</p>
+                </div>
+              </div>
+              <label class="check"><input type="checkbox" checked disabled><span>I approve the simulated switch to generation 43 on atlas.</span></label>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#validate"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Validation</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#verify">Simulate switch on atlas<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-switch"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Verify generation -->
+    <section id="verify" class="desk area-review saved" aria-label="Verify generation">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Verify</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Deployment steps">
+              <a class="stage done" href="#review"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Review</a>
+              <span class="stroke checked"></span>
+              <a class="stage done" href="#validate"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Validate</a>
+              <span class="stroke checked"></span>
+              <a class="stage done" href="#switch"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Switch</a>
+              <span class="stroke checked"></span>
+              <a class="stage active" href="#verify" aria-current="step"><i>4</i>Verify</a>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Verify atlas</h1>
+                <p>Generation 43 · Simulated health checks</p>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="block">
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-network"/></svg></span><span class="grow"><b>SSH access</b><small>Connect to the target machine.</small></span><span class="tag">Pending</span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-server"/></svg></span><span class="grow"><b>Active generation</b><small>Confirm that atlas reports generation 43.</small></span><span class="tag">Pending</span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-services"/></svg></span><span class="grow"><b>Services</b><small>Reach Jellyfin through Caddy.</small></span><span class="tag">Pending</span></div>
+              </div>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>The system has switched</b>
+                  <p>Run the checks to confirm that the new system responds. Generation 42 remains available in History.</p>
+                </div>
+              </div>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#history"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-history"/></svg>Recovery options</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#verified">Simulate checks<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-validate"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Checks passed -->
+    <section id="verified" class="desk area-review saved" aria-label="Checks passed">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Verify</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Deployment steps">
+              <a class="stage done" href="#review"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Review</a>
+              <span class="stroke checked"></span>
+              <a class="stage done" href="#validate"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Validate</a>
+              <span class="stroke checked"></span>
+              <a class="stage done" href="#switch"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Switch</a>
+              <span class="stroke checked"></span>
+              <a class="stage done" href="#verify" aria-current="step"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Verify</a>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Atlas is ready</h1>
+                <p>Generation 43 · Simulated health checks</p>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="block">
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-network"/></svg></span><span class="grow"><b>SSH access</b><small>Connect to the target machine.</small></span><span class="tag green">Passed</span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-server"/></svg></span><span class="grow"><b>Active generation</b><small>Confirm that atlas reports generation 43.</small></span><span class="tag green">Passed</span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-services"/></svg></span><span class="grow"><b>Services</b><small>Reach Jellyfin through Caddy.</small></span><span class="tag green">Passed</span></div>
+              </div>
+              <div class="notice ok">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg>
+                <div class="grow">
+                  <b>Checks passed</b>
+                  <p>You can return to the machine hub or inspect the recovery point in History.</p>
+                </div>
+              </div>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#history"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-history"/></svg>History &amp; rollback</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#overview">Back to atlas<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- History and rollback -->
+    <section id="history" class="desk area-history saved" aria-label="History and rollback">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">History</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <div class="title">
+              <div>
+                <h1>Generation history</h1>
+                <p>atlas · Simulated system snapshots</p>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="block">
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-server"/></svg></span><span class="grow"><b>Generation 43</b><small>Enable Jellyfin</small></span><span class="tag green">Active</span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-server"/></svg></span><span class="grow"><b>Generation 42</b><small>Caddy and two Home Manager profiles</small></span><span class="tag">Previous</span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-server"/></svg></span><span class="grow"><b>Generation 41</b><small>Base configuration</small></span><span class="tag">Previous</span></div>
+              </div>
+              <div class="notice warn">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-alert"/></svg>
+                <div class="grow">
+                  <b>Roll back atlas to generation 42</b>
+                  <p>This would restore the earlier system configuration. It would leave project files and application data as they are.</p>
+                </div>
+              </div>
+              <label class="check"><input type="checkbox" checked disabled><span>I approve restoring generation 42 on atlas.</span></label>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#restored">Simulate rollback<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-history"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Generation restored -->
+    <section id="restored" class="desk area-history saved" aria-label="Generation restored">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">History</span>
+        </div>
+        <a class="btn nix" href="#inspector" title="Open the Jellyfin inspector example"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <div class="title">
+              <div>
+                <h1>Generation history</h1>
+                <p>atlas · Simulated system snapshots</p>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="block">
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-server"/></svg></span><span class="grow"><b>Generation 43</b><small>Enable Jellyfin</small></span><span class="tag">Previous</span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-server"/></svg></span><span class="grow"><b>Generation 42</b><small>Caddy and two Home Manager profiles</small></span><span class="tag green">Active</span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-server"/></svg></span><span class="grow"><b>Generation 41</b><small>Base configuration</small></span><span class="tag">Previous</span></div>
+              </div>
+              <div class="notice ok">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg>
+                <div class="grow">
+                  <b>Generation 42 restored</b>
+                  <p>The example SSH and service checks passed. The project still contains your proposed settings.</p>
+                </div>
+              </div>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#overview">Restart demo<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-restart"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Conflicting definitions -->
+    <section id="failed" class="desk area-review saved" aria-label="Conflicting definitions">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Validate</span>
+        </div>
+        <a class="btn nix" href="#conflict"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Deployment steps">
+              <a class="stage done" href="#correction"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Review</a>
+              <span class="stroke checked"></span>
+              <a class="stage active" href="#failed" aria-current="step"><i>2</i>Validate</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Switch</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>4</i>Verify</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Evaluation failed</h1>
+                <p>Build and switch are blocked until the conflict is fixed.</p>
+              </div>
+              <span class="tag amber">Check failed</span>
+            </div>
+            <div class="stack">
+              <div class="notice warn">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-alert"/></svg>
+                <div class="grow">
+                  <b>Two files set different time zones</b>
+                  <p>In this example, both definitions have the same priority. Nix needs a single value before it can build the system.</p>
+                </div>
+              </div>
+              <details open>
+                <summary>Example diagnostic · time.timeZone</summary>
+                <pre class="code">machines/atlas/generated.nix:4
+  time.timeZone = "UTC";
+
+machines/atlas/local.nix:2
+  time.timeZone = "America/New_York";</pre>
+              </details>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Keep the handwritten choice</b>
+                  <p>Make UTC a default in the generated module. The handwritten setting will take priority. The corrected example returns to file review.</p>
+                </div>
+              </div>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#conflict-local"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Inspect local.nix</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#correction">Review corrected example<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Conflicting generated value -->
+    <section id="conflict" class="desk area-review show-nix saved" aria-label="Conflicting generated value">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Validate</span>
+        </div>
+        <a class="btn nix" href="#failed"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Hide Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Deployment steps">
+              <a class="stage done" href="#correction"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Review</a>
+              <span class="stroke checked"></span>
+              <a class="stage active" href="#failed" aria-current="step"><i>2</i>Validate</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Switch</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>4</i>Verify</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Evaluation failed</h1>
+                <p>Build and switch are blocked until the conflict is fixed.</p>
+              </div>
+              <span class="tag amber">Check failed</span>
+            </div>
+            <div class="stack">
+              <div class="notice warn">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-alert"/></svg>
+                <div class="grow">
+                  <b>Two files set different time zones</b>
+                  <p>In this example, both definitions have the same priority. Nix needs a single value before it can build the system.</p>
+                </div>
+              </div>
+              <details open>
+                <summary>Example diagnostic · time.timeZone</summary>
+                <pre class="code">machines/atlas/generated.nix:4
+  time.timeZone = "UTC";
+
+machines/atlas/local.nix:2
+  time.timeZone = "America/New_York";</pre>
+              </details>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Keep the handwritten choice</b>
+                  <p>Make UTC a default in the generated module. The handwritten setting will take priority. The corrected example returns to file review.</p>
+                </div>
+              </div>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#conflict-local"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Inspect local.nix</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#correction">Review corrected example<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+        <aside class="nixPanel" aria-label="Nix inspector">
+          <div class="nixHead">
+            <div class="spread">
+              <h2 class="flex"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Nix inspector</h2>
+              <a class="xbtn" href="#failed" aria-label="Close Nix inspector"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-x"/></svg></a>
+            </div>
+            <select aria-label="Preview file" disabled>
+              <option value="0" selected>generated.nix</option>
+              <option value="1" >local.nix</option>
+              <option value="2" >flake.nix</option>
+              <option value="3" >haenix.json</option>
+            </select>
+            <div class="spread micro"><span class="flex"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-file"/></svg>Haenix managed</span><span>Read-only excerpt</span></div>
+          </div>
+          <div class="editor" tabindex="0" aria-label="machines/atlas/generated.nix">
+            <div class="code">
+              <div class="cline"><span class="ln">1</span><span>{ lib, ... }:</span></div>
+              <div class="cline"><span class="ln">2</span><span>{</span></div>
+              <div class="cline"><span class="ln">3</span><span>  networking.hostName = <span class="str">"atlas"</span>;</span></div>
+              <div class="cline lit"><span class="ln">4</span><span>  time.timeZone =</span></div>
+              <div class="cline lit"><span class="ln">5</span><span>    <span class="str">"UTC"</span>;</span></div>
+              <div class="cline"><span class="ln">6</span><span>  services.caddy = {</span></div>
+              <div class="cline"><span class="ln">7</span><span>    enable = <span class="key">true</span>;</span></div>
+              <div class="cline"><span class="ln">8</span><span>  };</span></div>
+              <div class="cline"><span class="ln">9</span><span><span class="muted">  # Jellyfin is omitted</span></span></div>
+              <div class="cline"><span class="ln">10</span><span>  home-manager.users.owen =</span></div>
+              <div class="cline"><span class="ln">11</span><span>    { pkgs, ... }: {</span></div>
+              <div class="cline"><span class="ln">12</span><span>      home.packages = [</span></div>
+              <div class="cline"><span class="ln">13</span><span>        pkgs.mpv</span></div>
+              <div class="cline"><span class="ln">14</span><span>      ];</span></div>
+              <div class="cline"><span class="ln">15</span><span>    };</span></div>
+              <div class="cline"><span class="ln">16</span><span><span class="muted">  # Other settings omitted</span></span></div>
+              <div class="cline"><span class="ln">17</span><span>}</span></div>
+            </div>
+          </div>
+          <div class="nixNotes stack compact">
+            <h3>Time zone</h3>
+            <p>The generated and handwritten values have equal priority.</p>
+            <div class="flex">
+              <a class="textBtn" href="#conflict-local"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-file"/></svg>Inspect local.nix</a>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Conflicting user definition -->
+    <section id="conflict-local" class="desk area-review show-nix saved" aria-label="Conflicting user definition">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Validate</span>
+        </div>
+        <a class="btn nix" href="#failed"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Hide Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Deployment steps">
+              <a class="stage done" href="#correction"><i><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></i>Review</a>
+              <span class="stroke checked"></span>
+              <a class="stage active" href="#failed" aria-current="step"><i>2</i>Validate</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Switch</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>4</i>Verify</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Evaluation failed</h1>
+                <p>Build and switch are blocked until the conflict is fixed.</p>
+              </div>
+              <span class="tag amber">Check failed</span>
+            </div>
+            <div class="stack">
+              <div class="notice warn">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-alert"/></svg>
+                <div class="grow">
+                  <b>Two files set different time zones</b>
+                  <p>In this example, both definitions have the same priority. Nix needs a single value before it can build the system.</p>
+                </div>
+              </div>
+              <details open>
+                <summary>Example diagnostic · time.timeZone</summary>
+                <pre class="code">machines/atlas/generated.nix:4
+  time.timeZone = "UTC";
+
+machines/atlas/local.nix:2
+  time.timeZone = "America/New_York";</pre>
+              </details>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Keep the handwritten choice</b>
+                  <p>Make UTC a default in the generated module. The handwritten setting will take priority. The corrected example returns to file review.</p>
+                </div>
+              </div>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#conflict-local"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Inspect local.nix</a>
+              <div class="push"></div>
+              <a class="btn primary" href="#correction">Review corrected example<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></a>
+            </div>
+          </div>
+        </section>
+        <aside class="nixPanel" aria-label="Nix inspector">
+          <div class="nixHead">
+            <div class="spread">
+              <h2 class="flex"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Nix inspector</h2>
+              <a class="xbtn" href="#failed" aria-label="Close Nix inspector"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-x"/></svg></a>
+            </div>
+            <select aria-label="Preview file" disabled>
+              <option value="0" >generated.nix</option>
+              <option value="1" selected>local.nix</option>
+              <option value="2" >flake.nix</option>
+              <option value="3" >haenix.json</option>
+            </select>
+            <div class="spread micro"><span class="flex"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-lock"/></svg>User owned</span><span>Read-only excerpt</span></div>
+          </div>
+          <div class="editor" tabindex="0" aria-label="machines/atlas/local.nix">
+            <div class="code">
+              <div class="cline"><span class="ln">1</span><span>{</span></div>
+              <div class="cline lit"><span class="ln">2</span><span>  time.timeZone = <span class="str">"America/New_York"</span>;</span></div>
+              <div class="cline"><span class="ln">3</span><span>}</span></div>
+            </div>
+          </div>
+          <div class="nixNotes stack compact">
+            <h3>Handwritten override</h3>
+            <p>This assignment conflicts with the generated value.</p>
+            <div class="flex">
+              <a class="textBtn" href="#conflict"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Generated Nix</a>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Corrected diff -->
+    <section id="correction" class="desk area-review" aria-label="Corrected diff">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Review</span>
+        </div>
+        <a class="btn nix" href="#time-zone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Deployment steps">
+              <a class="stage active" href="#correction-summary" aria-current="step"><i>1</i>Review</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>2</i>Validate</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Switch</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>4</i>Verify</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Review changes</h1>
+                <p>atlas · 1 change across 2 files</p>
+              </div>
+              <span class="tag accent">Draft</span>
+            </div>
+            <div class="stack">
+              <div class="tabs">
+                <a class="tab" href="#correction-summary">Summary</a>
+                <a class="tab" href="#correction-files">Files · 2</a>
+                <a class="tab sel" href="#correction">Nix diff</a>
+              </div>
+              <div class="block">
+                <div class="line"><code>machines/atlas/generated.nix</code><span class="tag">Excerpt</span></div>
+                <pre class="code snippet"><span class="minus">− time.timeZone = "UTC";</span>
+<span class="plus">+ time.timeZone = lib.mkDefault "UTC";</span></pre>
+              </div>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Only project files would change</b>
+                  <p>Regenerate the module and update its ownership record. Your local.nix, flake files and running machine stay as they are.</p>
+                </div>
+              </div>
+              <label class="check"><input type="checkbox" disabled><span>I reviewed the proposed file changes.</span></label>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <span class="btn primary" aria-disabled="true">Simulate file write<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Review a corrected default -->
+    <section id="correction-summary" class="desk area-review" aria-label="Review a corrected default">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Review</span>
+        </div>
+        <a class="btn nix" href="#time-zone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Deployment steps">
+              <a class="stage active" href="#correction-summary" aria-current="step"><i>1</i>Review</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>2</i>Validate</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Switch</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>4</i>Verify</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Review changes</h1>
+                <p>atlas · 1 change across 2 files</p>
+              </div>
+              <span class="tag accent">Draft</span>
+            </div>
+            <div class="stack">
+              <div class="tabs">
+                <a class="tab sel" href="#correction-summary">Summary</a>
+                <a class="tab" href="#correction-files">Files · 2</a>
+                <a class="tab" href="#correction">Nix diff</a>
+              </div>
+              <div class="block">
+                <a class="line" href="#system"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-clock"/></svg></span><span class="grow"><b>Restore the time zone default</b><small>Keep the handwritten value by using lib.mkDefault.</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></a>
+              </div>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Only project files would change</b>
+                  <p>Regenerate the module and update its ownership record. Your local.nix, flake files and running machine stay as they are.</p>
+                </div>
+              </div>
+              <label class="check"><input type="checkbox" disabled><span>I reviewed the proposed file changes.</span></label>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <span class="btn primary" aria-disabled="true">Simulate file write<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Correction file ownership -->
+    <section id="correction-files" class="desk area-review" aria-label="Correction file ownership">
+      <div class="topbar">
+        <div class="crumb">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span>Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <a class="crumbLink" href="#overview"><strong>atlas</strong></a>
+          <span class="optional"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span><span class="optional">Review</span>
+        </div>
+        <a class="btn nix" href="#time-zone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</a>
+      </div>
+      <div class="work">
+        <section class="panel">
+          <div class="inside">
+            <nav class="track progress" aria-label="Deployment steps">
+              <a class="stage active" href="#correction-summary" aria-current="step"><i>1</i>Review</a>
+              <span class="stroke"></span><span class="stage" aria-disabled="true"><i>2</i>Validate</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>3</i>Switch</span><span class="stroke"></span><span class="stage" aria-disabled="true"><i>4</i>Verify</span>
+            </nav>
+            <div class="title">
+              <div>
+                <h1>Review changes</h1>
+                <p>atlas · 1 change across 2 files</p>
+              </div>
+              <span class="tag accent">Draft</span>
+            </div>
+            <div class="stack">
+              <div class="tabs">
+                <a class="tab" href="#correction-summary">Summary</a>
+                <a class="tab sel" href="#correction-files">Files · 2</a>
+                <a class="tab" href="#correction">Nix diff</a>
+              </div>
+              <div class="block">
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg></span><span class="grow"><b>machines/atlas/generated.nix</b><small>Regenerate the managed module.</small></span></div>
+                <div class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-review"/></svg></span><span class="grow"><b>.haenix/ownership.json</b><small>Record the new hash for the generated file.</small></span></div>
+              </div>
+              <div class="notice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-info"/></svg>
+                <div class="grow">
+                  <b>Only project files would change</b>
+                  <p>Regenerate the module and update its ownership record. Your local.nix, flake files and running machine stay as they are.</p>
+                </div>
+              </div>
+              <label class="check"><input type="checkbox" disabled><span>I reviewed the proposed file changes.</span></label>
+            </div>
+            <div class="footer">
+              <a class="textBtn" href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-prev"/></svg>Overview</a>
+              <div class="push"></div>
+              <span class="btn primary" aria-disabled="true">Simulate file write<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>
