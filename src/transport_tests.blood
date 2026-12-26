@@ -1,5 +1,17 @@
 namespace haenix.transport
 
+test "launcher privileges are explicit and independent from evaluation" {
+    let .Some(read) = permissions([]) else { assert false; return }
+    assert !read.plan && !read.writable && !read.admin && !read.trusted
+    assert permissions(["--allow-write"]) is .None
+    assert permissions(["--allow-plan", "--allow-admin"]) is .None
+    assert permissions(["--unknown"]) is .None
+    let .Some(write) = permissions(["--allow-write", "--allow-plan"]) else { assert false; return }
+    assert write.plan && write.writable && !write.admin && !write.trusted
+    let .Some(trust) = permissions(["--trust-evaluation"]) else { assert false; return }
+    assert trust.trusted && !trust.plan && !trust.writable
+}
+
 test "one bare read requires the exact origin, authority and session" {
     let host = "127.0.0.1:8080"
     let first = "POST /api/machines HTTP/1.1\r\n"
@@ -15,6 +27,15 @@ test "one bare read requires the exact origin, authority and session" {
     assert route("$preview$authority$auth$selection\r\n", host, token) == ""
     assert route("$preview$headers$selection\r\n", host, "other") == ""
     assert route("$first$headers$selection\r\n", host, token) == ""
+    for operation in ["setup", "review"] {
+        let line = "POST /api/$operation HTTP/1.1\r\n"
+        let field = "X-Haenix-$operation: {}\r\n"
+        assert route("$line$headers$field\r\n", host, token) == "$operation:{}"
+        assert route("$line$headers$field$selection\r\n", host, token) == ""
+        assert route("$line$headers$selection\r\n", host, token) == ""
+        assert route("$line$authority$origin$field\r\n", host, token) == ""
+        assert route("$line$authority$auth$field\r\n", host, token) == ""
+    }
     assert route("$first${headers}Content-Length: 0\r\n\r\n", host, token) == "machines"
     assert route("$first$headers\r\n", host, "other") == ""
     for invalid in [
@@ -39,14 +60,14 @@ test "project snapshot rejects missing, linked and oversized inputs" {
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = std.r#test.TempDir.path(tmp)
         let input = "$root/haenix.json"
-        assert try { snapshot(root, haenix.access.failure("denied"))?; false } catch { _ => true }
+        assert try { snapshot(root, haenix.access.failure("denied"), Permissions {})?; false } catch { _ => true }
         std.sys.Fs.symlink("other", input)?
         std.sys.write_text("$root/other", std.sys.Fs.read_text("tests/fixtures/homelab.json")?)?
-        assert try { snapshot(root, haenix.access.failure("denied"))?; false } catch { _ => true }
+        assert try { snapshot(root, haenix.access.failure("denied"), Permissions {})?; false } catch { _ => true }
         std.sys.Fs.remove(input)?
         let data = std.sys.Fs.read_text("$root/other")?
         data.push(std.text.repeat(" ", 1048576))
         std.sys.write_text(input, data)?
-        assert try { snapshot(root, haenix.access.failure("denied"))?; false } catch { _ => true }
+        assert try { snapshot(root, haenix.access.failure("denied"), Permissions {})?; false } catch { _ => true }
     }
 }

@@ -39,9 +39,9 @@ const snapshot = await answer.json();
 assert.deepEqual(snapshot, {
   version: 1, project: "project", machines: ["homelab"], branch: "",
   details: [{ name: "homelab", system: "x86_64-linux", people: 0, services: "None",
-    route: "", exposure: "", generated: "machines/homelab/generated.nix",
+    route: "", exposure: "", serviceId: "", generated: "machines/homelab/generated.nix",
     local: "machines/homelab/local.nix", managed: false }],
-  changes: null,
+  changes: null, writable: false, trusted: false, admin: false,
   manualFlake: false, reason: "Input preview only. No ownership manifest or flake.",
 });
 

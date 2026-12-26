@@ -2,17 +2,38 @@ namespace haenix.transport
 
 priv enum Invalid { Input }
 
+@derive(Copy)
+priv struct Permissions {
+    plan: bool = false, writable: bool = false, trusted: bool = false, admin: bool = false,
+}
+
+priv fn permissions(flags: Vec<str>) -> Option<Permissions> {
+    let p = Permissions {}
+    for flag in flags {
+        match flag {
+            "--allow-plan" => p.plan = true,
+            "--allow-write" => p.writable = true,
+            "--trust-evaluation" => p.trusted = true,
+            "--allow-admin" => p.admin = true,
+            _ => return .None,
+        }
+    }
+    if (p.writable && !p.plan) || (p.admin && !p.writable) { return .None }
+    .Some(p)
+}
+
 // Only display metadata crosses the boundary. Never serialize a Machine or Plan.
 @derive(std.Json)
 priv struct Summary {
     name: str, system: str, people: u64, services: str, route: str, exposure: str,
-    generated: str, local: str, managed: bool,
+    generated: str, local: str, managed: bool, serviceId: str = "",
 }
 
 @derive(std.Json)
 priv struct Workspace {
     version: u32, project: str, machines: Vec<str>, branch: str, details: Vec<Summary>,
     changes: Option<Vec<str>>, manualFlake: bool, reason: str,
+    writable: bool, trusted: bool, admin: bool,
 }
 
 priv fn summarize(machine: haenix.managed.Machine, entry: haenix.project.MachineInfo) -> Summary {
@@ -23,6 +44,7 @@ priv fn summarize(machine: haenix.managed.Machine, entry: haenix.project.Machine
     }
     // The validated renderer supports one Jellyfin instance with optional Caddy.
     for service in machine.services {
+        result.serviceId = service.id.clone()
         result.services = if service.route == "" { "Jellyfin" } else { "Caddy, Jellyfin" }
         result.route = service.route.clone()
         result.exposure = if service.exposure == "lan" { "LAN" } else { "Local" }
@@ -30,7 +52,7 @@ priv fn summarize(machine: haenix.managed.Machine, entry: haenix.project.Machine
     result
 }
 
-priv fn snapshot(root: str, plan: haenix.access.Response) -> str needs { std.sys.Fs } fails { std.sys.IoError, Invalid, std.Malformed } {
+priv fn snapshot(root: str, plan: haenix.access.Response, scope: Permissions) -> str needs { std.sys.Fs } fails { std.sys.IoError, Invalid, std.Malformed } {
     if root == "/" || std.sys.Fs.resolve(root)? != root { fail .Input }
     let bytes = std.sys.Fs.read_regular_bounded_nofollow("$root/haenix.json", 1048576)?
     let input = bytes.to_str()?
@@ -56,6 +78,7 @@ priv fn snapshot(root: str, plan: haenix.access.Response) -> str needs { std.sys
         branch: if view.detached { "Detached HEAD" } else { branch },
         changes: if plan.ok { .Some(plan.paths.clone()) } else { .None },
         manualFlake: plan.ok && plan.manual, reason: view.readOnlyReason ?? "",
+        writable: scope.writable, trusted: scope.trusted, admin: scope.admin,
     })
 }
 
@@ -75,15 +98,18 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.s
     let assets = std.sys.Env.arg(1) ?? ""
     let path = std.sys.Env.arg(2) ?? ""
     let port = std.num.parse_u16(std.sys.Env.arg(3) ?? "0") ?? 1
-    let scope = std.sys.Env.arg(4) ?? ""
-    if (port > 0 && port < 1024) || std.sys.Env.arg(5) is .Some { .. } ||
-        (scope != "" && scope != "--allow-plan") { fail .Input }
+    let flags: Vec<str> = []
+    for index in 4..8 {
+        if std.sys.Env.arg(index) is .Some(flag) { flags.push(flag.clone()) }
+    }
+    let .Some(scope) = permissions(flags) else { fail .Input }
+    if (port > 0 && port < 1024) || std.sys.Env.arg(8) is .Some { .. } { fail .Input }
     // The caller fixes the project and scope before the server receives requests.
     let result = haenix.access.execute(
-        haenix.access.Principal { root: root.clone(), can_plan: scope == "--allow-plan" },
+        haenix.access.Principal { root: root.clone(), can_plan: scope.plan },
         haenix.access.Request { root: root.clone(), operation: .Plan },
     )
-    let json = snapshot(root, result)?
+    let json = snapshot(root, result, scope)?
     let plan = std.json.encode(result)
     let input = std.sys.Fs.read_regular_bounded_nofollow("$root/haenix.json", 1048576)?.to_str()?
     let pages = load_assets(assets)?
@@ -128,7 +154,8 @@ priv fn route(raw: str, host: str, token: str) -> str {
     let origin = false
     let auth = false
     let length = false
-    let preview = ""
+    let payload = ""
+    let selector = ""
     for line in head.before.split("\r\n") {
         for i in 0..line.len {
             if line.byte(i) < 32 || line.byte(i) > 126 { return "" }
@@ -146,9 +173,10 @@ priv fn route(raw: str, host: str, token: str) -> str {
             if !(b >= 'a' && b <= 'z') && !(b >= '0' && b <= '9') && b != '-' { return "" }
         }
         let value = std.text.trim(pair.after)
-        if key == "x-haenix-preview" {
-            if preview != "" || value == "" || value.len > 4096 { return "" }
-            preview = value.clone()
+        if key.starts_with("x-haenix-") {
+            if payload != "" || value == "" || value.len > 4096 { return "" }
+            selector = key.clone()
+            payload = value.clone()
         } else if key == "host" {
             if seen_host || value != host { return "" }
             seen_host = true
@@ -164,8 +192,14 @@ priv fn route(raw: str, host: str, token: str) -> str {
         } else if key == "transfer-encoding" || key == "expect" { return "" }
     }
     if !seen_host { return "" }
-    if preview != "" {
-        if request == "POST /api/preview HTTP/1.1" && origin && auth { if preview.starts_with("{") { return preview } }
+    if payload != "" {
+        if !origin || !auth { return "" }
+        if selector == "x-haenix-machine" && request == "POST /api/operations HTTP/1.1" &&
+            haenix.render.valid_name(payload) { return "operations:$payload" }
+        if !payload.starts_with("{") { return "" }
+        if selector == "x-haenix-preview" && request == "POST /api/preview HTTP/1.1" { return payload }
+        if selector == "x-haenix-setup" && request == "POST /api/setup HTTP/1.1" { return "setup:$payload" }
+        if selector == "x-haenix-review" && request == "POST /api/review HTTP/1.1" { return "review:$payload" }
         return ""
     }
     if request == "POST /api/machines HTTP/1.1" && origin && auth { return "machines" }

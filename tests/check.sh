@@ -70,4 +70,5 @@ invalid inspect homelab extra
   BLOOD_CC="$HAENIX_WASM_CC" blood build --emit cdylib --target wasm32-unknown-unknown -o "$out/probe.wasm"
 )
 node tests/wasm.mjs "$out/probe.wasm"
+(cd web && blood test)
 echo "Haenix checks passed."

@@ -10,6 +10,7 @@ priv struct Request { machine: str, changes: Vec<Edit> }
 
 @derive(std.Json)
 priv struct Field {
+    kind: str = "",
     path: str, label: str, choices: Vec<str>, saved: str,
     defaultValue: Option<str> = .None, effective: Option<str> = .None,
     source: Option<str> = .None,
