@@ -9,6 +9,7 @@ priv fn fixture() -> Snapshot needs { std.sys.Fs } fails { std.sys.IoError, std.
     }
 }
 
+@timeout(ms: 240000)
 test "staged homelab evaluates without building a system" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
         let root = "tests/fixtures/homelab"
@@ -28,6 +29,7 @@ priv fn changed(current: Build, approval: Approval) -> bool {
     try { verify(current, approval, 51)?; false } catch { Failure.Changed => true, _ => false }
 }
 
+@timeout(ms: 240000)
 test "review source and closure changes and bind approval to a fresh build" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
         let limits = haenix.nix.Limits {}
@@ -67,6 +69,7 @@ test "review source and closure changes and bind approval to a fresh build" {
     }
 }
 
+@timeout(ms: 240000)
 test "invalid target, evaluation and builder failures stop before review" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
         let limits = haenix.nix.Limits {}

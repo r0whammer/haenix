@@ -14,7 +14,10 @@
 | [M5 · visual editing](wireframes/README.md) | Blood/Wasm controls, local HTTP adapter and Blood TUI | Edit a boolean, enum and nested option in a browser. Show source and Nix diagnostics. Preserve unsupported expressions. Verify keyboard use, authorization and identical CLI, MCP and UI plan digests. |
 | M6 · infrastructure | Provisioning, multi-host services and recovery | In an isolated lab add Forgejo, Vaultwarden, PostgreSQL, certificates, nightly backups and restore drills. Test interrupted rollouts and refused disk changes. Evaluate Immich, Nextcloud and Tailscale separately. |
 
-## Next pull requests
+## Integration status
 
-1. Support safe project opening and initial scaffolding in [#24](https://github.com/r0whammer/haenix/issues/24).
-2. Prototype the [schema experiment](research/clan.md) on both module systems and publish its unsupported-type list before building forms.
+[Opening and scaffolding](project-opening.md), [service rendering](services.md) and [Home Manager profiles](homes.md) are implemented in the native core. Opening is also available from the CLI. The [web workspace](web.md) lists machines through the [loopback API](transport.md). Its [draft state model](draft.md) still needs browser bindings and authorized writes.
+
+[Staged validation](validation.md), [target checks](targets.md) and [diagnostics](diagnostics.md) are native APIs. No switch, health check or rollback has been demonstrated on a running guest.
+
+Next, prototype [schema discovery](research/clan.md) on both module systems and publish unsupported types before building editing controls. Cover the remaining CLI and MCP operations with parity tests.

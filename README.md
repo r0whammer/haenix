@@ -4,7 +4,7 @@ Haenix is an early-stage project for creating, understanding, and deploying NixO
 
 ## Try the CLI
 
-The CLI can inspect selected settings in a trusted NixOS flake. It does not change your system configuration. Deployment, MCP, the TUI and the web interface are planned.
+Run `haenix open /absolute/path/to/project` to [read project metadata](docs/project-opening.md) without evaluating Nix. `haenix inspect MACHINE` evaluates selected settings in a trusted flake. Both commands are read-only. Deployment, MCP and the TUI are planned.
 
 Use Ubuntu x86-64 under WSL with Nix and the `nix-command` and `flakes` features enabled. Run these commands from the repository root in Bash. The first run downloads the locked tools. A checkout under your Linux home directory is faster than a Windows-mounted path.
 
@@ -36,7 +36,7 @@ The archive command primes the pinned inputs. Inspection evaluates offline and p
 
 ## First configuration milestone
 
-Generate a small homelab configuration, explain the changes, and verify it with Nix. Start with Caddy, a self-hosted service, and two users with different programs and permissions. Keep handwritten modules separate from generated files.
+The [v2 example](tests/fixtures/combined.json) combines [Caddy and Jellyfin](docs/services.md) with [two Home Manager profiles](docs/homes.md). The suite creates a disposable project, checks its pins and evaluates a clean clone with a handwritten override. See the [v2 input contract](docs/decisions/0025-managed-v2.md) for supported choices.
 
 The [Blood renderer](src/render.blood) accepts [versioned JSON](tests/fixtures/homelab.json) and produces a flake and managed machine modules in memory. Tests compare the output byte for byte with the [reference flake](tests/fixtures/homelab/flake.nix) and its managed module. The renderer leaves handwritten modules and lock files alone. There is no CLI command to write configurations yet.
 
@@ -46,9 +46,13 @@ Run `bash tests/reference.sh` with Bash, Git and flake-enabled Nix. It primes th
 
 The full suite also generates `edge-7` in a temporary project. It checks that a second plan is empty and a handwritten edit survives regeneration. It then clones only the flake, lock and native modules and evaluates them with Nix alone.
 
+## Try the read-only web workspace
+
+Run `nix develop -c bash scripts/web.sh "$PWD/tests/fixtures/v2"` from a Linux checkout. Follow the [private session instructions](docs/web.md) to list and select machines. Restart the launcher to reload project files. Run `nix develop -c bash tests/web.sh` separately for Chromium checks.
+
 ## Design
 
-- Use [Anomaly's Blood](https://github.com/anomalyco/blood) for a shared core, starting with the CLI and MCP. Explore Blood compiled to WebAssembly for the web interface, with minimal browser glue.
+- Use [Anomaly's Blood](https://github.com/anomalyco/blood) for a shared core, starting with the CLI and MCP. Compile Blood to WebAssembly for the web interface, with minimal browser glue.
 - Learn from [Clan](https://github.com/clan-lol/clan-core) and selectively reuse suitable components with attribution. Keep Haenix independent of Clan at runtime.
 - Produce portable, version-controlled Nix projects with pinned inputs. Keep secrets out of generated source and the Nix store.
 - Let people inspect the generated Nix, review a deployment plan, and choose when to apply it.
