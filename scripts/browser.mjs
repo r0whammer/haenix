@@ -21,7 +21,7 @@ try {
     field.value = key;
     field.form.requestSubmit();
   }, { url, key: readFileSync(0, "utf8") });
-  await page.locator("#workspace").waitFor();
+  await page.locator("#workspace:visible, #setup:visible").waitFor();
   console.log("Haenix connected. Close the workspace tab to stop the server.");
   if (process.env.HAENIX_BROWSER_SMOKE === "parity") {
     if (!await page.evaluate(readFileSync("tests/gui.js", "utf8"))) throw new Error();

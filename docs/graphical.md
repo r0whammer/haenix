@@ -2,6 +2,27 @@
 
 Use the locked shell on x86-64 Ubuntu with a graphical session or WSLg. Run from the Haenix checkout root. Replace the fixture with a trusted project directory to inspect your own machines.
 
+## Manual review
+
+In T3 Code, **Run web GUI** and **Run native GUI** open the same persistent Atlas project. **Try project setup** opens a separate folder in the desktop app. The equivalent Ubuntu commands run the locked shell for you.
+
+```bash
+bash scripts/review.sh browser
+bash scripts/review.sh desktop
+bash scripts/review.sh desktop setup
+```
+
+The first launch creates a sample in `$XDG_STATE_HOME/haenix/manual-review/atlas`, defaulting to `~/.local/state/haenix/manual-review/atlas`. The terminal prints the actual path. The setup guide uses the sibling `setup` directory. Both directories survive closing the app. New sessions reopen existing files without resetting them. Close one host before changing the same project in the other. Reopen to pick up external edits.
+
+1. Check the Caddy to Jellyfin route, then open **View Nix**. The machine uses evaluation-only hardware. No running generation is expected.
+2. Open **People & homes**, select Owen and turn off htop. Switch to Mira and check that her programs are unchanged.
+3. Choose **Review changes**, then **Review files**. Check the generated module and the managed input. Cancel to keep editing or choose **Accept and save** to update the sample.
+4. Reopen in the other host and check the saved setting. Try the setup shortcut to create your own evaluation machine.
+
+The shortcuts grant planning and reviewed file writes. They withhold administrator grants, Nix evaluation, builds and activation. To test with a fresh state directory without losing existing work, run `XDG_STATE_HOME=$(mktemp -d) bash scripts/review.sh desktop`. For the automated validation and disposable guest path, see the [workflow lab](workflow.md).
+
+Run `bash tests/manual-review.sh` in a graphical Ubuntu session to check both hosts with isolated state. It seeds Atlas once, adds a handwritten override in that disposable copy, verifies the override survives reopening, then opens the empty setup guide in each host.
+
 ## Native desktop
 
 ```bash

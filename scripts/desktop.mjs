@@ -50,9 +50,10 @@ app.connect("activate", () => {
       if (field.disabled || location.href !== url) return false;
       field.value = key;
       field.form.requestSubmit();
-      const workspace = document.getElementById("workspace");
-      for (let i = 0; workspace.hidden && i < 600; i++) await wait();
-      return !workspace.hidden && await (${check});
+      const connected = () => !document.getElementById("workspace").hidden ||
+        !document.getElementById("setup").hidden;
+      for (let i = 0; !connected() && i < 600; i++) await wait();
+      return connected() && await (${check});
     `, -1, args, null, null, null, (_, result) => {
       try {
         if (!view.call_async_javascript_function_finish(result).to_boolean()) return fail();

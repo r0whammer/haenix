@@ -48,6 +48,8 @@ The full suite also generates `edge-7` in a temporary project. It checks that a 
 
 ## Open a graphical workspace
 
+For a [writable manual review](docs/graphical.md#manual-review), run `bash scripts/review.sh desktop` or `bash scripts/review.sh browser` in Ubuntu. Both open the same private Atlas sample. Use `bash scripts/review.sh desktop setup` to try the new-project guide in a separate directory. The review shortcuts never switch a system.
+
 On graphical Ubuntu or WSLg, run either command from the checkout root.
 
 ```bash
