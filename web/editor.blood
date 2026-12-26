@@ -1,0 +1,32 @@
+namespace hub
+
+// Choices are opaque strings held by the host. Unknown saved values (including
+// unsupported expressions) must never turn into the first option by accident.
+// 0 = inspect only, 1 = checkbox, 2 = select.
+@export("editor_field")
+pub fn editor_field(count: u32, saved: u32, boolean_pair: u32) -> u32 {
+    if count < 2 || count > 256 || saved >= count { return 0 }
+    if count == 2 && boolean_pair == 1 { return 1 }
+    2
+}
+
+// Only changed, valid choices belong in the sparse preview request.
+// 0 = invalid, 1 = saved, 2 = pending.
+@export("editor_change")
+pub fn editor_change(count: u32, saved: u32, selected: u32) -> u32 {
+    if editor_field(count, saved, 0) == 0 || selected >= count { return 0 }
+    if selected == saved { return 1 }
+    2
+}
+
+// 0 = clean, 1 = draft, 2 = awaiting preview, 3 = reviewed, 4 = unavailable.
+// Events: 0 edit/cancel, 1 request, 2 response, 3 failure. A cancelled
+// request cannot complete. Host also checks identity across repeated requests.
+@export("editor_review")
+pub fn editor_review(state: u32, event: u32, pending: u32, has_diff: u32, has_digest: u32) -> u32 {
+    if pending == 0 { return 0 }
+    if event == 1 { return 2 }
+    if event == 0 || state != 2 { return 1 }
+    if event == 2 && has_diff == 1 && has_digest == 1 { return 3 }
+    4
+}

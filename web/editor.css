@@ -1,0 +1,47 @@
+#editor {
+  min-width: 0;
+  padding: clamp(16px, 3vw, 32px);
+  overflow-wrap: anywhere;
+}
+#editor > div, #editor .edit-row > div { min-width: 0 }
+#editor [role="status"] { margin: .5rem 0 1rem; color: var(--accent) }
+#editor .edit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, auto) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 0;
+  border-top: 1px solid var(--edge);
+}
+#editor code { display: block; font-size: .87rem; margin: 4px 0 }
+#editor .edit-row:has([data-pending]) label::after {
+  content: " · Edited";
+  color: var(--accent);
+  font-size: .87rem;
+}
+#editor select { width: auto; min-width: 0; margin: 0 }
+#editor input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  margin: 0;
+  justify-self: center;
+  accent-color: var(--accent);
+}
+#editor pre {
+  grid-column: 1 / -1;
+  margin: 8px 0;
+  padding: 16px;
+  white-space: pre-wrap;
+  background: var(--canvas);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+#editor .edit-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 }
+#editor .edit-actions button:first-child { color: var(--paper); background: var(--accent) }
+#editor button:disabled { cursor: default }
+@media (max-width: 900px) {
+  #editor .edit-row { grid-template-columns: minmax(0, 1fr) auto }
+  #editor .edit-row > div { grid-column: 1 / -1 }
+  #editor input[type="checkbox"] { justify-self: start }
+}
