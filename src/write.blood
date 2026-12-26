@@ -14,7 +14,11 @@ priv fn begin(root: str, approval: str) -> bool needs { std.sys.Fs } fails { Con
 }
 
 priv fn start(root: str, approval: str, initial: Option<str>) -> bool needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
-    let (plan, journal, _) = review(root, initial)?
+    start_for(root, approval, initial, .None)?
+}
+
+priv fn start_for(root: str, approval: str, proposal: Option<str>, baseline: Option<str>) -> bool needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    let (plan, journal, _) = plan_for(root, proposal, baseline)?
     if approval != plan.approval { fail .Stale }
     if plan.changes.len() == 0 { return false }
     std.sys.Fs.make_dir_all("$root/.haenix")?
@@ -25,11 +29,11 @@ priv fn start(root: str, approval: str, initial: Option<str>) -> bool needs { st
 priv enum Phase { Preflight, Publish, Verify }
 
 // Reconstruct the write set from trusted renderer paths, never from journal paths.
-priv fn finish(root: str, approval: str, initial: Option<str>) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+priv fn finish(root: str, approval: str, proposal: Option<str>, baseline: Option<str>) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
     let .Some(raw) = read(root, PENDING)? else { fail .Stale }
     if hash(raw) != approval { fail .Stale }
     let receipt = try { std.json.decode<Receipt>(raw)? } catch { _ => fail .Stale }
-    let input = initial.clone() ?? (read(root, "haenix.json")? ?? "")
+    let input = proposal.clone() ?? (read(root, "haenix.json")? ?? "")
     let files: Vec<haenix.render.File> = [
         haenix.render.File { path: "haenix.json", source: input.clone() },
         haenix.render.File { path: "flake.lock", source: pin_for(input)? },
@@ -39,6 +43,8 @@ priv fn finish(root: str, approval: str, initial: Option<str>) needs { std.sys.F
         receipt.guards[0].after != hash(input) {
         fail .Stale
     }
+    let prior = if proposal is .None { hash(input) } else { fingerprint(baseline) }
+    if receipt.guards[0].before != prior { fail .Stale }
 
     // Preflight the entire set before resuming. Publish ownership last, then verify.
     for phase in [Phase.Preflight, Phase.Publish, Phase.Verify] {
@@ -56,8 +62,9 @@ priv fn finish(root: str, approval: str, initial: Option<str>) needs { std.sys.F
                 std.sys.Fs.make_dir_all(dir)?
                 create(path, file.source)?
             } else {
-                if file.path != OWNER && !file.path.ends_with("/generated.nix") { fail .Ownership }
-                let staged = std.sys.AtomicFile.create(path, 420u32)?
+                let editing = file.path == "haenix.json" && baseline is .Some { .. }
+                if !editing && file.path != OWNER && !file.path.ends_with("/generated.nix") { fail .Ownership }
+                let staged = std.sys.AtomicFile.create(path, if editing { 384u32 } else { 420u32 })?
                 try {
                     std.sys.AtomicFile.write_all(staged, file.source)?
                     if fingerprint(read(root, file.path)?) != guard.before { fail .Stale }
@@ -76,12 +83,16 @@ priv fn finish(root: str, approval: str, initial: Option<str>) needs { std.sys.F
 }
 
 priv fn write(root: str, approval: str, recovering: bool, initial: Option<str>) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    publish(root, approval, recovering, initial, .None)?
+}
+
+priv fn publish(root: str, approval: str, recovering: bool, proposal: Option<str>, baseline: Option<str>) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
     check_root(root)?
     let dir = std.sys.Fs.open(root, .ReadNonBlockNoFollow)?
     defer std.sys.Fs.close_quiet(move dir)
     std.sys.Fs.lock(dir, .ExclusiveNonBlocking)?
-    if !recovering && !start(root, approval, initial)? { return }
-    finish(root, approval, initial)?
+    if !recovering && !start_for(root, approval, proposal, baseline)? { return }
+    finish(root, approval, proposal, baseline)?
 }
 
 pub fn apply(root: str, approval: str) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {

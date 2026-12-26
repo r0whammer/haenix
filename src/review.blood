@@ -1,0 +1,33 @@
+namespace haenix.project
+
+pub fn review_edit(root: str, original: str, proposed: str) -> Plan needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    let (plan, _, _) = plan_for(root, .Some(proposed.clone()), .Some(original.clone()))?
+    plan
+}
+
+pub fn save_edit(root: str, original: str, proposed: str, accepted: str, writable: bool) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    if !writable || accepted == "" { fail .Denied }
+    publish(root, accepted, false, .Some(proposed.clone()), .Some(original.clone()))?
+}
+
+pub fn resume_edit(root: str, original: str, proposed: str, accepted: str, writable: bool) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    if !writable || accepted == "" { fail .Denied }
+    publish(root, accepted, true, .Some(proposed.clone()), .Some(original.clone()))?
+}
+
+// Full replacement diff. Keep trailing newlines and empty files distinguishable.
+priv fn lines(source: str, prefix: str) -> str {
+    let result = ""
+    let parts = source.split("\n")
+    for i in 0..parts.len() {
+        if i + 1 == parts.len() && parts[i] == "" { break }
+        result.push("$prefix${parts[i]}\n")
+    }
+    if source != "" && !source.ends_with("\n") { result.push("\\ No newline at end of file\n") }
+    result
+}
+
+pub fn file_diff(change: Change) -> str {
+    let old = if change.prior_hash == "" { "/dev/null" } else { "a/${change.path}" }
+    "--- $old\n+++ b/${change.path}\n${lines(change.before, "-")}${lines(change.after, "+")}"
+}

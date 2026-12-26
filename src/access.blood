@@ -43,6 +43,7 @@ pub fn execute(principal: Principal, request: Request) -> Response needs { std.s
         haenix.project.Conflict.Ownership => failure("conflict"),
         haenix.project.Conflict.Pending => failure("conflict"),
         haenix.project.Conflict.Stale => failure("conflict"),
+        haenix.project.Conflict.Denied => failure("denied"),
         _ => failure("unreadable"),
     }
 }

@@ -18,9 +18,10 @@ priv struct Guard { path: str, before: str, after: str }
 @derive(std.Json)
 priv struct Receipt { version: u32, root: str, guards: Vec<Guard> }
 
+@derive(std.Json)
 pub struct Change { path: str, prior_hash: str, before: str, after: str }
 pub struct Plan { approval: str, changes: Vec<Change>, manual_flake: Option<str> }
-pub enum Conflict { UnsafePath, InvalidInput, Ownership, Pending, Stale }
+pub enum Conflict { UnsafePath, InvalidInput, Ownership, Pending, Stale, Denied }
 
 priv fn hash(text: str) -> str {
     std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(text).view_of()))
@@ -77,26 +78,35 @@ priv fn ownership(text: str) -> Manifest fails { Conflict } {
 }
 
 priv fn review(root: str, initial: Option<str>) -> (Plan, str, Manifest) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    plan_for(root, initial, .None)?
+}
+
+// Supplying a baseline distinguishes an edit from an initial scaffold.
+priv fn plan_for(root: str, proposal: Option<str>, baseline: Option<str>) -> (Plan, str, Manifest) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
     check_root(root)?
     if read(root, PENDING)? is .Some { .. } { fail .Pending }
     let current = read(root, "haenix.json")?
     let input = current.clone() ?? ""
-    if initial is .Some(proposal) {
+    if baseline is .Some(original) {
+        if current is .None || input != original { fail .Stale }
+        let .Ok(_) = haenix.managed.decode(original) else { fail .InvalidInput }
+    } else if proposal is .Some { .. } {
         if current is .Some { .. } || read(root, OWNER)? is .Some { .. } { fail .Ownership }
-        input = proposal.clone()
     }
+    if proposal is .Some(next) { input = next.clone() }
     let files = candidates(input)?
     let previous = read(root, OWNER)?
     let owned = ownership(previous ?? "{\"version\":1,\"files\":[]}")?
     let lock = fingerprint(read(root, "flake.lock")?)
     let guards: Vec<Guard> = []
     let changes: Vec<Change> = []
-    if initial is .Some { .. } {
-        changes.push(Change { path: "haenix.json", prior_hash: "", before: "", after: input.clone() })
+    if baseline is .Some { .. } && (owned.files.len() == 0 || lock == "") { fail .Ownership }
+    if fingerprint(current) != hash(input) {
+        changes.push(Change { path: "haenix.json", prior_hash: fingerprint(current), before: current.clone() ?? "", after: input.clone() })
     }
     guards.push(Guard { path: "haenix.json", before: fingerprint(current), after: hash(input) })
     // Only pin a flake we create. A handwritten flake can have unrelated inputs.
-    let pin = initial is .Some { .. } && lock == "" && read(root, "flake.nix")? is .None
+    let pin = baseline is .None && proposal is .Some { .. } && lock == "" && read(root, "flake.nix")? is .None
     let selected = if pin { pin_for(input)? } else { "" }
     if pin {
         changes.push(Change { path: "flake.lock", prior_hash: "", before: "", after: selected.clone() })
