@@ -8,7 +8,7 @@ Stop the launcher to revoke access. Restart to load changed project data.
 ## Startup and scope
 
 Build with `blood build haenix.transport.main -o "$out/server"` in the locked
-shell. The launcher supplies `server PROJECT ASSETS SESSION_FILE [PORT]`.
+shell. The launcher supplies `server PROJECT ASSETS SESSION_FILE [PORT [--allow-plan]]`.
 Use the canonical absolute project directory, a separate trusted asset
 directory and a new empty mode 0600 file in a private temporary directory
 outside the project and Nix store. The launcher owns cleanup. Omit the port
@@ -47,8 +47,9 @@ array aligned by machine name. Each entry contains architecture, service
 summary, proposed route and exposure, user count, managed status and relative
 module paths. The response excludes file contents, plan approvals, storage,
 user identities, credential references and arbitrary option text. Treat the
-project, branch and route names as private session data. Startup fails if
-the native preview fails. No target state or approved workflow is inferred.
+project, branch and route names as private session data. When the launcher
+omits `--allow-plan` or planning fails, `changes` is null and `manualFlake`
+is false. No target state or approved workflow is inferred.
 
 The adapter accepts one HTTP/1.1 request per connection with at most 8192
 header bytes. It rejects duplicate authority, origin, authorization or length

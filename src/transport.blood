@@ -12,7 +12,7 @@ priv struct Summary {
 @derive(std.Json)
 priv struct Workspace {
     version: u32, project: str, machines: Vec<str>, branch: str, details: Vec<Summary>,
-    changes: Vec<str>, manualFlake: bool, reason: str,
+    changes: Option<Vec<str>>, manualFlake: bool, reason: str,
 }
 
 priv fn summarize(machine: haenix.managed.Machine, entry: haenix.project.MachineInfo) -> Summary {
@@ -30,14 +30,13 @@ priv fn summarize(machine: haenix.managed.Machine, entry: haenix.project.Machine
     result
 }
 
-priv fn snapshot(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, Invalid, std.Malformed } {
+priv fn snapshot(root: str, plan: haenix.access.Response) -> str needs { std.sys.Fs } fails { std.sys.IoError, Invalid, std.Malformed } {
     if root == "/" || std.sys.Fs.resolve(root)? != root { fail .Input }
     let bytes = std.sys.Fs.read_regular_bounded_nofollow("$root/haenix.json", 1048576)?
     let input = bytes.to_str()?
     let .Ok(project) = haenix.managed.decode(input) else { fail .Input }
     let view = try { haenix.project.open(root)? } catch { _ => fail .Input }
     if view.machines.len() == 0 || project.machines.len() > 256 { fail .Input }
-    let plan = try { haenix.project.preview(root)? } catch { _ => fail .Input }
     let names: Vec<str> = []
     let details: Vec<Summary> = []
     for entry in view.machines {
@@ -50,14 +49,13 @@ priv fn snapshot(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoError,
         }
     }
     if names.len() != view.machines.len() { fail .Input }
-    let changes: Vec<str> = []
-    for change in plan.changes { changes.push(change.path.clone()) }
     let branch = view.branch ?? ""
     if branch.len > 255 || branch.contains("\n") || branch.contains("\r") { branch = "" }
     std.json.encode(Workspace {
         version: 1, project: std.path.file_name(root) ?? "", machines: names, details,
         branch: if view.detached { "Detached HEAD" } else { branch },
-        changes, manualFlake: plan.manual_flake is .Some { .. }, reason: view.readOnlyReason ?? "",
+        changes: if plan.ok { .Some(plan.paths.clone()) } else { .None },
+        manualFlake: plan.ok && plan.manual, reason: view.readOnlyReason ?? "",
     })
 }
 
@@ -80,12 +78,13 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.s
     let scope = std.sys.Env.arg(4) ?? ""
     if (port > 0 && port < 1024) || std.sys.Env.arg(5) is .Some { .. } ||
         (scope != "" && scope != "--allow-plan") { fail .Input }
-    let json = snapshot(root)?
     // The caller fixes the project and scope before the server receives requests.
-    let plan = std.json.encode(haenix.access.execute(
+    let result = haenix.access.execute(
         haenix.access.Principal { root: root.clone(), can_plan: scope == "--allow-plan" },
         haenix.access.Request { root: root.clone(), operation: .Plan },
-    ))
+    )
+    let json = snapshot(root, result)?
+    let plan = std.json.encode(result)
     let input = std.sys.Fs.read_regular_bounded_nofollow("$root/haenix.json", 1048576)?.to_str()?
     let pages = load_assets(assets)?
     let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(port), std.sys.ListenOptions { backlog: 16 })?

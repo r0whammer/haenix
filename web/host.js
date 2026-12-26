@@ -95,7 +95,7 @@ function validSummary(data) {
       [item.system, item.services, item.generated, item.local].every(label) &&
       [item.route, item.exposure].every(value => value === "" || label(value)) &&
       Number.isSafeInteger(item.people) && item.people >= 0 && typeof item.managed === "boolean") &&
-    Array.isArray(data.changes) && data.changes.length <= 514 && data.changes.every(label) &&
+    (data.changes === null || (Array.isArray(data.changes) && data.changes.length <= 514 && data.changes.every(label))) &&
     typeof data.manualFlake === "boolean" && typeof data.reason === "string" &&
     (data.reason === "" || label(data.reason)) && typeof data.branch === "string";
 }

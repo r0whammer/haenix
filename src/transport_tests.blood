@@ -39,14 +39,14 @@ test "project snapshot rejects missing, linked and oversized inputs" {
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = std.r#test.TempDir.path(tmp)
         let input = "$root/haenix.json"
-        assert try { snapshot(root)?; false } catch { _ => true }
+        assert try { snapshot(root, haenix.access.failure("denied"))?; false } catch { _ => true }
         std.sys.Fs.symlink("other", input)?
         std.sys.write_text("$root/other", std.sys.Fs.read_text("tests/fixtures/homelab.json")?)?
-        assert try { snapshot(root)?; false } catch { _ => true }
+        assert try { snapshot(root, haenix.access.failure("denied"))?; false } catch { _ => true }
         std.sys.Fs.remove(input)?
         let data = std.sys.Fs.read_text("$root/other")?
         data.push(std.text.repeat(" ", 1048576))
         std.sys.write_text(input, data)?
-        assert try { snapshot(root)?; false } catch { _ => true }
+        assert try { snapshot(root, haenix.access.failure("denied"))?; false } catch { _ => true }
     }
 }

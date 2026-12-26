@@ -8,6 +8,11 @@ a [v1](decisions/0002-managed-input.md) or [v2](decisions/0025-managed-v2.md) `h
 nix develop -c bash scripts/web.sh /absolute/path/to/project
 ```
 
+Use `nix develop -c bash scripts/web.sh /absolute/path/to/project 0 --allow-plan`
+to include pending project files and enable project review. The default
+session can inspect machines and [preview in-memory edits](editor.md)
+without obtaining a project plan. Neither session can write or switch.
+
 The locked development shell builds the native transport and a freestanding
 Blood/Wasm module. The first run downloads tools. The launcher packages just
 the server, runner and five local web assets in a private temporary directory.

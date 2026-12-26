@@ -41,7 +41,7 @@ assert.deepEqual(snapshot, {
   details: [{ name: "homelab", system: "x86_64-linux", people: 0, services: "None",
     route: "", exposure: "", generated: "machines/homelab/generated.nix",
     local: "machines/homelab/local.nix", managed: false }],
-  changes: ["machines/homelab/generated.nix", "machines/homelab/local.nix", "flake.nix", ".haenix/ownership.json"],
+  changes: null,
   manualFlake: false, reason: "Input preview only. No ownership manifest or flake.",
 });
 

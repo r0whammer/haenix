@@ -12,7 +12,7 @@ let previous;
 try {
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt === 2) copyFileSync("tests/fixtures/v2/haenix.json", tmp + "/Café/haenix.json");
-    const child = spawn("bash", [tmp + "/bundle/run", tmp + "/Café"]);
+    const child = spawn("bash", [tmp + "/bundle/run", tmp + "/Café", "0", "--allow-plan"]);
     const stopped = once(child, "exit");
     let log = "";
     for (const stream of [child.stdout, child.stderr]) stream.on("data", chunk => log += chunk);
@@ -76,6 +76,13 @@ try {
           ["#config [data-edit=services]", "services"]]) {
           await page.locator(selector).click();
           assert.deepEqual(await page.evaluate(() => window.selectionEvent), { machine: "homelab", section });
+          if (section === "people") {
+            await page.locator("#editor input[type=checkbox]").last().check();
+            await page.getByRole("button", { name: "Review changes", exact: true }).click();
+            await page.getByText("Review ready. No files written.").waitFor();
+            assert.match(await page.locator("#editor").innerText(), /programs.git.enable = true/);
+            await page.getByRole("button", { name: "Discard draft" }).click();
+          }
           await page.locator("#home").press("Enter");
         }
       } else {
