@@ -1,0 +1,109 @@
+namespace haenix.switching
+
+priv fn lab() -> haenix.target.Target {
+    haenix.target.Target {
+        name: "lab", system: "x86_64-linux", stateVersion: "25.11",
+        rootUuid: "8e201a23-47d6-4a7b-a0b0-761c9bf4c496", hardware: "hardware.nix",
+    }
+}
+
+priv fn fixture(mut s: Session, mut rt: haenix.operation.Runtime, remote: bool, synthetic: bool)
+    -> bool needs { std.sys.Clock } fails { haenix.validation.Failure } {
+    let identity = lab()
+    if synthetic { identity.hardware = "evaluation-tmpfs" }
+    let native = haenix.target.Review { digest: "review", drvPath: "/nix/store/test.drv" }
+    let after = haenix.validation.Build {
+        evaluation: haenix.activation.evaluation(identity, native), output: "new", closure: ["a", "b"],
+    }
+    let before = after.clone()
+    before.output = "old"
+    before.closure = ["a", "c"]
+    let review = haenix.operation.Review {
+        remote, previous: 4, proposed: 6, before, after,
+        change: haenix.health.Change {
+            before: haenix.health.Observation {
+                target: "lab", service: "lab.service", active: true, running: "old",
+                profile: haenix.health.Generation { link: "system-4-link", system: "old" },
+            },
+            candidate: haenix.health.Generation { link: "system-6-link", system: "new" },
+        },
+    }
+    let route: haenix.activation.Route = if remote { .Ssh } else { .Local }
+    let now = std.sys.Clock.now()
+    let permit = haenix.activation.authorize(review.after, route, now + 30000000000, now)?
+    prepare(mut s, mut rt.targets[0], 1, identity, native, review, permit)
+}
+
+priv fn request(digest: str) -> str {
+    std.json.encode(Request {
+        machine: "lab", action: if digest == "" { "status" } else { "approve" }, digest: digest.clone(),
+    })
+}
+
+priv fn exercise(remote: bool, outcome: str) needs { std.sys.Clock, std.sys.Clock.TestControl } fails { haenix.validation.Failure, std.json.Bad } {
+    let rt = haenix.operation.open(["lab"])
+    let s = Session {}
+    let status = request("")
+    assert response(mut s, mut rt, status).contains("denied")
+    assert response(mut s, mut rt, "{\"machine\":\"lab\",\"action\":\"status\",\"digest\":\"\",\"permit\":true}").contains("invalid")
+    assert !fixture(mut s, mut rt, remote, true)?
+    assert fixture(mut s, mut rt, remote, false)?
+    let review = s.entries[0].worker.review.clone()
+    let approval = request(s.entries[0].digest)
+    let old = haenix.operation.Probe.Live { live: review.change.before.clone(), available: [4] }
+    assert response(mut s, mut rt, approval).contains("stale")
+    assert transfer(mut s.entries[0], mut rt.targets[0], outcome != "transfer", old)
+    if outcome == "transfer" {
+        assert response(mut s, mut rt, status).contains("transferFailed")
+        assert response(mut s, mut rt, approval).contains("stale")
+        return
+    }
+    let screen = std.json.decode<Screen>(response(mut s, mut rt, status))?
+    assert screen.confirm && screen.previous == 4 && screen.proposed == 6
+    assert (screen.route == "SSH") == remote
+    assert !claim(mut s.entries[0], mut rt.targets[0], lab(), review.after, old)
+    assert response(mut s, mut rt, request("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")).contains("stale")
+    assert response(mut s, mut rt, approval).contains("queued")
+    assert response(mut s, mut rt, approval).contains("stale")
+    let fresh = review.after.clone()
+    let identity = lab()
+    if outcome == "drift" { fresh.closure.push("other") }
+    if outcome == "identity" { identity.rootUuid = "wrong" }
+    if outcome == "expiry" { std.sys.Clock.Test.advance(std.time.nanos(30000000000)) }
+    let dispatched = claim(mut s.entries[0], mut rt.targets[0], identity, fresh, old)
+    assert !claim(mut s.entries[0], mut rt.targets[0], lab(), review.after, old)
+    if outcome == "drift" || outcome == "identity" || outcome == "expiry" {
+        assert !dispatched && response(mut s, mut rt, status).contains("cancelled")
+        return
+    }
+    assert dispatched
+    assert !observe(mut s.entries[0], mut rt.targets[0], .Switch, .Unreachable, .Pending)
+    assert response(mut s, mut rt, status).contains("uncertain")
+    let live = review.change.before.clone()
+    live.profile = review.change.candidate.clone()
+    live.running = "new"
+    live.active = outcome == "healthy"
+    let next = haenix.operation.Probe.Live { live, available: [4, 6] }
+    assert observe(mut s.entries[0], mut rt.targets[0], .Switch, next, .Settled)
+    assert response(mut s, mut rt, status).contains("checks")
+    assert observe(mut s.entries[0], mut rt.targets[0], .Checks, next, .Settled)
+    let result = std.json.decode<Screen>(response(mut s, mut rt, status))?
+    if outcome == "healthy" {
+        assert result.code == "verified"
+        std.sys.Clock.Test.advance(std.time.nanos(5000000000))
+        assert response(mut s, mut rt, status).contains("unconfirmed")
+    } else {
+        assert result.recovery && result.observation.contains("inactive")
+        assert s.entries[0].worker.attempted is .Some { .. }
+    }
+}
+
+test "switch requires native identity, one confirmation, fresh dispatch and settled health on both routes" {
+    provide { std.sys.Clock.Test } {
+        for remote in [false, true] {
+            for outcome in ["healthy", "failed", "drift", "identity", "transfer", "expiry"] {
+                exercise(remote, outcome)?
+            }
+        }
+    }
+}

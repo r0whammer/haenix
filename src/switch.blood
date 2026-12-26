@@ -1,0 +1,82 @@
+namespace haenix.switching
+
+// Only the trusted lab driver supplies these values. No executor in the HTTP adapter.
+pub struct Session { entries: Vec<Entry> = [] }
+
+pub struct Entry {
+    worker: haenix.operation.Worker, identity: haenix.target.Target,
+    permit: haenix.activation.Permit, digest: str,
+    approved: bool = false, consumed: bool = false,
+}
+
+priv fn fingerprint(identity: haenix.target.Target, worker: haenix.operation.Worker,
+    permit: haenix.activation.Permit) -> str {
+    let s = worker.id.scope
+    let r = worker.review
+    let text = "haenix-switch-v1:${s.principal}:${s.project}:${s.target}:${s.snapshot}:${worker.id.serial}"
+    text.push(":${r.previous}:${r.proposed}:${permit.digest}:${std.json.encode(identity)}")
+    text.push(":${std.json.encode(r.before)}:${std.json.encode(r.change)}")
+    std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(text).view_of()))
+}
+
+pub fn prepare(mut session: Session, mut target: haenix.operation.Target, serial: u64,
+    identity: haenix.target.Target, native: haenix.target.Review, review: haenix.operation.Review,
+    permit: haenix.activation.Permit) -> bool needs { std.sys.Clock } {
+    if identity.name != target.name || native.digest == "" || native.drvPath == "" ||
+        permit.remote != review.remote || review.after.closure.len() == 0 ||
+        std.json.encode(review.after.evaluation) != std.json.encode(haenix.activation.evaluation(identity, native)) {
+        return false
+    }
+    try {
+        haenix.target.select(identity)?
+        haenix.activation.verify(review.after, permit, std.sys.Clock.now())?
+    } catch { _ => return false }
+    let .New { worker } = haenix.operation.start(mut target, serial, review) else { return false }
+    for stage in [haenix.history.Stage.Evaluate, haenix.history.Stage.Build] {
+        if !haenix.history.report(mut target.journal, worker.id, stage, .Completed) { return false }
+    }
+    let digest = fingerprint(identity, worker, permit)
+    let entry = Entry { worker, identity: identity.clone(), permit: permit.clone(), digest }
+    for i in 0..session.entries.len() {
+        if session.entries[i].identity.name == identity.name {
+            session.entries[i] = move entry
+            return true
+        }
+    }
+    session.entries.push(move entry)
+    true
+}
+
+pub fn transfer(mut entry: Entry, mut target: haenix.operation.Target, success: bool,
+    probe: haenix.operation.Probe) -> bool needs { std.sys.Clock } {
+    let update: haenix.history.Update = if success { .Completed } else { .Failed }
+    if entry.worker.id.scope != target.scope ||
+        !haenix.history.report(mut target.journal, entry.worker.id, .Transfer, update) { return false }
+    let stage: haenix.history.Stage = if success { .Switch } else { .Transfer }
+    let _ = haenix.operation.observe(mut target, mut entry.worker, stage, probe, .Settled)
+    true
+}
+
+// Consume the confirmation even on drift. Never retry an ambiguous handoff.
+pub fn claim(mut entry: Entry, mut target: haenix.operation.Target, identity: haenix.target.Target,
+    fresh: haenix.validation.Build, probe: haenix.operation.Probe) -> bool needs { std.sys.Clock } {
+    if !entry.approved || entry.consumed || entry.worker.id.scope != target.scope { return false }
+    entry.consumed = true
+    let auth = haenix.operation.Authorization { id: entry.worker.id, stage: .Switch, permit: entry.permit.clone() }
+    if target.name == identity.name && fingerprint(identity, entry.worker, entry.permit) == entry.digest &&
+        haenix.operation.dispatch(mut target, entry.worker, auth, fresh, probe, std.sys.Clock.now()) {
+        return true
+    }
+    let _ = haenix.history.cancel(mut target.journal, entry.worker.id.scope, entry.worker.id)
+    target.sample = .None
+    false
+}
+
+pub fn observe(mut entry: Entry, mut target: haenix.operation.Target, stage: haenix.history.Stage,
+    probe: haenix.operation.Probe, completion: haenix.operation.Completion) -> bool needs { std.sys.Clock } {
+    let advanced = haenix.operation.observe(mut target, mut entry.worker, stage, probe, completion)
+    if advanced && stage == .Checks && entry.worker.attempted is .Some { .. } {
+        let _ = haenix.operation.observe(mut target, mut entry.worker, .Rollback, probe, .Settled)
+    }
+    advanced
+}

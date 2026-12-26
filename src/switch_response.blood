@@ -1,0 +1,87 @@
+namespace haenix.switching
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct Request { machine: str, action: str, digest: str }
+
+@derive(std.Json)
+priv struct Screen {
+    code: str, machine: str, route: str, rootUuid: str, digest: str, seconds: u64 = 0,
+    previous: u64, proposed: u64, before: str, after: str, closure: u64,
+    added: u64, removed: u64, service: str, observation: str = "No current observation",
+    confirm: bool = false, recovery: bool = false,
+}
+
+priv fn screen(mut entry: Entry, target: haenix.operation.Target, req: Request) -> str needs { std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    let id = entry.worker.id
+    let r = entry.worker.review
+    let sample = haenix.history.Observation { id, stage: .Switch, state: .Stale }
+    if target.sample is .Some(last) && now >= target.sampled && now - target.sampled < 5000000000 {
+        sample = last.clone()
+    }
+    let .Some(view) = haenix.history.read(target.journal, target.scope, id, sample) else {
+        return "{\"code\":\"denied\"}"
+    }
+    let record = view.operation
+    let ui = Screen {
+        code: "waiting", machine: target.name.clone(), route: if r.remote { "SSH" } else { "Local" },
+        rootUuid: entry.identity.rootUuid.clone(), digest: entry.digest.clone(),
+        previous: r.previous, proposed: r.proposed, before: r.before.output.clone(), after: r.after.output.clone(),
+        closure: r.after.closure.len(), added: record.changes.added, removed: record.changes.removed,
+        service: r.change.before.service.clone(),
+    }
+    if view.target is .Unreachable { ui.observation = "Unreachable" }
+    if view.target is .Confirmed { generations } {
+        let health = match generations.health { .Passing => "active", .Failing => "inactive", .Unknown => "unknown" }
+        ui.observation = "Reachable · running generation ${generations.active} · service $health"
+    }
+    if now < entry.permit.expires { ui.seconds = (entry.permit.expires - now) / 1000000000 }
+    if record.outcome == .Cancelled { ui.code = "cancelled" }
+    else if record.stage == .Transfer {
+        ui.code = if record.outcome == .Failed { "transferFailed" } else { "transfer" }
+        ui.recovery = record.outcome == .Failed
+    } else if record.stage == .Switch {
+        if record.outcome == .Uncertain { ui.code = "uncertain"; ui.recovery = true }
+        else if now >= entry.permit.expires { ui.code = "expired" }
+        else if entry.approved { ui.code = "queued" }
+        else if view.actions.requestSwitch {
+            ui.confirm = true
+            ui.code = "review"
+        }
+    } else if record.stage == .Checks {
+        ui.code = "checks"
+        if record.outcome == .Healthy {
+            ui.code = "unconfirmed"
+            if view.target is .Confirmed { generations } && generations.active == r.proposed &&
+                generations.health == .Passing { ui.code = "verified" }
+        }
+    } else if record.stage == .Rollback { ui.code = "recovery"; ui.recovery = true }
+    if req.action == "approve" {
+        if !ui.confirm || req.digest != entry.digest { return "{\"code\":\"stale\"}" }
+        entry.approved = true
+        ui.confirm = false
+        ui.code = "queued"
+    }
+    std.json.encode(ui)
+}
+
+pub fn response(mut session: Session, mut runtime: haenix.operation.Runtime, raw: str) -> str needs { std.sys.Clock } {
+    let invalid = "{\"code\":\"invalid\"}"
+    if raw.len > 512 { return invalid }
+    let req = try { std.json.decode<Request>(raw)? } catch { _ => return invalid }
+    if !haenix.render.valid_name(req.machine) ||
+        !(req.action == "status" && req.digest == "" || req.action == "approve" && req.digest.len == 64) {
+        return invalid
+    }
+    for target in runtime.targets {
+        if target.name != req.machine || target.journal.records.len() == 0 { continue }
+        let current = target.journal.records[target.journal.records.len() - 1].id
+        for i in 0..session.entries.len() {
+            if session.entries[i].identity.name == req.machine && session.entries[i].worker.id == current {
+                return screen(mut session.entries[i], target, req)
+            }
+        }
+    }
+    "{\"code\":\"denied\"}"
+}
