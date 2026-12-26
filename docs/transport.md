@@ -8,7 +8,7 @@ Stop the launcher to revoke access. Restart to load changed project data.
 ## Startup and scope
 
 Build with `blood build haenix.transport.main -o "$out/server"` in the locked
-shell. The launcher supplies `server PROJECT ASSETS SESSION_FILE [PORT [--allow-plan]]`.
+shell. The launcher supplies `server PROJECT ASSETS SESSION_FILE [PORT [FLAGS...]]`.
 Use the canonical absolute project directory, a separate trusted asset
 directory and a new empty mode 0600 file in a private temporary directory
 outside the project and Nix store. The launcher owns cleanup. Omit the port
@@ -18,9 +18,7 @@ Startup reads up to 1 MiB of regular, non-symlink `haenix.json`, uses
 `haenix.project.open` and `haenix.project.preview` for managed projects and
 input previews, and freezes the project basename and up to 256 machine
 names with their display metadata. The asset allowlist is `index.html` at `/`, `app.css`, `host.js`,
-`app.wasm` and `mark.svg`, each at most 8 MiB. The request handler has only
-network and clock capabilities. It cannot reopen a project, evaluate Nix,
-write files, start processes or activate a configuration.
+`app.wasm` and `mark.svg`, each at most 8 MiB. The native handler checks the session's launcher permissions before project operations. The browser cannot select a different root, supply commands, build or activate a system.
 
 ## Request boundary
 
@@ -58,10 +56,15 @@ fields, transfer encoding, nonzero lengths and unknown routes. Denials return
 sharing, framing and referrers. CSP restricts scripts, Wasm and connections to
 the serving origin. No CORS permissions are granted.
 
-The same authorization checks apply to two more bodyless POSTs.
+The following bodyless POSTs require the same origin and session checks. Each accepts only its own payload header, limited to 4096 ASCII bytes. A session grants access to anyone holding its key on the trusted local host.
 
-- `/api/preview` accepts one `X-Haenix-Preview` header containing a machine name and an array of path and value changes encoded as JSON. The limit is 4096 ASCII bytes and 32 unique changes. The pure [editor](editor.md) compares generated modules in memory. It cannot evaluate Nix or inspect local overrides. Its source digest cannot authorize project writes.
-- `/api/plan` returns the [shared plan response](mcp.md) computed at startup. It returns a denial by default. Launch with `scripts/web.sh PROJECT 0 --allow-plan` to grant the session access to the file list and review digest. Restart to refresh the snapshot. No endpoint accepts a root, command or approval.
+- `/api/preview` accepts `X-Haenix-Preview` with the selected machine and up to 32 unique edits. The [editor](editor.md) renders proposed changes in memory. Only `--trust-evaluation` allows native Nix evaluation of saved values. Offline Nix is not a sandbox.
+- `/api/plan` takes no payload. Without `--allow-plan` it returns a denial. Otherwise it returns the [project plan](mcp.md) at snapshot time.
+- `/api/review` accepts `X-Haenix-Review` containing an action, typed edit request and approval. Review requires plan scope and returns full before and after content of changed files. Saving or resuming requires `--allow-plan --allow-write` and a matching digest. Account creation and role changes also require `--allow-admin`. A source preview digest cannot authorize file changes.
+- `/api/setup` accepts `X-Haenix-Setup` for [initial project setup](setup.md). The native planner verifies the selected directory and rechecks the accepted proposal before writing.
+- `/api/operations` accepts one authorized name in `X-Haenix-Machine`. Unobserved generations remain unavailable. The browser server starts without a deployment worker.
+
+Restart after external edits. Saving refreshes the snapshot. An interrupted edit can be resumed with the original draft and approval while the server retains them. Never treat a dropped response as proof that no files changed.
 
 ## Limits and verification
 

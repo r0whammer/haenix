@@ -1,0 +1,95 @@
+namespace haenix.transport
+
+priv struct Browser {
+    root: str, scope: Permissions,
+    runtime: haenix.operation.Runtime = haenix.operation.Runtime {},
+    input: str = "", json: str = "", plan: str = "", baseline: str = "",
+    reviewed: str = "", pending: str = "",
+}
+
+priv fn refresh(mut state: Browser) needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
+    let root = state.root.clone()
+    let scope = state.scope
+    let input = try {
+        std.sys.Fs.read_regular_bounded_nofollow("$root/haenix.json", 1048576)?.to_str()?
+    } catch {
+        std.sys.IoError { kind: .NotFound, .. } => "",
+        other => fail other,
+    }
+    let result = haenix.access.execute(
+        haenix.access.Principal { root: root.clone(), can_plan: scope.plan },
+        haenix.access.Request { root: root.clone(), operation: .Plan },
+    )
+    let json = ""
+    let baseline = ""
+    if input == "" {
+        let view = try { haenix.project.open(root)? } catch { _ => fail .Input }
+        if view.kind != "empty" && view.kind != "standalone" { fail .Input }
+        json = std.json.encode(Workspace {
+            version: 1, project: std.path.file_name(root) ?? "", machines: [], branch: "",
+            changes: .None, manualFlake: false, details: [], reason: view.readOnlyReason ?? "",
+            writable: scope.writable, admin: scope.admin, trusted: scope.trusted,
+        })
+    } else {
+        json = snapshot(root, result, scope)?
+        baseline = try { haenix.project.preview(root)?.approval } catch { _ => fail .Input }
+    }
+    let workspace = try { std.json.decode<Workspace>(json)? } catch { _ => fail .Input }
+    state.runtime = haenix.operation.open(workspace.machines)
+    state.input = input
+    state.baseline = baseline
+    state.json = json
+    state.plan = std.json.encode(result)
+    state.reviewed = ""
+    state.pending = ""
+}
+
+priv fn current(state: Browser) -> bool needs { std.sys.Fs } {
+    if state.input == "" { return false }
+    try { haenix.project.preview(state.root)?.approval == state.baseline } catch { _ => false }
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct FileRequest { action: str, request: str, approval: str }
+
+@derive(std.Json)
+priv struct Files {
+    code: str, writable: bool, approval: str, manual: bool, changes: Vec<haenix.project.Change>,
+}
+
+priv fn files(mut state: Browser, raw: str) -> str needs { std.sys.Fs } {
+    if !state.scope.plan { return "{\"code\":\"denied\"}" }
+    let req = try { std.json.decode<FileRequest>(raw)? } catch { _ => return "{\"code\":\"invalid\"}" }
+    let .Some(draft) = haenix.editor.prepare(state.input, req.request, state.scope.admin) else {
+        return "{\"code\":\"invalid\"}"
+    }
+    if req.action == "review" {
+        state.reviewed = ""
+        if !current(state) { return "{\"code\":\"stale\"}" }
+        let plan = try { haenix.project.review_edit(state.root, state.input, draft.proposed)? } catch {
+            _ => return "{\"code\":\"conflict\"}"
+        }
+        state.reviewed = plan.approval.clone()
+        return std.json.encode(Files { code: "ok", writable: state.scope.writable,
+            approval: plan.approval.clone(), manual: plan.manual_flake is .Some { .. }, changes: plan.changes.clone() })
+    }
+    if !state.scope.writable || req.approval == "" { return "{\"code\":\"denied\"}" }
+    try {
+        if req.action == "save" {
+            if state.reviewed != req.approval || !current(state) { return "{\"code\":\"stale\"}" }
+            state.reviewed = ""
+            state.pending = req.approval.clone()
+            haenix.project.save_edit(state.root, state.input, draft.proposed, req.approval, state.scope.writable)?
+        } else if req.action == "resume" && state.pending == req.approval {
+            haenix.project.resume_edit(state.root, state.input, draft.proposed, req.approval, state.scope.writable)?
+        } else { return "{\"code\":\"denied\"}" }
+    } catch {
+        haenix.project.Conflict.Stale => return "{\"code\":\"stale\"}",
+        haenix.project.Conflict.Pending => return "{\"code\":\"pending\"}",
+        haenix.project.Conflict.Ownership => return "{\"code\":\"conflict\"}",
+        _ => return "{\"code\":\"unavailable\"}",
+    }
+    try { refresh(mut state)? } catch { _ => return "{\"code\":\"unavailable\"}" }
+    "{\"code\":\"ok\"}"
+}

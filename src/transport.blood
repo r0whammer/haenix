@@ -93,7 +93,7 @@ priv fn session(path: str) -> str needs { std.sys.Random, std.sys.Fs } fails { s
     token
 }
 
-pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.sys.Random, std.sys.Clock } fails { std.sys.IoError, Invalid, std.os.Errno, std.Malformed } {
+pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.sys.Random, std.sys.Clock, std.sys.Process } fails { std.sys.IoError, Invalid, std.os.Errno, std.Malformed } {
     let root = std.sys.Env.arg(0) ?? ""
     let assets = std.sys.Env.arg(1) ?? ""
     let path = std.sys.Env.arg(2) ?? ""
@@ -104,14 +104,8 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.s
     }
     let .Some(scope) = permissions(flags) else { fail .Input }
     if (port > 0 && port < 1024) || std.sys.Env.arg(8) is .Some { .. } { fail .Input }
-    // The caller fixes the project and scope before the server receives requests.
-    let result = haenix.access.execute(
-        haenix.access.Principal { root: root.clone(), can_plan: scope.plan },
-        haenix.access.Request { root: root.clone(), operation: .Plan },
-    )
-    let json = snapshot(root, result, scope)?
-    let plan = std.json.encode(result)
-    let input = std.sys.Fs.read_regular_bounded_nofollow("$root/haenix.json", 1048576)?.to_str()?
+    let state = Browser { root: root.clone(), scope }
+    refresh(mut state)?
     let pages = load_assets(assets)?
     let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(port), std.sys.ListenOptions { backlog: 16 })?
     defer { std.sys.Net.close_quiet(move listener) }
@@ -121,7 +115,7 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.s
     while true {
         let client = std.sys.Net.accept(listener)?
         defer { std.sys.Net.close_quiet(move client) }
-        serve(client, host, token, pages, json, input, plan) ?? ()
+        serve(client, host, token, pages, mut state) ?? ()
     }
 }
 
@@ -216,8 +210,8 @@ priv fn respond(fd: std.os.Fd, status: str, mime: str, body: [u8]) needs { std.s
     std.sys.Net.send(fd, body)?
 }
 
-priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, json: str, input: str, plan: str)
-    needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state: Browser)
+    needs { std.sys.Net, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     std.sys.Net.set_nonblocking(fd, true)?
     let rx = std.bytes.Bytes.new()
     for _ in 0..250 {
@@ -233,13 +227,37 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, json: str
         if std.text.contains(raw, "\r\n\r\n") {
             let action = route(raw, host, token)
             if action.starts_with("{") {
-                if haenix.editor.preview(input, action) is .Some(result) {
-                    return respond(fd, "200 OK", "application/json", result)?
+                if !current(state) { return respond(fd, "409 Conflict", "text/plain", b"Stale")? }
+                let .Some(draft) = haenix.editor.prepare(state.input, action, state.scope.admin) else {
+                    return respond(fd, "400 Bad Request", "text/plain", b"Invalid preview")?
                 }
-                return respond(fd, "400 Bad Request", "text/plain", b"Invalid preview")?
+                let result = if state.scope.trusted {
+                    haenix.editor.enrich(state.root, draft.saved, draft.json)
+                } else { draft.json.clone() }
+                if !current(state) { return respond(fd, "409 Conflict", "text/plain", b"Stale")? }
+                return respond(fd, "200 OK", "application/json", result)?
             }
-            if action == "machines" { return respond(fd, "200 OK", "application/json", json)? }
-            if action == "plan" { return respond(fd, "200 OK", "application/json", plan)? }
+            if action.contains(":") {
+                let parts = std.text.split_once(action, ":") ?? return
+                if parts.before == "operations" {
+                    if haenix.operation.response(state.runtime, parts.after) is .Some(data) {
+                        return respond(fd, "200 OK", "application/json", data)?
+                    }
+                }
+                if parts.before == "setup" {
+                    let reply = haenix.setup.request(state.root, parts.after, state.scope.writable)
+                    if reply.starts_with("{\"saved\":true,") {
+                        try { refresh(mut state)? } catch { _ => return respond(fd, "409 Conflict", "text/plain", b"Reload")? }
+                    }
+                    return respond(fd, "200 OK", "application/json", reply)?
+                }
+                if parts.before == "review" {
+                    let reply = files(mut state, parts.after)
+                    return respond(fd, "200 OK", "application/json", reply)?
+                }
+            }
+            if action == "machines" { return respond(fd, "200 OK", "application/json", state.json)? }
+            if action == "plan" { return respond(fd, "200 OK", "application/json", state.plan)? }
             for page in pages {
                 if action == page.request { return respond(fd, "200 OK", page.mime, page.body.view_of())? }
             }

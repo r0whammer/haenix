@@ -1,0 +1,38 @@
+namespace haenix.transport
+
+test "file review binds browser scope, exact proposal and external changes" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let original = std.sys.Fs.read_text("tests/fixtures/v2/haenix.json")?
+        let setup = haenix.project.plan_initial(root, original, .Create)?
+        haenix.project.create_project(root, original, .Create, setup.approval)?
+        let state = Browser { root: root.clone(), scope: Permissions {} }
+        refresh(mut state)?
+        let request = FileRequest { action: "review", approval: "",
+            request: "{\"machine\":\"homelab\",\"changes\":[{\"path\":\"time.timeZone\",\"value\":\"Europe/Berlin\"}]}" }
+        assert files(mut state, std.json.encode(request)).contains("denied")
+        state.scope.plan = true
+        let plan = std.json.decode<Files>(files(mut state, std.json.encode(request)))?
+        assert plan.code == "ok" && !plan.writable && plan.changes.len() == 3
+        request.action = "save"
+        request.approval = plan.approval.clone()
+        assert files(mut state, std.json.encode(request)).contains("denied")
+        state.scope.writable = true
+        let local = "$root/machines/homelab/local.nix"
+        std.sys.write_text(local, "# manual\n{}\n")?
+        assert files(mut state, std.json.encode(request)).contains("stale")
+        refresh(mut state)?
+        assert files(mut state, std.json.encode(request)).contains("stale")
+        request.action = "review"
+        let fresh = std.json.decode<Files>(files(mut state, std.json.encode(request)))?
+        assert fresh.approval != plan.approval && fresh.writable
+        request.approval = fresh.approval.clone()
+        request.action = "save"
+        let other = std.text.replace(std.json.encode(request), "Europe/Berlin", "America/New_York")
+        assert files(mut state, other).contains("stale")
+        assert std.sys.Fs.read_text("$root/haenix.json")? == original
+        assert std.sys.Fs.read_text(local)? == "# manual\n{}\n"
+    }
+}
