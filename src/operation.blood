@@ -1,0 +1,95 @@
+namespace haenix.operation
+
+// One serialized owner per verified target. The browser gets only response().
+pub struct Target {
+    name: str, scope: haenix.history.Scope, journal: haenix.history.Journal,
+    sample: Option<haenix.history.Observation> = .None, sampled: u64 = 0,
+}
+
+pub struct Runtime { targets: Vec<Target> = [] }
+
+// Local handles are unique within the lifetime of this single-session server.
+pub fn open(names: Vec<str>) -> Runtime {
+    let runtime = Runtime {}
+    for name in names {
+        let target = runtime.targets.len() + 1
+        runtime.targets.push(Target {
+            name: name.clone(), journal: haenix.history.Journal { target },
+            scope: haenix.history.Scope { principal: 1, project: 1, target, snapshot: 1 },
+        })
+    }
+    runtime
+}
+
+@derive(std.Json)
+priv struct Entry {
+    id: str, previous: u64, proposed: u64, sources: u64, added: u64, removed: u64,
+    stage: str, percent: u32, outcome: str, health: str, next: Vec<str>,
+}
+
+@derive(std.Json)
+priv struct Feed {
+    version: u32 = 1, machine: str, state: str = "stale", active: Option<u64> = .None,
+    available: Vec<u64> = [], health: str = "Unknown", operations: Vec<Entry> = [],
+    step: u32 = 0, status: str = "No operations recorded",
+}
+
+priv fn health(h: haenix.history.Health) -> str {
+    match h { .Unknown => "Unknown", .Passing => "Passing", .Failing => "Failing" }
+}
+
+priv fn entry(view: haenix.history.View) -> Entry {
+    let r = view.operation
+    let s = r.id.scope
+    let next: Vec<str> = []
+    if view.actions.cancel { next.push("Cancel") }
+    if view.actions.reconcile { next.push("Reconcile") }
+    if view.actions.requestSwitch { next.push("Request switch") }
+    if view.actions.requestRollback { next.push("Request rollback") }
+    Entry {
+        id: "${s.principal}.${s.project}.${s.target}.${s.snapshot}.${r.id.serial}",
+        previous: r.previous, proposed: r.proposed, percent: r.percent,
+        sources: r.changes.sources, added: r.changes.added, removed: r.changes.removed,
+        health: health(r.health), next,
+        stage: match r.stage {
+            .Evaluate => "Evaluate", .Build => "Build", .Transfer => "Transfer",
+            .Switch => "Switch", .Checks => "Checks", .Rollback => "Rollback",
+        },
+        outcome: match r.outcome {
+            .Working => "Working", .AwaitingApproval => "Awaiting approval",
+            .Uncertain => "Uncertain", .Cancelled => "Cancelled", .Failed => "Failed",
+            .Healthy => "Healthy", .Restored => "Restored",
+        },
+    }
+}
+
+pub fn response(runtime: Runtime, machine: str) -> Option<str> needs { std.sys.Clock } {
+    for t in runtime.targets {
+        if machine == "" || t.name != machine { continue }
+        let feed = Feed { machine: machine.clone() }
+        let now = std.sys.Clock.now()
+        for r in haenix.history.list(t.journal, t.scope) {
+            let sample = haenix.history.Observation { id: r.id, stage: r.stage, state: .Stale }
+            if t.sample is .Some(last) {
+                if now >= t.sampled && now - t.sampled < 5000000000 { sample = last.clone() }
+            }
+            let .Some(view) = haenix.history.read(t.journal, t.scope, r.id, sample) else { return .None }
+            let row = entry(view)
+            feed.operations.push(row.clone())
+            if t.journal.records[t.journal.records.len() - 1].id != r.id { continue }
+            feed.status = "${row.stage} · ${row.outcome}"
+            feed.step = match r.stage {
+                .Evaluate | .Build | .Transfer => 2, .Switch | .Rollback => 3, .Checks => 4,
+            }
+            if view.target is .Unreachable { feed.state = "unreachable" }
+            if view.target is .Confirmed { generations } {
+                feed.state = "confirmed"
+                feed.active = .Some(generations.active)
+                feed.available = generations.available.clone()
+                feed.health = health(generations.health)
+            }
+        }
+        return .Some(std.json.encode(feed))
+    }
+    .None
+}

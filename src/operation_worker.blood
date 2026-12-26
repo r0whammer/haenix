@@ -1,0 +1,122 @@
+namespace haenix.operation
+
+// Trusted worker state lives separately from the read service and its journal.
+pub struct Review {
+    before: haenix.validation.Build, after: haenix.validation.Build,
+    change: haenix.health.Change, previous: u64, proposed: u64, remote: bool,
+}
+
+pub struct Worker {
+    id: haenix.history.Id, review: Review,
+    attempted: Option<haenix.health.Observation> = .None,
+}
+
+pub enum Start { New { worker: Worker }, Existing { id: haenix.history.Id }, Denied }
+
+pub fn start(mut t: Target, serial: u64, review: Review) -> Start {
+    let old = review.change.before
+    let candidate = review.change.candidate
+    if old.target != t.name || old.service == "" || !old.active ||
+        old.profile.link == "" || candidate.link == "" || candidate.link == old.profile.link ||
+        old.running == "" || old.running != old.profile.system || old.running != review.before.output ||
+        candidate.system == "" || candidate.system != review.after.output || candidate.system == old.running ||
+        review.before.evaluation.target != t.name || review.after.evaluation.target != t.name { return .Denied }
+    let delta = haenix.history.summarize(haenix.validation.changes(review.before, review.after))
+    let id = haenix.history.Id { scope: t.scope, serial }
+    for r in t.journal.records {
+        if r.id == id { return .Existing { id } }
+    }
+    let scope = t.scope.clone()
+    if haenix.history.begin(mut t.journal, scope, serial, review.previous, review.proposed, delta) is .None {
+        return .Denied
+    }
+    t.sample = .None
+    .New { worker: Worker { id, review: review.clone() } }
+}
+
+pub enum Probe {
+    Unreachable, Stale,
+    Live { live: haenix.health.Observation, available: Vec<u64> },
+}
+
+// A profile link alone does not establish the running generation.
+priv fn inspect(worker: Worker, probe: Probe) -> haenix.history.State {
+    if probe is .Unreachable { return .Unreachable }
+    let .Live { live, available } = probe else { return .Stale }
+    let review = worker.review
+    let old = review.change.before
+    if live.target != old.target || live.service != old.service || live.running != live.profile.system ||
+        available.len() > 256 { return .Stale }
+    let active = 0u64
+    if live.profile.link == old.profile.link && live.running == old.running { active = review.previous }
+    if live.profile.link == review.change.candidate.link && live.running == review.after.output { active = review.proposed }
+    let found = false
+    for n in available {
+        if n == 0 { return .Stale }
+        if n == active { found = true }
+    }
+    if !found { return .Stale }
+    .Confirmed { generations: haenix.history.Generations {
+        active, available: available.clone(), health: if live.active { .Passing } else { .Failing },
+    } }
+}
+
+pub struct Authorization {
+    id: haenix.history.Id, stage: haenix.history.Stage,
+    permit: haenix.activation.Permit,
+}
+
+// The caller obtains this authorization independently for each handoff.
+// Only true permits execution, including when the connection drops during I/O.
+pub fn dispatch(mut t: Target, worker: Worker, auth: Authorization,
+    fresh: haenix.validation.Build, probe: Probe, now: u64) -> bool {
+    if auth.id != worker.id || auth.permit.remote != worker.review.remote { return false }
+    let rollback = auth.stage == .Rollback
+    let expected = if rollback { worker.review.before } else { worker.review.after }
+    try {
+        haenix.activation.verify(expected, auth.permit, now)?
+    } catch { _ => return false }
+    let sample = haenix.history.Observation { id: worker.id, stage: auth.stage, state: inspect(worker, probe) }
+    if rollback {
+        let .Live { live, .. } = probe else { return false }
+        if haenix.health.assess(worker.review.change, live, .SystemOnly) != .Rollback { return false }
+    }
+    let generation = if rollback { worker.review.previous } else { worker.review.proposed }
+    let scope = t.scope.clone()
+    if !haenix.history.claim_activation(mut t.journal, scope, sample, auth.id, auth.stage,
+        generation, auth.permit, fresh, now) { return false }
+    t.sample = .None
+    true
+}
+
+pub enum Completion { Pending, Settled, RollbackSucceeded }
+
+// Report a fresh probe for the stage at which it was initiated. A pending
+// command cannot confirm the target or unlock another attempt.
+pub fn observe(mut t: Target, mut worker: Worker, stage: haenix.history.Stage,
+    probe: Probe, completion: Completion) -> bool needs { std.sys.Clock } {
+    if t.scope != worker.id.scope || t.journal.records.len() == 0 { return false }
+    let r = t.journal.records[t.journal.records.len() - 1]
+    if r.id != worker.id || stage != r.stage { return false }
+    let state = inspect(worker, probe)
+    let settled = !(completion is .Pending)
+    if !settled && state is .Confirmed { .. } { state = .Stale }
+    let sample = haenix.history.Observation { id: r.id, stage, state, settled }
+    if sample.state is .Confirmed { generations } && probe is .Live { live, .. } {
+        if stage == .Checks && haenix.health.assess(worker.review.change, live, .SystemOnly) == .Rollback {
+            worker.attempted = .Some(live.clone())
+        }
+        if stage == .Rollback && r.outcome == .Uncertain &&
+            generations.active == r.previous && live.active {
+            let .Some(attempted) = worker.attempted else { return false }
+            if haenix.health.verify(worker.review.change, attempted, completion is .RollbackSucceeded, live) != .Restored {
+                t.sample = .None
+                return false
+            }
+        }
+    }
+    let advanced = haenix.history.reconcile(mut t.journal, sample)
+    t.sample = .Some(sample)
+    t.sampled = std.sys.Clock.now()
+    advanced
+}

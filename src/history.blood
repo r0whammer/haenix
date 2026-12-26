@@ -136,8 +136,9 @@ priv fn actions(r: Record, state: State) -> Actions {
     if r.outcome != .AwaitingApproval { return Actions { reconcile: true } }
     let a = Actions { cancel: r.stage == .Switch }
     if state is .Confirmed { generations } {
-        a.requestSwitch = r.stage == .Switch && generations.active == r.previous
-        a.requestRollback = r.stage == .Rollback && generations.active == r.proposed && includes(generations, r.previous)
+        a.requestSwitch = r.stage == .Switch && generations.active == r.previous && generations.health == .Passing
+        a.requestRollback = r.stage == .Rollback && generations.active == r.proposed &&
+            generations.health == .Failing && includes(generations, r.previous)
     }
     a
 }
@@ -169,13 +170,25 @@ pub struct Grant { id: Id, stage: Stage, generation: u64, approval: haenix.valid
 // True is a one-shot dispatch decision. Mark uncertain BEFORE handing off to I/O.
 pub fn claim(mut j: Journal, scope: Scope, sample: Observation, grant: Grant,
     fresh: haenix.validation.Build, now: u64) -> bool {
-    if sample.settled || grant.id.scope != scope || !current(j, grant.id) { return false }
+    try { haenix.validation.verify(fresh, grant.approval, now)? } catch { _ => return false }
+    reserve(mut j, scope, sample, grant.id, grant.stage, grant.generation)
+}
+
+// The activation permit also binds the local/SSH route.
+pub fn claim_activation(mut j: Journal, scope: Scope, sample: Observation,
+    id: Id, stage: Stage, generation: u64, permit: haenix.activation.Permit,
+    fresh: haenix.validation.Build, now: u64) -> bool {
+    try { haenix.activation.verify(fresh, permit, now)? } catch { _ => return false }
+    reserve(mut j, scope, sample, id, stage, generation)
+}
+
+priv fn reserve(mut j: Journal, scope: Scope, sample: Observation, id: Id, stage: Stage, generation: u64) -> bool {
+    if sample.settled || id.scope != scope || !current(j, id) { return false }
     let i = j.records.len() - 1
     let r = j.records[i]
     let a = actions(r, observed(r, sample))
-    if grant.stage != r.stage || !((a.requestSwitch && grant.generation == r.proposed) ||
-        (a.requestRollback && grant.generation == r.previous)) { return false }
-    try { haenix.validation.verify(fresh, grant.approval, now)? } catch { _ => return false }
+    if stage != r.stage || !((a.requestSwitch && generation == r.proposed) ||
+        (a.requestRollback && generation == r.previous)) { return false }
     j.records[i].outcome = .Uncertain
     true
 }

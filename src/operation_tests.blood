@@ -1,0 +1,108 @@
+namespace haenix.operation
+
+priv fn fixture() -> Review {
+    let before = haenix.validation.Build {
+        evaluation: haenix.validation.Evaluation { target: "lab", sources: [], drv: "private-derivation" },
+        output: "old-output", closure: ["one", "two"],
+    }
+    let after = before.clone()
+    after.output = "new-output"
+    after.closure = ["two", "three"]
+    Review {
+        before, after, previous: 8, proposed: 9, remote: true,
+        change: haenix.health.Change {
+            before: haenix.health.Observation {
+                target: "lab", service: "test-unit", running: "old-output", active: true,
+                profile: haenix.health.Generation { link: "old", system: "old-output" },
+            },
+            candidate: haenix.health.Generation { link: "next", system: "new-output" },
+        },
+    }
+}
+
+priv fn candidate(healthy: bool) -> Probe {
+    let live = fixture().change.before.clone()
+    live.running = "new-output"
+    live.profile = fixture().change.candidate.clone()
+    live.active = healthy
+    .Live { live, available: [8, 9] }
+}
+
+test "operation feed scopes actual worker progress, denies unknown machines and expires observations" {
+    provide { std.sys.Clock.Test } {
+        let rt = open(["lab", "other"])
+        assert response(rt, "../lab") is .None
+        let .New { worker } = start(mut rt.targets[0], 1, fixture()) else { assert false; return }
+        assert start(mut rt.targets[0], 1, fixture()) is .Existing { .. }
+        let id = worker.id
+        assert haenix.history.report(mut rt.targets[0].journal, id, .Evaluate, .Progress { percent: 45 })
+        let old = Probe.Live { live: fixture().change.before.clone(), available: [8] }
+        assert !observe(mut rt.targets[0], mut worker, .Evaluate, old, .Settled)
+        let .Some(json) = response(rt, "lab") else { assert false; return }
+        assert !json.contains("private-derivation") && !json.contains("output") && !json.contains("test-unit")
+        let feed = std.json.decode<Feed>(json)?
+        assert feed.active == .Some(8) && feed.operations.len() == 1
+        assert feed.operations[0].percent == 45 && feed.operations[0].added == 1
+        let .Some(other) = response(rt, "other") else { assert false; return }
+        assert std.json.decode<Feed>(other)?.operations.len() == 0
+        std.sys.Clock.Test.advance(std.time.nanos(5000000000))
+        let .Some(stale) = response(rt, "lab") else { assert false; return }
+        assert std.json.decode<Feed>(stale)?.active is .None
+        rt.targets[0].scope.project = 2
+        let .Some(hidden) = response(rt, "lab") else { assert false; return }
+        assert std.json.decode<Feed>(hidden)?.operations.len() == 0
+        let otherScope = rt.targets[0].scope.clone()
+        assert !haenix.history.cancel(mut rt.targets[0].journal, otherScope, id)
+        assert haenix.history.cancel(mut rt.targets[0].journal, id.scope, id)
+        assert !haenix.history.report(mut rt.targets[0].journal, id, .Evaluate, .Completed)
+    }
+}
+
+test "operation worker loses contact during switch, reconnects and verifies one recovery" {
+    provide { std.sys.Clock.Test } { recovery()? }
+}
+
+priv fn recovery() needs { std.sys.Clock } fails { haenix.validation.Failure, std.json.Bad } {
+    let rt = open(["lab"])
+    let review = fixture()
+    let .New { worker } = start(mut rt.targets[0], 1, review) else { assert false; return }
+    let id = worker.id
+    for stage in [haenix.history.Stage.Evaluate, haenix.history.Stage.Build, haenix.history.Stage.Transfer] {
+        assert haenix.history.report(mut rt.targets[0].journal, id, stage, .Completed)
+    }
+    let old = Probe.Live { live: review.change.before.clone(), available: [8, 9] }
+    let auth = Authorization { id, stage: .Switch, permit: haenix.activation.authorize(review.after, .Ssh, 100, 10)? }
+    assert !dispatch(mut rt.targets[0], worker, auth, review.after, old, 100)
+    assert !dispatch(mut rt.targets[0], worker, auth, review.before, old, 50)
+    let unhealthy = review.change.before.clone()
+    unhealthy.active = false
+    assert !dispatch(mut rt.targets[0], worker, auth, review.after,
+        .Live { live: unhealthy, available: [8] }, 50)
+    assert dispatch(mut rt.targets[0], worker, auth, review.after, old, 50)
+    assert !observe(mut rt.targets[0], mut worker, .Switch, .Unreachable, .Pending)
+    let .Some(json) = response(rt, "lab") else { assert false; return }
+    assert !json.contains(auth.permit.digest)
+    let lost = std.json.decode<Feed>(json)?
+    assert lost.state == "unreachable" && lost.active is .None && lost.operations[0].outcome == "Uncertain"
+    assert !dispatch(mut rt.targets[0], worker, auth, review.after, old, 51)
+    assert start(mut rt.targets[0], 2, review) is .Denied
+    assert !observe(mut rt.targets[0], mut worker, .Switch, candidate(true), .Pending)
+    let partial = review.change.before.clone()
+    partial.profile = review.change.candidate.clone()
+    assert !observe(mut rt.targets[0], mut worker, .Switch, .Live { live: partial, available: [8, 9] }, .Settled)
+    let .Some(stale) = response(rt, "lab") else { assert false; return }
+    assert std.json.decode<Feed>(stale)?.active is .None
+    assert observe(mut rt.targets[0], mut worker, .Switch, candidate(true), .Settled)
+    assert !observe(mut rt.targets[0], mut worker, .Switch, old, .Settled)
+    assert observe(mut rt.targets[0], mut worker, .Checks, candidate(false), .Settled)
+    let undo = Authorization { id, stage: .Rollback, permit: haenix.activation.authorize(review.before, .Ssh, 110, 52)? }
+    assert !dispatch(mut rt.targets[0], worker, undo, review.before, candidate(true), 55)
+    assert dispatch(mut rt.targets[0], worker, undo, review.before, candidate(false), 55)
+    assert !dispatch(mut rt.targets[0], worker, undo, review.before, candidate(false), 55)
+    assert !observe(mut rt.targets[0], mut worker, .Rollback, old, .Settled)
+    assert observe(mut rt.targets[0], mut worker, .Rollback, old, .RollbackSucceeded)
+    let .Some(done) = response(rt, "lab") else { assert false; return }
+    let feed = std.json.decode<Feed>(done)?
+    assert feed.operations[0].outcome == "Restored" && feed.active == .Some(8)
+    assert feed.operations[0].id == lost.operations[0].id
+}
