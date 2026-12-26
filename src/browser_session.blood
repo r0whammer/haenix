@@ -3,6 +3,9 @@ namespace haenix.transport
 priv struct Browser {
     root: str, scope: Permissions,
     runtime: haenix.operation.Runtime = haenix.operation.Runtime {},
+    compute: haenix.compute.Runtime = haenix.compute.Runtime {},
+    switches: haenix.switching.Session = haenix.switching.Session {},
+    recovery: haenix.recovery.Runtime = haenix.recovery.Runtime {},
     input: str = "", json: str = "", plan: str = "", baseline: str = "",
     reviewed: str = "", pending: str = "",
 }
@@ -35,7 +38,13 @@ priv fn refresh(mut state: Browser) needs { std.sys.Fs } fails { Invalid, std.sy
         baseline = try { haenix.project.preview(root)?.approval } catch { _ => fail .Input }
     }
     let workspace = try { std.json.decode<Workspace>(json)? } catch { _ => fail .Input }
-    state.runtime = haenix.operation.open(workspace.machines)
+    // Setup can introduce targets. Subsequent typed edits preserve the inventory
+    // and must also preserve observations and in-flight operation identities.
+    if state.input == "" {
+        state.compute = haenix.compute.open(root, workspace.machines.clone(), scope.trusted,
+            scope.trusted, scope.build, scope.writable)
+        state.runtime = haenix.operation.open(workspace.machines)
+    }
     state.input = input
     state.baseline = baseline
     state.json = json

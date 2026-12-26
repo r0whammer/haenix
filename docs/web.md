@@ -25,6 +25,13 @@ On an empty directory, open **New project**. Select the evaluation machine and r
 
 Use `--trust-evaluation` separately to [inspect saved Nix values](editor-evaluation.md) on a trusted, store-safe project. Nix can copy source files into its store. Keep secrets outside the project. This switch does not grant permission to write.
 
+For [saved validation](compute.md), `--trust-evaluation` enables **Evaluate**.
+Add `--allow-build` to enable **Build** for eligible targets. This can consume
+substantial time and store space. The launcher rejects a build grant without
+evaluation trust. Neither flag grants project writes or activation. The
+[switch panel](switch.md) needs an independently authorized guest worker.
+The ordinary launcher starts without one.
+
 The locked development shell builds the native transport and a freestanding
 Blood/Wasm module. The first run downloads tools. The launcher packages just
 the server, runner and five local web assets in a private temporary directory.

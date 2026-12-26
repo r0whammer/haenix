@@ -18,14 +18,14 @@ Startup reads up to 1 MiB of regular, non-symlink `haenix.json`, uses
 `haenix.project.open` and `haenix.project.preview` for managed projects and
 input previews, and freezes the project basename and up to 256 machine
 names with their display metadata. The asset allowlist is `index.html` at `/`, `app.css`, `host.js`,
-`app.wasm` and `mark.svg`, each at most 8 MiB. The native handler checks the session's launcher permissions before project operations. The browser cannot select a different root, supply commands, build or activate a system.
+`app.wasm` and `mark.svg`, each at most 8 MiB. The native handler checks the session's launcher permissions before project operations. The browser cannot select a different root, supply commands or attach an executor.
 
 ## Request boundary
 
 The listener binds IPv4 loopback only. It prints the origin with a trailing
 slash to stdout. The file receives 32 OS-random bytes encoded as 64 hex
 characters. No cookie, URL parameter or command-line argument carries the key.
-The key authorizes reads for this server's lifetime. Closing a tab or clearing
+The key carries all launcher grants for this server's lifetime. Closing a tab or clearing
 the field does not revoke a copied key.
 
 All requests require exactly one Host matching `127.0.0.1:PORT`. Static GETs
@@ -63,6 +63,9 @@ The following bodyless POSTs require the same origin and session checks. Each ac
 - `/api/review` accepts `X-Haenix-Review` containing an action, typed edit request and approval. Review requires plan scope and returns full before and after content of changed files. Saving or resuming requires `--allow-plan --allow-write` and a matching digest. Account creation and role changes also require `--allow-admin`. A source preview digest cannot authorize file changes.
 - `/api/setup` accepts `X-Haenix-Setup` for [initial project setup](setup.md). The native planner verifies the selected directory and rechecks the accepted proposal before writing.
 - `/api/operations` accepts one authorized name in `X-Haenix-Machine`. Unobserved generations remain unavailable. The browser server starts without a deployment worker.
+- `/api/compute` uses `X-Haenix-Compute` for [saved validation](compute.md). Evaluation requires `--trust-evaluation`. Building also requires `--allow-build`. A managed correction requires write scope and its own review.
+- `/api/switch` accepts `X-Haenix-Switch` for [status or confirmation](switch.md). Confirmation alone cannot authorize or execute an activation.
+- `/api/recovery` accepts `X-Haenix-Recovery` for [recovery review](recovery.md). A rollback request needs separate worker authorization.
 
 Restart after external edits. Saving refreshes the snapshot. An interrupted edit can be resumed with the original draft and approval while the server retains them. Never treat a dropped response as proof that no files changed.
 

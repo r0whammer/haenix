@@ -216,7 +216,7 @@ priv fn respond(fd: std.os.Fd, status: str, mime: str, body: [u8]) needs { std.s
 }
 
 priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state: Browser)
-    needs { std.sys.Net, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    needs { std.sys.Net, std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
     std.sys.Net.set_nonblocking(fd, true)?
     let rx = std.bytes.Bytes.new()
     for _ in 0..250 {
@@ -246,6 +246,22 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
                 let parts = std.text.split_once(action, ":") ?? return
                 if parts.before == "operations" {
                     if haenix.operation.response(state.runtime, parts.after) is .Some(data) {
+                        return respond(fd, "200 OK", "application/json", data)?
+                    }
+                }
+                if parts.before == "compute" {
+                    let reply = haenix.compute.request(mut state.compute, parts.after)
+                    if reply == "{\"code\":\"saved\"}" {
+                        try { refresh(mut state)? } catch { _ => return respond(fd, "409 Conflict", "text/plain", b"Reload")? }
+                    }
+                    return respond(fd, "200 OK", "application/json", reply)?
+                }
+                if parts.before == "switch" {
+                    let reply = haenix.switching.response(mut state.switches, mut state.runtime, parts.after)
+                    return respond(fd, "200 OK", "application/json", reply)?
+                }
+                if parts.before == "recovery" {
+                    if haenix.recovery.request(mut state.recovery, state.runtime, parts.after) is .Some(data) {
                         return respond(fd, "200 OK", "application/json", data)?
                     }
                 }
