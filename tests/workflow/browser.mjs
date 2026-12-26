@@ -124,15 +124,22 @@ async function project() {
   const before = snapshot();
   ["input","module","owner"].forEach((path,i) => write(path,before[i]));
   await session("project", [], page => parity(page, false));
-  const flags = ["--allow-plan","--allow-write","--trust-evaluation"];
-  await session("project", flags, async (page, click) => {
+  const flags = ["--allow-plan","--allow-write"];
+  const evaluate = ["--allow-plan","--trust-evaluation"];
+  await session("project", evaluate, async page => {
     await parity(page, true);
     await compute(page, "evaluate", "failed");
+  });
+  await session("project", flags, async (page, click) => {
     await edit(page, click);
     unchanged(before);
     appendFileSync(out + "/project/haenix.json", "\n");
+    const rejected = page.waitForResponse(r => r.url().endsWith("/api/review"));
     await click("Accept and save");
-    await page.getByText(/Project or draft changed/).waitFor();
+    assert.equal((await (await rejected).json()).code, "stale");
+    await page.locator("#editor").getByText(/Snapshot changed/).waitFor();
+    assert.equal(await page.getByRole("button", {name:"Resume accepted save"}).count(), 0);
+    assert.ok(!existsSync(out + "/project/.haenix/pending.json"));
     unchanged([before[0] + "\n", ...before.slice(1)]);
   });
   write("project/haenix.json", before[0]);
@@ -142,6 +149,8 @@ async function project() {
     const saved = page.waitForResponse(r => r.url().endsWith("/api/machines"));
     await click("Accept and save");
     await saved;
+  });
+  await session("project", evaluate, async page => {
     await compute(page, "evaluate", "evaluated");
   });
 }
