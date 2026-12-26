@@ -1,0 +1,135 @@
+namespace haenix.services
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct Service {
+    id: str,
+    kind: str,
+    exposure: str,
+    storage: str,
+    route: str,
+    credentialRef: str,
+    port: u32,
+}
+
+@derive(std.Eq, Copy)
+pub enum Failure {
+    InvalidService,
+    InvalidRoute,
+    InvalidStorage,
+    AmbiguousProvider,
+    MissingProvider,
+    PortConflict,
+    Cycle,
+}
+
+// Each endpoint owns one TCP port on this machine. Edges name providers.
+pub struct Endpoint { id: str, port: u32, dependencies: Vec<str> }
+
+priv fn includes(names: Vec<str>, name: str) -> bool {
+    for item in names {
+        if item == name { return true }
+    }
+    false
+}
+
+pub fn validate(endpoints: Vec<Endpoint>) -> Result<(), Failure> {
+    let ids: Vec<str> = []
+    for i in 0..endpoints.len() {
+        let endpoint = endpoints[i]
+        if endpoint.id == "" || endpoint.port == 0 || endpoint.port > 65535 {
+            return .Err(.InvalidService)
+        }
+        if includes(ids, endpoint.id) { return .Err(.AmbiguousProvider) }
+        ids.push(endpoint.id.clone())
+        for j in 0..i {
+            if endpoints[j].port == endpoint.port { return .Err(.PortConflict) }
+        }
+    }
+    for endpoint in endpoints {
+        for dependency in endpoint.dependencies {
+            if !includes(ids, dependency) { return .Err(.MissingProvider) }
+        }
+    }
+
+    // Resolve leaves first. A stalled pass with all providers present means a cycle.
+    let ready: Vec<str> = []
+    while ready.len() < endpoints.len() {
+        let before = ready.len()
+        for endpoint in endpoints {
+            if includes(ready, endpoint.id) { continue }
+            let blocked = false
+            for dependency in endpoint.dependencies {
+                if !includes(ready, dependency) { blocked = true; break }
+            }
+            if !blocked { ready.push(endpoint.id.clone()) }
+        }
+        if ready.len() == before { return .Err(.Cycle) }
+    }
+    .Ok(())
+}
+
+priv fn valid_route(route: str) -> bool {
+    if route.len == 0 || route.len > 253 { return false }
+    for label in route.split(".") {
+        if label.len == 0 || label.len > 63 || label.starts_with("-") || label.ends_with("-") { return false }
+        for i in 0..label.len {
+            let c = label.byte(i)
+            if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' { return false }
+        }
+    }
+    true
+}
+
+priv fn valid_storage(path: str) -> bool {
+    if !path.starts_with("/var/lib/") && !path.starts_with("/srv/") { return false }
+    if path.contains("//") || path.ends_with("/") { return false }
+    for part in path.split("/") {
+        if part == "." || part == ".." || part.len > 255 { return false }
+        for i in 0..part.len {
+            let c = part.byte(i)
+            if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') { continue }
+            if c != '-' && c != '_' && c != '.' { return false }
+        }
+    }
+    true
+}
+
+// Return a complete native module only after resolving the entire machine.
+pub fn render(services: Vec<Service>) -> Result<str, Failure> {
+    if services.len() == 0 { return .Ok("{}\n") }
+    let endpoints: Vec<Endpoint> = []
+    for service in services {
+        if service.kind != "jellyfin" || service.port != 8096 ||
+            (service.exposure != "local" && service.exposure != "lan") {
+            return .Err(.InvalidService)
+        }
+        if !valid_storage(service.storage) { return .Err(.InvalidStorage) }
+        endpoints.push(Endpoint { id: service.id.clone(), port: service.port, dependencies: [] })
+        if service.route != "" {
+            if !valid_route(service.route) { return .Err(.InvalidRoute) }
+            endpoints.push(Endpoint { id: "caddy", port: 443, dependencies: [service.id.clone()] })
+        }
+    }
+    if validate(endpoints) is .Err(reason) { return .Err(reason) }
+
+    // NixOS has a single Jellyfin instance. Its fixed port excludes a second one.
+    let service = services[0]
+    let text = "{\n  services.jellyfin = {\n    enable = true;\n    openFirewall = false;\n"
+    text.push("    dataDir = \"${service.storage}\";\n  };\n")
+    let port = service.port
+    if service.route != "" {
+        text.push("  services.caddy = {\n    enable = true;\n    openFirewall = false;\n")
+        text.push("    globalConfig = \"auto_https disable_redirects\";\n")
+        text.push("    virtualHosts.\"${service.route}\".extraConfig = ''\n")
+        text.push("      tls internal\n      reverse_proxy 127.0.0.1:$port\n    '';\n  };\n")
+        text.push("  systemd.services.caddy = {\n    after = [ \"jellyfin.service\" ];\n    wants = [ \"jellyfin.service\" ];\n  };\n")
+        port = 443
+    }
+    text.push("  networking.firewall.enable = true;\n")
+    if service.exposure == "lan" {
+        text.push("  networking.firewall.allowedTCPPorts = [ $port ];\n")
+    }
+    text.push("}\n")
+    .Ok(text)
+}

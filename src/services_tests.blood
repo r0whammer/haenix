@@ -1,0 +1,90 @@
+namespace haenix.services
+
+priv fn media(exposure: str, route: str) -> Service {
+    Service {
+        id: "media", kind: "jellyfin", port: 8096, storage: "/srv/media/jellyfin",
+        route: route.clone(), exposure: exposure.clone(), credentialRef: "unused-reference",
+    }
+}
+
+test "every dependency has exactly one provider and resolution terminates" {
+    let proxy = Endpoint { id: "proxy", port: 443, dependencies: ["media"] }
+    let server = Endpoint { id: "media", port: 8096, dependencies: [] }
+    assert validate([proxy.clone(), server.clone()]) is .Ok(_)
+    assert validate([proxy.clone()]) is .Err(.MissingProvider)
+    server.dependencies.push("proxy")
+    assert validate([proxy.clone(), server.clone()]) is .Err(.Cycle)
+    assert validate([proxy.clone(), proxy.clone()]) is .Err(.AmbiguousProvider)
+    server.port = 443
+    assert validate([proxy.clone(), server.clone()]) is .Err(.PortConflict)
+}
+
+test "invalid or conflicting services never yield partial modules" {
+    assert render([]) is .Ok("{}\n")
+    let service = media("lan", "media.home.arpa")
+    assert render([service.clone(), service.clone()]) is .Err(.AmbiguousProvider)
+    service.id = "other"
+    assert render([media("local", ""), service.clone()]) is .Err(.PortConflict)
+    service.id = "caddy"
+    assert render([service.clone()]) is .Err(.AmbiguousProvider)
+    service.port = 8080
+    assert render([service.clone()]) is .Err(.InvalidService)
+    assert render([media("public", "")]) is .Err(.InvalidService)
+    for route in ["a..b", "-media", "media.", "a/b", "a:443", "$${throw 1}", "a\";"] {
+        assert render([media("local", route)]) is .Err(.InvalidRoute)
+    }
+    for path in ["/srv/", "/srv/../etc", "/srv//data", "/var/lib/.", "/etc/data", "/srv/$${throw 1}", "/srv/a'%n"] {
+        let invalid = media("local", "")
+        invalid.storage = path.clone()
+        assert render([invalid.clone()]) is .Err(.InvalidStorage)
+    }
+}
+
+@derive(std.Json)
+priv struct Effective {
+    enabled: bool,
+    storage: str,
+    firewall: bool,
+    tcp: Vec<u32>,
+    udp: Vec<u32>,
+    proxy: bool,
+    hosts: Vec<str>,
+    config: str,
+    ordered: bool,
+}
+
+@timeout(ms: 240000)
+test "pinned homelab evaluates direct and proxied Jellyfin with explicit firewall policy" {
+    provide { std.sys.SystemFs, std.sys.SystemProcess } {
+        let inspect = std.sys.Fs.read_text("tests/services.nix")?
+        for exposure in ["local", "lan"] {
+            for route in ["", "media.home.arpa"] {
+                let .Ok(source) = render([media(exposure, route)]) else { assert false; return }
+                assert !source.contains("unused-reference")
+                let result = haenix.nix.eval_json<Effective>(
+                    "tests/fixtures/homelab",
+                    ["path:.#nixosConfigurations.homelab", "--apply", "($inspect) ($source)"],
+                    haenix.nix.Limits { timeout_ns: 50000000000 },
+                )
+                let .Ok(settings) = result else { assert false; return }
+                assert settings.enabled && settings.firewall
+                assert settings.storage == "/srv/media/jellyfin"
+                assert settings.udp.len() == 0
+                if exposure == "local" {
+                    assert settings.tcp.len() == 0
+                } else {
+                    assert settings.tcp.len() == 1
+                    if route == "" { assert settings.tcp[0] == 8096 }
+                    else { assert settings.tcp[0] == 443 }
+                }
+                if route == "" {
+                    assert !settings.proxy && settings.hosts.len() == 0
+                } else {
+                    assert settings.proxy && settings.ordered
+                    assert settings.hosts.len() == 1 && settings.hosts[0] == route
+                    assert settings.config == "tls internal\nreverse_proxy 127.0.0.1:8096\n"
+                }
+            }
+        }
+    }
+}
