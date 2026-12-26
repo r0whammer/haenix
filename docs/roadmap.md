@@ -20,8 +20,10 @@
 
 [Staged validation](validation.md), [target checks](targets.md) and [diagnostics](diagnostics.md) are native APIs. The [NixOS health drill](health.md) exercised test activation in a disposable QEMU guest. It detected an inactive service, handled a failed rollback and restored the exact prior generation. A file written under `/var/lib` survived the switch. The drill does not cover reboot persistence, SSH or data restoration.
 
-The CLI, [stdio MCP](mcp.md), [terminal](tui.md) and [browser API](transport.md) share plan authorization. The [machine hub](web.md) supports [in-memory previews](editor.md). Connecting the [draft model](draft.md) to authorized saves and trusted evaluation remains open.
+The CLI, [stdio MCP](mcp.md), [terminal](tui.md) and [browser API](transport.md) share plan authorization. The [machine hub](web.md) supports [in-memory previews](editor.md). The [draft model](draft.md) supports reviewed saves and separate [trusted evaluation of saved values](editor-evaluation.md). Evaluation of an unsaved proposal and GUI deployment remain open.
 
 The [activation lab](vm-activation.md) verified local and SSH switches inside disposable NixOS guests. Both routes rejected a target mismatch and a failed transfer. After interruption between selecting the profile and switching, the driver checked the observed state before retrying and verified generation 2. Mid-switch crashes, boot persistence and production deployment remain unverified.
+
+The [fleet lab](fleet.md) checks service selection, TLS and controller resumption in a private network namespace. Separate-host deployment and backup restoration remain open.
 
 The [operation journal](history.md) handles reconnects while its process survives. The [disk lab](vm-disk.md) tests a disposable Linux image. Keep guest activation, generation rollback and persistent data restoration as separate acceptance checks.

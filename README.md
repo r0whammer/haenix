@@ -52,9 +52,9 @@ In the development shell, run `out=$(mktemp -d)`, `blood build haenix.tui.main -
 
 Run `nix develop -c bash tests/parity/check.sh` to compare plan digests and authorization decisions across the CLI, stdio MCP, terminal and authenticated browser API.
 
-## Try the read-only web workspace
+## Try the web workspace
 
-Run `nix develop -c bash scripts/web.sh "$PWD/tests/fixtures/v2"` from a Linux checkout. Follow the [private session instructions](docs/web.md) to list and select machines. Restart the launcher to reload project files. Run `nix develop -c bash tests/web.sh` separately for Chromium checks.
+Run `nix develop -c bash scripts/web.sh "$PWD/tests/fixtures/v2"` from a Linux checkout. Follow the [private session instructions](docs/web.md) to list and select machines. The default session is read-only. See [setup](docs/setup.md) and [session permissions](docs/web.md) to create a project, review file changes or opt into saved Nix evaluation. Run `nix develop -c bash tests/web.sh` separately for Chromium checks.
 
 ## Design
 
