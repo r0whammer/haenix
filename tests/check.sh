@@ -6,7 +6,15 @@ trap 'rm -rf "$out"' EXIT
 
 bash tests/reference.sh
 blood check
-blood test
+# Exercise the actual host tools, even if Blood has cached a passing verdict.
+status=0
+BLOOD_NO_VERDICT_CACHE=1 blood test --show-output >"$out/blood.log" 2>&1 || status=$?
+if grep -Fq HAENIX_TEST_MARKER "$out/blood.log"; then
+  echo "Child output escaped into the Blood test log." >&2
+  exit 1
+fi
+cat "$out/blood.log"
+if (( status != 0 )); then exit "$status"; fi
 blood build -o "$out/haenix"
 
 cli() {

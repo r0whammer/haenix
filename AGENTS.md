@@ -1,6 +1,6 @@
 # Working on Haenix
 
-Read README.md and docs/roadmap.md first. Check git status and preserve unrelated changes. The repository is at the CLI and compiler-probe stage.
+Read README.md and docs/roadmap.md first. Check git status and preserve unrelated changes. M2 is underway. The hand-authored homelab fixture is for evaluation only.
 
 - Work in Ubuntu x86-64 with the locked flake. Run `nix develop -c bash tests/check.sh` from the root. Serialize Blood builds within a workspace. Keep artifacts and scratch checkouts outside Git.
 - Write application logic and tests in Blood. Use native Nix for modules and the existing Nix runtime for evaluation. Keep JS confined to host interop. Investigate toolchain problems and record reproduction, version and workaround in docs/research/blood.md before considering another language.

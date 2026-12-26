@@ -1,14 +1,57 @@
-namespace haenix
+namespace haenix.nix
 
-test "Nix evaluates a literal through an argument vector" {
-    let cmd = std.sys.command("nix")
-    cmd.args.push("eval")
-    cmd.args.push("--offline")
-    cmd.args.push("--expr")
-    cmd.args.push("20 + 22")
-    cmd.timeout_ns = 10000000000
-    let result = provide { std.sys.SystemProcess } { std.sys.Process.run_status(cmd)? }
-    assert !result.timed_out
-    assert result.status == std.sys.Exit.Code { code: 0 }
-    assert result.stdout == "42\n"
+@derive(std.Json)
+priv struct Probe { answer: u32, directory: str }
+
+test "Nix receives a single expression argument and evaluates in the requested directory" {
+    let result = provide { std.sys.SystemProcess } {
+        eval_json<Probe>("tests/fixtures/homelab", [
+            "--expr",
+            "{ answer = 20 + 22; directory = builtins.baseNameOf (toString ./.); }",
+        ], Limits {})
+    }
+    assert result is .Ok { .. }
+    if result is .Ok(value) {
+        assert value.answer == 42
+        assert value.directory == "homelab"
+    }
+}
+
+test "missing executable and timeout are distinct" {
+    provide { std.sys.SystemProcess } {
+        assert run_json<u32>("/missing-haenix-nix", ".", [], Limits {}) is .Err(.NotFound)
+        assert run_json<u32>("sleep", ".", ["5"], Limits { timeout_ns: 50000000 }) is .Err(.Timeout)
+    }
+}
+
+test "reject disabled limits before spawning" {
+    provide { std.sys.SystemProcess } {
+        assert run_json<u32>("missing", ".", [], Limits { timeout_ns: 0 }) is .Err(.InvalidRequest)
+        assert run_json<u32>("missing", ".", [], Limits { stream_bytes: 0 }) is .Err(.InvalidRequest)
+    }
+}
+
+test "each stream is capped and a valid JSON prefix cannot hide overflow" {
+    provide { std.sys.SystemProcess } {
+        assert run_json<u32>("printf", ".", ["42"], Limits { stream_bytes: 2 }) is .Ok(42)
+        assert run_json<u32>("printf", ".", ["420"], Limits { stream_bytes: 2 }) is .Err(.Truncated)
+        assert run_json<u32>("sh", ".", ["-c", "printf 42; printf abc >&2"], Limits { stream_bytes: 2 }) is .Err(.Truncated)
+    }
+}
+
+test "errors never expose child text in diagnostics" {
+    provide { std.sys.SystemProcess } {
+        let result = run_json<u32>("sh", ".", [
+            "-c", "printf HAENIX_TEST_MARKER; printf HAENIX_TEST_MARKER >&2; exit 7",
+        ], Limits {})
+        assert result is .Err(.Nonzero { code: 7 })
+        if result is .Err(reason) {
+            assert diagnostic(reason) == "Nix exited with status 7."
+        }
+        let bad = run_json<u32>("printf", ".", ["HAENIX_TEST_MARKER"], Limits {})
+        assert bad is .Err(.InvalidJson)
+        if bad is .Err(reason) {
+            assert diagnostic(reason) == "Nix returned unexpected JSON."
+        }
+    }
 }

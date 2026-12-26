@@ -2,7 +2,7 @@
 
 [GitHub milestones](https://github.com/r0whammer/haenix/milestones?state=all) track progress. This document defines the exit criteria. Within each milestone, P0 issues unblock dependent work, P1 issues deliver core functionality and P2 issues cover follow-up work.
 
-Start [M2](https://github.com/r0whammer/haenix/milestone/3) with the [reference flake](https://github.com/r0whammer/haenix/issues/3) and [Blood process adapter](https://github.com/r0whammer/haenix/issues/4). They can proceed independently.
+[M2](https://github.com/r0whammer/haenix/milestone/3) is in progress. The [reference flake](https://github.com/r0whammer/haenix/issues/3) and [Blood process adapter](https://github.com/r0whammer/haenix/issues/4) establish the evaluation baseline. Next is [managed input and deterministic rendering](https://github.com/r0whammer/haenix/issues/5).
 
 | Phase | Deliverable | Exit check |
 | --- | --- | --- |
@@ -16,8 +16,6 @@ Start [M2](https://github.com/r0whammer/haenix/milestone/3) with the [reference 
 
 ## Next pull requests
 
-1. Build a minimal manually authored flake fixture with a locked Nixpkgs input, an explicit target system, one machine and a user override. Evaluate the hostname and toplevel derivation path offline after priming inputs.
-2. Test a bounded Blood process adapter with nonzero exit, missing executable, timeout, truncated output and redacted diagnostics. Parse a small JSON result from Nix.
-3. Decide the managed input format in an ADR. Render that fixture in memory, compare with golden files and test quoting, interpolation and deterministic ordering.
-4. Introduce plan and write as separate operations. Test collisions and recovery in temporary directories. Add a clean-clone Nix check and a fixture containing only handwritten changes.
-5. Prototype the [schema experiment](research/clan.md) on both module systems and publish its unsupported-type list before building forms.
+1. Decide the managed input format in an ADR. Render the reference fixture in memory, compare with golden files and test quoting, interpolation and deterministic ordering.
+2. Introduce plan and write as separate operations. Test collisions and recovery in temporary directories. Extend the clean-clone check to generated projects and inspect effective overrides.
+3. Prototype the [schema experiment](research/clan.md) on both module systems and publish its unsupported-type list before building forms.

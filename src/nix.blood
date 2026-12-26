@@ -1,0 +1,72 @@
+namespace haenix.nix
+
+pub struct Limits {
+    timeout_ns: u64 = 30000000000,
+    stream_bytes: u64 = 1048576,
+}
+
+// Never carry argv, child output, paths or parser errors into diagnostics.
+@derive(std.Eq, Copy)
+pub enum Failure {
+    InvalidRequest,
+    NotFound,
+    Io,
+    Timeout,
+    Truncated,
+    Nonzero { code: u8 },
+    Interrupted,
+    InvalidJson,
+}
+
+pub fn diagnostic(reason: Failure) -> str {
+    match reason {
+        .InvalidRequest => "Invalid Nix command or limits.",
+        .NotFound => "Nix executable or working directory not found.",
+        .Io => "Could not run Nix.",
+        .Timeout => "Nix exceeded its time limit.",
+        .Truncated => "Nix exceeded its output limit.",
+        .Nonzero { code } => "Nix exited with status $code.",
+        .Interrupted => "Nix terminated abnormally.",
+        .InvalidJson => "Nix returned unexpected JSON.",
+    }
+}
+
+// Only trusted native callers construct arguments. Never forward client argv.
+pub fn eval_json<T: std.Json>(
+    cwd: str, args: Vec<str>, limits: Limits,
+) -> Result<T, Failure> needs { std.sys.Process } {
+    let argv: Vec<str> = ["eval", "--offline", "--no-update-lock-file", "--json"]
+    for arg in args { argv.push(arg.clone()) }
+    run_json<T>("nix", cwd, argv, limits)
+}
+
+priv fn run_json<T: std.Json>(
+    program: str, cwd: str, args: Vec<str>, limits: Limits,
+) -> Result<T, Failure> needs { std.sys.Process } {
+    if cwd.len == 0 || program.len == 0 || limits.timeout_ns == 0 ||
+        limits.stream_bytes == 0 || limits.stream_bytes > std.sys.MAX_CAPTURE_BYTES {
+        return .Err(.InvalidRequest)
+    }
+    let cmd = std.sys.command(program)
+    std.sys.in_dir(mut cmd, cwd)
+    for arg in args { std.sys.arg(mut cmd, arg) }
+    cmd.timeout_ns = limits.timeout_ns
+
+    let output = try { std.sys.run_bytes(cmd, limits.stream_bytes)? } catch {
+        std.sys.IoError { kind, .. } => {
+            if kind is .NotFound { return .Err(.NotFound) }
+            if kind is .TimedOut { return .Err(.Timeout) }
+            return .Err(.Io)
+        }
+    }
+    if output.timed_out { return .Err(.Timeout) }
+    if output.truncated { return .Err(.Truncated) }
+    let .Code { code } = output.status else { return .Err(.Interrupted) }
+    if code != 0 { return .Err(.Nonzero { code }) }
+
+    try {
+        .Ok(std.json.decode_bytes<T>(output.stdout.view_of())?)
+    } catch {
+        std.json.Bad { .. } => .Err(.InvalidJson)
+    }
+}

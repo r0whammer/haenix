@@ -2,7 +2,13 @@
 
 ## Running today
 
-The root Blood package has a single entry point in [src/main.blood](../src/main.blood). It reads arguments, writes help or a version to stdout and rejects malformed calls with status 2 on stderr. It has no configuration commands. A test invokes Nix on a constant expression. The separate [Wasm package](../examples/wasm) tests a numeric boundary with no host capabilities. Neither example requires a server.
+The root Blood package has a single entry point in [src/main.blood](../src/main.blood). It reads arguments, writes help or a version to stdout and rejects malformed calls with status 2 on stderr. It has no configuration commands. The separate [Wasm package](../examples/wasm) tests a numeric boundary with no host capabilities.
+
+The [reference flake](../tests/fixtures/homelab/flake.nix) is handwritten. It establishes the target import structure and Nix merge behavior for the future renderer. A disposable clone test checks portability without Haenix.
+
+The [Blood adapter](../src/nix.blood) exposes `haenix.nix.eval_json<T>` to trusted native code. It invokes Nix with offline evaluation, lock updates disabled and JSON output. The caller specifies a directory, evaluation arguments and limits. The defaults are 30 seconds and 1 MiB per stream. The adapter rejects zero limits and discards both streams on failure. Only a successful, complete response is decoded. Diagnostics contain fixed text and optionally an exit code.
+
+This internal API inherits the host environment and resolves Nix through PATH. Offline mode is not a sandbox. Callers must select trusted projects, construct arguments themselves and request only public values. Do not forward arbitrary client flags or expressions. There is no build or activation entry point.
 
 ## First configuration workflow (proposed)
 

@@ -9,11 +9,15 @@ Run `nix develop -c bash tests/check.sh`. Initial downloads require network acce
 | Experiment | Result and limit |
 | --- | --- |
 | Root package check and native build | Help, aliases, version and bad input work as a real process. Tests check stream separation, exact version, exit 2 and rejection of extra arguments without echoing input. No parser dependency. |
-| [Process test](../../src/nix_tests.blood) | Blood runs Nix with separate argv entries and a ten-second timeout. The offline expression evaluates to 42. This exercises spawning, status and captured stdout. It does not test large output, termination behavior or deployment. |
+| [Process tests](../../src/nix_tests.blood) | Blood evaluates an offline Nix expression in a specified directory and decodes the answer and directory name into a typed struct. Failure probes cover missing executable, timeout, disabled limits, stream overflow, nonzero status and malformed JSON. |
 | [Freestanding module](../../examples/wasm/probe.blood) | A Blood test checks the valid service port range. Compile the exported function as a cdylib for wasm32-unknown-unknown. Node instantiates it with zero imports and verifies six values, including a negative JS input converted to an unsigned Wasm argument. No WASI required. |
 | Browser readiness | Numeric ABI proven in V8. No DOM binding, string transfer, event loop, layout, browser compatibility or shared UI build tested. Next test a bounded UTF-8 buffer, pointer validation, lifetime and repeated events in a real browser. |
 
 ## Integration findings
+
+M2 uses [run_bytes in the pinned SDK](https://github.com/anomalyco/blood/blob/v0.0.23/std/sys/process/spawn.blood#L65-L125). The cap applies separately to stdout and stderr during capture. Zero selects the SDK's 128 MiB default and zero timeout disables the deadline, so Haenix rejects both. On Linux a timeout can arrive as an IoError with kind TimedOut. Overflow may arrive as a truncated result with a killed child. Check these before interpreting the exit code or decoding stdout. A two-byte test rejects a third byte even when the prefix is valid JSON.
+
+The native test command sets BLOOD_NO_VERDICT_CACHE=1 and uses --show-output. The shell checks combined test output for a synthetic child marker before displaying it. This checks observable diagnostics and test output. It does not make successful JSON, environment variables or argv safe for secrets.
 
 1. A Nix derivation with autoPatchelfHook produced a runnable compiler reporting fingerprint 1b505c10 instead of the archive's 304e45c1. Both reported store vintage ce5d0f30. Checking source failed with “the K2 sysroot manifest does not match this compiler”. [The compiler validates the image](https://github.com/anomalyco/blood/blob/0dcae5ee85d9eefcf4204f1474747be670412dad/compiler/drive/std_sysroot/model.blood#L208-L220). Keep the SDK intact with dontFixup and symlink the executable. A version-only smoke test missed this issue.
 2. Automatic Linux compiler selection failed to link native tests with missing Scrt1.o and libc. Set BLOOD_CC to the absolute Nix Clang wrapper. See [driver discovery](https://github.com/anomalyco/blood/blob/0dcae5ee85d9eefcf4204f1474747be670412dad/compiler/drive_core/toolchain/linux_clang.blood).

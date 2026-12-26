@@ -16,7 +16,7 @@ blood build -o haenix
 bash tests/check.sh
 ```
 
-The expected version is `haenix 0.1.0`. No arguments shows help. Invalid arguments return status 2. Run the complete suite directly with `nix develop -c bash tests/check.sh`. It includes a Blood subprocess test against an offline Nix expression and a freestanding WebAssembly example executed in Node.
+The expected version is `haenix 0.1.0`. No arguments shows help. Invalid arguments return status 2. Run the complete suite directly with `nix develop -c bash tests/check.sh`. It requires Git and checks the reference flake, bounded Blood subprocess adapter, CLI and freestanding WebAssembly example in Node.
 
 The shell preserves the official Blood 0.0.23 executable and requires the host glibc loader. Native Windows and NixOS development hosts remain unverified. See the [toolchain notes](docs/research/blood.md) for details.
 
