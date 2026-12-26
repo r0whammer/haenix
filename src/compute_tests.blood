@@ -1,0 +1,106 @@
+namespace haenix.compute
+
+priv fn command(mut state: Runtime, v: View, action: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let raw = std.json.encode(Request { machine: v.machine.clone(), action: action.clone(),
+        snapshot: v.snapshot.clone(), serial: v.serial, approval: v.approval.clone(), phase: v.code.clone() })
+    let reply = request(mut state, raw)
+    assert !reply.contains("/nix/store") && !reply.contains("HAENIX_TEST_MARKER")
+    reply
+}
+
+priv fn setup(root: str, name: str) needs { std.sys.Fs }
+    fails { std.sys.IoError, std.Malformed, haenix.project.Conflict } {
+    let input = std.sys.Fs.read_text("tests/fixtures/homelab.json")?
+    std.sys.write_text("$root/haenix.json", std.text.replace(input, "homelab", name))?
+    std.sys.write_text("$root/flake.lock", std.sys.Fs.read_text("tests/fixtures/homelab/flake.lock")?)?
+    let plan = haenix.project.preview(root)?
+    haenix.project.apply(root, plan.approval)?
+}
+
+@timeout(ms: 300000)
+test "compute scoped review, independent capabilities, cancellation, failed and successful builds" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        setup(root, "probe")?
+        let flake = std.sys.Fs.read_text("tests/validation/flake.nix")?
+        std.sys.write_text("$root/flake.nix", std.text.replace(flake, "import ./machines/probe/generated.nix", "\"ok\""))?
+        let local = "$root/machines/probe/local.nix"
+        std.sys.write_text(local, "\"exit 7\"")?
+        let status = "{\"action\":\"status\",\"machine\":\"probe\"}"
+        let state = open(root, ["probe"], false, true, true, true)
+        let v = std.json.decode<View>(request(mut state, status))?
+        assert command(mut state, v, "evaluate") == DENIED
+        assert command(mut state, v, "build") == DENIED
+        state = open(root, ["probe"], true, false, true, false)
+        assert request(mut state, "{\"action\":\"status\",\"machine\":\"../probe\"}") == DENIED
+        assert request(mut state, "{\"action\":\"status\",\"machine\":\"probe\",\"root\":\"/\"}") == DENIED
+        assert command(mut state, v, "evaluate") == DENIED
+        v = std.json.decode<View>(command(mut state, v, "build"))?
+        assert v.code == "queued"
+        assert command(mut state, v, "switch") == DENIED
+        let old = v.clone()
+        v = std.json.decode<View>(command(mut state, v, "cancel"))?
+        assert v.code == "cancelled"
+        v = std.json.decode<View>(command(mut state, v, "build"))?
+        assert command(mut state, old, "advance") == STALE
+        let queued = v.clone()
+        v = std.json.decode<View>(command(mut state, v, "advance"))?
+        assert v.code == "building"
+        assert command(mut state, queued, "advance") == DENIED
+        assert request(mut state, status) == std.json.encode(v)
+        v = std.json.decode<View>(command(mut state, v, "advance"))?
+        assert v.code == "failed" && v.diagnostics[0].code == .BuildFailed
+        assert reviewed(state, "probe", v.snapshot) is .None
+        std.sys.write_text(local, "''printf %s \"$$value\" > \"$$out\"''")?
+        assert command(mut state, v, "build") == STALE
+        v = std.json.decode<View>(request(mut state, status))?
+        assert v.code == "stale"
+        for action in ["build", "advance", "advance"] {
+            v = std.json.decode<View>(command(mut state, v, action))?
+        }
+        assert v.code == "built" && v.paths > 0 && v.system.len == 64
+        assert reviewed(state, "probe", v.snapshot) is .Some { .. }
+        std.sys.write_text("$root/flake.lock", "{}")?
+        assert reviewed(state, "probe", v.snapshot) is .None
+        assert command(mut state, v, "build") == STALE
+    }
+}
+
+@timeout(ms: 420000)
+test "compute equal defaults require exact accepted correction and fresh evaluation" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        setup(root, "homelab")?
+        let path = "$root/machines/homelab/local.nix"
+        let local = "{ lib, ... }: { time.timeZone = lib.mkDefault \"Europe/London\"; }"
+        std.sys.write_text(path, local)?
+        let state = open(root, ["homelab"], true, true, false, true)
+        let status = "{\"action\":\"status\",\"machine\":\"homelab\"}"
+        let v = std.json.decode<View>(request(mut state, status))?
+        assert command(mut state, v, "build") == DENIED
+        for action in ["evaluate", "advance"] {
+            v = std.json.decode<View>(command(mut state, v, action))?
+        }
+        assert v.code == "failed" && v.diagnostics[0].code == .Conflict
+        assert v.definitions.len() == 2
+        assert command(mut state, v, "accept") == DENIED
+        v = std.json.decode<View>(command(mut state, v, "propose"))?
+        assert v.diff.contains("+  time.timeZone = lib.mkDefault \"Europe/London\";")
+        assert !v.diff.contains("local.nix") && !v.diff.contains("stateVersion")
+        assert command(mut state, v, "accept") == "{\"code\":\"saved\"}"
+        assert std.sys.Fs.read_text(path)? == local
+        assert command(mut state, v, "accept") == STALE
+        v = std.json.decode<View>(request(mut state, status))?
+        assert v.code == "ready"
+        for action in ["evaluate", "advance"] {
+            v = std.json.decode<View>(command(mut state, v, action))?
+        }
+        assert v.code == "evaluated"
+        failure(mut v, .Evaluation, .Timeout)
+        assert v.code == "timeout"
+    }
+}

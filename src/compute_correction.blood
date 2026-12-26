@@ -1,0 +1,74 @@
+namespace haenix.compute
+
+@derive(std.Json)
+priv struct Definition { path: str, line: u64, zone: str }
+
+priv fn definitions(s: Saved, name: str) -> Vec<Definition> {
+    let zones = ["UTC", "Europe/Berlin", "Europe/London", "America/New_York", "Europe/Paris"]
+    let result: Vec<Definition> = []
+    let n: u64 = 0
+    for line in s.source.generated.split("\n") {
+        n = n + 1
+        for zone in zones {
+            if line.trim() == "time.timeZone = lib.mkDefault \"$zone\";" {
+                result.push(Definition { path: "machines/$name/generated.nix", line: n, zone: zone.clone() })
+            }
+        }
+    }
+    if result.len() != 1 { return [] }
+    // Do not interpret arbitrary Nix or display comments, strings or other options.
+    let local = s.source.local.trim()
+    for zone in zones {
+        let assignment = "time.timeZone = lib.mkDefault \"$zone\";"
+        if local == "{ lib, ... }: { $assignment }" || local == "{ lib, ... }:\n{\n  $assignment\n}" ||
+            local == "{ lib, ... }: {\n  $assignment\n}" {
+            n = 0
+            for line in s.source.local.split("\n") {
+                n = n + 1
+                if line.contains(assignment) {
+                    result.push(Definition { path: "machines/$name/local.nix", line: n, zone: zone.clone() })
+                }
+            }
+        }
+    }
+    if result.len() != 2 || result[0].zone == result[1].zone { return [] }
+    result
+}
+
+priv struct Fix { input: str, approval: str, diff: str }
+
+priv fn correction(root: str, s: Saved, v: View) -> Option<Fix> needs { std.sys.Fs } {
+    let old = v.definitions[0].zone
+    let next = v.definitions[1].zone
+    let input = s.input.clone()
+    let diff = ""
+    for space in [" ", ""] {
+        let before = "\"timeZone\":$space\"$old\""
+        let after = "\"timeZone\":$space\"$next\""
+        if s.input.split(before).len() != 2 { continue }
+        input = std.text.replace(s.input, before, after)
+        diff = "haenix.json\n-$before\n+$after\n"
+        break
+    }
+    if input == s.input { return .None }
+    let plan = try { haenix.project.review_edit(root, s.input, input)? } catch { _ => return .None }
+    if plan.changes.len() != 3 || plan.manual_flake is .Some { .. } { return .None }
+    let managed = false
+    let manifest = false
+    for change in plan.changes {
+        if change.path == "haenix.json" { continue }
+        if change.path == v.definitions[0].path {
+            let before = "  time.timeZone = lib.mkDefault \"$old\";"
+            let after = "  time.timeZone = lib.mkDefault \"$next\";"
+            if std.text.replace(change.before, before, after) != change.after { return .None }
+            let path = change.path
+            diff.push("$path\n-$before\n+$after\n")
+            managed = true
+        } else if change.path == ".haenix/ownership.json" {
+            diff.push(haenix.project.file_diff(change))
+            manifest = true
+        } else { return .None }
+    }
+    if !managed || !manifest { return .None }
+    .Some(Fix { input, approval: plan.approval.clone(), diff })
+}

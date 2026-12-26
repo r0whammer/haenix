@@ -1,0 +1,141 @@
+namespace haenix.compute
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct Request {
+    action: str, machine: str, snapshot: str = "", serial: u64 = 0, approval: str = "", phase: str = "",
+}
+
+@derive(std.Json)
+priv struct View {
+    machine: str, snapshot: str, trusted: bool, evaluate: bool, build: bool, writable: bool,
+    serial: u64 = 0, code: str = "ready", action: str = "",
+    diagnostics: Vec<haenix.diagnostic.Diagnostic> = [],
+    definitions: Vec<Definition> = [], diff: str = "", approval: str = "",
+    system: str = "", previous: str = "", paths: u64 = 0, added: u64 = 0, removed: u64 = 0,
+}
+
+pub struct Target {
+    name: str, view: Option<View> = .None, serial: u64 = 0,
+    evaluation: Option<haenix.validation.Evaluation> = .None,
+    last: Option<haenix.validation.Build> = .None,
+}
+
+pub struct Runtime {
+    root: str = "", targets: Vec<Target> = [], trusted: bool = false,
+    evaluate: bool = false, build: bool = false, writable: bool = false,
+}
+
+pub fn open(root: str, machines: Vec<str>, trusted: bool, evaluate: bool, build: bool, writable: bool) -> Runtime {
+    let state = Runtime { root: root.clone(), trusted, evaluate, build, writable }
+    for name in machines {
+        if haenix.render.valid_name(name) { state.targets.push(Target { name: name.clone() }) }
+    }
+    state
+}
+
+priv struct Saved { id: str, input: str, source: haenix.validation.Snapshot, manual: bool }
+
+priv fn digest(value: str) -> str {
+    std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(value).view_of()))
+}
+
+priv fn read(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.read_regular_bounded_nofollow(path, 1048576)?.to_str()?
+}
+
+priv fn saved(root: str, machine: str) -> Option<Saved> needs { std.sys.Fs } {
+    try {
+        if std.sys.Fs.resolve(root)? != root || root == "/" { return .None }
+        let dir = "$root/machines/$machine"
+        if std.sys.Fs.resolve(dir)? != dir { return .None }
+        let input = read("$root/haenix.json")?
+        let .Ok(project) = haenix.managed.decode(input) else { return .None }
+        let found = false
+        for m in project.machines { if m.name == machine { found = true } }
+        if !found { return .None }
+        let source = haenix.validation.Snapshot {
+            flake: read("$root/flake.nix")?, lock: read("$root/flake.lock")?,
+            generated: read("$dir/generated.nix")?, local: read("$dir/local.nix")?,
+        }
+        if source.lock == "" { return .None }
+        let plan = haenix.project.preview(root)?
+        if plan.changes.len() != 0 { return .None }
+        let hashes: Vec<str> = [machine.clone(), plan.approval.clone(), digest(input),
+            digest(source.flake), digest(source.lock), digest(source.generated), digest(source.local)]
+        let id = digest(std.json.encode(hashes))
+        .Some(Saved { id, input, source, manual: plan.manual_flake is .Some { .. } })
+    } catch { _ => .None }
+}
+
+pub fn reviewed(state: Runtime, machine: str, snapshot: str) -> Option<haenix.validation.Build> needs { std.sys.Fs } {
+    if !state.trusted || !state.build { return .None }
+    for t in state.targets {
+        if t.name == machine && t.view is .Some(v) && v.code == "built" && v.snapshot == snapshot &&
+            saved(state.root, machine) is .Some(now) && now.id == snapshot { return t.last.clone() }
+    }
+    .None
+}
+
+priv const DENIED: str = "{\"code\":\"denied\"}"
+priv const STALE: str = "{\"code\":\"stale\"}"
+
+pub fn request(mut state: Runtime, raw: str) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    if raw.len > 1024 { return DENIED }
+    let r = try { std.json.decode<Request>(raw)? } catch { _ => return DENIED }
+    for i in 0..state.targets.len() {
+        if state.targets[i].name != r.machine { continue }
+        let t = state.targets[i].clone()
+        let .Some(s) = saved(state.root, r.machine) else {
+            state.targets[i].view = .None
+            if r.snapshot != "" { return STALE }
+            return "{\"code\":\"unavailable\"}"
+        }
+        let fresh = View { machine: r.machine.clone(), snapshot: s.id.clone(), trusted: state.trusted,
+            evaluate: state.trusted && state.evaluate, build: state.trusted && state.build && r.machine != "homelab",
+            writable: state.writable, serial: t.serial }
+        let v = t.view.clone() ?? fresh.clone()
+        if v.snapshot != s.id {
+            fresh.code = "stale"
+            v = fresh.clone()
+            state.targets[i].view = .Some(v.clone())
+        }
+        if r.action == "status" { return std.json.encode(v) }
+        if !state.trusted { return DENIED }
+        if r.snapshot != s.id || v.serial != r.serial { return STALE }
+        let pending = v.code == "queued" || v.code == "building"
+        if r.action == "evaluate" || r.action == "build" {
+            if pending || (r.action == "evaluate" && !fresh.evaluate) || (r.action == "build" && !fresh.build) { return DENIED }
+            v = fresh.clone()
+            v.action = r.action.clone()
+            t.serial = t.serial + 1
+            v.serial = t.serial
+            v.code = "queued"
+            t.evaluation = .None
+        } else if r.action == "cancel" && pending {
+            v.code = "cancelled"
+            t.evaluation = .None
+        } else if r.action == "advance" && pending && r.phase == v.code {
+            advance(mut t, mut v, s)
+            if !(saved(state.root, r.machine) is .Some(now) && now.id == s.id) {
+                state.targets[i].view = .None
+                return STALE
+            }
+        } else if v.code == "failed" && v.definitions.len() == 2 && state.writable {
+            let .Some(fix) = correction(state.root, s, v) else { return DENIED }
+            if r.action == "propose" {
+                v.diff = fix.diff.clone()
+                v.approval = fix.approval.clone()
+            } else if r.action == "accept" && v.approval != "" && v.approval == r.approval && r.approval == fix.approval {
+                try { haenix.project.save_edit(state.root, s.input, fix.input, fix.approval, state.writable)? }
+                catch { _ => return STALE }
+                state.targets[i].view = .None
+                return "{\"code\":\"saved\"}"
+            } else { return DENIED }
+        } else { return DENIED }
+        t.view = .Some(v.clone())
+        state.targets[i] = move t
+        return std.json.encode(v)
+    }
+    DENIED
+}

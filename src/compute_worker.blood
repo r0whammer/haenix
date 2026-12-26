@@ -1,0 +1,61 @@
+namespace haenix.compute
+
+priv fn diagnose(s: Saved, mut v: View) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    let tmp = std.r#test.TempDir.new()?
+    defer std.r#test.TempDir.close_quiet(move tmp)
+    let root = std.r#test.TempDir.path(tmp)
+    let name = v.machine
+    let dir = "$root/machines/$name"
+    std.sys.Fs.make_dir_all(dir)?
+    std.sys.write_text("$root/flake.nix", s.source.flake)?
+    std.sys.write_text("$root/flake.lock", s.source.lock)?
+    std.sys.write_text("$dir/generated.nix", s.source.generated)?
+    std.sys.write_text("$dir/local.nix", s.source.local)?
+    let report = haenix.diagnostic.evaluate(root, v.machine)
+    for d in report.diagnostics {
+        if d.severity != .Error || d.optionPath is .None { continue }
+        v.diagnostics.push(d.clone())
+        if d.code == .Conflict && d.optionPath is .Some("time.timeZone") && !s.manual {
+            v.definitions = definitions(s, name)
+        }
+    }
+}
+
+priv fn failure(mut v: View, stage: haenix.diagnostic.Stage, reason: haenix.nix.Failure) {
+    v.code = match reason { .Timeout => "timeout", .NotFound => "unavailable", _ => "failed" }
+    if v.diagnostics.len() == 0 { v.diagnostics.push(haenix.diagnostic.failure(stage, reason)) }
+}
+
+priv fn advance(mut t: Target, mut v: View, s: Saved) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    if v.code == "queued" {
+        let result = try { haenix.validation.evaluate(s.source, v.machine,
+            haenix.nix.Limits { timeout_ns: 150000000000 })? } catch {
+            haenix.validation.Failure.EvaluationFailed { reason } => {
+                if reason is .Nonzero { .. } { try { diagnose(s, mut v)? } catch { _ => {} } }
+                failure(mut v, .Evaluation, reason)
+                return
+            },
+            _ => { failure(mut v, .Evaluation, .Io); return },
+        }
+        t.evaluation = .Some(result)
+        v.code = if v.action == "build" { "building" } else { "evaluated" }
+        return
+    }
+    let .Some(evaluation) = t.evaluation else { v.code = "stale"; return }
+    let result = try { haenix.validation.build(evaluation,
+        haenix.nix.Limits { timeout_ns: 300000000000, stream_bytes: 16777216 })? } catch {
+        haenix.validation.Failure.BuildFailed { reason } => { failure(mut v, .Build, reason); return },
+        haenix.validation.Failure.ClosureFailed { reason } => { failure(mut v, .Build, reason); return },
+        _ => { failure(mut v, .Build, .Io); return },
+    }
+    v.system = digest(result.output)
+    v.paths = result.closure.len()
+    if t.last is .Some(previous) {
+        let delta = haenix.history.summarize(haenix.validation.changes(previous, result))
+        v.previous = digest(previous.output)
+        v.added = delta.added
+        v.removed = delta.removed
+    }
+    t.last = .Some(result)
+    v.code = "built"
+}
