@@ -16,8 +16,10 @@
 
 ## Integration status
 
-[Opening and scaffolding](project-opening.md), [service rendering](services.md) and [Home Manager profiles](homes.md) are implemented in the native core. Opening is also available from the CLI. The [web workspace](web.md) lists machines through the [loopback API](transport.md). Its [draft state model](draft.md) still needs browser bindings and authorized writes.
+[Opening and scaffolding](project-opening.md), [service rendering](services.md) and [Home Manager profiles](homes.md) are implemented in the native core. The [Atlas fixture](combined.md) builds with ordinary Nix. [Schema measurements](research/schema.md) cover SSH options in both module systems.
 
 [Staged validation](validation.md), [target checks](targets.md) and [diagnostics](diagnostics.md) are native APIs. No switch, health check or rollback has been demonstrated on a running guest.
 
-Next, prototype [schema discovery](research/clan.md) on both module systems and publish unsupported types before building editing controls. Cover the remaining CLI and MCP operations with parity tests.
+The CLI, [stdio MCP](mcp.md), [terminal](tui.md) and [browser API](transport.md) share plan authorization. The [machine hub](web.md) supports [in-memory previews](editor.md). Connecting the [draft model](draft.md) to authorized saves and trusted evaluation remains open.
+
+The [operation journal](history.md) handles reconnects while its process survives. The [disk lab](vm-disk.md) tests a disposable Linux image. Keep guest activation, generation rollback and persistent data restoration as separate acceptance checks.
