@@ -4,7 +4,7 @@ Haenix is an early-stage project for creating, understanding, and deploying NixO
 
 ## Try the CLI
 
-Run `haenix open /absolute/path/to/project` to [read project metadata](docs/project-opening.md) without evaluating Nix. `haenix inspect MACHINE` evaluates selected settings in a trusted flake. Both commands are read-only. Deployment, MCP and the TUI are planned.
+Run `haenix open /absolute/path/to/project` to [read project metadata](docs/project-opening.md) without evaluating Nix. `haenix inspect MACHINE` evaluates selected settings in a trusted flake. Use `haenix plan ROOT` to preview file changes and `haenix mcp ROOT --read-only` for [scoped stdio access](docs/mcp.md). These commands never activate a system.
 
 Use Ubuntu x86-64 under WSL with Nix and the `nix-command` and `flakes` features enabled. Run these commands from the repository root in Bash. The first run downloads the locked tools. A checkout under your Linux home directory is faster than a Windows-mounted path.
 
