@@ -10,6 +10,11 @@ done
 cp tests/vm-activation/hardware.nix "$out/candidate/machines/lab/local.nix"
 sed -i 's/text = "candidate"/text = "previous"/' "$out/previous/flake.nix"
 (cd "$out/candidate" && sha256sum haenix.json flake.* hardware.nix .haenix/ownership.json machines/lab/*.nix >../manifest)
+git init -q "$out/candidate"
+git -C "$out/candidate" add --force haenix.json flake.nix flake.lock hardware.nix .haenix/ownership.json machines/lab
+git -C "$out/candidate" -c user.name=Lab -c user.email=lab@example.invalid \
+  -c commit.gpgSign=false -c core.hooksPath=/dev/null commit -qm "Guest baseline"
+head=$(git -C "$out/candidate" rev-parse HEAD)
 driverPath=$(nix build --impure --no-link --print-out-paths --expr '
   { dir }:
   let
@@ -42,4 +47,6 @@ node tests/workflow/browser.mjs "$out" "$driver/index.mjs" "$browser/bin/chromiu
 wait "$pid"
 unset pid
 (cd "$out/candidate" && sha256sum --check --quiet ../manifest)
+test "$head" = "$(git -C "$out/candidate" rev-parse HEAD)"
+test -z "$(git -C "$out/candidate" status --porcelain)"
 echo 'Guest switch, failed service, generation rollback and data marker passed.'
