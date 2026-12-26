@@ -1,0 +1,151 @@
+namespace haenix.transport
+
+priv enum Invalid { Input }
+
+@derive(std.Json)
+priv struct Workspace { version: u32, project: str, machines: Vec<str> }
+
+priv fn snapshot(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, Invalid, std.Malformed } {
+    if root == "/" || std.sys.Fs.resolve(root)? != root { fail .Input }
+    let data = std.sys.Fs.read_regular_bounded_nofollow("$root/haenix.json", 1048576)?
+    let .Ok(files) = haenix.render.render(data.to_str()?) else { fail .Input }
+    let machines: Vec<str> = []
+    for file in files {
+        if file.path.ends_with("/generated.nix") {
+            machines.push(std.path.file_name(std.path.parent(file.path) ?? "") ?? "")
+        }
+    }
+    if machines.len() > 256 { fail .Input }
+    std.json.encode(Workspace { version: 1, project: std.path.file_name(root) ?? "", machines: machines })
+}
+
+priv fn session(path: str) -> str needs { std.sys.Random, std.sys.Fs } fails { std.os.Errno, std.sys.IoError, Invalid } {
+    let fd = std.sys.Fs.open(path, .WriteOnlyNoFollow)?
+    defer { std.sys.Fs.close(move fd) ?? () }
+    let stat = std.sys.Fs.stat_fd(fd)?
+    if !(stat.kind is .File) || stat.len != 0 || stat.mode & 511 != 384 { fail .Input }
+    let bytes = std.sys.Random.bytes(32)?
+    let token = std.enc.hex_str(bytes.view_of())
+    std.sys.Fs.write_all(fd, token)?
+    token
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.sys.Random, std.sys.Clock } fails { std.sys.IoError, Invalid, std.os.Errno, std.Malformed } {
+    let root = std.sys.Env.arg(0) ?? ""
+    let assets = std.sys.Env.arg(1) ?? ""
+    let path = std.sys.Env.arg(2) ?? ""
+    let port = std.num.parse_u16(std.sys.Env.arg(3) ?? "0") ?? 1
+    if (port > 0 && port < 1024) || std.sys.Env.arg(4) is .Some { .. } { fail .Input }
+    let json = snapshot(root)?
+    let pages = load_assets(assets)?
+    let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(port), std.sys.ListenOptions { backlog: 16 })?
+    defer { std.sys.Net.close_quiet(move listener) }
+    let host = "127.0.0.1:${std.sys.Net.local_port(listener)?}"
+    let token = session(path)?
+    std.sys.Stdio.write_out("http://$host/\n")?
+    while true {
+        let client = std.sys.Net.accept(listener)?
+        defer { std.sys.Net.close_quiet(move client) }
+        serve(client, host, token, pages, json) ?? ()
+    }
+}
+
+priv struct Asset { request: str, mime: str, body: std.bytes.Bytes }
+
+priv fn load_assets(dir: str) -> Vec<Asset> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let pages: Vec<Asset> = []
+    for name in ["index.html", "app.css", "host.js", "app.wasm", "mark.svg"] {
+        let path = if name == "index.html" { "/" } else { "/$name" }
+        let mime = match name {
+            "index.html" => "text/html; charset=utf-8",
+            "app.css" => "text/css",
+            "host.js" => "text/javascript",
+            "app.wasm" => "application/wasm",
+            _ => "image/svg+xml",
+        }
+        let body = std.sys.Fs.read_regular_bounded_nofollow("$dir/$name", 8388608)?
+        pages.push(Asset { request: "GET $path HTTP/1.1", mime: mime, body: body })
+    }
+    pages
+}
+
+// Accept one bodyless HTTP/1.1 request. Never normalize paths or reuse a connection.
+priv fn route(raw: str, host: str, token: str) -> str {
+    if !raw.ends_with("\r\n\r\n") { return "" }
+    let head = std.text.split_once(raw, "\r\n\r\n") ?? return ""
+    if head.after != "" { return "" }
+    let request = ""
+    let seen_host = false
+    let origin = false
+    let auth = false
+    let length = false
+    for line in head.before.split("\r\n") {
+        for i in 0..line.len {
+            if line.byte(i) < 32 || line.byte(i) > 126 { return "" }
+        }
+        if line == "" { return "" }
+        if request == "" {
+            request = line.clone()
+            continue
+        }
+        let pair = std.text.split_once(line, ":") ?? return ""
+        let key = std.text.ascii_lower_str(pair.before)
+        if key == "" { return "" }
+        for i in 0..key.len {
+            let b = key.byte(i)
+            if !(b >= 'a' && b <= 'z') && !(b >= '0' && b <= '9') && b != '-' { return "" }
+        }
+        let value = std.text.trim(pair.after)
+        if key == "host" {
+            if seen_host || value != host { return "" }
+            seen_host = true
+        } else if key == "origin" {
+            if origin || value != "http://$host" { return "" }
+            origin = true
+        } else if key == "authorization" {
+            if auth || !std.crypto.ct_eq(value, "Bearer $token") { return "" }
+            auth = true
+        } else if key == "content-length" {
+            if length || value != "0" { return "" }
+            length = true
+        } else if key == "transfer-encoding" || key == "expect" { return "" }
+    }
+    if !seen_host { return "" }
+    if request == "POST /api/machines HTTP/1.1" && origin && auth { return "machines" }
+    if request.starts_with("GET /") { return request }
+    ""
+}
+
+priv fn respond(fd: std.os.Fd, status: str, mime: str, body: [u8]) needs { std.sys.Net } fails { std.sys.IoError } {
+    let headers = "HTTP/1.1 $status\r\nConnection: close\r\nContent-Type: $mime\r\nContent-Length: ${body.len}\r\nCache-Control: no-store\r\n"
+    headers.push("X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin\r\n")
+    headers.push("Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'\r\n\r\n")
+    std.sys.Net.send(fd, headers)?
+    std.sys.Net.send(fd, body)?
+}
+
+priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, json: str)
+    needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    std.sys.Net.set_nonblocking(fd, true)?
+    let rx = std.bytes.Bytes.new()
+    for _ in 0..250 {
+        let count = try { std.sys.Net.recv_upto(fd, mut rx, 8192 - rx.len())? } catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => {
+                std.sys.Clock.sleep(std.time.nanos(4000000))
+                continue
+            },
+            other => fail other,
+        }
+        if count == 0 { return }
+        let raw = rx.to_str_ascii() ?? return
+        if std.text.contains(raw, "\r\n\r\n") {
+            let action = route(raw, host, token)
+            if action == "machines" { return respond(fd, "200 OK", "application/json", json)? }
+            for page in pages {
+                if action == page.request { return respond(fd, "200 OK", page.mime, page.body.view_of())? }
+            }
+            return respond(fd, "403 Forbidden", "text/plain", b"Forbidden")?
+        }
+        if rx.len() >= 8192 { return }
+    }
+}

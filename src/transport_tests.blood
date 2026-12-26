@@ -1,0 +1,45 @@
+namespace haenix.transport
+
+test "one bare read requires the exact origin, authority and session" {
+    let host = "127.0.0.1:8080"
+    let first = "POST /api/machines HTTP/1.1\r\n"
+    let authority = "Host: $host\r\n"
+    let origin = "Origin: http://$host\r\n"
+    let token = "dummy"
+    let auth = "Authorization: Bearer $token\r\n"
+    let headers = "$authority$origin$auth"
+    assert route("$first${headers}Content-Length: 0\r\n\r\n", host, token) == "machines"
+    assert route("$first$headers\r\n", host, "other") == ""
+    for invalid in [
+        "$authority$origin", "$authority$auth", "$origin$auth",
+        "${authority}Origin: http://$host.evil\r\n$auth",
+        "${authority}Origin: null\r\n$auth", "Host: localhost:8080\r\n$origin$auth",
+        "$headers$origin", "$headers$auth", "${headers}hOsT: $host\r\n",
+        "${headers}Content-Length: 1\r\n", "${headers}Transfer-Encoding: chunked\r\n",
+        "${headers} Origin: http://$host\r\n",
+    ] {
+        assert route("$first$invalid\r\n", host, token) == ""
+    }
+    for target in ["/api/apply", "/api/machines?root=other", "/api/machines/..", "/api/exec"] {
+        assert route("POST $target HTTP/1.1\r\n$headers\r\n", host, token) == ""
+    }
+    assert route("$first$headers\r\n$first$headers\r\n", host, token) == ""
+}
+
+test "project snapshot rejects missing, linked and oversized inputs" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let input = "$root/haenix.json"
+        assert try { snapshot(root)?; false } catch { _ => true }
+        std.sys.Fs.symlink("other", input)?
+        std.sys.write_text("$root/other", std.sys.Fs.read_text("tests/fixtures/homelab.json")?)?
+        assert try { snapshot(root)?; false } catch { _ => true }
+        std.sys.Fs.remove(input)?
+        let data = std.sys.Fs.read_text("$root/other")?
+        data.push(std.text.repeat(" ", 1048576))
+        std.sys.write_text(input, data)?
+        assert try { snapshot(root)?; false } catch { _ => true }
+    }
+}

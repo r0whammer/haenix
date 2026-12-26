@@ -4,5 +4,5 @@ Package {
     toolchain: "0.0.23"
     src: "src"
     entry: "haenix.main"
-    caps: [.Env, .Stdio, .Process, .Fs]
+    caps: [.Env, .Stdio, .Process, .Fs, .Random, .Net, .Clock]
 }
