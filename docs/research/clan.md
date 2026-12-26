@@ -20,6 +20,34 @@ Reviewed [Clan 7f370d1](https://github.com/clan-lol/clan-core/tree/7f370d1e98652
 
 ## Option discovery experiment for M2
 
+### Measured in M0
+
+I evaluated the upstream converter in a separate checkout with the Nixpkgs revision in Haenix's flake.lock. The following expression reproduces the probe with `lib` from that input and `clanLib` from importing the reviewed Clan lib directory with that same lib.
+
+```nix
+{ lib, clanLib }:
+clanLib.jsonschema.fromModule {
+  typePrefix = "Demo";
+  output = false;
+  readOnly = { input = false; output = false; };
+} {
+  options = {
+    enable = lib.mkEnableOption "demo";
+    port = lib.mkOption { type = lib.types.port; default = 443; };
+    mode = lib.mkOption {
+      type = lib.types.nullOr (lib.types.enum [ "a" "b" ]);
+      default = null;
+    };
+  };
+}
+```
+
+The draft 2020-12 result had a boolean with default false and a nullable enum using oneOf and a reference. The port schema contained only integer type and default 443. It had no bounds. Evaluating `map lib.types.port.check [ 443 65535 65536 ]` returned `[ true true false ]`. Keep 65536 as a regression case. A schema-only validator could accept a value that Nix rejects.
+
+The converter directly uses clanLib.toUpperFirst and clanLib.concatMapListToAttrs. Its flattenOneOf helper uses clanLib.replaceElemAt. Isolate those three helpers with tests for naming, duplicate keys and replacement order before considering an extraction. No full-tree conversion was attempted.
+
+### Next experiments
+
 The converter distinguishes input and output requiredness, suppresses non-JSON defaults and defaultText as literal values, deals with freeform submodules through additionalProperties and flattens alternatives including null. Read-only handling depends on context. A schema cannot represent arbitrary Nix functions, lazy computation, assertions or every merge rule.
 
 1. Evaluate only a selected option subtree from each locked NixOS and Home Manager module set. Start with boolean, enum, list, nullable, attribute set, nested submodule, function and read-only examples. Keep API request schemas separate.
