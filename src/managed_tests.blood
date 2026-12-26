@@ -50,7 +50,7 @@ test "canonical input survives reordering and scopes references to one machine" 
         let m = project.machines[0].clone()
         m.users[0].programs = ["neovim", "git"]
         m.users = [m.users[1].clone(), m.users[0].clone()]
-        project.machines = [other, m]
+        project.machines = [other.clone(), m]
         let .Ok(sorted) = decode(std.json.encode(project)) else { assert false; return }
         assert std.json.encode(sorted) == expected
         let second = other.services[0].clone()
