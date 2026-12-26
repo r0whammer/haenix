@@ -1,0 +1,14 @@
+# Reviewing staged Nix builds
+
+The internal [Blood API](../src/validation.blood) accepts a trusted caller's proposed source bytes. It has no activation operation. A successful verification leaves the running system untouched.
+
+1. Construct `Snapshot { flake, lock, generated, local }` from reviewed, store-safe text. Use the proposed generated file and preserve the user's actual flake, lock and local module. The supported layout is one machine under `machines/<target>/`. Other imports require a future extension. Never pass credentials or untrusted Nix. These four files enter the Nix store.
+2. Call `evaluate(snapshot, target, limits)`. It creates a temporary flake containing only these files, evaluates the target's system derivation path offline with lock updates disabled and removes the temporary tree. The result records the machine name and SHA-256 of each staged file. Evaluation alone suffices for the synthetic homelab.
+3. For a buildable target, call `build(evaluation, limits)` explicitly. Nix realizes the evaluated derivation's `out` output without a result link. A recursive store query records sorted path and NAR hash pairs. Keep the previous successful `Build` and call `changes(previous, proposed)` to display changed file names and added and removed closure entries. The build records contain both sets of hashes. Review actual source text separately in the project preview.
+4. After explicit review, call `approve(proposed, expires, now)` with trusted Unix seconds. Retain this approval in trusted memory. Before relying on it, repeat evaluation and build from current inputs and call `verify(fresh, approval, now)` with a fresh clock reading. Equality with the deadline counts as expired. The versioned digest covers the target, file names and hashes, derivation, output, full closure and expiry. A comment-only edit invalidates approval even if Nix reuses the output.
+
+The digest detects drift. It provides no authentication or replay protection. Keep the typed records inside the trusted process and never accept client-created builds, approvals or clock readings. The target is a flake machine name. A future transport must bind any remote destination separately.
+
+The process adapter bounds each command independently. Choose limits appropriate for the target. A missing input, collected derivation, timeout, truncated response or failed command stops validation. Discard failed attempts and never fall back to a previous success. Offline evaluation requires primed inputs and does not sandbox arbitrary Nix. Building writes to the Nix store and creates no persistent GC root.
+
+Run `nix develop -c bash tests/check.sh` from the repository root. The [tests](../src/validation_tests.blood) evaluate the hand-authored homelab and use a [separate probe](../tests/validation/flake.nix) with the same lock to build tiny text outputs and exercise builder failure. No system is built by these tests.

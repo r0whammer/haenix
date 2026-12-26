@@ -1,0 +1,106 @@
+namespace haenix.validation
+
+// The caller selects only reviewed, store-safe source bytes. Never archive a checkout.
+pub struct Snapshot { flake: str, lock: str, generated: str, local: str }
+
+@derive(std.Json)
+pub struct Source { path: str, sha256: str }
+
+@derive(std.Json)
+pub struct Evaluation { target: str, sources: Vec<Source>, drv: str }
+
+@derive(std.Json)
+pub struct Build { evaluation: Evaluation, output: str, closure: Vec<str> }
+
+pub struct Changes { sources: Vec<str>, added: Vec<str>, removed: Vec<str> }
+pub struct Approval { digest: str, expires: u64 }
+
+pub enum Failure {
+    InvalidTarget, EvaluationFailed { reason: haenix.nix.Failure },
+    BuildFailed { reason: haenix.nix.Failure }, ClosureFailed { reason: haenix.nix.Failure },
+    Expired, Changed,
+}
+
+priv fn hash(text: str) -> str {
+    std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(text).view_of()))
+}
+
+pub fn evaluate(snapshot: Snapshot, target: str, limits: haenix.nix.Limits) -> Evaluation
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Failure, std.sys.IoError } {
+    if !haenix.render.valid_name(target) { fail .InvalidTarget }
+    let tmp = std.r#test.TempDir.new()?
+    defer std.r#test.TempDir.close_quiet(move tmp)
+    let root = std.r#test.TempDir.path(tmp)
+    let dir = "machines/$target"
+    std.sys.Fs.make_dir_all("$root/$dir")?
+    let sources: Vec<Source> = []
+    for (path, content) in [
+        ("flake.nix", snapshot.flake.clone()), ("flake.lock", snapshot.lock.clone()),
+        ("$dir/generated.nix", snapshot.generated.clone()), ("$dir/local.nix", snapshot.local.clone()),
+    ] {
+        std.sys.write_text("$root/$path", content)?
+        sources.push(Source { path: path.clone(), sha256: hash(content) })
+    }
+    match haenix.nix.eval_json<str>(root, [
+        "path:.#nixosConfigurations.$target.config.system.build.toplevel.drvPath",
+    ], limits) {
+        .Err(reason) => fail .EvaluationFailed { reason },
+        .Ok(drv) => Evaluation { target: target.clone(), sources, drv },
+    }
+}
+
+pub fn build(evaluation: Evaluation, limits: haenix.nix.Limits) -> Build
+    needs { std.sys.Process } fails { Failure } {
+    let output = match haenix.nix.realize(evaluation.drv, limits) {
+        .Err(reason) => fail .BuildFailed { reason },
+        .Ok(path) => path,
+    }
+    match haenix.nix.closure(output, limits) {
+        .Err(reason) => fail .ClosureFailed { reason },
+        .Ok(closure) => Build { evaluation: evaluation.clone(), output, closure },
+    }
+}
+
+priv fn difference(a: Vec<str>, b: Vec<str>) -> Vec<str> {
+    let seen = Set.new<str>()
+    for item in b { seen.insert(item.clone()) }
+    let result: Vec<str> = []
+    for item in a {
+        if !seen.contains(item) { result.push(item.clone()) }
+    }
+    result
+}
+
+pub fn changes(before: Build, after: Build) -> Changes {
+    let sources: Vec<str> = []
+    for source in before.evaluation.sources {
+        let found = false
+        for next in after.evaluation.sources {
+            if source.path == next.path && source.sha256 == next.sha256 { found = true }
+        }
+        if !found { sources.push(source.path.clone()) }
+    }
+    for next in after.evaluation.sources {
+        let found = false
+        for source in before.evaluation.sources {
+            if source.path == next.path { found = true }
+        }
+        if !found { sources.push(next.path.clone()) }
+    }
+    Changes { sources, added: difference(after.closure, before.closure),
+        removed: difference(before.closure, after.closure) }
+}
+
+priv fn digest(reviewed: Build, expires: u64) -> str {
+    hash("haenix-validation-v1:$expires:${std.json.encode(reviewed)}")
+}
+
+pub fn approve(reviewed: Build, expires: u64, now: u64) -> Approval fails { Failure } {
+    if now >= expires { fail .Expired }
+    Approval { digest: digest(reviewed, expires), expires }
+}
+
+pub fn verify(current: Build, approval: Approval, now: u64) fails { Failure } {
+    if now >= approval.expires { fail .Expired }
+    if approval.digest != digest(current, approval.expires) { fail .Changed }
+}

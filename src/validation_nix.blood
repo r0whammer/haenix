@@ -1,0 +1,39 @@
+namespace haenix.nix
+
+@derive(std.Json)
+priv struct Outputs { out: str }
+
+@derive(std.Json)
+priv struct Built { drvPath: str, outputs: Outputs }
+
+@derive(std.Json)
+priv struct Info { narHash: str }
+
+pub fn realize(drv: str, limits: Limits) -> Result<str, Failure> needs { std.sys.Process } {
+    if !drv.starts_with("/nix/store/") || !drv.ends_with(".drv") { return .Err(.InvalidRequest) }
+    match run_json<Vec<Built>>("nix", ".", [
+        "build", "--offline", "--no-link", "--json", "$drv^out",
+    ], limits) {
+        .Err(reason) => .Err(reason),
+        .Ok(rows) => {
+            if rows.len() != 1 || rows[0].drvPath != drv { return .Err(.InvalidJson) }
+            .Ok(rows[0].outputs.out.clone())
+        },
+    }
+}
+
+pub fn closure(root: str, limits: Limits) -> Result<Vec<str>, Failure> needs { std.sys.Process } {
+    if !root.starts_with("/nix/store/") { return .Err(.InvalidRequest) }
+    match run_json<Map<str, Info>>("nix", ".", [
+        "path-info", "--offline", "--recursive", "--json", "--json-format", "1", root.clone(),
+    ], limits) {
+        .Err(reason) => .Err(reason),
+        .Ok(rows) => {
+            let entries: Vec<str> = []
+            if !rows.contains(root) { return .Err(.InvalidJson) }
+            for (path, info) in rows.entries() { entries.push("$path ${info.narHash}") }
+            entries.sort()
+            .Ok(entries)
+        },
+    }
+}

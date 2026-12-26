@@ -1,0 +1,84 @@
+namespace haenix.validation
+
+priv fn fixture() -> Snapshot needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    Snapshot {
+        flake: std.sys.Fs.read_text("tests/validation/flake.nix")?,
+        lock: std.sys.Fs.read_text("tests/fixtures/homelab/flake.lock")?,
+        generated: "\"one\"",
+        local: "''printf %s \"$$value\" > \"$$out\"''",
+    }
+}
+
+test "staged homelab evaluates without building a system" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let root = "tests/fixtures/homelab"
+        let snapshot = Snapshot {
+            flake: std.sys.Fs.read_text("$root/flake.nix")?,
+            lock: std.sys.Fs.read_text("$root/flake.lock")?,
+            generated: std.sys.Fs.read_text("$root/machines/homelab/generated.nix")?,
+            local: std.sys.Fs.read_text("$root/machines/homelab/local.nix")?,
+        }
+        let result = evaluate(snapshot, "homelab", haenix.nix.Limits {})?
+        assert result.drv.ends_with(".drv")
+        assert result.sources.len() == 4
+    }
+}
+
+priv fn changed(current: Build, approval: Approval) -> bool {
+    try { verify(current, approval, 51)?; false } catch { Failure.Changed => true, _ => false }
+}
+
+test "review source and closure changes and bind approval to a fresh build" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let limits = haenix.nix.Limits {}
+        let snapshot = fixture()?
+        let first = evaluate(snapshot, "probe", limits)?
+        snapshot.generated = "builtins.toFile \"haenix-probe-dependency\" \"two\""
+        let before = build(first, limits)?
+        assert std.sys.Fs.read_text(before.output)? == "one"
+        let after = build(evaluate(snapshot, "probe", limits)?, limits)?
+        let dependency = std.sys.Fs.read_text(after.output)?
+        assert dependency.starts_with("/nix/store/")
+        assert std.sys.Fs.read_text(dependency)? == "two"
+        let delta = changes(before, after)
+        assert delta.sources.len() == 1
+        assert delta.sources[0] == "machines/probe/generated.nix"
+        assert delta.added.len() == 2
+        assert delta.added[0].starts_with(after.output) || delta.added[1].starts_with(after.output)
+        assert delta.added[0].starts_with(dependency) || delta.added[1].starts_with(dependency)
+        assert delta.removed.len() == 1 && delta.removed[0].starts_with(before.output)
+        let approval = approve(after, 100, 50)?
+        let fresh = build(evaluate(snapshot, "probe", limits)?, limits)?
+        verify(fresh, approval, 99)?
+        assert try { verify(fresh, approval, 100)?; false } catch { Failure.Expired => true, _ => ? }
+        assert try { let _ = approve(after, 50, 50)?; false } catch { Failure.Expired => true, _ => ? }
+        approval.expires = 101
+        assert changed(fresh, approval)
+        approval.expires = 100
+        assert changed(before, approval)
+        snapshot.local.push("\n# review this\n")
+        let edited = build(evaluate(snapshot, "probe", limits)?, limits)?
+        assert edited.output == fresh.output && changed(edited, approval)
+        fresh.evaluation.target = "other"
+        assert changed(fresh, approval)
+        fresh.evaluation.target = "probe"
+        fresh.closure.push("unexpected")
+        assert changed(fresh, approval)
+    }
+}
+
+test "invalid target, evaluation and builder failures stop before review" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let limits = haenix.nix.Limits {}
+        let snapshot = fixture()?
+        assert try { let _ = evaluate(snapshot, "../probe", limits)?; false }
+            catch { Failure.InvalidTarget => true, _ => ? }
+        snapshot.local = "throw \"invalid\""
+        assert try { let _ = evaluate(snapshot, "probe", limits)?; false }
+            catch { Failure.EvaluationFailed { reason: .Nonzero { .. } } => true, _ => ? }
+        snapshot.local = "\"exit 7\""
+        let evaluated = evaluate(snapshot, "probe", limits)?
+        assert try { let _ = build(evaluated, limits)?; false }
+            catch { Failure.BuildFailed { reason: .Nonzero { .. } } => true, _ => ? }
+    }
+}
