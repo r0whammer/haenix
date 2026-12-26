@@ -7,11 +7,35 @@ test "a version two homelab evaluates services and user profiles together" {
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = std.r#test.TempDir.path(tmp)
         let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let marker = "HAENIX_TEST_MARKER"
+        for id in ["media-admin", "mira-login", "owen-login"] {
+            assert input.contains(id)
+            let invalid = std.text.replace(input, id, marker)
+            assert haenix.managed.decode(invalid) is .Err(.InvalidCredential)
+            assert try { let _ = plan_initial(root, invalid, .Create)?; false } catch {
+                Conflict.InvalidInput => true, _ => ?
+            }
+        }
+        assert std.sys.Fs.list(root)?.len() == 0
         let plan = plan_initial(root, input, .Create)?
+        assert !plan.approval.contains(marker) && plan.manual_flake is .None
+        for change in plan.changes {
+            assert !change.path.contains(marker) && !change.prior_hash.contains(marker)
+            assert !change.before.contains(marker) && !change.after.contains(marker)
+        }
         create_project(root, input, .Create, plan.approval)?
         assert std.sys.Fs.read_text("$root/flake.lock")? == std.sys.Fs.read_text("tests/fixtures/homes/flake.lock")?
         assert list_machines(root)?[0].name == "atlas"
-        std.sys.write_text("$root/machines/atlas/local.nix", "{ time.timeZone = \"Europe/London\"; }\n")?
+        let fixture = "tests/fixtures/combined"
+        for path in ["flake.lock", "flake.nix", "machines/atlas/generated.nix"] {
+            let source = std.sys.Fs.read_text("$root/$path")?
+            // The renderer indents blank lines in embedded modules.
+            assert std.text.replace(source, "\n    \n", "\n\n") == std.sys.Fs.read_text("$fixture/$path")?
+        }
+        let local = "machines/atlas/local.nix"
+        std.sys.write_text("$root/$local", std.sys.Fs.read_text("$fixture/$local")?)?
+        // An unrelated file in the disposable project must stay out of the export.
+        std.sys.write_text("$root/media-admin", marker)?
         assert preview(root)?.changes.len() == 0
         let cmd = std.sys.command("bash")
         std.sys.arg(mut cmd, "tests/combined.sh")

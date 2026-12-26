@@ -14,7 +14,7 @@
           "exposure": "lan",
           "storage": "/var/lib/jellyfin",
           "route": "media.home.arpa",
-          "credentialRef": "",
+          "credentialRef": "media-admin",
           "port": 8096
         }
       ],
@@ -23,15 +23,15 @@
           "name": "mira",
           "role": "admin",
           "shell": "bash",
-          "credentialRef": "",
+          "credentialRef": "mira-login",
           "programs": ["git", "direnv"]
         },
         {
           "name": "owen",
           "role": "member",
           "shell": "bash",
-          "credentialRef": "",
-          "programs": ["git"]
+          "credentialRef": "owen-login",
+          "programs": ["git", "htop"]
         }
       ]
     }
