@@ -1,0 +1,18 @@
+namespace haenix.editor
+
+// Feed the guest the same service module used in the editor's reviewed Nix.
+pub fn main() needs { std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+    let machine = haenix.managed.Machine {
+        name: "lab", system: "x86_64-linux", hardware: "evaluation-tmpfs",
+        timeZone: "UTC", stateVersion: "26.05", services: [], users: [],
+    }
+    let fields: Vec<Field> = []
+    let edits: Vec<Edit> = [
+        Edit { path: "services.jellyfin.enable", value: "true" },
+        Edit { path: "services.jellyfin.exposure", value: "lan" },
+        Edit { path: "services.jellyfin.route", value: "media.home.arpa" },
+    ]
+    let .Some(3) = service_fields(mut machine, edits, mut fields) else { std.sys.Process.exit(1); return }
+    let .Ok(source) = haenix.services.render(machine.services) else { std.sys.Process.exit(1); return }
+    std.sys.Stdio.write_out(source)?
+}

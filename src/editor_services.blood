@@ -1,0 +1,75 @@
+namespace haenix.editor
+
+priv fn network_summary(service: haenix.managed.Service, enabled: bool) -> str {
+    if !enabled { return "No managed Jellyfin listener, Caddy route or added firewall port. Live state unknown." }
+    let text = "Jellyfin HTTP TCP 8096 (default, bind address unknown). "
+    let port = "8096"
+    if service.route != "" {
+        text.push("Caddy HTTPS ${service.route}:443 -> 127.0.0.1:8096. Verify private DNS and client trust in Caddy's internal CA. ")
+        port = "443"
+    }
+    if service.exposure == "lan" {
+        text.push("Opens TCP $port on ALL interfaces. Neither DNS nor TLS restricts access to the LAN. ")
+    } else {
+        text.push("Adds no firewall port. Local relies on the firewall, not a loopback bind. ")
+    }
+    text.push("Live listeners, port conflicts, other routes and merged firewall rules are unverified.")
+    text
+}
+
+// One native instance. Caddy is derived exclusively from its optional route.
+priv fn service_fields(mut m: haenix.managed.Machine, edits: Vec<Edit>, mut fields: Vec<Field>) -> Option<u64> {
+    let configured = m.services.len() == 1
+    if m.services.len() > 1 { return .None }
+    let saved = if configured { m.services[0].clone() } else {
+        haenix.managed.Service {
+            id: "jellyfin", kind: "jellyfin", exposure: "local", port: 8096,
+            storage: "/var/lib/jellyfin", route: "", credentialRef: "",
+        }
+    }
+    let prefix = "services.${saved.id}"
+    let draft = saved.clone()
+    let enabled = configured
+    let count: u64 = 0
+    for edit in edits {
+        if edit.path == "$prefix.enable" {
+            if edit.value != "true" && edit.value != "false" { return .None }
+            enabled = edit.value == "true"
+        } else if edit.path == "$prefix.exposure" {
+            draft.exposure = edit.value.clone()
+        } else if edit.path == "$prefix.storage" {
+            draft.storage = edit.value.clone()
+        } else if edit.path == "$prefix.route" {
+            draft.route = edit.value.clone()
+        } else { continue }
+        count = count + 1
+    }
+    if count > 0 {
+        if enabled {
+            // Use both the v2 input contract and the endpoint graph before committing.
+            let candidate = m.clone()
+            candidate.services = [draft.clone()]
+            let project = haenix.managed.Project { version: 2, machines: [candidate] }
+            if haenix.managed.decode(std.json.encode(project)) is .Err(_) ||
+                haenix.services.render(project.machines[0].services) is .Err(_) { return .None }
+            m.services = [draft.clone()]
+        } else {
+            if !configured || count != 1 { return .None }
+            m.services = []
+        }
+    }
+    let state = if configured { "configured" } else { "available" }
+    fields.push(Field { path: "$prefix.enable", choices: ["false", "true"],
+        label: "Jellyfin ($state). Disabling removes the managed Caddy route and keeps data.",
+        saved: if configured { "true" } else { "false" }, defaultValue: .Some("false") })
+    fields.push(Field { path: "$prefix.exposure", choices: ["local", "lan"],
+        label: "Exposure (lan opens all interfaces)", saved: saved.exposure.clone(),
+        source: .Some(network_summary(draft, enabled)) })
+    fields.push(Field { path: "$prefix.storage", kind: "text", choices: [],
+        label: "Jellyfin data directory under /var/lib/ or /srv/ (no migration)",
+        saved: saved.storage.clone() })
+    fields.push(Field { path: "$prefix.route", kind: "text", choices: [],
+        label: "Caddy HTTPS hostname (blank removes proxy, lan then exposes HTTP 8096)",
+        saved: saved.route.clone() })
+    .Some(count)
+}

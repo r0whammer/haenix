@@ -1,0 +1,113 @@
+namespace haenix.editor
+
+test "service draft matches the project plan and leaves handwritten Caddy settings alone" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        std.sys.write_text("$root/haenix.json", input)?
+        haenix.project.apply(root, haenix.project.preview(root)?.approval)?
+        let local = "$root/machines/atlas/local.nix"
+        let custom = "{ services.caddy.virtualHosts.\"other.home.arpa\".extraConfig = \"respond ok\"; }"
+        std.sys.write_text(local, custom)?
+        for path in ["route", "enable"] {
+            let .Ok(project) = haenix.managed.decode(input) else { assert false; return }
+            let req = Request { machine: "atlas", changes: [
+                Edit { path: "services.media.$path", value: if path == "route" { "" } else { "false" } },
+            ] }
+            let .Some(json) = preview(input, std.json.encode(req)) else { assert false; return }
+            assert !json.contains("media-admin")
+            let report = std.json.decode<Preview>(json)?
+            let fields: Vec<Field> = []
+            assert service_fields(mut project.machines[0], req.changes, mut fields) is .Some(1)
+            std.sys.write_text("$root/haenix.json", std.json.encode(project))?
+            let plan = haenix.project.preview(root)?
+            let file = plan.changes[0]
+            assert file.path == "machines/atlas/generated.nix"
+            assert report.diff == difference(file.before, file.after)
+            assert !file.after.contains("services.caddy")
+            if path == "route" {
+                assert file.after.contains("allowedTCPPorts = [ 8096 ]")
+                assert project.machines[0].services[0].credentialRef == "media-admin"
+            } else {
+                assert !file.after.contains("services.jellyfin")
+                assert !file.after.contains("allowedTCPPorts")
+                haenix.project.apply(root, plan.approval)?
+                assert std.sys.Fs.read_text(local)? == custom
+            }
+        }
+    }
+}
+
+test "service edits reject unsupported endpoints, conflicting providers and invalid v2 input" {
+    provide { std.sys.SystemFs } {
+        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        for edit in [
+            Edit { path: "services.media.storage", value: "/srv/../etc" },
+            Edit { path: "services.media.route", value: "single" },
+            Edit { path: "services.media.port", value: "8080" },
+            Edit { path: "services.media.exposure", value: "public" },
+            Edit { path: "services.media.enable", value: "yes" },
+        ] {
+            let req = Request { machine: "atlas", changes: [edit.clone()] }
+            assert preview(input, std.json.encode(req)) is .None
+        }
+        let .Ok(project) = haenix.managed.decode(input) else { assert false; return }
+        let m = project.machines[0].clone()
+        let fields: Vec<Field> = []
+        m.services[0].id = "caddy"
+        m.services[0].route = ""
+        assert service_fields(mut m, [Edit { path: "services.caddy.route", value: "media.home.arpa" }], mut fields) is .None
+        assert m.services[0].route == ""
+        m.services.push(project.machines[0].services[0].clone())
+        assert service_fields(mut m, [], mut fields) is .None
+        m.services = []
+        assert service_fields(mut m, [Edit { path: "services.jellyfin.route", value: "media.home.arpa" }], mut fields) is .None
+    }
+}
+
+@derive(std.Json)
+priv struct ServiceSettings { enabled: bool, storage: str, proxy: bool, tcp: Vec<u32>, config: str }
+
+@timeout(ms: 240000)
+test "Nix evaluates the editor draft from available through local, HTTPS and disabled" {
+    provide { std.sys.SystemFs, std.sys.SystemProcess } {
+        let inspect = std.sys.Fs.read_text("tests/services.nix")?
+        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let .Ok(project) = haenix.managed.decode(input) else { assert false; return }
+        let m = project.machines[0].clone()
+        m.services = []
+        for state in ["local", "lan", "disabled"] {
+            let edits: Vec<Edit> = []
+            if state == "local" {
+                edits.push(Edit { path: "services.jellyfin.storage", value: "/srv/media" })
+                edits.push(Edit { path: "services.jellyfin.enable", value: "true" })
+            } else if state == "lan" {
+                edits.push(Edit { path: "services.jellyfin.route", value: "media.home.arpa" })
+                edits.push(Edit { path: "services.jellyfin.exposure", value: "lan" })
+            } else {
+                edits.push(Edit { path: "services.jellyfin.enable", value: "false" })
+            }
+            let fields: Vec<Field> = []
+            let .Some(count) = service_fields(mut m, edits, mut fields) else { assert false; return }
+            assert count == edits.len()
+            assert fields[2].kind == "text" && fields[3].kind == "text"
+            let .Some(summary) = fields[1].source else { assert false; return }
+            let .Ok(source) = haenix.services.render(m.services) else { assert false; return }
+            let .Ok(cfg) = haenix.nix.eval_json<ServiceSettings>(
+                "tests/fixtures/homelab",
+                ["path:.#nixosConfigurations.homelab", "--apply", "($inspect) ($source)"],
+                haenix.nix.Limits { timeout_ns: 50000000000 },
+            ) else { assert false; return }
+            assert cfg.enabled == (state != "disabled")
+            assert cfg.proxy == (state == "lan")
+            if cfg.enabled { assert cfg.storage == "/srv/media" }
+            if cfg.proxy {
+                assert summary.contains("ALL interfaces") && summary.contains("media.home.arpa")
+                assert cfg.tcp.len() == 1 && cfg.tcp[0] == 443
+                assert cfg.config.contains("reverse_proxy 127.0.0.1:8096")
+            } else { assert cfg.tcp.len() == 0 }
+        }
+    }
+}
