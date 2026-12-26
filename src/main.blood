@@ -1,9 +1,22 @@
 namespace haenix
 
-pub const HELP: str = "Haenix — manage NixOS and Home Manager configurations\n\nUsage: haenix [OPTION]\n\n  -h, --help       Show this help\n  -V, --version    Show the version\n"
+pub const HELP: str = "Haenix — manage NixOS and Home Manager configurations\n\nUsage: haenix [OPTION]\n       haenix inspect MACHINE\n\n  inspect MACHINE  Show effective settings as JSON in a trusted flake\n  -h, --help       Show this help\n  -V, --version    Show the version\n"
 
 pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
     let arg = std.sys.Env.arg(0) ?? "--help"
+    if arg == "inspect" && std.sys.Env.arg(2) is .None {
+        let name = std.sys.Env.arg(1) ?? ""
+        if haenix.render.valid_name(name) {
+            match haenix.inspect.machine(".", name) {
+                .Ok(report) => std.sys.Stdio.write_out("${std.json.encode(report)}\n")?,
+                .Err(reason) => {
+                    std.sys.Stdio.write_err_bytes("${haenix.nix.diagnostic(reason)}\n")?
+                    std.sys.Process.exit(1)
+                }
+            }
+            return
+        }
+    }
     if std.sys.Env.arg(1) is .None {
         if arg == "--help" || arg == "-h" {
             std.sys.Stdio.write_out(HELP)?

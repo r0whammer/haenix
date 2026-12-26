@@ -28,7 +28,7 @@ pub enum Failure {
 }
 
 // A name is used in both a literal relative path and a Nix attribute.
-priv fn valid_name(name: str) -> bool {
+pub fn valid_name(name: str) -> bool {
     if name.len == 0 || name.len > 63 { return false }
     for i in 0..name.len {
         let c = name.byte(i)
