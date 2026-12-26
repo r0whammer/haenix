@@ -1,0 +1,34 @@
+{
+  description = "Haenix Blood development environment";
+  inputs.nixpkgs.url = "https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1151133.c6886d43ba48/nixexprs.tar.zst";
+
+  outputs = { nixpkgs, ... }:
+    let
+      system = "x86_64-linux";
+      pkgs = nixpkgs.legacyPackages.${system};
+      blood = pkgs.stdenvNoCC.mkDerivation rec {
+        pname = "blood";
+        version = "0.0.23";
+        src = pkgs.fetchurl {
+          url = "https://github.com/anomalyco/blood/releases/download/v${version}/blood-${version}-linux-x86_64.tar.gz";
+          hash = "sha256-Irx7SJZgffwNadq5HbVEFrlDZ7gWRud9EgVPaChm7Jo=";
+        };
+        dontUnpack = true;
+        # Blood fingerprints its own executable for std-store compatibility.
+        # Keep the release bytes intact, including the Linux ELF interpreter.
+        dontFixup = true;
+        installPhase = ''
+          mkdir -p "$out/bin" "$out/lib/blood"
+          tar -xzf "$src" -C "$out/lib/blood"
+          ln -s "$out/lib/blood/blood" "$out/bin/blood"
+        '';
+      };
+    in {
+      devShells.${system}.default = pkgs.mkShellNoCC {
+        packages = [ blood pkgs.clang pkgs.lld pkgs.nodejs pkgs.nix ];
+        BLOOD_CC = "${pkgs.clang}/bin/clang";
+        HAENIX_WASM_CC = "${pkgs.clang.cc}/bin/clang";
+        BLOOD_WASM_LD = "${pkgs.lld}/bin/wasm-ld";
+      };
+    };
+}
