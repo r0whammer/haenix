@@ -25,6 +25,8 @@
       };
     in {
       packages.${system} = {
+        desktopDialogs = pkgs.zenity;
+        browser = pkgs.chromium;
         chromium = pkgs.writeShellScriptBin "chromium" ''
           exec ${pkgs.playwright-driver.components.chromium-headless-shell}/chrome-headless-shell-linux64/chrome-headless-shell "$@"
         '';

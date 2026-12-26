@@ -46,6 +46,17 @@ Run `bash tests/reference.sh` with Bash, Git and flake-enabled Nix. It primes th
 
 The full suite also generates `edge-7` in a temporary project. It checks that a second plan is empty and a handwritten edit survives regeneration. It then clones only the flake, lock and native modules and evaluates them with Nix alone.
 
+## Open a graphical workspace
+
+On graphical Ubuntu or WSLg, run either command from the checkout root.
+
+```bash
+nix develop -c bash scripts/desktop.sh tests/fixtures/v2 --allow-plan
+nix develop -c bash scripts/browser.sh tests/fixtures/v2 --allow-plan
+```
+
+The [native Blood desktop](docs/graphical.md) uses GTK dialogs for machine details and project previews. The browser launcher opens the Blood/Wasm workspace in a fresh Chromium window and signs in automatically. Close the workspace tab to stop that session. Both examples leave the fixture unchanged.
+
 ## Try the terminal workspace
 
 In the development shell, run `out=$(mktemp -d)`, `blood build haenix.tui.main -o "$out/haenix-tui"` and `"$out/haenix-tui" "$PWD/tests/fixtures/v2"`. Press `i` and Enter to inspect the selection or `p` and Enter to request a project preview. The [terminal guide](docs/tui.md) covers navigation, cancellation and read-only sessions.

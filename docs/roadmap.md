@@ -16,6 +16,8 @@
 
 ## Integration status
 
+The [native Blood desktop and browser launchers](graphical.md) support machine inspection and project preview. Bring guided editing and review to the desktop as part of M5.
+
 [Opening and scaffolding](project-opening.md), [service rendering](services.md) and [Home Manager profiles](homes.md) are implemented in the native core. The [Atlas fixture](combined.md) builds with ordinary Nix. [Schema measurements](research/schema.md) cover SSH options in both module systems.
 
 [Staged validation](validation.md), [target checks](targets.md) and [diagnostics](diagnostics.md) are native APIs. The [NixOS health drill](health.md) exercised test activation in a disposable QEMU guest. It detected an inactive service, handled a failed rollback and restored the exact prior generation. A file written under `/var/lib` survived the switch. The drill does not cover reboot persistence, SSH or data restoration.
