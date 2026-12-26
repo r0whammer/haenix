@@ -46,6 +46,12 @@ Run `bash tests/reference.sh` with Bash, Git and flake-enabled Nix. It primes th
 
 The full suite also generates `edge-7` in a temporary project. It checks that a second plan is empty and a handwritten edit survives regeneration. It then clones only the flake, lock and native modules and evaluates them with Nix alone.
 
+## Try the terminal workspace
+
+In the development shell, run `out=$(mktemp -d)`, `blood build haenix.tui.main -o "$out/haenix-tui"` and `"$out/haenix-tui" "$PWD/tests/fixtures/v2"`. Press `i` and Enter to inspect the selection or `p` and Enter to request a project preview. The [terminal guide](docs/tui.md) covers navigation, cancellation and read-only sessions.
+
+Run `nix develop -c bash tests/parity/check.sh` to compare plan digests and authorization decisions across the CLI, stdio MCP, terminal and authenticated browser API.
+
 ## Try the read-only web workspace
 
 Run `nix develop -c bash scripts/web.sh "$PWD/tests/fixtures/v2"` from a Linux checkout. Follow the [private session instructions](docs/web.md) to list and select machines. Restart the launcher to reload project files. Run `nix develop -c bash tests/web.sh` separately for Chromium checks.
