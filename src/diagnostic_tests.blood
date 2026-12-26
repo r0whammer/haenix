@@ -1,0 +1,81 @@
+namespace haenix.diagnostic
+
+priv fn safe(report: Report) {
+    let record = std.json.encode(report)
+    assert !record.contains("HAENIX_TEST_MARKER")
+    assert !record.contains("/nix/store")
+    assert !record.contains("/private")
+    assert !record.contains("America/New_York")
+}
+
+test "diagnostic input and process failures have stable separate codes" {
+    provide { std.sys.SystemProcess } {
+        let invalid = evaluate(".", "--impure")
+        assert invalid.draft is .None
+        assert invalid.diagnostics[0].stage == .Input
+        assert invalid.diagnostics[0].code == .InvalidInput
+    }
+    assert failure(.Evaluation, .NotFound).code == .Unavailable
+    assert failure(.Evaluation, .Timeout).code == .Timeout
+    assert failure(.Evaluation, .Truncated).code == .Truncated
+    assert failure(.Evaluation, .InvalidJson).code == .InvalidResponse
+    assert failure(.Evaluation, .Nonzero { code: 1 }).code == .EvaluationFailed
+    let build = failure(.Build, .Nonzero { code: 1 })
+    assert build.stage == .Build && build.code == .BuildFailed
+    assert build.file is .None && build.optionPath is .None
+}
+
+@timeout(ms: 300000)
+test "diagnostic evaluation binds local overrides, conflicts and bad definitions to the snapshot" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let fixture = "tests/fixtures/homelab"
+        std.sys.write_text("$root/haenix.json", std.sys.Fs.read_text("$fixture.json")?)?
+        std.sys.write_text("$root/flake.lock", std.sys.Fs.read_text("$fixture/flake.lock")?)?
+        let plan = haenix.project.preview(root)?
+        haenix.project.apply(root, plan.approval)?
+        let path = "$root/machines/homelab/local.nix"
+        std.sys.write_text(path, std.sys.Fs.read_text("$fixture/machines/homelab/local.nix")?)?
+        let first = evaluate(root, "homelab")
+        safe(first)
+        assert first.draft is .Some { .. }
+        assert first.diagnostics.len() == 1
+        let info = first.diagnostics[0]
+        assert info.code == .LocalOverride && info.severity == .Info
+        assert info.file is .Some("machines/homelab/local.nix")
+        assert info.span is .Some(pos) && pos.line == 2 && pos.column == 3
+
+        std.sys.write_text(path, "{ lib, ... }: { time.timeZone = lib.mkDefault \"Europe/London\"; }")?
+        let conflict = evaluate(root, "homelab")
+        safe(conflict)
+        assert conflict.draft != first.draft
+        assert conflict.diagnostics.len() == 1
+        assert conflict.diagnostics[0].code == .Conflict
+        assert conflict.diagnostics[0].optionPath is .Some("time.timeZone")
+        assert conflict.diagnostics[0].file is .None
+
+        std.sys.write_text(path, "{ networking.hostName = \"bad /private/HAENIX_TEST_MARKER\"; time.timeZone = 42; }")?
+        let bad = evaluate(root, "homelab")
+        safe(bad)
+        assert bad.diagnostics.len() == 2
+        assert bad.diagnostics[0].code == .InvalidValue
+        assert bad.diagnostics[1].code == .InvalidType
+        assert bad.diagnostics[1].file is .Some("machines/homelab/local.nix")
+
+        std.sys.write_text(path, "{ _file = \"/private/HAENIX_TEST_MARKER/machines/homelab/local.nix\"; time.timeZone = 42; }")?
+        let spoof = evaluate(root, "homelab")
+        safe(spoof)
+        assert spoof.diagnostics.len() == 1
+        assert spoof.diagnostics[0].code == .InvalidType
+        assert spoof.diagnostics[0].file is .None && spoof.diagnostics[0].span is .None
+
+        std.sys.write_text(path, "builtins.trace \"HAENIX_TEST_MARKER\" (throw \"/private/HAENIX_TEST_MARKER\")")?
+        let failed = evaluate(root, "homelab")
+        safe(failed)
+        assert failed.diagnostics.len() == 1
+        assert failed.diagnostics[0].code == .EvaluationFailed
+        assert failed.diagnostics[0].file is .None
+    }
+}

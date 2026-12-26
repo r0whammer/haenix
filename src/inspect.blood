@@ -11,15 +11,15 @@ pub struct Setting {
 pub struct Report { hostName: Setting, timeZone: Setting, stateVersion: Setting }
 
 // Return only recognized project locations, never arbitrary evaluator paths.
-priv fn locate(mut setting: Setting, name: str) {
+priv fn locate(mut setting: Setting, name: str, directory: str) {
     let local = "machines/$name/local.nix"
     let generated = "machines/$name/generated.nix"
     let sources: Vec<str> = []
     for path in setting.sources {
-        if path.ends_with("/$local") {
+        if path == "$directory/$local" {
             sources.push(local.clone())
-            setting.localOverride = true
-        } else if path.ends_with("/$generated") {
+            setting.localOverride = setting.sources.len() == 1
+        } else if path == "$directory/$generated" {
             sources.push(generated.clone())
         }
     }
@@ -28,20 +28,23 @@ priv fn locate(mut setting: Setting, name: str) {
 
 pub fn machine(root: str, name: str) -> Result<Report, haenix.nix.Failure> needs { std.sys.Process } {
     if !haenix.render.valid_name(name) { return .Err(.InvalidRequest) }
+    let snapshot = haenix.nix.snapshot(root, haenix.nix.Limits {})
+    if snapshot is .Err(reason) { return .Err(reason) }
+    let .Ok(source) = snapshot else { return .Err(.InvalidJson) }
     // Restrict evaluation to these three scalar options and winning definitions.
     let projection = "m: let setting = o: { value = o.value; sources = o.files or []; }; in {"
     projection.push(" hostName = setting m.options.networking.hostName;")
     projection.push(" timeZone = setting m.options.time.timeZone;")
     projection.push(" stateVersion = setting m.options.system.stateVersion; }")
     let result = haenix.nix.eval_json<Report>(root, [
-        ".#nixosConfigurations.$name", "--apply", projection,
+        "${source.reference}#nixosConfigurations.$name", "--apply", projection,
     ], haenix.nix.Limits {})
     match result {
         .Err(reason) => .Err(reason),
         .Ok(report) => {
-            locate(mut report.hostName, name)
-            locate(mut report.timeZone, name)
-            locate(mut report.stateVersion, name)
+            locate(mut report.hostName, name, source.directory)
+            locate(mut report.timeZone, name, source.directory)
+            locate(mut report.stateVersion, name, source.directory)
             .Ok(report)
         }
     }

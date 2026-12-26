@@ -31,6 +31,53 @@ pub fn diagnostic(reason: Failure) -> str {
     }
 }
 
+@derive(std.Json)
+priv struct Locked { dir: str = "" }
+@derive(std.Json)
+priv struct Metadata { path: str, locked: Locked }
+@derive(std.Json)
+priv struct Archive { path: str }
+
+pub struct Snapshot { reference: str, directory: str }
+
+// Accept only a store source and simple subdirectories. Neither value is
+// client argv. The directory is also used in the fixed Nix projection.
+priv fn safe_component(part: str) -> bool {
+    if part == "" || part == "." || part == ".." { return false }
+    for i in 0..part.len {
+        let c = part.byte(i)
+        if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' ||
+            c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.' { continue }
+        return false
+    }
+    true
+}
+
+pub fn snapshot(root: str, limits: Limits) -> Result<Snapshot, Failure> needs { std.sys.Process } {
+    let result = run_json<Metadata>("nix", root, [
+        "flake", "metadata", "--offline", "--no-update-lock-file", "--json", ".",
+    ], limits)
+    if result is .Err(reason) { return .Err(reason) }
+    let .Ok(meta) = result else { return .Err(.InvalidJson) }
+    let path = meta.path
+    if !path.starts_with("/nix/store/") || !path.ends_with("-source") ||
+        path.len != 50 || !safe_component(path[11..50]) { return .Err(.InvalidJson) }
+    // Git metadata can name a lazy tree that has no store entry yet. Archive
+    // locally and reject a change between the two resolutions.
+    let archived = run_json<Archive>("nix", root, [
+        "flake", "archive", "--offline", "--no-update-lock-file", "--json", ".",
+    ], limits)
+    if archived is .Err(reason) { return .Err(reason) }
+    let .Ok(tree) = archived else { return .Err(.InvalidJson) }
+    if tree.path != path { return .Err(.InvalidJson) }
+    let dir = meta.locked.dir
+    if dir == "" { return .Ok(Snapshot { reference: "path:$path", directory: path.clone() }) }
+    for part in dir.split("/") {
+        if !safe_component(part) { return .Err(.InvalidJson) }
+    }
+    .Ok(Snapshot { reference: "path:$path?dir=$dir", directory: "$path/$dir" })
+}
+
 // Only trusted native callers construct arguments. Never forward client argv.
 pub fn eval_json<T: std.Json>(
     cwd: str, args: Vec<str>, limits: Limits,

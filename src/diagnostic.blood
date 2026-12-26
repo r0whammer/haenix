@@ -1,0 +1,178 @@
+namespace haenix.diagnostic
+
+@derive(std.Json, Copy, std.Eq)
+pub enum Stage { Input, Evaluation, Build }
+
+@derive(std.Json, Copy, std.Eq)
+pub enum Severity { Error, Info }
+
+@derive(std.Json, Copy, std.Eq)
+pub enum Code {
+    InvalidInput, InvalidType, InvalidValue, Conflict, LocalOverride,
+    EvaluationFailed, BuildFailed, Unavailable, Timeout, Truncated,
+    InvalidResponse, Interrupted, Io,
+}
+
+@derive(std.Json)
+pub struct Span { line: u32, column: u32 }
+
+@derive(std.Json)
+pub struct Diagnostic {
+    code: Code,
+    stage: Stage,
+    severity: Severity = .Error,
+    message: str,
+    action: str,
+    optionPath: Option<str> = .None,
+    file: Option<str> = .None,
+    span: Option<Span> = .None,
+}
+
+@derive(std.Json)
+pub struct Report { draft: Option<str>, diagnostics: Vec<Diagnostic> }
+
+pub fn input() -> Diagnostic {
+    Diagnostic { stage: .Input, code: .InvalidInput, message: "Invalid project input.",
+        action: "Check the machine name and project schema." }
+}
+
+pub fn failure(stage: Stage, reason: haenix.nix.Failure) -> Diagnostic {
+    if stage == .Input || reason is .InvalidRequest { return input() }
+    let code: Code = match reason {
+        .InvalidRequest => .InvalidInput,
+        .NotFound => .Unavailable,
+        .Io => .Io,
+        .Timeout => .Timeout,
+        .Truncated => .Truncated,
+        .Nonzero { .. } => if stage == .Build { .BuildFailed } else { .EvaluationFailed },
+        .Interrupted => .Interrupted,
+        .InvalidJson => .InvalidResponse,
+    }
+    let action = match code {
+        .BuildFailed => "Review the build inputs and retry.",
+        .EvaluationFailed => "Check the flake, locked inputs and module definitions.",
+        .Unavailable => "Check the Nix installation and project directory.",
+        .Timeout => "Reduce evaluation work or review the time limit.",
+        .Truncated => "Reduce output or review the capture limit.",
+        _ => "Check the Nix environment and retry.",
+    }
+    Diagnostic { stage, code, message: haenix.nix.diagnostic(reason), action }
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct Probe { kind: str, source: str, span: Option<Span> }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct Checks { host: Probe, zone: Probe, state: Probe }
+
+// Only validated store paths and machine identifiers enter this expression.
+priv fn projection(directory: str, name: str) -> str {
+    let expr = "m: let "
+    expr.push("  root = \"$directory\"; ")
+    expr.push("  machines = root + \"/machines\"; ")
+    expr.push("  dir = machines + \"/$name\"; ")
+    expr.push("  local = dir + \"/local.nix\"; ")
+    expr.push("  generated = dir + \"/generated.nix\"; ")
+    expr.push("  regular = file: ")
+    expr.push("    (builtins.readDir root).machines or null == \"directory\" && ")
+    expr.push("    (builtins.readDir machines).\"$name\" or null == \"directory\" && ")
+    expr.push("    (builtins.readDir dir).$${builtins.baseNameOf file} or null == \"regular\"; ")
+    expr.push("  base = (m.extendModules { modules = [ { disabledModules = [ local ]; } ]; }).options.time.timeZone; ")
+    expr.push("  check = group: key: o: let ")
+    expr.push("    defs = o.definitionsWithLocations; ")
+    expr.push("    bad = builtins.filter (d: !(o.type.check d.value)) defs; ")
+    expr.push("    selected = if bad != [] then bad else defs; ")
+    expr.push("    first = builtins.head selected; ")
+    expr.push("    file = first.file; ")
+    expr.push("    single = builtins.length selected == 1; ")
+    expr.push("    here = single && file == local && regular local; ")
+    expr.push("    zone = group == \"time\"; ")
+    expr.push("    valid = (builtins.tryEval o.value).success; ")
+    expr.push("    scalar = v: builtins.isString v || (zone && v == null); ")
+    expr.push("    conflict = !single && builtins.all (d: scalar d.value) defs && ")
+    expr.push("      builtins.any (d: d.value != first.value) defs; ")
+    expr.push("    kind = if bad != [] then (if scalar first.value then \"value\" else \"type\") ")
+    expr.push("      else if !valid then (if conflict then \"conflict\" else \"unknown\") ")
+    expr.push("      else if here && zone && regular generated && base.files == [ generated ] && ")
+    expr.push("        o.highestPrio < base.highestPrio && base.value != o.value ")
+    expr.push("      then \"override\" else \"ok\"; ")
+    expr.push("    mod = import local; ")
+    expr.push("    attrs = if builtins.isAttrs mod then mod.$${group} or {} else {}; ")
+    expr.push("    pos = if here && builtins.isAttrs attrs then builtins.unsafeGetAttrPos key attrs else null; ")
+    expr.push("  in { ")
+    expr.push("    inherit kind; ")
+    expr.push("    source = if here then \"local\" else if single && file == generated && regular generated then \"generated\" else \"\"; ")
+    expr.push("    span = if pos != null && pos.file == local then { inherit (pos) line column; } else null; ")
+    expr.push("  }; ")
+    expr.push("in { ")
+    expr.push("  host = check \"networking\" \"hostName\" m.options.networking.hostName; ")
+    expr.push("  zone = check \"time\" \"timeZone\" m.options.time.timeZone; ")
+    expr.push("  state = check \"system\" \"stateVersion\" m.options.system.stateVersion; ")
+    expr.push("} ")
+    expr
+}
+
+priv fn finding(probe: Probe, path: str, name: str) -> Diagnostic {
+    let detail = Diagnostic { code: .EvaluationFailed, stage: .Evaluation,
+        message: "Nix could not evaluate this option.", action: "Review the module definitions.",
+        optionPath: .Some(path.clone()) }
+    if probe.kind == "conflict" {
+        detail.code = .Conflict
+        detail.message = "Equal-priority definitions disagree."
+        detail.action = "Remove a competing definition or make one a default."
+        return detail
+    }
+    if probe.kind == "type" {
+        detail.code = .InvalidType
+        detail.message = "The option has an incompatible type."
+        detail.action = "Use the declared option type."
+    } else if probe.kind == "value" {
+        detail.code = .InvalidValue
+        detail.message = "The option rejects this value."
+        detail.action = "Check the option constraints."
+    } else if probe.kind == "override" && probe.source == "local" && path == "time.timeZone" {
+        detail.code = .LocalOverride
+        detail.severity = .Info
+        detail.message = "A local setting overrides the generated default."
+        detail.action = "Review the local definition before editing the default."
+    } else if probe.kind == "unknown" { return detail }
+    else { return failure(.Evaluation, .InvalidJson) }
+    if probe.source == "local" {
+        detail.file = .Some("machines/$name/local.nix")
+        if probe.span is .Some(pos) && pos.line > 0 && pos.column > 0 { detail.span = .Some(pos.clone()) }
+    } else if probe.source == "generated" {
+        detail.file = .Some("machines/$name/generated.nix")
+    }
+    detail
+}
+
+pub fn evaluate(root: str, name: str) -> Report needs { std.sys.Process } {
+    let report = Report { draft: .None, diagnostics: [] }
+    if !haenix.render.valid_name(name) {
+        report.diagnostics.push(input())
+        return report
+    }
+    let limits = haenix.nix.Limits {}
+    let result = haenix.nix.snapshot(root, limits)
+    if result is .Err(reason) {
+        report.diagnostics.push(failure(.Evaluation, reason))
+        return report
+    }
+    let .Ok(source) = result else { return report }
+    let target = "${source.reference}#nixosConfigurations.$name"
+    report.draft = .Some(std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(target).view_of())))
+    let checks = haenix.nix.eval_json<Checks>(root, [
+        target, "--apply", projection(source.directory, name),
+    ], limits)
+    match checks {
+        .Err(reason) => report.diagnostics.push(failure(.Evaluation, reason)),
+        .Ok(data) => {
+            if data.host.kind != "ok" { report.diagnostics.push(finding(data.host, "networking.hostName", name)) }
+            if data.zone.kind != "ok" { report.diagnostics.push(finding(data.zone, "time.timeZone", name)) }
+            if data.state.kind != "ok" { report.diagnostics.push(finding(data.state, "system.stateVersion", name)) }
+        }
+    }
+    report
+}
