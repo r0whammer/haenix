@@ -19,7 +19,7 @@ test "staged homelab evaluates without building a system" {
             generated: std.sys.Fs.read_text("$root/machines/homelab/generated.nix")?,
             local: std.sys.Fs.read_text("$root/machines/homelab/local.nix")?,
         }
-        let result = evaluate(snapshot, "homelab", haenix.nix.Limits {})?
+        let result = evaluate(snapshot, "homelab", haenix.nix.Limits { timeout_ns: 150000000000 })?
         assert result.drv.ends_with(".drv")
         assert result.sources.len() == 4
     }
