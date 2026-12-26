@@ -10,6 +10,8 @@ The [Blood adapter](../src/nix.blood) exposes `haenix.nix.eval_json<T>` to trust
 
 This internal API inherits the host environment and resolves Nix through PATH. Offline mode is not a sandbox. Callers must select trusted projects, construct arguments themselves and request only public values. Do not forward arbitrary client flags or expressions. There is no build or activation entry point.
 
+The [planner](../src/project.blood) computes before and after text and a review digest. The [writer](../src/write.blood) checks that digest and publishes approved changes with a recovery journal. These are internal operations on trusted projects. See [decision 0003](decisions/0003-project-writes.md) for recovery steps and concurrency limits.
+
 ## First configuration workflow (proposed)
 
 Keep one native executable. Add modules as the first workflow needs them. The names below describe responsibilities, not existing APIs.
@@ -34,7 +36,7 @@ A client cannot assign itself a principal or change an operation's class. List o
 
 ## Portable output contract
 
-Use versioned JSON for managed settings and native Nix as the execution format. The future writer will track generated paths and last accepted hashes in an ownership manifest.
+Use versioned JSON for managed settings and native Nix as the execution format. The writer tracks generated paths and last accepted hashes in an ownership manifest.
 
 - A standard flake and lock file expose nixosConfigurations. Create the flake once and respect subsequent user edits. Pin compatible Home Manager and Nixpkgs inputs.
 - Each machine imports generated modules plus a user-owned module and hardware definition. Make all imports explicit. Keep reusable profiles in separate modules. Preserve native merge semantics, including mkDefault and mkForce. Report when an effective value differs from a requested value.

@@ -4,7 +4,7 @@ Haenix is an early-stage project for creating, understanding, and deploying NixO
 
 ## Try the CLI
 
-Haenix currently supports help and version output. Configuration generation, deployment, MCP, the TUI and the web interface are planned. The CLI does not read or change your system configuration.
+The CLI currently supports help and version output. It does not read or change your system configuration. Deployment, MCP, the TUI and the web interface are planned.
 
 Use Ubuntu x86-64 under WSL with Nix and the `nix-command` and `flakes` features enabled. Run these commands from the repository root in Bash. The first run downloads the locked tools. A checkout under your Linux home directory is faster than a Windows-mounted path.
 
@@ -26,7 +26,7 @@ Generate a small homelab configuration, explain the changes, and verify it with 
 
 The [Blood renderer](src/render.blood) accepts [versioned JSON](tests/fixtures/homelab.json) and produces a flake and managed machine modules in memory. Tests compare the output byte for byte with the [reference flake](tests/fixtures/homelab/flake.nix) and its managed module. The renderer leaves handwritten modules and lock files alone. There is no CLI command to write configurations yet.
 
-The current target uses a synthetic root filesystem for evaluation only. Do not install or activate it. See the [input and ownership decision](docs/decisions/0002-managed-input.md) for supported settings and file boundaries.
+The internal Blood API can [preview, apply and resume project writes](docs/decisions/0003-project-writes.md) in trusted local directories. Tests exercise these operations in disposable projects. The current target uses a synthetic root filesystem for evaluation only. Do not install or activate it. See the [input and ownership decision](docs/decisions/0002-managed-input.md) for supported settings and file boundaries.
 
 Run `bash tests/reference.sh` with Bash, Git and flake-enabled Nix. It primes the locked Nixpkgs input, clones the fixture into a temporary directory and evaluates the hostname, time zone and system derivation path offline. Removing the handwritten override in that clone changes the time zone from America/New_York to UTC. The test never builds or switches a system.
 
