@@ -15,9 +15,15 @@ Refresh reads the server snapshot. Restart to pick up external changes.
 
 ## Deployment navigation
 
+Choose **System theme**, **Light** or **Dark** in the header. The selection
+lasts for the current window and does not change the project. On desktop
+the rail stays within reach as you scroll through long file reviews.
+
 Use **Deployment** in the rail, then Tab to reach project file review,
 validation, switch review, history or recovery when available. Enter moves
-focus to a panel. Escape closes the file review and restores focus.
+focus to a panel. While on Overview, Escape returns from a deployment panel
+to its link, then to the rail. Escape also closes the file review and
+restores focus to the button that opened it.
 
 The main button follows the selected machine. An unsaved draft always goes
 back to review. An observed switch or verification leads to operation history.

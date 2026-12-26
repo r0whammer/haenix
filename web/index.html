@@ -29,6 +29,11 @@
 <header>
   <strong><img src="/mark.svg" alt="" width="32" height="32">Haenix</strong>
   <span class="local">Local session</span>
+  <select id="theme" aria-label="Color theme" title="Color theme">
+    <option value="system">System theme</option>
+    <option value="light">Light</option>
+    <option value="dark">Dark</option>
+  </select>
   <button id="disconnect" hidden>Disconnect</button>
 </header>
 <main>
@@ -67,11 +72,13 @@
       <button id="toggle" aria-controls="inspector" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg> View Nix</button>
     </div>
     <nav class="rail" aria-label="Machine navigation">
+      <div class="rail-actions">
       <button id="home" aria-current="page" title="Overview" aria-label="Overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-grid"/></svg> <span>Overview</span></button>
       <button data-edit="system" title="System" aria-label="System"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-sliders"/></svg> <span>System</span></button>
       <button data-edit="services" title="Services" aria-label="Services"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-services"/></svg> <span>Services</span></button>
       <button data-edit="people" title="People and homes" aria-label="People and homes"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-people"/></svg> <span>People &amp; homes</span></button>
       <button id="deployment" title="Deployment" aria-label="Deployment" aria-controls="deployment-links"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-deploy"/></svg> <span>Deployment</span></button>
+      </div>
     </nav>
     <div class="desk">
       <div class="meta"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-branch"/></svg> <bdi id="branch"></bdi> · <b id="scope"></b> <span>Last read <time id="time"></time></span></div>

@@ -1,27 +1,19 @@
 :root {
   color-scheme: light dark;
-  --paper: #fff;
-  --canvas: #f7f8fc;
-  --ink: #202234;
-  --muted: #5d6277;
-  --edge: #dcdfea;
-  --accent: #5642cf;
-  --tint: #eeecff;
+  --paper: light-dark(#fff, #212331);
+  --canvas: light-dark(#f7f8fc, #171925);
+  --ink: light-dark(#202234, #f6f5ff);
+  --muted: light-dark(#5d6277, #b8bcd2);
+  --edge: light-dark(#dcdfea, #40435a);
+  --accent: light-dark(#5642cf, #bcb2ff);
+  --tint: light-dark(#eeecff, #333050);
   font: 15px/1.55 "Segoe UI", system-ui, sans-serif;
   color: var(--ink);
   background: var(--canvas);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #212331;
-    --canvas: #171925;
-    --ink: #f6f5ff;
-    --muted: #b8bcd2;
-    --edge: #40435a;
-    --accent: #bcb2ff;
-    --tint: #333050;
-  }
-}
+:root:has(#theme [value=light]:checked) { color-scheme: light }
+:root:has(#theme [value=dark]:checked) { color-scheme: dark }
+#theme { width: auto; font-size: 13px; margin: 0; padding-inline: 8px }
 * { box-sizing: border-box }
 body, h1, h2, p, dl, dd { margin: 0 }
 body { overflow-wrap: anywhere }
@@ -99,6 +91,9 @@ body > svg { position: absolute }
 #workspace button:disabled { cursor: default }
 #toggle, #workspace [aria-current], #feature small, #config svg:first-child, #workspace .rack { color: var(--accent) }
 .rail { padding: 24px 12px; border-right: 1px solid var(--edge) }
+@media (min-width: 681px) and (min-height: 320px) {
+  .rail-actions { position: sticky; top: 16px }
+}
 .rail button { width: 100%; border: none; margin-bottom: 5px }
 .rail button:is(:hover,[aria-current]), #config button:hover { background: var(--tint) }
 .rail button[aria-current] { border-inline-start: 4px solid currentColor }
@@ -178,6 +173,7 @@ body > svg { position: absolute }
   header:has(#disconnect:not([hidden])) .local { display: none }
   #workspace { display: flex; flex-direction: column; --pad: 14px }
   .rail { display: flex; flex-wrap: wrap; justify-content: space-evenly; border: none; border-bottom: 1px solid var(--edge); padding: 7px }
+  .rail-actions { display: contents }
   .rail button { margin: 0; width: 44px }
   #inspector { order: -1 }
   .bar, .rail { order: -2 }

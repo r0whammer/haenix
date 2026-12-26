@@ -219,11 +219,15 @@ function inspect(open) {
   if (open) byId("inspector").focus();
 }
 
+function markNavigation(button) {
+  document.querySelector(".rail [aria-current]")?.removeAttribute("aria-current");
+  button.setAttribute("aria-current", "page");
+}
+
 function showOverview() {
   editor.hidden = true;
-  document.querySelector(".rail [data-edit][aria-current]")?.removeAttribute("aria-current");
   overview.hidden = false;
-  byId("home").setAttribute("aria-current", "page");
+  markNavigation(byId("home"));
 }
 
 function validSummary(data) {
@@ -318,12 +322,9 @@ function openEditor(section) {
     return;
   }
   overview.hidden = true;
-  byId("home").removeAttribute("aria-current");
   const current = ["jellyfin", "caddy"].includes(section) ? "services" : section;
-  for (const button of document.querySelectorAll(".rail [data-edit]")) {
-    if (button.dataset.edit === current) button.setAttribute("aria-current", "page");
-    else button.removeAttribute("aria-current");
-  }
+  const active = [...document.querySelectorAll(".rail [data-edit]")].find(button => button.dataset.edit === current);
+  if (active) markNavigation(active);
 }
 function navigate(open) {
   if (destination === 2) {
@@ -341,6 +342,12 @@ byId("deployment").onclick = () => {
   showOverview();
   byId("deployment-links").focus();
 };
+const deploymentPanels = "#deployment-links, #compute, #switch-panel, #operations, #recovery-panel";
+byId("workspace").addEventListener("focusin", event => {
+  if (overview.hidden) return;
+  if (event.target.closest(deploymentPanels)) markNavigation(byId("deployment"));
+  else if (overview.contains(event.target)) markNavigation(byId("home"));
+});
 for (const button of panelButtons) {
   button.onclick = () => {
     const id = button.getAttribute("aria-controls");
@@ -351,9 +358,13 @@ for (const button of panelButtons) {
 toggle.onclick = () => inspect(byId("inspector").hidden);
 byId("close").onclick = () => { inspect(false); toggle.focus(); };
 window.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || !session) return;
-  if (!byId("inspector").hidden) byId("close").click();
-  else if (!review.hidden && !overview.hidden) { showReview(false); reviewOpener.focus(); }
+  if (event.key !== "Escape" || event.defaultPrevented || !session) return;
+  if (!byId("inspector").hidden) return byId("close").click();
+  if (overview.hidden || event.target.matches?.("input, select, textarea")) return;
+  const panel = event.target.closest?.(deploymentPanels);
+  if (panel === byId("deployment-links")) byId("deployment").focus();
+  else if (panel) byId("deployment-links").querySelector('[aria-controls="' + panel.id + '"]').focus();
+  else if (!review.hidden) { showReview(false); reviewOpener.focus(); }
 });
 refresh.onclick = read;
 byId("disconnect").onclick = () => disconnect("Disconnected. Stop Haenix in the terminal to expire the key.");

@@ -147,6 +147,19 @@ try {
   assert.equal(await loc(".nodes button:visible").count(), 3);
   assert.ok(await loc("#home[aria-current=page]").isVisible());
   await matrix("hub");
+  await tabTo(loc("#theme"));
+  const paper = () => loc("#overview").evaluate(el => getComputedStyle(el).backgroundColor);
+  const systemDark = await paper();
+  await press("Home");
+  await press("ArrowDown");
+  assert.equal(await loc("#theme").inputValue(), "light");
+  const light = await paper();
+  assert.notEqual(light, systemDark);
+  await page.emulateMedia({ colorScheme: "light" });
+  await press("End");
+  assert.equal(await paper(), systemDark);
+  await press("Home");
+  assert.equal(await paper(), light);
   await ax.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
   await page.waitForFunction(() => visualViewport.scale === 2);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -191,6 +204,7 @@ try {
     async function openPanel(id) {
       await activate(loc("#deployment"));
       assert.ok(await focused(loc("#deployment-links")));
+      assert.equal(await loc(".rail [aria-current=page]").getAttribute("id"), "deployment");
       await activate(loc("#deployment-links [aria-controls=" + id + "]"));
       assert.ok(await focused(loc("#" + id)));
     }
@@ -211,6 +225,13 @@ try {
     await loc("#recovery-panel [role=status]").filter({ hasText: /No generation history/ }).waitFor();
     await tabTo(button("Refresh recovery"));
     await matrix("failed validation, denied switch and empty recovery");
+    assert.ok(await loc("#home").evaluate(el => el.getBoundingClientRect().top >= 0));
+    await press("Escape");
+    assert.ok(await focused(loc("#deployment-links [aria-controls=recovery-panel]")));
+    await press("Escape");
+    assert.ok(await focused(loc("#deployment")));
+    await activate(loc("#home"));
+    assert.equal(await loc(".rail [aria-current=page]").getAttribute("id"), "home");
   } else console.log("Deployment navigation absent in this bundle");
   await page.context().setOffline(true);
   await activate(loc("#refresh"));
