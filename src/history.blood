@@ -1,0 +1,213 @@
+namespace haenix.history
+
+// Public handles allocated by the trusted service. A handle never grants access.
+@derive(std.Eq, Copy)
+pub struct Scope { principal: u64, project: u64, target: u64, snapshot: u64 }
+
+@derive(std.Eq, Copy)
+pub struct Id { scope: Scope, serial: u64 }
+
+@derive(std.Eq, Copy)
+pub enum Stage { Evaluate, Build, Transfer, Switch, Checks, Rollback }
+
+@derive(std.Eq, Copy)
+pub enum Outcome { Working, AwaitingApproval, Uncertain, Cancelled, Failed, Healthy, Restored }
+
+@derive(std.Eq, Copy)
+pub enum Health { Unknown, Passing, Failing }
+
+@derive(Copy)
+pub struct Summary { sources: u64, added: u64, removed: u64 }
+
+pub fn summarize(delta: haenix.validation.Changes) -> Summary {
+    Summary { sources: delta.sources.len(), added: delta.added.len(), removed: delta.removed.len() }
+}
+
+@derive(Copy)
+pub struct Record {
+    id: Id, previous: u64, proposed: u64, changes: Summary,
+    stage: Stage = .Evaluate, percent: u32 = 0, outcome: Outcome = .Working,
+    health: Health = .Unknown,
+}
+
+pub struct Journal { target: u64, records: Vec<Record> = [] }
+
+pub struct Generations { active: u64, available: Vec<u64>, health: Health }
+
+pub enum State { Unreachable, Stale, Confirmed { generations: Generations } }
+
+// Only a settled runtime read after the indicated stage can resolve uncertainty.
+pub struct Observation { id: Id, stage: Stage, state: State, settled: bool = false }
+
+pub struct Actions {
+    cancel: bool = false, reconcile: bool = false,
+    requestSwitch: bool = false, requestRollback: bool = false,
+}
+
+pub struct View { operation: Record, target: State, actions: Actions }
+
+priv fn terminal(r: Record) -> bool {
+    r.outcome == .Cancelled || r.outcome == .Failed || r.outcome == .Healthy || r.outcome == .Restored
+}
+
+priv fn current(j: Journal, id: Id) -> bool {
+    j.records.len() > 0 && j.records[j.records.len() - 1].id == id
+}
+
+// Serial is the service's stable request sequence, including across eviction.
+pub fn begin(mut j: Journal, scope: Scope, serial: u64, previous: u64, proposed: u64,
+    changes: Summary) -> Option<Id> {
+    if scope.principal == 0 || scope.project == 0 || scope.snapshot == 0 || scope.target == 0 ||
+        scope.target != j.target || serial == 0 || previous == 0 || proposed == 0 || previous == proposed {
+        return .None
+    }
+    let id = Id { scope, serial }
+    for r in j.records {
+        if r.id == id { return .Some(id) }
+    }
+    if j.records.len() > 0 {
+        let last = j.records[j.records.len() - 1]
+        if !terminal(last) || serial <= last.id.serial { return .None }
+    }
+    if j.records.len() == 32 {
+        let retained: Vec<Record> = []
+        for i in 1..32 { retained.push(j.records[i]) }
+        j.records = move retained
+    }
+    j.records.push(Record { id, previous, proposed, changes })
+    .Some(id)
+}
+
+priv fn preparing(r: Record) -> bool {
+    r.stage == .Evaluate || r.stage == .Build || r.stage == .Transfer
+}
+
+pub fn cancel(mut j: Journal, scope: Scope, id: Id) -> bool {
+    if scope != id.scope || !current(j, id) { return false }
+    let i = j.records.len() - 1
+    let r = j.records[i]
+    if terminal(r) || (!preparing(r) && !(r.stage == .Switch && r.outcome == .AwaitingApproval)) { return false }
+    j.records[i].outcome = .Cancelled
+    true
+}
+
+pub enum Update { Progress { percent: u32 }, Completed, Failed }
+
+pub fn report(mut j: Journal, id: Id, stage: Stage, update: Update) -> bool {
+    if !current(j, id) { return false }
+    let i = j.records.len() - 1
+    let r = j.records[i]
+    if r.stage != stage || !preparing(r) || r.outcome != .Working { return false }
+    match update {
+        .Progress { percent } => {
+            if percent < r.percent || percent >= 100 { return false }
+            j.records[i].percent = percent
+        },
+        .Failed => j.records[i].outcome = .Failed,
+        .Completed => {
+            j.records[i].percent = 0
+            if stage == .Evaluate { j.records[i].stage = .Build }
+            else if stage == .Build { j.records[i].stage = .Transfer }
+            else {
+                j.records[i].stage = .Switch
+                j.records[i].outcome = .AwaitingApproval
+            }
+        },
+    }
+    true
+}
+
+priv fn includes(g: Generations, generation: u64) -> bool {
+    for n in g.available { if n == generation { return true } }
+    false
+}
+
+priv fn observed(r: Record, sample: Observation) -> State {
+    if sample.id != r.id || sample.stage != r.stage { return .Stale }
+    if sample.state is .Confirmed { generations } {
+        if generations.active == 0 || !includes(generations, generations.active) { return .Stale }
+    }
+    sample.state.clone()
+}
+
+priv fn actions(r: Record, state: State) -> Actions {
+    if terminal(r) { return Actions {} }
+    if preparing(r) { return Actions { cancel: true } }
+    if r.outcome != .AwaitingApproval { return Actions { reconcile: true } }
+    let a = Actions { cancel: r.stage == .Switch }
+    if state is .Confirmed { generations } {
+        a.requestSwitch = r.stage == .Switch && generations.active == r.previous
+        a.requestRollback = r.stage == .Rollback && generations.active == r.proposed && includes(generations, r.previous)
+    }
+    a
+}
+
+// Oldest first. Resolve access to the reviewed snapshot before listing.
+pub fn list(j: Journal, scope: Scope) -> Vec<Record> {
+    let records: Vec<Record> = []
+    for r in j.records {
+        if r.id.scope == scope { records.push(r) }
+    }
+    records
+}
+
+// Access is resolved independently of the client-supplied ID on every read.
+pub fn read(j: Journal, scope: Scope, id: Id, sample: Observation) -> Option<View> {
+    if scope != id.scope { return .None }
+    for r in j.records {
+        if r.id == id {
+            let target = observed(r, sample)
+            return .Some(View { operation: r, actions: actions(r, target), target })
+        }
+    }
+    .None
+}
+
+// Ephemeral, independently issued for each privileged step. Never journal this.
+pub struct Grant { id: Id, stage: Stage, generation: u64, approval: haenix.validation.Approval }
+
+// True is a one-shot dispatch decision. Mark uncertain BEFORE handing off to I/O.
+pub fn claim(mut j: Journal, scope: Scope, sample: Observation, grant: Grant,
+    fresh: haenix.validation.Build, now: u64) -> bool {
+    if sample.settled || grant.id.scope != scope || !current(j, grant.id) { return false }
+    let i = j.records.len() - 1
+    let r = j.records[i]
+    let a = actions(r, observed(r, sample))
+    if grant.stage != r.stage || !((a.requestSwitch && grant.generation == r.proposed) ||
+        (a.requestRollback && grant.generation == r.previous)) { return false }
+    try { haenix.validation.verify(fresh, grant.approval, now)? } catch { _ => return false }
+    j.records[i].outcome = .Uncertain
+    true
+}
+
+pub fn reconcile(mut j: Journal, sample: Observation) -> bool {
+    if !sample.settled || !current(j, sample.id) { return false }
+    let i = j.records.len() - 1
+    let r = j.records[i]
+    if r.outcome != .Uncertain && !(r.stage == .Checks && r.outcome == .Working) { return false }
+    let .Confirmed { generations } = observed(r, sample) else { return false }
+    let g = generations
+    if r.stage == .Switch && g.active == r.proposed {
+        j.records[i].stage = .Checks
+        j.records[i].outcome = .Working
+    } else if r.stage == .Checks && g.active == r.proposed {
+        if g.health == .Unknown { return false }
+        j.records[i].health = g.health
+        if g.health == .Passing {
+            j.records[i].outcome = .Healthy
+            j.records[i].percent = 100
+        } else {
+            j.records[i].stage = .Rollback
+            j.records[i].outcome = .AwaitingApproval
+        }
+    } else if r.stage == .Rollback && g.active == r.previous {
+        if g.health == .Unknown { return false }
+        j.records[i].health = g.health
+        j.records[i].outcome = if g.health == .Passing { .Restored } else { .Failed }
+        j.records[i].percent = 100
+    } else {
+        // A settled mismatch ends this attempt. Retrying requires a new review.
+        j.records[i].outcome = .Failed
+    }
+    true
+}

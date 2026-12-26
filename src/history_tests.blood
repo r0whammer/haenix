@@ -1,0 +1,141 @@
+namespace haenix.history
+
+priv fn lab() -> Scope {
+    Scope { principal: 1, project: 2, target: 3, snapshot: 4 }
+}
+
+priv fn build_fixture() -> haenix.validation.Build {
+    haenix.validation.Build {
+        evaluation: haenix.validation.Evaluation { target: "lab", sources: [], drv: "probe" },
+        output: "candidate", closure: ["a", "b"],
+    }
+}
+
+priv fn start_lab(mut j: Journal, serial: u64) -> Id {
+    let old = build_fixture()
+    old.closure = ["a", "c"]
+    let delta = summarize(haenix.validation.changes(old, build_fixture()))
+    let id = Id { scope: lab(), serial }
+    assert begin(mut j, lab(), serial, 10, 11, delta) == .Some(id)
+    id
+}
+
+priv fn ready(mut j: Journal) -> Id {
+    let id = start_lab(mut j, 1)
+    for stage in [Stage.Evaluate, Stage.Build, Stage.Transfer] {
+        assert report(mut j, id, stage, .Completed)
+    }
+    id
+}
+
+priv fn confirmed(id: Id, stage: Stage, active: u64, health: Health) -> Observation {
+    Observation { id, stage, state: .Confirmed { generations: Generations {
+        active, available: [10, 11], health,
+    } } }
+}
+
+priv fn settled(id: Id, stage: Stage, active: u64, health: Health) -> Observation {
+    let sample = confirmed(id, stage, active, health)
+    sample.settled = true
+    sample
+}
+
+test "history scopes reconnects, cancellation blocks late workers and eviction blocks replay" {
+    let j = Journal { target: 3 }
+    let id = start_lab(mut j, 1)
+    assert report(mut j, id, .Evaluate, .Progress { percent: 44 })
+    assert !report(mut j, id, .Evaluate, .Progress { percent: 43 })
+    assert !report(mut j, id, .Transfer, .Completed)
+    let sample = confirmed(id, .Evaluate, 10, .Passing)
+    let .Some(v) = read(j, lab(), id, sample) else { assert false; return }
+    assert v.operation.percent == 44 && v.actions.cancel
+    assert v.operation.changes.added == 1 && v.operation.changes.removed == 1
+    let other = lab()
+    other.project = 9
+    assert read(j, other, id, sample) is .None
+    assert list(j, other).len() == 0 && list(j, lab()).len() == 1
+    assert !cancel(mut j, other, id)
+    other = lab()
+    other.principal = 9
+    assert read(j, other, id, sample) is .None
+    other = lab()
+    other.snapshot = 9
+    assert read(j, other, id, sample) is .None
+    other = lab()
+    other.target = 9
+    assert read(j, other, id, sample) is .None
+    assert cancel(mut j, lab(), id)
+    assert !report(mut j, id, .Evaluate, .Completed)
+    for n in 2..34 {
+        let next = start_lab(mut j, n)
+        assert report(mut j, next, .Evaluate, .Failed)
+    }
+    assert j.records.len() == 32
+    assert read(j, lab(), id, sample) is .None
+    assert begin(mut j, lab(), 1, 10, 11, v.operation.changes) is .None
+}
+
+test "history rejects expired and changed reviews and cancellation wins before activation" {
+    let j = Journal { target: 3 }
+    let id = ready(mut j)
+    let fresh = build_fixture()
+    let grant = Grant { id, stage: .Switch, generation: 11, approval: haenix.validation.approve(fresh, 100, 50)? }
+    let sample = confirmed(id, .Switch, 10, .Passing)
+    assert !claim(mut j, lab(), sample, grant, fresh, 100)
+    fresh.output = "changed"
+    assert !claim(mut j, lab(), sample, grant, fresh, 99)
+    assert cancel(mut j, lab(), id)
+    assert !claim(mut j, lab(), sample, grant, build_fixture(), 99)
+}
+
+test "history reconnect during switch waits for settled observations and never dispatches twice" {
+    let j = Journal { target: 3 }
+    let id = ready(mut j)
+    let fresh = build_fixture()
+    let grant = Grant { id, stage: .Switch, generation: 11, approval: haenix.validation.approve(fresh, 100, 50)? }
+    let before = confirmed(id, .Switch, 10, .Passing)
+    assert claim(mut j, lab(), before, grant, fresh, 99)
+    assert !reconcile(mut j, before)
+    assert !cancel(mut j, lab(), id)
+    assert start_lab(mut j, 1) == id
+    let lost = Observation { id, stage: .Switch, state: .Unreachable, settled: true }
+    let .Some(v) = read(j, lab(), id, lost) else { assert false; return }
+    assert v.target is .Unreachable
+    assert v.actions.reconcile && !v.actions.requestSwitch && v.operation.outcome == .Uncertain
+    assert begin(mut j, lab(), 2, 10, 11, v.operation.changes) is .None
+    assert !reconcile(mut j, lost)
+    lost.state = .Stale
+    assert !reconcile(mut j, lost)
+    assert !claim(mut j, lab(), before, grant, fresh, 99)
+    assert reconcile(mut j, settled(id, .Switch, 11, .Unknown))
+    assert !reconcile(mut j, before)
+    let checked = settled(id, .Checks, 11, .Passing)
+    assert reconcile(mut j, checked)
+    let .Some(done) = read(j, lab(), id, checked) else { assert false; return }
+    assert done.operation.outcome == .Healthy && done.operation.previous == 10
+    let .Confirmed { generations } = done.target else { assert false; return }
+    assert generations.active == 11 && generations.available.len() == 2
+    assert !claim(mut j, lab(), before, grant, fresh, 99)
+}
+
+test "history requires separate recovery approval and observes both rollback outcomes" {
+    for active in [10u64, 11] {
+        let j = Journal { target: 3 }
+        let id = ready(mut j)
+        let fresh = build_fixture()
+        let grant = Grant { id, stage: .Switch, generation: 11, approval: haenix.validation.approve(fresh, 100, 50)? }
+        assert claim(mut j, lab(), confirmed(id, .Switch, 10, .Passing), grant, fresh, 60)
+        assert reconcile(mut j, settled(id, .Switch, 11, .Unknown))
+        assert reconcile(mut j, settled(id, .Checks, 11, .Failing))
+        let sick = confirmed(id, .Rollback, 11, .Failing)
+        assert !claim(mut j, lab(), sick, grant, fresh, 61)
+        fresh.output = "previous"
+        let recovery = Grant { id, stage: .Rollback, generation: 10, approval: haenix.validation.approve(fresh, 110, 62)? }
+        assert claim(mut j, lab(), sick, recovery, fresh, 63)
+        assert !claim(mut j, lab(), sick, recovery, fresh, 64)
+        assert reconcile(mut j, settled(id, .Rollback, active, .Passing))
+        let expected: Outcome = if active == 10 { .Restored } else { .Failed }
+        assert j.records[0].outcome == expected
+        assert !claim(mut j, lab(), sick, recovery, fresh, 65)
+    }
+}
