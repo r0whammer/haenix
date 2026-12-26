@@ -1,0 +1,101 @@
+namespace haenix.project
+
+priv fn git_run(root: str, args: Vec<str>) needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("git")
+    std.sys.in_dir(mut cmd, root)
+    for arg in args { std.sys.arg(mut cmd, arg) }
+    cmd.timeout_ns = 10000000000
+    let result = std.sys.run_bytes(cmd, 65536)?
+    assert result.status == std.sys.Exit.Code { code: 0 }
+    assert !result.timed_out && !result.truncated
+}
+
+@timeout(ms: 120000)
+test "workspace creation, cancellation, clean clone and dirty detached opening" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let base = std.r#test.TempDir.path(tmp)
+        let root = "$base/source"
+        std.sys.Fs.create_dir(root)?
+        assert open(root)?.kind == "empty"
+        let input = std.sys.Fs.read_text("tests/fixtures/homelab.json")?
+        let plan = plan_initial(root, input, .Create)?
+        assert plan.changes.len() == 6
+        assert plan.changes[1].after == std.sys.Fs.read_text("flake.lock")?
+        assert std.sys.Fs.list(root)?.len() == 0
+        assert try { create_project(root, "$input\n", .Create, plan.approval)?; false } catch { Conflict.Stale => true, _ => ? }
+        assert std.sys.Fs.list(root)?.len() == 0
+        create_project(root, input, .Create, plan.approval)?
+        assert preview(root)?.changes.len() == 0
+        git_run(root, ["init", "-q", "-b", "main"])?
+        git_run(root, ["add", "."])?
+        git_run(root, ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgSign=false", "commit", "-qm", "test"])?
+        let clone = "$base/clone"
+        git_run(base, ["clone", "-q", "--no-local", root.clone(), clone.clone()])?
+        let view = open(clone)?
+        assert view.kind == "haenix" && view.branch is .Some("main") && !view.detached
+        assert view.readOnlyReason is .None
+        assert view.machines[0].generated == "machines/homelab/generated.nix"
+        assert list_machines(clone)?[0].managed
+        git_run(clone, ["checkout", "-q", "--detach"])?
+        let path = "$clone/machines/homelab/local.nix"
+        std.sys.write_text(path, "# staged")?
+        git_run(clone, ["add", "."])?
+        std.sys.write_text(path, "# unstaged")?
+        let index = std.sys.Fs.read("$clone/.git/index")?
+        assert evaluate(clone, "homelab", .Untrusted) is .Err(.InvalidRequest)
+        let dirty = open(clone)?
+        assert dirty.detached && dirty.branch is .None
+        assert std.sys.Fs.read("$clone/.git/index")? == index
+        assert std.sys.Fs.read_text(path)? == "# unstaged"
+        std.sys.Fs.remove("$clone/$OWNER")?
+        assert open(clone)?.kind == "unsupported"
+        assert open(clone)?.readOnlyReason is .Some { .. }
+    }
+}
+
+test "workspace adoption never claims existing files or executes a flake" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let input = std.sys.Fs.read_text("tests/fixtures/homelab.json")?
+        std.sys.write_text("$root/flake.nix", "throw \"never evaluate\"")?
+        std.sys.write_text("$root/flake.lock", "custom")?
+        let dir = "$root/machines/homelab"
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.write_text("$dir/hardware.nix", "# hardware")?
+        std.sys.write_text("$dir/local.nix", "# manual")?
+        assert open(root)?.kind == "standalone"
+        assert try { let _ = plan_initial(root, input, .Create)?; false } catch { Conflict.Ownership => true, _ => ? }
+        let plan = plan_initial(root, input, .Adopt)?
+        assert plan.changes.len() == 3 && plan.manual_flake is .Some { .. }
+        std.sys.write_text("$dir/generated.nix", "# mine")?
+        assert try { create_project(root, input, .Adopt, plan.approval)?; false } catch { Conflict.Ownership => true, _ => ? }
+        std.sys.Fs.remove("$dir/generated.nix")?
+        create_project(root, input, .Adopt, plan.approval)?
+        assert std.sys.Fs.read_text("$root/flake.nix")? == "throw \"never evaluate\""
+        assert std.sys.Fs.read_text("$root/flake.lock")? == "custom"
+        assert std.sys.Fs.read_text("$dir/local.nix")? == "# manual"
+        assert std.sys.Fs.read_text("$dir/hardware.nix")? == "# hardware"
+        std.sys.Fs.remove("$dir/local.nix")?
+        std.sys.Fs.symlink("$root/flake.nix", "$dir/local.nix")?
+        assert try { let _ = open(root)?; false } catch { Conflict.UnsafePath => true, _ => ? }
+    }
+}
+
+test "workspace recovery before input publication requires the reviewed proposal" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let input = std.sys.Fs.read_text("tests/fixtures/homelab.json")?
+        let plan = plan_initial(root, input, .Create)?
+        assert start(root, plan.approval, .Some(input.clone()))?
+        assert open(root)?.kind == "unsupported"
+        assert try { resume_initial(root, "$input\n", plan.approval)?; false } catch { Conflict.Stale => true, _ => ? }
+        resume_initial(root, input, plan.approval)?
+        assert open(root)?.kind == "haenix"
+    }
+}

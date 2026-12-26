@@ -10,7 +10,11 @@ priv fn create(path: str, source: str) needs { std.sys.Fs } fails { std.sys.IoEr
 }
 
 priv fn begin(root: str, approval: str) -> bool needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
-    let (plan, journal) = review(root)?
+    start(root, approval, .None)?
+}
+
+priv fn start(root: str, approval: str, initial: Option<str>) -> bool needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    let (plan, journal, _) = review(root, initial)?
     if approval != plan.approval { fail .Stale }
     if plan.changes.len() == 0 { return false }
     std.sys.Fs.make_dir_all("$root/.haenix")?
@@ -21,23 +25,26 @@ priv fn begin(root: str, approval: str) -> bool needs { std.sys.Fs } fails { Con
 priv enum Phase { Preflight, Publish, Verify }
 
 // Reconstruct the write set from trusted renderer paths, never from journal paths.
-priv fn finish(root: str, approval: str) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+priv fn finish(root: str, approval: str, initial: Option<str>) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
     let .Some(raw) = read(root, PENDING)? else { fail .Stale }
     if hash(raw) != approval { fail .Stale }
     let receipt = try { std.json.decode<Receipt>(raw)? } catch { _ => fail .Stale }
-    let .Some(input) = read(root, "haenix.json")? else { fail .Stale }
-    let files = candidates(input)?
-    if receipt.version != 1 || receipt.root != root || receipt.guards.len() != files.len() + 2 {
+    let input = initial.clone() ?? (read(root, "haenix.json")? ?? "")
+    let files: Vec<haenix.render.File> = [
+        haenix.render.File { path: "haenix.json", source: input.clone() },
+        haenix.render.File { path: "flake.lock", source: PIN },
+    ]
+    for file in candidates(input)? { files.push(file.clone()) }
+    if receipt.version != 1 || receipt.root != root || receipt.guards.len() != files.len() ||
+        receipt.guards[0].after != hash(input) {
         fail .Stale
     }
 
     // Preflight the entire set before resuming. Publish ownership last, then verify.
     for phase in [Phase.Preflight, Phase.Publish, Phase.Verify] {
-        if hash(read(root, "haenix.json")? ?? "") != receipt.guards[0].before ||
-            fingerprint(read(root, "flake.lock")?) != receipt.guards[1].before { fail .Stale }
         for i in 0..files.len() {
             let file = files[i]
-            let guard = receipt.guards[i + 2]
+            let guard = receipt.guards[i]
             if guard.path != file.path { fail .Stale }
             let actual = fingerprint(read(root, file.path)?)
             if actual == guard.after { continue }
@@ -68,19 +75,19 @@ priv fn finish(root: str, approval: str) needs { std.sys.Fs } fails { Conflict, 
     std.sys.Fs.remove("$root/$PENDING")?
 }
 
-priv fn write(root: str, approval: str, recovering: bool) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+priv fn write(root: str, approval: str, recovering: bool, initial: Option<str>) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
     check_root(root)?
     let dir = std.sys.Fs.open(root, .ReadNonBlockNoFollow)?
     defer std.sys.Fs.close_quiet(move dir)
     std.sys.Fs.lock(dir, .ExclusiveNonBlocking)?
-    if !recovering && !begin(root, approval)? { return }
-    finish(root, approval)?
+    if !recovering && !start(root, approval, initial)? { return }
+    finish(root, approval, initial)?
 }
 
 pub fn apply(root: str, approval: str) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
-    write(root, approval, false)?
+    write(root, approval, false, .None)?
 }
 
 pub fn resume(root: str, approval: str) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
-    write(root, approval, true)?
+    write(root, approval, true, .None)?
 }

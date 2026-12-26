@@ -1,0 +1,120 @@
+namespace haenix.project
+
+// Keep in sync with the renderer URL and the locked development flake.
+priv const PIN: str = "{\n  \"nodes\": {\n    \"nixpkgs\": {\n      \"locked\": {\n        \"lastModified\": 1798117420,\n        \"narHash\": \"sha256-Pp3EfeqvOS99ah6ToPRxaZVO2Nim5IKTtqP9lajY4mE=\",\n        \"rev\": \"c6886d43ba48ee635b6fdd0959ce725b4d72efd2\",\n        \"type\": \"tarball\",\n        \"url\": \"https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1151133.c6886d43ba48/nixexprs.tar.zst\"\n      },\n      \"original\": {\n        \"type\": \"tarball\",\n        \"url\": \"https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1151133.c6886d43ba48/nixexprs.tar.zst\"\n      }\n    },\n    \"root\": {\n      \"inputs\": {\n        \"nixpkgs\": \"nixpkgs\"\n      }\n    }\n  },\n  \"root\": \"root\",\n  \"version\": 7\n}\n"
+
+@derive(std.Json)
+pub struct MachineInfo { name: str, generated: str, local: str, managed: bool }
+
+@derive(std.Json)
+pub struct Workspace {
+    kind: str,
+    branch: Option<str>,
+    detached: bool,
+    machines: Vec<MachineInfo>,
+    readOnlyReason: Option<str>,
+}
+
+// Static inspection deliberately lacks the Process capability.
+pub fn open(root: str) -> Workspace needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    check_root(root)?
+    let view = Workspace {
+        kind: "unsupported", branch: .None, detached: false, machines: [],
+        readOnlyReason: .Some("No supported project metadata."),
+    }
+    let entries = std.sys.Fs.list(root)?
+    let git = false
+    for entry in entries {
+        if entry.name == ".git" { git = true }
+    }
+    if git {
+        // Never follow gitdir pointers outside the selected root or run Git hooks.
+        if std.sys.Fs.lstat("$root/.git")?.kind is .Dir {
+            let head = read(root, ".git/HEAD")? ?? ""
+            let line = head.trim()
+            if line.starts_with("ref: refs/heads/") {
+                view.branch = .Some(std.text.replace(line, "ref: refs/heads/", ""))
+            } else if line.len == 40 || line.len == 64 {
+                view.detached = true
+                for i in 0..line.len {
+                    let c = line.byte(i)
+                    if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') { view.detached = false }
+                }
+            }
+        }
+    }
+    if entries.len() == 0 || (entries.len() == 1 && git) {
+        view.kind = "empty"
+        view.readOnlyReason = .Some("Review an initial scaffold first.")
+        return view
+    }
+    if read(root, PENDING)? is .Some { .. } {
+        view.readOnlyReason = .Some("An interrupted write requires recovery.")
+        return view
+    }
+    let flake = read(root, "flake.nix")?
+    let lock = read(root, "flake.lock")?
+    let manifest = read(root, OWNER)?
+    let input = read(root, "haenix.json")?
+    if manifest is .None && input is .None && flake is .Some { .. } {
+        view.kind = "standalone"
+        view.readOnlyReason = .Some("Review adoption and add the proposed module imports manually.")
+        return view
+    }
+    if manifest is .None || input is .None || flake is .None {
+        view.readOnlyReason = .Some("Missing flake, input or ownership manifest.")
+        return view
+    }
+    let (_, _, owned) = try { review(root, .None)? } catch {
+        Conflict.Ownership => {
+            view.readOnlyReason = .Some("Ownership metadata or managed files do not match.")
+            return view
+        },
+        Conflict.InvalidInput => {
+            view.readOnlyReason = .Some("Invalid or unsupported project input.")
+            return view
+        },
+        other => fail other,
+    }
+    if owned.files.len() == 0 { return view }
+    for file in owned.files {
+        let parts = file.path.split("/")
+        let name = parts[1]
+        view.machines.push(MachineInfo {
+            name: name.clone(), generated: file.path.clone(), local: "machines/$name/local.nix", managed: true,
+        })
+    }
+    view.kind = "haenix"
+    view.readOnlyReason = .None
+    if lock is .None { view.readOnlyReason = .Some("Missing flake.lock. Review the flake inputs.") }
+    view
+}
+
+pub enum Trust { Untrusted, Trusted }
+
+pub fn evaluate(root: str, name: str, trust: Trust) -> Result<haenix.inspect.Report, haenix.nix.Failure> needs { std.sys.Process } {
+    if trust is .Untrusted { return .Err(.InvalidRequest) }
+    haenix.inspect.machine(root, name)
+}
+
+pub fn list_machines(root: str) -> Vec<MachineInfo> needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    open(root)?.machines
+}
+
+pub enum Setup { Create, Adopt }
+
+pub fn plan_initial(root: str, input: str, mode: Setup) -> Plan needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    let view = open(root)?
+    if mode is .Create && view.kind != "empty" || mode is .Adopt && view.kind != "standalone" { fail .Ownership }
+    let (plan, _, _) = review(root, .Some(input.clone()))?
+    plan
+}
+
+pub fn create_project(root: str, input: str, mode: Setup, approval: str) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    if plan_initial(root, input, mode)?.approval != approval { fail .Stale }
+    write(root, approval, false, .Some(input.clone()))?
+}
+
+pub fn resume_initial(root: str, input: str, approval: str) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    write(root, approval, true, .Some(input.clone()))?
+}

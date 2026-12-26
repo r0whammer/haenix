@@ -1,13 +1,27 @@
 namespace haenix
 
-pub const HELP: str = "Haenix — manage NixOS and Home Manager configurations\n\nUsage: haenix [OPTION]\n       haenix inspect MACHINE\n\n  inspect MACHINE  Show effective settings as JSON in a trusted flake\n  -h, --help       Show this help\n  -V, --version    Show the version\n"
+pub const HELP: str = "Haenix — manage NixOS and Home Manager configurations\n\nUsage: haenix [OPTION]\n       haenix open ROOT\n       haenix inspect MACHINE\n\n  open ROOT        Read project metadata without evaluation (canonical absolute root)\n  inspect MACHINE  Trust and evaluate the current flake for effective settings\n  -h, --help       Show this help\n  -V, --version    Show the version\n"
 
-pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let arg = std.sys.Env.arg(0) ?? "--help"
+    if arg == "open" && std.sys.Env.arg(2) is .None {
+        let root = std.sys.Env.arg(1) ?? ""
+        if root != "" {
+            let report = try { haenix.project.open(root)? } catch {
+                _ => {
+                    std.sys.Stdio.write_err_bytes("Unsafe or unreadable project. Select a canonical absolute directory.\n")?
+                    std.sys.Process.exit(1)
+                    return
+                }
+            }
+            std.sys.Stdio.write_out("${std.json.encode(report)}\n")?
+            return
+        }
+    }
     if arg == "inspect" && std.sys.Env.arg(2) is .None {
         let name = std.sys.Env.arg(1) ?? ""
         if haenix.render.valid_name(name) {
-            match haenix.inspect.machine(".", name) {
+            match haenix.project.evaluate(".", name, .Trusted) {
                 .Ok(report) => std.sys.Stdio.write_out("${std.json.encode(report)}\n")?,
                 .Err(reason) => {
                     std.sys.Stdio.write_err_bytes("${haenix.nix.diagnostic(reason)}\n")?
