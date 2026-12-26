@@ -1,0 +1,24 @@
+namespace haenix.activation
+
+test "a lab approval binds the target review, route, closure and deadline" {
+    let target = haenix.target.Target {
+        name: "lab", system: "x86_64-linux", stateVersion: "25.11",
+        rootUuid: "8e201a23-47d6-4a7b-a0b0-761c9bf4c496", hardware: "hardware.nix",
+    }
+    let review = haenix.target.Review { digest: "hardware-review", drvPath: "/nix/store/test.drv" }
+    let build = haenix.validation.Build {
+        evaluation: evaluation(target, review), output: "/nix/store/test", closure: ["test hash"],
+    }
+    let permit = authorize(build, .Local, 100, 50)?
+    verify(build, permit, 99)?
+    assert try { verify(build, permit, 100)?; false } catch { haenix.validation.Failure.Expired => true, _ => ? }
+    permit.remote = true
+    assert try { verify(build, permit, 51)?; false } catch { haenix.validation.Failure.Changed => true, _ => ? }
+    permit.remote = false
+    let fresh = build.clone()
+    fresh.evaluation.sources[0].sha256 = "other-hardware"
+    assert try { verify(fresh, permit, 51)?; false } catch { haenix.validation.Failure.Changed => true, _ => ? }
+    fresh = build.clone()
+    fresh.closure.push("changed")
+    assert try { verify(fresh, permit, 51)?; false } catch { haenix.validation.Failure.Changed => true, _ => ? }
+}

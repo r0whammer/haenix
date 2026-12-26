@@ -1,0 +1,41 @@
+namespace haenix.activation
+
+// Bind the #26 review (including the hardware bytes) to the #13 build.
+pub fn evaluation(target: haenix.target.Target, review: haenix.target.Review) -> haenix.validation.Evaluation {
+    haenix.validation.Evaluation {
+        target: target.name.clone(), drv: review.drvPath.clone(),
+        sources: [haenix.validation.Source { path: "target-review", sha256: review.digest.clone() }],
+    }
+}
+
+pub enum Route { Local, Ssh }
+
+@derive(std.Json)
+pub struct Permit {
+    build: haenix.validation.Build,
+    digest: str,
+    expires: u64,
+    remote: bool,
+}
+
+priv fn bound(build: haenix.validation.Build, remote: bool) -> haenix.validation.Build {
+    let proposal = build.clone()
+    let route = if remote { "ssh" } else { "local" }
+    proposal.evaluation.target.push(":$route")
+    proposal
+}
+
+// Only the trusted test harness can grant this capability.
+pub fn authorize(build: haenix.validation.Build, route: Route, expires: u64, now: u64)
+    -> Permit fails { haenix.validation.Failure } {
+    let remote = route is .Ssh
+    let approval = haenix.validation.approve(bound(build, remote), expires, now)?
+    Permit { build: build.clone(), digest: approval.digest.clone(), expires, remote }
+}
+
+pub fn verify(fresh: haenix.validation.Build, permit: Permit, now: u64)
+    fails { haenix.validation.Failure } {
+    let approval = haenix.validation.Approval { digest: permit.digest.clone(), expires: permit.expires }
+    haenix.validation.verify(bound(fresh, permit.remote), approval, now)?
+    haenix.validation.verify(bound(permit.build, permit.remote), approval, now)?
+}
