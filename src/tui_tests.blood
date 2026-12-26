@@ -7,7 +7,7 @@ test "keyboard selection stays in bounds and reload clears stale metadata" {
         let root = std.r#test.TempDir.path(tmp)
         let p = haenix.access.Principal { root: root.clone(), can_plan: false }
         let s = Screen {}
-        let input = std.sys.Fs.read_text("tests/fixtures/homelab.json")?
+        let input = std.sys.Fs.read_text("tests/fixtures/v2/haenix.json")?
         let .Ok(project) = haenix.managed.decode(input) else { assert false; return }
         let other = project.machines[0].clone()
         other.name = "zulu"
