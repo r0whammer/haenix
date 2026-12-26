@@ -1,0 +1,18 @@
+namespace haenix.hardware
+
+// Only the single, fixed-size virtio disk in the isolated QEMU lab.
+@derive(std.Json)
+pub struct Report { serial: str, sectors: str, device: str }
+
+pub enum Invalid { Unsupported }
+
+pub fn validate(report: Report) fails { Invalid } {
+    if report.device != "vda" || report.sectors != "524288" ||
+        report.serial.len != 19 || !report.serial.starts_with("hx-") {
+        fail .Unsupported
+    }
+    for i in 3..report.serial.len {
+        let c = report.serial.byte(i)
+        if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') { fail .Unsupported }
+    }
+}

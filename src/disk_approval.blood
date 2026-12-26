@@ -1,0 +1,16 @@
+namespace haenix.disk
+
+pub enum Refusal { MissingApproval, Changed }
+
+pub fn review(report: haenix.hardware.Report) -> str fails { haenix.hardware.Invalid } {
+    haenix.hardware.validate(report)?
+    let plan = "haenix/vm-disk/v1/erase-ext4-extlinux\n${std.json.encode(report)}"
+    std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(plan).view_of()))
+}
+
+// Approval is supplied separately from the digest returned by review.
+pub fn authorize(current: haenix.hardware.Report, destructiveApproval: str) fails { Refusal, haenix.hardware.Invalid } {
+    let digest = review(current)?
+    if !destructiveApproval.starts_with("ERASE-VM-") { fail .MissingApproval }
+    if destructiveApproval != "ERASE-VM-$digest" { fail .Changed }
+}

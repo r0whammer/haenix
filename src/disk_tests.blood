@@ -1,0 +1,24 @@
+namespace haenix.disk
+
+test "only a separate erase approval for this VM disk authorizes the lab" {
+    let disk = haenix.hardware.Report { device: "vda", serial: "hx-0123456789abcdef", sectors: "524288" }
+    let digest = review(disk)?
+    assert digest.len == 64
+    let approval = "ERASE-VM-$digest"
+    authorize(disk, approval)?
+    for value in ["", digest, "SWITCH-$digest"] {
+        assert try { authorize(disk, value)?; false } catch { Refusal.MissingApproval => true, _ => ? }
+    }
+    disk.serial = "hx-0123456789abcdee"
+    assert try { authorize(disk, approval)?; false } catch { Refusal.Changed => true, _ => ? }
+    for serial in ["", "hx-0123456789abcde/", "hx-0123456789abcdef0"] {
+        disk.serial = serial.clone()
+        assert try { review(disk)?; false } catch { haenix.hardware.Invalid.Unsupported => true }
+    }
+    disk.serial = "hx-0123456789abcdef"
+    disk.sectors = "524289"
+    assert try { authorize(disk, approval)?; false } catch { haenix.hardware.Invalid.Unsupported => true, _ => ? }
+    disk.sectors = "524288"
+    disk.device = "vdb"
+    assert try { authorize(disk, approval)?; false } catch { haenix.hardware.Invalid.Unsupported => true, _ => ? }
+}
