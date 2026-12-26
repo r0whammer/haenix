@@ -113,7 +113,10 @@ priv fn attach_values(mut report: Preview, machine: haenix.managed.Machine, valu
 // Native host only, after trust and saved-project checks. No draft evaluation.
 pub fn enrich(root: str, machine: haenix.managed.Machine, preview: str) -> str needs { std.sys.Process } {
     let report = try { std.json.decode<Preview>(preview)? } catch { _ => return preview.clone() }
-    for i in 0..report.fields.len() { report.fields[i].effective = .None }
+    for i in 0..report.fields.len() {
+        report.fields[i].effective = .None
+        report.fields[i].overrideWarning = .None
+    }
     let .Some(expr) = saved_projection(machine) else {
         note(mut report, haenix.diagnostic.input())
         return std.json.encode(report)
@@ -141,6 +144,16 @@ pub fn enrich(root: str, machine: haenix.managed.Machine, preview: str) -> str n
                 .Err(reason) => note(mut report, haenix.diagnostic.failure(.Evaluation, reason)),
                 .Ok(values) => {
                     attach_values(mut report, machine, values)
+                    if values.local && values.zone is .Some(zone) {
+                        for diagnostic in checks.diagnostics {
+                            if diagnostic.code != .LocalOverride { continue }
+                            for i in 0..report.fields.len() {
+                                if report.fields[i].path == "time.timeZone" {
+                                    report.fields[i].overrideWarning = .Some("Likely no effect on the time zone. Saved local.nix overrides this default with $zone. Review the local definition and inspect again after saving.")
+                                }
+                            }
+                        }
+                    }
                     report.inspector = system_evaluation(report.inspector.clone(), values.zone, values.local)
                 },
             }

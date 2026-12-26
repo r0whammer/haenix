@@ -28,10 +28,10 @@ test "MCP rejects unknown operations, duplicate keys and client authority" {
         for name in ["read", "plan"] {
             for key in ["root", "path", "command", "write", "activate", "can_plan"] {
                 let params = "{\"name\":\"$name\",\"arguments\":{\"$key\":\"../outside\"}}"
-                assert call(p, "1", params) == error("1", -32602, "Expected empty arguments")
+                assert call(p, "1", params) == error("1", -32602, "Invalid arguments")
             }
         }
         assert call(p, "1", "{\"name\":\"plan\",\"name\":\"read\"}") == error("1", -32602, "Invalid params")
-        assert call(p, "1", "{\"name\":\"plan\",\"arguments\":null}") == error("1", -32602, "Expected empty arguments")
+        assert call(p, "1", "{\"name\":\"plan\",\"arguments\":null}") == error("1", -32602, "Invalid arguments")
     }
 }

@@ -1,7 +1,7 @@
 namespace haenix.mcp
 
 priv const INFO: str = "{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"haenix\",\"version\":\"0.1.0\"}}"
-priv const TOOLS: str = "{\"tools\":[{\"name\":\"read\",\"description\":\"Read project metadata without evaluation\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}},{\"name\":\"plan\",\"description\":\"Preview changed paths and digest without writing\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}}]}"
+priv const TOOLS: str = "{\"tools\":[{\"name\":\"read\",\"description\":\"Read project metadata without evaluation\",\"inputSchema\":{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}},{\"name\":\"plan\",\"description\":\"Preview changed paths and digest without writing\",\"inputSchema\":{\"type\":\"object\",\"oneOf\":[{\"maxProperties\":0},{\"required\":[\"machine\",\"changes\"],\"properties\":{\"machine\":{\"type\":\"string\"},\"changes\":{\"type\":\"array\",\"maxItems\":32,\"items\":{\"type\":\"object\",\"required\":[\"path\",\"value\"],\"properties\":{\"path\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"}},\"additionalProperties\":false}}},\"additionalProperties\":false}]}}]}"
 
 @derive(std.Json)
 @std.Json(deny_unknown_fields: true)
@@ -42,13 +42,18 @@ priv fn reply(id: str, body: str) -> str {
 
 priv fn call(p: haenix.access.Principal, id: str, params: str) -> str needs { std.sys.Fs } {
     let tool = try { std.json.decode<Call>(params)? } catch { _ => return error(id, -32602, "Invalid params") }
-    if std.json.encode(tool.arguments) != "{}" { return error(id, -32602, "Expected empty arguments") }
+    let args = std.json.encode(tool.arguments)
+    let draft: Option<str> = .None
+    if args != "{}" {
+        if tool.name != "plan" || !haenix.editor.valid_request(args) { return error(id, -32602, "Invalid arguments") }
+        draft = .Some(args.clone())
+    }
     let operation: haenix.access.Operation = match tool.name {
         "read" => .Read,
         "plan" => .Plan,
         _ => return error(id, -32602, "Unknown tool"),
     }
-    let result = haenix.access.execute(p, haenix.access.Request { root: p.root.clone(), operation })
+    let result = haenix.access.execute(p, haenix.access.Request { root: p.root.clone(), operation, draft })
     let data = std.json.encode(result)
     let text = std.json.encode(data)
     let failed = !result.ok

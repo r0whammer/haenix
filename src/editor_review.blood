@@ -1,0 +1,51 @@
+namespace haenix.editor
+
+pub fn valid_request(raw: str) -> bool {
+    try { let _ = std.json.decode<Request>(raw)?; true } catch { _ => false }
+}
+
+@derive(std.Json)
+pub struct Effect { path: str, summary: str, warning: str = "" }
+
+// Use the validated field model, including the proposed route and firewall port.
+pub fn effects(raw: str, draft: Draft) -> Vec<Effect> {
+    let request = try { std.json.decode<Request>(raw)? } catch { _ => return [] }
+    let view = try { std.json.decode<Preview>(draft.json)? } catch { _ => return [] }
+    let result: Vec<Effect> = []
+    let network = ""
+    for field in view.fields {
+        if field.path.ends_with(".exposure") { network = field.source.clone() ?? "" }
+    }
+    for edit in request.changes {
+        let path = edit.path
+        let value = edit.value
+        for field in view.fields {
+            if field.path != path || field.saved == value { continue }
+            let before = if field.saved == "" { "none" } else { field.saved.clone() }
+            let after = if value == "" { "none" } else { value.clone() }
+            let summary = "${field.label} · $before → $after"
+            let warning = ""
+            if path == "time.timeZone" {
+                summary = "Change the default time zone from $before to $after."
+            } else if path.ends_with(".enable") {
+                summary = if value == "true" { "Enable Jellyfin." } else { "Disable Jellyfin and remove its managed proxy route. Keep its data." }
+            } else if path.ends_with(".route") {
+                summary = "Change the Caddy HTTPS hostname from $before to $after."
+            } else if path.ends_with(".exposure") {
+                summary = "Change Jellyfin access from $before to $after."
+            } else if path.ends_with(".storage") {
+                summary = "Use $after for Jellyfin data instead of $before."
+                warning = "Move existing data separately before activation."
+            } else if path.ends_with(".role") {
+                warning = if value == "admin" { "Check this account before granting wheel access." }
+                    else { "Check that another administrator retains access." }
+            }
+            if path.starts_with("services.") && network != "" {
+                warning.push(" $network")
+                network = ""
+            }
+            result.push(Effect { path: path.clone(), summary, warning })
+        }
+    }
+    result
+}

@@ -16,6 +16,14 @@ test "file review binds browser scope, exact proposal and external changes" {
         state.scope.plan = true
         let plan = std.json.decode<Files>(files(mut state, std.json.encode(request)))?
         assert plan.code == "ok" && !plan.writable && plan.changes.len() == 3
+        assert plan.effects.len() == 1 && plan.effects[0].summary.contains("from UTC to Europe/Berlin")
+        assert plan.diffs.len() == 3 && plan.diffs[1] == haenix.project.file_diff(plan.changes[1])
+        let req = haenix.access.Request { root: root.clone(), operation: .Plan, draft: .Some(request.request.clone()) }
+        let principal = haenix.access.Principal { root: root.clone(), can_plan: false }
+        assert haenix.access.execute(principal, req).code == "denied"
+        principal.can_plan = true
+        assert haenix.access.execute(principal, req).digest == plan.approval
+        assert haenix.project.preview(root)?.approval != plan.approval
         request.action = "save"
         request.approval = plan.approval.clone()
         assert files(mut state, std.json.encode(request)).contains("denied")

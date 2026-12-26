@@ -75,6 +75,7 @@ test "resume edit checks both input hashes and all guards before continuing" {
         let plan = review_edit(root, original, next)?
         let id = plan.approval.clone()
         assert start_for(root, id, .Some(next.clone()), .Some(original.clone()))?
+        assert interrupted(root, id) && !interrupted(root, "other")
         assert try { save_edit(root, original, next, id, true)?; false } catch { Conflict.Pending => true, _ => ? }
         assert try { resume_edit(root, original, next, id, false)?; false } catch { Conflict.Denied => true, _ => ? }
         assert try { resume_edit(root, original, "$next\n", id, true)?; false } catch { Conflict.Stale => true, _ => ? }
@@ -86,6 +87,7 @@ test "resume edit checks both input hashes and all guards before continuing" {
         assert std.sys.Fs.read_text("$root/machines/atlas/generated.nix")? == plan.changes[1].before
         std.sys.write_text(local, "{}\n")?
         resume_edit(root, original, next, id, true)?
+        assert !interrupted(root, id)
         assert preview(root)?.changes.len() == 0
     }
 }

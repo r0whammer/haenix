@@ -3,7 +3,7 @@ namespace haenix.access
 // Constructed by the trusted launcher, never decoded from a client request.
 pub struct Principal { root: str, can_plan: bool }
 pub enum Operation { Read, Plan }
-pub struct Request { root: str, operation: Operation }
+pub struct Request { root: str, operation: Operation, draft: Option<str> = .None }
 
 @derive(std.Json)
 pub struct Response {
@@ -24,7 +24,9 @@ priv fn run(req: Request) -> Response needs { std.sys.Fs } fails { haenix.projec
     match req.operation {
         .Read => result.workspace = .Some(haenix.project.open(req.root)?),
         .Plan => {
-            let plan = haenix.project.preview(req.root)?
+            let plan = if req.draft is .Some(request) {
+                haenix.project.review_request(req.root, request)?
+            } else { haenix.project.preview(req.root)? }
             result.digest = plan.approval.clone()
             result.manual = plan.manual_flake is .Some { .. }
             for change in plan.changes { result.paths.push(change.path.clone()) }

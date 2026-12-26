@@ -24,6 +24,8 @@ test "trusted editor evaluation projects saved settings and keeps the draft" {
         assert report.fields[0].source == before.fields[0].source
         assert report.fields[0].defaultValue is .Some("UTC")
         assert report.fields[0].effective is .Some("Europe/London")
+        assert report.fields[0].overrideWarning is .Some(warning) && warning.contains("Europe/London")
+        assert before.fields[0].overrideWarning is .None
         let checked: u64 = 0
         for field in report.fields {
             if field.path == "users.bob.groups" {
@@ -62,6 +64,7 @@ test "trusted editor evaluation projects saved settings and keeps the draft" {
         let invalid = enrich(root, machine, json)
         let error = std.json.decode<Preview>(invalid)?
         assert error.fields[0].effective is .None && !invalid.contains("HAENIX_TEST_MARKER")
+        assert error.fields[0].overrideWarning is .None
         assert error.diagnostics[0].contains("incompatible type")
 
         machine.users[0].name = "bad\""

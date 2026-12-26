@@ -65,6 +65,7 @@ priv struct FileRequest { action: str, request: str, approval: str }
 @derive(std.Json)
 priv struct Files {
     code: str, writable: bool, approval: str, manual: bool, changes: Vec<haenix.project.Change>,
+    effects: Vec<haenix.editor.Effect>, diffs: Vec<str>,
 }
 
 priv fn files(mut state: Browser, raw: str) -> str needs { std.sys.Fs } {
@@ -75,12 +76,16 @@ priv fn files(mut state: Browser, raw: str) -> str needs { std.sys.Fs } {
     }
     if req.action == "review" {
         state.reviewed = ""
+        if state.pending != "" { return "{\"code\":\"pending\"}" }
         if !current(state) { return "{\"code\":\"stale\"}" }
         let plan = try { haenix.project.review_edit(state.root, state.input, draft.proposed)? } catch {
             _ => return "{\"code\":\"conflict\"}"
         }
         state.reviewed = plan.approval.clone()
+        let diffs: Vec<str> = []
+        for change in plan.changes { diffs.push(haenix.project.file_diff(change)) }
         return std.json.encode(Files { code: "ok", writable: state.scope.writable,
+            effects: haenix.editor.effects(req.request, draft), diffs,
             approval: plan.approval.clone(), manual: plan.manual_flake is .Some { .. }, changes: plan.changes.clone() })
     }
     if !state.scope.writable || req.approval == "" { return "{\"code\":\"denied\"}" }
@@ -88,7 +93,6 @@ priv fn files(mut state: Browser, raw: str) -> str needs { std.sys.Fs } {
         if req.action == "save" {
             if state.reviewed != req.approval || !current(state) { return "{\"code\":\"stale\"}" }
             state.reviewed = ""
-            state.pending = req.approval.clone()
             haenix.project.save_edit(state.root, state.input, draft.proposed, req.approval, state.scope.writable)?
         } else if req.action == "resume" && state.pending == req.approval {
             haenix.project.resume_edit(state.root, state.input, draft.proposed, req.approval, state.scope.writable)?
@@ -97,7 +101,13 @@ priv fn files(mut state: Browser, raw: str) -> str needs { std.sys.Fs } {
         haenix.project.Conflict.Stale => return "{\"code\":\"stale\"}",
         haenix.project.Conflict.Pending => return "{\"code\":\"pending\"}",
         haenix.project.Conflict.Ownership => return "{\"code\":\"conflict\"}",
-        _ => return "{\"code\":\"unavailable\"}",
+        _ => {
+            if haenix.project.interrupted(state.root, req.approval) {
+                state.pending = req.approval.clone()
+                return "{\"code\":\"pending\"}"
+            }
+            return "{\"code\":\"unavailable\"}"
+        },
     }
     try { refresh(mut state)? } catch { _ => return "{\"code\":\"unavailable\"}" }
     "{\"code\":\"ok\"}"

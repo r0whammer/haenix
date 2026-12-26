@@ -1,5 +1,17 @@
 namespace haenix.project
 
+pub fn interrupted(root: str, accepted: str) -> bool needs { std.sys.Fs } {
+    try { check_root(root)?; accepted != "" && fingerprint(read(root, PENDING)?) == accepted } catch { _ => false }
+}
+
+// Planning grants no authority to publish a draft, including account edits.
+pub fn review_request(root: str, request: str) -> Plan needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    check_root(root)?
+    let input = std.sys.Fs.read_regular_bounded_nofollow("$root/haenix.json", 1048576)?.to_str()?
+    let .Some(draft) = haenix.editor.prepare(input, request, true) else { fail .InvalidInput }
+    review_edit(root, input, draft.proposed)?
+}
+
 pub fn review_edit(root: str, original: str, proposed: str) -> Plan needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
     let (plan, _, _) = plan_for(root, .Some(proposed.clone()), .Some(original.clone()))?
     plan
