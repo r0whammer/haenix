@@ -4,8 +4,8 @@ namespace haenix.editor
 priv struct BrowserFixture { fields: Vec<Field>, inspector: Option<SystemInspector> }
 
 // Compiled only in the temporary browser harness. The fixture is trusted.
-pub fn fixture() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
-    let input = std.sys.Fs.read_text("tests/fixtures/homelab.json")?
+pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let input = try { std.sys.Fs.read_text("tests/fixtures/homelab.json")? } catch { _ => "" }
     let .Ok(project) = haenix.managed.decode(input) else { std.sys.Process.exit(1); return }
     let .Ok(report) = haenix.inspect.machine("tests/fixtures/homelab", "homelab") else { std.sys.Process.exit(1); return }
     for zone in ["UTC", "Europe/Berlin"] {

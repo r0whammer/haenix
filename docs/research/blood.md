@@ -37,3 +37,12 @@ These are observed integration constraints. No independent compiler defect has b
 ### Web package discovery
 
 With 0.0.23, naming the namespace source `workspace.blood` beside `package.blood` made `blood test` reject the first word `namespace` at 1:1. Blood treats that filename as workspace metadata. Keep the web package source in `web/hub.blood`. The native source under `src/workspace.blood` is below the package root and works.
+
+### Inspector harness entry point
+
+On Ubuntu x86-64 with Blood 0.0.23 (304e45c1), the temporary package
+in [the inspector harness](../../tests/inspector.sh) failed with
+`[solve] unsupported generics` when built with `blood build haenix.editor.fixture`
+and a `fixture` entry declaring Fs, Process and Stdio. Using
+`haenix.editor.main` with the CLI's Env, Stdio, Process and Fs signature
+built and ran the same fixture. The cause has not been isolated.

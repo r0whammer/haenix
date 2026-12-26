@@ -5,7 +5,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cp -r package.blood src "$tmp/"
 cp tests/inspector.blood "$tmp/src/"
-(cd "$tmp" && blood build haenix.editor.fixture -o "$tmp/render")
+(cd "$tmp" && blood build haenix.editor.main -o "$tmp/render")
 nix flake archive --no-update-lock-file --json ./tests/fixtures/homelab >/dev/null
 "$tmp/render" > "$tmp/snapshots"
 driver=$(nix build --no-link --print-out-paths .#playwright)
