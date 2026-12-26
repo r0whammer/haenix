@@ -1,6 +1,10 @@
 # Haenix GUI wireframes
 
-Start with [the hybrid design](hybrid.html). Open the file locally in a modern browser. The sidebar, screen links and browser Back button navigate fixed examples. Each screen has a fragment you can link to in an issue. No server, JavaScript, Nix installation or live project is needed.
+Open the [interactive hybrid prototype](hybrid-interactive.html) locally in a browser with JavaScript enabled. Select **Jellyfin**, open **View Nix** and toggle **Use Caddy for HTTPS** to see the source change. **Review changes** starts the simulated deployment walkthrough. **Restart** or reload the page to discard the draft.
+
+The prototype keeps its examples in memory. Its embedded JavaScript is confined to this design reference. It does not access your project, run Nix or contact a machine.
+
+Use the [fixed hybrid screens](hybrid.html) to link a specific example in an issue. These snapshots work without JavaScript and do not carry edits between screens. Both versions work offline without a server.
 
 [![Machine overview for atlas with a proposed Jellyfin route through Caddy](overview.png)](hybrid.html#overview)
 
@@ -8,7 +12,7 @@ The [original A/B/C comparison](alternatives.html) preserves the machine hub, gu
 
 ## What to implement
 
-These are M5 design references. The controls, code excerpts, checks and generations are illustrative. Links jump between snapshots. They do not carry edits or grant approvals. The example machine `atlas` is fictional. The [homelab fixture](../../tests/fixtures/homelab.json) is for evaluation only.
+These are M5 design references. The controls, code excerpts, checks and generations are illustrative. The example machine `atlas` is fictional. The [homelab fixture](../../tests/fixtures/homelab.json) is for evaluation only.
 
 | Screens | Expected behavior in the Blood application |
 | --- | --- |

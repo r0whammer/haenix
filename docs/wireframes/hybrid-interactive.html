@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Haenix · Home lab / atlas</title>
+<style>
+:root{
+ --paper:var(--card,#fff);--ink:var(--foreground,#20242b);--edge:var(--border,#dcdfe4);
+ --blue:color-mix(in srgb,var(--primary,#4663ee) 53%,#8056dc);--sans:"Segoe UI",var(--font-sans,system-ui,sans-serif);
+ --mono:var(--font-mono,"Cascadia Code",Consolas,monospace);--r:var(--radius,11px);
+ --sub:color-mix(in srgb,var(--ink) 68%,var(--paper));--pale:color-mix(in srgb,var(--ink) 3.3%,var(--paper));
+ --soft:color-mix(in srgb,var(--blue) 8%,var(--paper));--strong:color-mix(in srgb,var(--blue) 93%,var(--ink));
+ --line:color-mix(in srgb,var(--blue) 34%,var(--paper));--ok:#237458;--warn:#966018;
+ --pad:clamp(18px,2.8vw,38px);--rail:clamp(154px,19vw,216px)
+}
+@media(prefers-color-scheme:dark){:root{--paper:var(--card,#1c2026);--ink:var(--foreground,#e8ecf1);--edge:var(--border,#3b404a);--blue:color-mix(in srgb,var(--primary,#94bcff) 38%,#b7a7ff);--ok:#78d4ad;--warn:#f1bd75}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased}
+button,select,input{font:inherit;color:inherit;accent-color:var(--strong)}
+button,summary,select{cursor:pointer}
+button{background:none;border:0;padding:0;text-align:left;transition:background .12s ease,color .12s ease}
+button:hover{background:var(--pale)}button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button:disabled{cursor:default;opacity:.48}
+svg{flex:none;width:1.25em;height:1.25em;vertical-align:middle;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round}
+h1,h2,h3,p,pre,fieldset{margin:0}
+h1{font-size:clamp(23px,2.3vw,31px);line-height:1.2;letter-spacing:-.038em;font-weight:650}
+h2{font-size:17px;line-height:1.3;letter-spacing:-.02em;font-weight:640}
+h3{font-size:1em;font-weight:620}
+p{color:var(--sub);line-height:1.52}
+small,.small{font-size:12px;color:var(--sub)}
+strong,b{font-weight:630}code,.mono{font: .94em/1.55 var(--mono);overflow-wrap:anywhere}
+#study{max-width:1320px;margin:clamp(3px,1.25vw,18px) auto}
+.flex,.spread,.btn,.nav,.brand,.tag,.line,.crumb,.step,.tile,.micro,.pick,.file,.tab,.dotline,.node,.mode,.textBtn,.notice,.chip{display:flex;align-items:center;gap:9px}
+.spread{justify-content:space-between}.flex,.spread{min-width:0}.push{margin-left:auto}
+.wrap{flex-wrap:wrap}.grow{flex:1;min-width:0}.start{align-items:flex-start}.end{justify-content:flex-end}.g4{gap:4px}.g16{gap:16px}.g24{gap:24px}
+.stack{display:grid;gap:17px;align-content:start;min-width:0;grid-template-columns:minmax(0,1fr)}
+.compact{gap:10px}.tight{gap:4px}.spacer{flex:1}.sub{color:var(--sub)}.accent{color:var(--strong)}.green{color:var(--ok)}.amber{color:var(--warn)}.mt{margin-top:14px}
+.eyebrow{font-size:10.5px;font-weight:680;letter-spacing:.095em;color:var(--sub);text-transform:uppercase}
+.textBtn{display:inline-flex;gap:6px;font-weight:590;color:var(--strong);border-radius:5px;line-height:1.35;padding:4px 1px}
+.textBtn:hover{text-decoration:underline;background:none}.textBtn svg{width:1.12em;height:1.12em}
+.restart{white-space:nowrap;color:var(--sub);font-size:12px}
+.frame{border:1px solid var(--edge);border-radius:var(--r);background:var(--paper);overflow:hidden;min-height:570px;display:flex;flex-direction:column;isolation:isolate}
+.brand{font-size:19px;font-weight:680;letter-spacing:-.045em;gap:8px;line-height:1.2}
+.brand svg{width:25px;height:25px;color:var(--strong)}
+.btn,.chip,.tab{justify-content:center;line-height:1.3;border-radius:7px;font-weight:580;font-size:13px}
+.btn{min-height:36px;gap:7px;padding:8px 13px;border:1px solid var(--edge);background:var(--paper);text-align:center}
+.btn:hover,.chip:hover{background:var(--pale);border-color:var(--sub)}
+.primary{background:var(--strong);border-color:transparent;color:var(--paper)}
+.primary:hover{background:color-mix(in srgb,var(--strong) 80%,var(--ink));border-color:transparent}
+.btn:disabled{background:var(--pale);color:var(--sub);border-color:var(--edge);opacity:.78}
+.full{width:100%}.micro{font-size:12px;color:var(--sub)}
+.tag{display:inline-flex;gap:5px;line-height:1.25;background:var(--pale);font-size:11.5px;border-radius:5px;padding:4px 7px;font-weight:580;white-space:nowrap}
+.tag.accent,.count{background:var(--soft);color:var(--strong)}
+.tag.amber{background:color-mix(in srgb,var(--warn) 10%,var(--paper))}.tag.green{background:color-mix(in srgb,var(--ok) 9%,var(--paper))}
+.count{min-width:18px;border-radius:5px;font-size:11.5px;line-height:18px;text-align:center;padding:0 4px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor}
+.title{display:flex;align-items:center;justify-content:space-between;gap:13px;margin-bottom:22px}
+.title p{margin-top:6px;font-size:13px}.title h1{overflow-wrap:anywhere}
+.title>.btn{flex:none}.tile{justify-content:center;width:34px;height:34px;background:var(--pale);border:1px solid var(--edge);border-radius:8px;flex:none}
+.tile svg{width:18px;height:18px}.tile.accent{background:var(--soft);border-color:var(--line)}
+.block,.route,.box{border:1px solid var(--edge);border-radius:9px}
+.box{padding:17px}.block{overflow:hidden}
+.line{gap:13px;text-align:left;width:100%;padding:14px 16px;line-height:1.35}
+.line+.line,.sep{border-top:1px solid var(--edge)}
+.line>.grow,.node>.grow{display:grid;gap:4px}
+.line>.sub{width:16px}.line .small,.line small{line-height:1.45}
+.footer{display:flex;gap:12px;align-items:center;padding-top:18px;margin-top:21px;border-top:1px solid var(--edge);flex-wrap:wrap}
+.footnote{margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--sub)}
+.footnote .textBtn{font-size:12px}
+
+.tabs{display:flex;gap:3px;align-items:center;border-bottom:1px solid var(--edge);flex-wrap:wrap}
+.tab{font-size:12.5px;gap:6px;border-radius:0;padding:12px 13px;border-bottom:2px solid transparent}
+.tab.sel{border-color:var(--strong);background:none}.tab:hover{background:var(--pale)}
+.chip{padding:7px 10px;border:1px solid var(--edge);gap:7px;font-size:12px}
+.chip.sel{border-color:var(--strong);color:var(--strong);background:var(--soft)}
+.notice{font-size:13px;align-items:flex-start;line-height:1.52;background:var(--pale);border-radius:7px;padding:13px 14px;gap:10px}
+.notice svg{margin-top:1px}.notice p{margin-top:3px}.notice.warn{background:color-mix(in srgb,var(--warn) 7%,var(--paper))}.notice.warn>svg{color:var(--warn)}
+.notice.ok{background:color-mix(in srgb,var(--ok) 8%,var(--paper))}.notice.ok>svg{color:var(--ok)}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+label.field{display:grid;gap:6px;font-weight:560;font-size:13px}label.field small{font-weight:400}
+select,input[type=text],.input{display:block;border:1px solid var(--edge);border-radius:6px;background:var(--paper);width:100%;min-width:0;padding:9px 10px;font-weight:450;font-size:13px}
+.input{background:var(--pale);font-family:var(--mono)}
+.check{display:flex;align-items:flex-start;gap:9px;cursor:pointer;font-size:13px}input[type=checkbox]{margin:2px 0 0;width:16px;height:16px;flex:none}
+details{border:1px solid var(--edge);border-radius:7px;overflow:hidden}summary{font-size:13px;font-weight:600;padding:12px 14px}
+summary:hover{background:var(--pale)}details>.code,.snippet{border-top:1px solid var(--edge);background:var(--pale);padding:13px 15px}
+details>p{padding:0 14px 12px;font-size:13px}.plus{color:var(--ok)}.minus{color:var(--warn)}
+.rule{border:0;border-top:1px solid var(--edge);margin:1px 0}.split{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.divider{height:17px;width:1px;background:var(--edge);display:inline-block}
+.mark{height:1.2em;width:1.2em}.quiet{font-size:12px}.just{justify-content:center}.now{color:var(--strong);font-weight:600}
+.visually{position:absolute;clip:rect(0,0,0,0);clip-path:inset(50%);height:1px;width:1px;overflow:hidden;white-space:nowrap}
+
+
+:root{--tint:color-mix(in srgb,var(--strong) 3%,var(--paper));--top:60px;--railBg:color-mix(in srgb,var(--tint) 56%,var(--pale));--soft:color-mix(in srgb,var(--strong) 9%,var(--paper))}
+.frame{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);min-height:602px;border-radius:calc(var(--r) + 3px)}
+.rail{display:flex;flex-direction:column;gap:3px;padding:0 clamp(9px,1.1vw,16px) 15px;background:var(--railBg);border-right:1px solid var(--edge)}
+.brand{height:var(--top);margin:0 7px 6px;font-size:21px;gap:9px;letter-spacing:-.05em}
+.brand svg{width:28px;height:28px;color:var(--paper);padding:3px;border-radius:8px;background:var(--strong)}
+.rail .eyebrow{padding:23px 10px 5px;letter-spacing:.115em;font-size:10.5px}
+.nav,.util{min-width:0;padding:10px;gap:10px;color:var(--sub);font-size:14px;min-height:39px;border-radius:7px;font-weight:510}
+.nav svg{width:17px;height:17px}.nav:hover,.util:hover{background:color-mix(in srgb,var(--ink) 6%,var(--paper));color:var(--ink)}
+.nav.selected{font-weight:630;background:color-mix(in srgb,var(--blue) 12%,var(--paper));color:var(--strong)}
+.nav.selected svg{stroke-width:2}.nav .count{background:var(--paper);border:1px solid var(--line);font-weight:600}
+.git{font:12px var(--mono);padding:15px 9px 3px;color:var(--sub);border-top:1px solid var(--edge);margin-top:36px}
+.desk{min-width:0;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;justify-content:space-between;min-height:var(--top);padding:0 var(--pad);border-bottom:1px solid var(--edge);gap:12px}
+.crumb{font-size:13px;color:var(--sub);gap:11px}.crumb svg{width:15px}.crumb button{border-radius:4px;line-height:26px}
+.crumb strong,.ink{color:var(--ink)}.crumb .dividerIcon{opacity:.54;width:13px}
+.btn{min-height:37px;font-size:13px;padding:9px 13px;box-shadow:0 1px 2px #161e3208;letter-spacing:-.005em}
+.btn.primary{box-shadow:inset 0 1px 0 #ffffff18,0 2px 3px #1815640f}
+.btn.nix{padding:7px 11px;min-height:32px;gap:7px;font-size:12.5px}.btn.nix[aria-expanded=true]{background:var(--soft);border-color:var(--line);color:var(--strong)}
+.work{display:grid;grid-template-columns:minmax(0,1fr);flex:1}
+.inspecting .work{grid-template-columns:minmax(0,1fr) minmax(314px,39%)}
+.panel{min-width:0;container-type:inline-size}
+.inside{width:100%;max-width:1070px;margin:0 auto;padding:var(--pad)}
+.panel:not(.overview) .inside{max-width:850px}
+.rack{width:64px;height:62px;stroke-width:1.2;color:var(--strong)}
+.hero{gap:14px}.hero h1{font-size:clamp(29px,2.6vw,36px);line-height:1.15;letter-spacing:-.045em}
+.hero .facts{font:12px/1.55 var(--mono);margin-top:5px;color:var(--sub)}
+.live{font-size:12px;color:var(--sub);text-align:right}.live strong{display:block;color:var(--ink);font-size:14px;margin-top:2px}
+.hero .dot{width:7px;height:7px;margin-right:7px;background:var(--ok)}
+.feature{margin:26px 0 27px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.featureTop{padding:18px 21px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.featureTop h2{font-size:clamp(17px,1.6vw,20px);margin-top:5px}.featureTop .btn{flex:none}
+.featureTop .eyebrow{color:var(--strong);font-size:10.5px;display:flex;align-items:center;gap:6px;letter-spacing:.1em}
+.featureTop .eyebrow svg{width:13px;height:13px;stroke-width:1.9}
+.featureTop .subline{font-size:12px;margin-top:5px}
+.routeMap{display:flex;align-items:center;justify-content:center;padding:23px clamp(13px,2.6vw,31px);border-block:1px solid var(--edge);background:radial-gradient(circle at center,color-mix(in srgb,var(--strong) 19%,transparent) .75px,transparent 1px) 0 0/13px 13px,var(--tint)}
+.endpoint .grow{flex:0 1 auto}.endpoint{border-radius:9px;text-align:center;display:flex;flex-direction:column;flex:1;align-items:center;justify-content:center;gap:4px;font-size:14px;background:var(--paper);min-width:0;border:1px solid var(--edge);padding:14px 6px;box-shadow:0 2px 3px #14172907;line-height:1.3}
+.endpoint .glyph{width:27px;height:27px;display:grid;place-items:center;margin-bottom:5px}
+.endpoint .glyph svg{width:25px;height:25px;stroke-width:1.5}
+.endpoint b{letter-spacing:-.01em}.endpoint small{font-size:12px;color:var(--sub)}
+.endpoint.hot{border-color:var(--strong);color:var(--strong);box-shadow:0 0 0 3px var(--soft)}
+.endpoint.hot .glyph{border-radius:8px;background:var(--strong);color:var(--paper)}.endpoint.hot .glyph svg{width:19px;height:19px;stroke-width:2}
+.endpoint:hover,.cfg:hover{background:var(--soft);border-color:var(--strong)}
+.path{width:10%;min-width:22px;height:1px;background:var(--sub);position:relative;display:flex;align-items:center;justify-content:center;color:var(--sub)}
+.path:before,.path:after{content:'';position:absolute}
+.path:after{height:6px;width:6px;right:2px;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor;transform:rotate(45deg)}
+.path:before{left:-3px;width:6px;height:6px;background:currentColor;border-radius:50%}
+.path.hot{color:var(--strong);background:repeating-linear-gradient(to right,currentColor 0 4px,transparent 4px 7px)}
+.path.off{visibility:hidden}
+.track{display:flex;gap:9px;align-items:center;justify-content:space-between}
+.feature .track{padding:13px 18px}.track .stroke{height:1px;background:var(--edge);flex:1;min-width:4px}.track .stroke.checked{background:var(--ok)}
+.stage{display:flex;align-items:center;gap:8px;color:var(--sub);padding:4px 3px;border-radius:5px;font-weight:520;font-size:13px}
+.stage i{display:grid;place-items:center;border:1px solid var(--edge);border-radius:50%;width:21px;height:21px;background:var(--paper);font:600 11px var(--mono);flex:none}
+.stage.active{color:var(--strong);font-weight:650}.stage.active i{background:var(--strong);color:var(--paper);border-color:var(--strong)}
+.stage.done i{background:color-mix(in srgb,var(--ok) 10%,var(--paper));border-color:transparent;color:var(--ok)}.stage.done svg{stroke-width:2.6}
+.stage:hover:not(:disabled){background:var(--soft);color:var(--strong)}.stage:disabled{opacity:.7}
+.progress{margin:-2px 0 24px;padding:11px 14px;background:var(--railBg);border-radius:8px}
+.cfg{display:flex;align-items:center;gap:13px;width:100%;padding:16px 2px;border-radius:4px}
+.cfg+.cfg{border-top:1px solid var(--edge)}.cfg .tile{background:var(--railBg);border:none;color:var(--sub)}
+.cfg>svg,.line>svg{color:var(--sub);width:15px}.cfg .value{margin-left:auto;color:var(--sub);font-size:13px}
+.cfg .pair,.avatar{display:flex;align-items:center}.avatar{border-radius:50%;background:var(--soft);color:var(--strong);border:2px solid var(--paper);margin-right:-5px;justify-content:center;font-size:11px;font-weight:650;width:26px;height:26px}
+.avatar:last-child{background:color-mix(in srgb,var(--ok) 14%,var(--paper));color:var(--ok);margin-right:0}
+.settings .spread{margin-bottom:6px}.settings .textBtn{font-size:13px}.tag{font-size:11.5px;letter-spacing:0}.tab.sel{color:var(--strong)}
+.hintbox{background:var(--tint);padding:13px 18px;border-block:1px solid var(--edge);font-size:13px}
+.code{font:12px/1.72 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.nixPanel{background:var(--railBg);border-left:1px solid var(--edge);min-width:0;align-self:stretch;display:flex;flex-direction:column}
+.nixHead{padding:18px;display:grid;gap:12px}.nixHead h2{font-size:15px}.nixHead select{font:12px var(--mono);padding:9px 8px}
+.nixHead .micro{font-size:11px}.nixHead .eyebrow{font-size:10px}
+.xbtn{display:grid;place-items:center;border-radius:5px;width:26px;height:26px;color:var(--sub)}
+.xbtn:hover{background:var(--edge)}
+.editor{background:var(--paper);border-block:1px solid var(--edge);padding:13px 0;overflow:auto;max-height:500px}
+.editor .code{font-size:12px;line-height:1.83}.ln{color:var(--sub);font:11px/2 var(--mono);text-align:right;padding-right:10px;user-select:none}
+.cline{display:grid;grid-template-columns:34px minmax(0,1fr);padding:1px 10px 1px 0}
+.cline.lit{background:var(--soft);box-shadow:inset 2px 0 var(--strong)}
+.cline .str{color:var(--ok)}.cline .key{color:var(--strong);font-weight:580}.cline .muted{color:var(--sub);font-style:italic}
+.nixNotes{padding:18px 17px}.nixNotes h3{font-size:13px}.nixNotes p{font-size:12.5px;line-height:1.6}
+.nixNotes .textBtn{font-size:12px}.nixNotes code{font-size:12px}.nixNotes .flex{flex-wrap:wrap}
+.line .grow,.stepLabel,.grow,.notice{overflow-wrap:anywhere}.tag{max-width:100%}
+.line:hover:not(button){background:transparent}.stack{gap:18px}.stack.compact{gap:10px}.stack.tight{gap:5px}
+.switchline{display:flex;align-items:center;gap:12px;cursor:pointer}.switchline input{flex:none;appearance:none;width:33px;height:20px;padding:3px;border-radius:20px;background:color-mix(in srgb,var(--ink) 30%,var(--paper));margin:0;cursor:pointer}
+.switchline input:before{content:"";display:block;width:14px;height:14px;border-radius:50%;background:var(--paper);box-shadow:0 1px 2px #0002}.switchline input:checked{background:var(--strong)}.switchline input:checked:before{transform:translateX(13px)}
+.switchline input:disabled{opacity:.65;cursor:default}.switchline .grow{display:grid;gap:4px}
+.alertline{padding:11px 14px;background:var(--soft);border-radius:7px;font-size:13px;color:var(--strong)}
+.demo{font-size:12px;gap:12px}.demo select{width:126px;font:12px var(--sans);padding:6px 7px}.demo .textBtn{color:var(--sub);font-size:12px}
+#study>.footnote{padding-top:1px}.footnote .noteText{display:flex;align-items:center;gap:8px}.footnote .noteText svg{width:15px;height:15px}
+@media(min-width:1100px){
+ :root{--top:65px}.frame{min-height:672px}.cfg{padding-block:17px}.endpoint{flex-direction:row;gap:12px;padding:19px 7px;text-align:left}
+ .endpoint .glyph{margin:0;width:32px;height:32px}.endpoint small{display:block;margin-top:4px}.routeMap{padding:28px 30px}.featureTop{padding:19px 24px}.nav{padding:12px;gap:12px}
+}
+@media(max-width:900px){
+ :root{--top:55px}.nav{font-size:12.5px;padding:9px 8px;gap:7px}.nav svg{width:16px;height:16px}
+ .rail .eyebrow{padding:20px 8px 5px;font-size:10px}.brand{font-size:19px;gap:7px}.brand svg{width:26px;height:26px}
+ .editor .code{font-size:11.5px}.nixHead,.nixNotes{padding:14px}.cline{grid-template-columns:26px minmax(0,1fr)}
+}
+@media(min-width:650px) and (max-width:990px){
+ .inspecting{--rail:52px}.inspecting .rail{padding-inline:6px}.inspecting .brand{justify-content:center;margin:0 auto 12px}.inspecting .hideCompact,.inspecting .rail .eyebrow,.inspecting .rail .count{display:none}
+ .inspecting .nav,.inspecting .git{justify-content:center}.inspecting .git{padding-inline:0}
+ .inspecting .work{grid-template-columns:minmax(0,1fr) minmax(272px,44%)}
+}
+@container(max-width:740px){
+ .endpoint{flex-direction:column;gap:3px;font-size:13px;text-align:center;padding:13px 4px}.endpoint .glyph{margin:0 0 4px;width:24px;height:24px}.endpoint .glyph svg{width:23px;height:23px}
+ .endpoint small{font-size:11.5px;margin-top:3px;display:block}.endpoint.hot .glyph svg{width:16px;height:16px}.path{width:8%}.routeMap{padding:20px 14px}
+ .featureTop{padding:15px}.feature .track{padding:12px 13px}.track{gap:6px}.stage{font-size:12px;gap:5px}.stage i{width:19px;height:19px;font-size:10px}
+ .inside{padding:20px}.feature{margin:21px 0}.rack{width:54px;height:54px}.hero{gap:10px}.hero h1{font-size:27px}.btn{font-size:12.5px;padding:8px 11px}.cfg{gap:10px;padding-block:13px}.cfg .value{font-size:12.5px}
+ .line{padding:13px 12px;gap:9px}.tab{padding:11px}.stack{gap:15px}.title{margin-bottom:17px}.title h1{font-size:23px}.progress{margin-bottom:20px}.box{padding:14px}
+}
+@container(max-width:490px){
+ .inside{padding:16px 14px}.featureTop{flex-wrap:wrap;padding:14px;gap:13px}.featureTop .btn{flex:1;white-space:nowrap}.featureTop h2{font-size:16px}
+ .hero h1{font-size:23px}.hero .facts{font-size:10.5px;margin-top:3px}.live{font-size:11px}.live strong{font-size:12px}.rack{width:42px;height:42px}
+ .track{gap:2px}.stage{flex-direction:column;gap:4px;font-size:11px}.stage i{width:18px;height:18px}.track .stroke{transform:translateY(-10px)}.feature .track{padding:7px 12px}
+ .routeMap{flex-direction:column;align-items:stretch;padding:9px 13px}.endpoint{flex-direction:row;justify-content:flex-start;gap:9px;text-align:left;padding:8px 10px;font-size:12.5px}.endpoint .grow{flex:1;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+ .endpoint .glyph{margin:0;width:21px;height:21px}.endpoint .glyph svg{height:18px;width:18px}.endpoint small{margin-top:0;font-size:11px}
+ .path{transform:rotate(90deg);margin:7.5px 0 7.5px 14px;width:16px;min-width:16px}.path:before{width:4px;height:4px;left:-1px}.path:after{width:4px;height:4px}
+ .settings .textBtn,.line .tile,.cfg .pair{display:none}.cfg{font-size:13px;gap:7px}.cfg .tile{width:27px;height:27px}.cfg .value{font-size:11.5px}.cfg .tag{font-size:10px;padding:4px 5px}.cfg>svg{width:12px}
+ .cfg .opt{display:none}.title{flex-wrap:wrap;gap:9px}.title p{font-size:12.5px}.title h1{font-size:21px}.tag{font-size:11px}.split,.form{grid-template-columns:1fr}.footer{gap:7px}.footer .textBtn{font-size:12px}.footer .btn{font-size:12px;padding:8px}
+ .line{padding:12px 11px;font-size:13px}.tab{padding:10px 7px;font-size:12px}.progress{padding:8px 12px}.feature{margin-block:17px}.code{font-size:11.5px}
+}
+@media(max-width:649px){
+ .frame{display:flex;flex-direction:column}.rail{display:flex;flex-direction:row;align-items:center;gap:5px;flex-wrap:wrap;padding:10px 12px;border-right:none;border-bottom:1px solid var(--edge)}
+ .brand{height:32px;margin:0 auto 0 0}.rail .eyebrow,.rail .count,.git,.rail .spacer,.hideCompact{display:none}.nav{padding:8px;min-height:0;justify-content:center}.nav svg{width:17px;height:17px}
+ .brand .hideCompact{display:inline}.topbar{min-height:48px;padding:9px 14px}.desk{flex:1}
+ .inspecting .work{grid-template-columns:1fr}.inspecting .nixPanel{grid-row:1;border-left:0;border-bottom:1px solid var(--edge)}
+ .nixHead{padding:10px 15px;gap:9px}.editor{max-height:218px}.nixNotes{padding:13px 15px}.footnote{flex-wrap:wrap}.crumb{font-size:12.5px;gap:6px}.btn.nix{font-size:12px;padding:6px 9px}.crumb svg{width:14px}.demo{margin-left:auto}
+}
+@media(max-width:437px){.rail{gap:2px;padding:8px}.brand{gap:5px;font-size:16px}.brand svg{width:22px;height:22px}.nav{padding:6px}.nav svg{width:16px;height:16px}.topbar{gap:7px}.crumb span.optional,.crumb svg.optional{display:none}}
+@media(max-width:350px){.brand .hideCompact{display:none}.rail{gap:1px}.nav{padding:5px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="study">
+<main id="app" class="frame" aria-label="Haenix"></main>
+<div class="footnote"><span class="noteText" id="demoLabel"></span><span class="flex demo">
+<select id="scene" aria-label="Load a fresh example" title="Load a fresh example and replace the demo draft">
+<option value="" disabled selected>Load example</option>
+<optgroup label="Reset to example">
+<option value="home">Machine hub</option><option value="setup">Guided setup</option><option value="jelly">Jellyfin + Nix</option>
+<option value="system">Time zone override</option><option value="review">Review files</option>
+<option value="fail">Failed check</option><option value="deploy">Ready to switch</option><option value="history">Roll back</option>
+</optgroup></select>
+<button id="reset" type="button" class="textBtn" data-act="reset"></button></span></div>
+<div class="visually" id="announce" role="status"></div>
+</div>
+<script>
+
+'use strict';
+// This self-contained design study switches between illustrative screens.
+// No filesystem, network, Nix, credentials, or operating system access.
+
+
+const $ = id=>document.getElementById(id)
+const icons={
+ home:'M3 10 12 3l9 7v10H3z M9 20v-7h6v7',
+ box:'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 5 9-5M12 12v9',
+ server:'M3 3h18v7H3z M3 14h18v7H3z M6.5 6.5h.1M6.5 17.5h.1M15 6.5h3M15 17.5h3',
+ grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ sliders:'M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z',
+ services:'M4 3h6v6H4zM14 15h6v6h-6zM4 15h6v6H4zM14 6h6M17 3v6',
+ people:'M14 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M8 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 1 0 0 7M16 3.2a3.5 3.5 0 0 1 0 6.6M17 13a5 5 0 0 1 5 5v2',
+ file:'M5 2h9l5 5v15H5zM14 2v6h5M9 13h6M9 17h5',
+ review:'M5 3h14v18H5zM9 9h6M12 6v6M9 16h6',check:'M5 12l4.5 4.5L19 7',
+ validate:'M12 2 3 6v6q1 7 9 10 8-3 9-10V6zM8 12l3 3 5-6',
+ deploy:'M3 16v4h18v-4M12 16V3M6 9l6-6 6 6', history:'M3 11a9 9 0 1 1 2.5 7M3 4v7h6M12 7v6l4 2',
+ chevron:'m9 6 6 6-6 6',down:'m6 9 6 6 6-6',next:'M4 12h16M14 6l6 6-6 6',
+ prev:'M20 12H4M10 18l-6-6 6-6',code:'m7 7-5 5 5 5m10-10 5 5-5 5M14 3l-4 18',
+ plus:'M12 5v14M5 12h14',folder:'M3 5h7l2 3h9v12H3z',
+ globe:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c-5 4-5 14 0 18 5-4 5-14 0-18',
+ router:'M4 12h16M15 7l5 5-5 5M4 6v12',
+ play:'M5 3l15 9-15 9z', clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2',
+ branch:'M6 4v13M6 17q0-5 5-5t6-5M17 7a2 2 0 1 0 0-4 2 2 0 1 0 0 4M6 21a2 2 0 1 0 0-4 2 2 0 1 0 0 4',
+ lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3',
+ info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5M12 7v.3',
+ restart:'M4 11a8 8 0 1 1 1.5 6M4 4v7h7',network:'M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4M5 16v-4h14v4',
+ laptop:'M4 4h16v12H4zM2 19h20',person:'M12 11a4 4 0 1 1 0-8 4 4 0 1 1 0 8M4 21a8 7 0 1 1 16 0',
+ layers:'m3 7 9-4 9 4-9 4-9-4zM3 12l9 4 9-4M3 17l9 4 9-4',
+ alert:'M12 3 2 20h20L12 3zM12 9v4m0 3v.2',switch:'M3 7h17l-4-4M21 17H4l4 4'
+}
+const i=k=>k?`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[k]}"/></svg>`:''
+Object.assign(icons,{
+ x:'M6 6l12 12M6 18 18 6', panel:'M3 4h18v16H3zM14 4v16',
+ pencil:'M4 15 16 3l5 5L9 20l-6 1 1-6ZM13 6l5 5',
+ forward:'M4 7h16l-4-4M20 17H4l4 4',monitor:'M3 4h18v13H3zM12 17v4M8 21h8',
+ cabinet:'M3 12h18v8H3zM6 16h.2M9 16h.2M15 16h3M7 12V6M17 12V4',
+ cup:'M5 4h14v5a7 7 0 0 1-14 0zM5 6H2q0 6 5 6M19 6h3q0 6-5 6M12 16v4M8 21h8',
+ start:'M4 4h16v16H4zM12 8v8M8 12h8', spark:'M11 3l2.5 6 6 2.5-6 2.5-2.5 6-2.5-6-6-2.5L8.5 9zM19 2v5M16.5 4.5h5'
+})
+const brand=`<div class="brand"><svg viewBox="0 0 26 26" aria-hidden="true" style="stroke-width:3.6"><path d="M5 4v17m16-16v17M5 16 21 9M13 4v4m0 10v4"/></svg><span class="hideCompact">Haenix</span></div>`
+const files=['generated.nix','local.nix','flake.nix','haenix.json']
+const initial=()=>({nix:false,guide:0,verified:false,view:'home',file:0,jelly:true,proxy:true,zone:'UTC',profile:0,git:false,phase:0,consent:false,entry:0,save:false,recover:false,failed:false,fixed:false,tab:'summary'})
+let s=initial()
+const action=(act,label,cls='btn',extra='')=>`<button type="button" class="${cls}" data-act="${act}" ${extra}>${label}</button>`
+const btn=(a,label,icon='',primary=false,disabled=false)=>action(a,`${label}${i(icon)}`,'btn'+(primary?' primary':''),disabled?'disabled':'')
+const link=(a,label,icon='')=>action(a,i(icon)+label,'textBtn')
+const chip=(a,label,sel)=>action(a,label,'chip'+(sel?' sel':''),`aria-pressed="${sel}"`)
+const tab=(a,label,sel)=>action(a,label,'tab'+(sel?' sel':''),`aria-pressed="${sel}"`)
+const tag=(label,cls='')=>`<span class="tag ${cls}">${label}</span>`
+const count=n=>n?`<span class="count push">${n}</span>`:''
+const iconTile=(ic,cls='')=>`<span class="tile ${cls}">${i(ic)}</span>`
+const row=(a,ic,name,desc,badge='')=>action(a,`${iconTile(ic)}<span class="grow"><b>${name}</b><small>${desc}</small></span>${badge}${i('chevron')}`,'line')
+const staticRow=(ic,name,desc,badge='')=>`<div class="line">${iconTile(ic)}<span class="grow"><b>${name}</b><small>${desc}</small></span>${badge}</div>`
+const heading=(title,sub='',right='')=>`<div class="title"><div><h1 tabindex="-1">${title}</h1>${sub?`<p>${sub}</p>`:''}</div>${right}</div>`
+const note=(title,body,style='')=>`<div class="notice ${style}">${i(style==='warn'?'alert':style==='ok'?'check':'info')}<div class="grow"><b>${title}</b><p>${body}</p></div></div>`
+const foot=(left,right)=>`<div class="footer">${left}<div class="push"></div>${right}</div>`
+const pane=(title,body,extra='')=>`<div class="stack compact"><div class="spread"><h2>${title}</h2>${extra}</div>${body}</div>`
+const escapeCode=txt=>txt.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const snippet=(head,txt,open=false)=>`<details${open?' open':''}><summary>${head}</summary><pre class="code">${escapeCode(txt)}</pre></details>`
+const hasRoute=()=>s.jelly&&s.proxy
+const changes=()=>s.failed?['Time zone conflict']:[s.fixed&&'Restore time zone priority',s.jelly&&'Enable Jellyfin',s.zone!=='UTC'&&'Change the default time zone',s.git&&'Add Git for Owen'].filter(Boolean)
+const total=()=>changes().length
+const phaseNames=['Draft','Files written','Evaluated','Built','Switched','Rolled back']
+const badge=()=>tag(s.failed?'Check failed':s.phase===0&&!total()?'No changes':phaseNames[s.phase],s.failed?'amber':s.phase>=3?'green':'accent')
+const draftMark=()=>s.phase===0?tag('Draft','accent'):badge()
+const generation=()=>s.phase===4?'43':'42'
+const appTitle=()=>({setup:'Project setup',home:'Overview',jelly:'Jellyfin',proxy:'Caddy',source:'Nix files',people:'People & homes',services:'Services',system:'System',validate:'Validate',review:'Review',deploy:'Switch',verify:'Verify',history:'History'}[s.view])
+const filePath=f=>f<2?'machines/atlas/'+files[f]:files[f]
+const frozen=()=>s.phase?'disabled':''
+const lockNote=()=>s.phase?`<div class="small">This demo keeps the reviewed files fixed. ${link('reset','Restart to edit')}</div>`:''
+const check=(key,label,value,locked=false)=>`<label class="check"><input id="${key}" type="checkbox" data-field="${key}" ${value?'checked':''} ${locked?'disabled':''}><span>${label}</span></label>`
+const field=(label,value)=>`<label class="field">${label}<span class="input">${value}</span></label>`
+const stepLabel=(text)=>`<div class="eyebrow">${text}</div>`
+
+
+const rack=`<svg viewBox="0 0 64 64" class="rack" aria-hidden="true">
+<path fill="var(--soft)" stroke="none" d="m1 44 32 15 30-15-30-15z"/>
+${[12,0].map(y=>`<g transform="translate(0,${y})">
+ <path fill="var(--soft)" d="m6 19 26-13 26 13v11L32 43 6 30z"/>
+ <path fill="var(--paper)" d="M6 19 32 6l26 13-26 13z"/>
+ <path fill="var(--line)" d="m32 32 26-13v11L32 43z"/>
+ <path d="M11 27l5 2.5M20 31.5l1 .5M37 34l14-7M37 37l14-7"/>
+ </g>`).join('')}
+ <path stroke-width="2" d="m24 17 10 5M30 14l10 5M28 19l7-3.5"/>
+</svg>`
+const pages=['review','validate','deploy','verify']
+const nextPage=()=>s.failed?'validate':s.phase===4&&s.verified?'history':['review','validate','validate','deploy','verify','history'][s.phase]
+const currentStage=()=>[0,1,1,2,3,3][s.phase]
+const advance=()=>!s.phase&&!total()?btn('go:services','Explore services','next',true):btn('go:'+nextPage(),s.failed?'See failed check':s.verified?'View history':['Review changes','Resume validation','Continue build','Review switch','Verify atlas','View history'][s.phase],'next',true)
+const backConfig=()=>link('go:home','Overview','prev')
+const editorFoot=()=>foot(backConfig(),advance())
+const stageNames=['Review','Validate','Switch','Verify']
+function timeline(setup=false,home=false){
+ const labels=setup?['Project','Machine','Services']:stageNames
+ const idx=setup?s.guide:home?currentStage():pages.indexOf(s.view)
+ const progress=setup?s.guide:s.verified||s.phase===5?4:currentStage()
+ return `<nav class="track${home?'':' progress'}" aria-label="${setup?'Project setup':'Deployment steps'}">${labels.map((label,k)=>{
+  const active=k===idx,done=k<progress
+  const button=action(setup?'guide:'+k:'go:'+pages[k],`<i>${done?i('check'):k+1}</i>${label}`,'stage'+(active&&!done?' active':'')+(done?' done':''),
+   `${active?'aria-current="step"':''} ${k>progress?'disabled':''}`)
+  return (k?`<span class="stroke ${k<=progress?'checked':''}"></span>`:'')+button
+ }).join('')}</nav>`
+}
+function rail(){
+ const curr=['jelly','proxy'].includes(s.view)?'services':pages.includes(s.view)?'rollout':s.view
+ const nav=(key,ic,title,mark='')=>action('go:'+key,i(ic)+`<span class="hideCompact">${title}</span>`+mark,'nav'+(curr===key?' selected':''),`title="${title}" aria-label="${title}"${curr===key?' aria-current="page"':''}`)
+ return `<nav class="rail" aria-label="Project">${brand}
+ <div class="eyebrow">Machine</div>
+ ${nav('home','grid','Overview')}${nav('system','sliders','System')}${nav('services','services','Services')}${nav('people','people','People & homes')}
+ <div class="eyebrow">Workflows</div>
+ ${nav('rollout','deploy','Deployment',!s.phase?count(total()):'')}${nav('history','history','History')}${nav('setup','start','Setup guide')}
+ <div class="spacer"></div><div class="git flex" title="Branch main">${i('branch')}<span class="hideCompact">main</span></div></nav>`
+}
+function topbar(){
+ return `<div class="topbar">
+ <div class="crumb">${i('folder')}<span>Home lab</span>${i('chevron')}${action('go:home','<strong>atlas</strong>','crumbLink')}
+ ${s.view==='home'?'':`<span class="optional">${i('chevron')}</span><span class="optional">${appTitle()}</span>`}</div>
+ ${action('nix',i('code')+(s.nix?'Hide Nix':'View Nix'),'btn nix',`aria-expanded="${s.nix}" aria-controls="nixPanel"`)}</div>`
+}
+const cfg=(to,icon,title,value,detail='')=>action('go:'+to,`${iconTile(icon)}<b>${title}</b><span class="value">${value}</span>${detail}${i('chevron')}`,'cfg')
+const endpoint=(to,icon,title,sub,hot=false)=>action('go:'+to,`<span class="glyph">${i(icon)}</span><span class="grow"><b>${title}</b><small>${sub}</small></span>`,'endpoint'+(hot?' hot':''))
+function routeMap(){
+ return `<div class="routeMap">
+ ${endpoint('proxy','globe',hasRoute()?'media.home.arpa':'Home network',hasRoute()?'Private address':'LAN')}
+ <span class="path"></span>
+ ${endpoint('proxy','cabinet','Caddy',hasRoute()?'HTTPS · 443':'Web server')}
+ ${hasRoute()?`<span class="path hot"></span>${endpoint('jelly','play','Jellyfin','Local · 8096',true)}`:''}
+ </div>`
+}
+function hub(){
+ const c=changes(),n=c.length,p=s.phase
+ const label=s.failed?'Check failed':p?[null,'Files saved','Evaluation passed','Build ready','Generation 43','Generation 42'][p]:n?`${n} pending ${n===1?'change':'changes'}`:'No pending changes'
+ const title=s.failed?'Conflicting time zones':s.verified?'Health checks passed':p===5?'Rollback complete':p===4?'Check the new generation':!n?'Set up a service':(c[0]+(n>1?' + '+(n-1)+' more':''))
+ const summary=(!p&&!n)?`${row('go:jelly','play','Add Jellyfin','Set up a private media server.')}`:
+ p===5?`<div class="hintbox">Generation 42 is active. Your project still contains the latest edits.</div>`:
+ s.failed?`<div class="hintbox">Review the conflicting definitions before building.</div>`:
+ s.jelly&&hasRoute()?routeMap():`<div class="hintbox">${s.jelly?'Jellyfin is only accessible on atlas.':s.git?'Owen’s home will include Git.':'The handwritten time zone stays in effect.'}</div>`
+ return `<div class="hero flex">${rack}<div class="grow"><h1 tabindex="-1">atlas</h1><div class="facts">NixOS · x86_64-linux</div></div>
+ <div class="live">Active system<strong><span class="dot"></span>Generation ${generation()}</strong></div></div>
+ <section class="feature"><div class="featureTop"><div><div class="eyebrow">${i(p>=3?'validate':p?'layers':'review')}${label}</div><h2>${title}</h2></div>
+ ${advance()}</div>
+ ${summary}${n&&p!==5?timeline(false,true):''}</section>
+ <section class="settings"><div class="spread"><h2>Configuration</h2>${link('go:history','History','history')}</div>
+ ${cfg('system','sliders','System',s.failed?'Conflict':'New York',s.failed?tag('Failed','amber'):tag('Override','amber'))}
+ ${cfg('services','services','Services',s.jelly?'Caddy, Jellyfin':'Caddy',s.jelly&&p<4?draftMark():'')}
+ ${cfg('people','people','People & homes','Mira, Owen',s.git&&p<4?draftMark():'<span class="pair"><span class="avatar">M</span><span class="avatar">O</span></span>')}
+ </section>`
+}
+function render(){
+ const app=$('app')
+ app.className='frame'+(s.nix?' inspecting':'')
+ const view={home:hub,setup,system,people,services,jelly,proxy,review,validate,deploy,verify,history}[s.view]
+ const guided=pages.includes(s.view)
+ app.innerHTML=`${rail()}<div class="desk">${topbar()}<div class="work"><section class="panel ${s.view==='home'?'overview':''}"><div class="inside">${guided?timeline():''}${view()}</div></section>${s.nix?inspector():''}</div></div>`
+ $('announce').textContent=appTitle()+', '+(s.failed?'Failed':phaseNames[s.phase])+(s.nix?', Nix source open':'')
+}
+
+
+const toggle=(key,label,desc,value,disabled=false)=>`<label class="switchline"><span class="grow"><b>${label}</b><small>${desc}</small></span><input id="${key}" type="checkbox" role="switch" data-field="${key}" ${value?'checked':''} ${disabled?'disabled':''}></label>`
+function setup(){
+ const p=s.guide
+ const content=[
+ `<div class="stack"><div class="flex wrap">${chip('entry:0',i('plus')+' New project',s.entry===0)}${chip('entry:1',i('folder')+' Existing flake',s.entry===1)}</div>
+ ${s.entry?`<div class="block">${staticRow('folder','Home lab','~/home-lab/flake.nix')}${staticRow('lock','local.nix','Preserve all handwritten settings.')}</div>
+ ${link('file:2','Inspect flake','code')}`:`${field('Project name','Home lab')}${note('Example project','Follow this guide using atlas and two sample accounts. The demonstration stays in this window.')}`}
+ </div>`,
+ `<div class="stack"><div class="form">${field('Machine name','atlas')}${field('Architecture','x86_64-linux')}</div>
+ ${field('State version','26.05')}
+ ${note('Preserve the machine’s state version','This setting controls compatibility defaults. Keep the existing version when upgrading NixOS.')}
+ ${link('file:0','Inspect settings','code')}</div>`,
+ `<div class="stack"><div class="box stack">${toggle('jelly','Jellyfin','Run a media server on atlas.',s.jelly,!!s.phase)}
+ ${s.jelly?`<hr class="rule">${toggle('proxy','Private HTTPS through Caddy','Use media.home.arpa on the home network.',s.proxy,!!s.phase)}`:''}</div>
+ ${note('Review from the machine hub','You can inspect the proposed files, then choose whether to validate and deploy.')}
+ ${lockNote()}</div>`][p]
+ return timeline(true)+heading(['Start a project','Check your machine','Choose services'][p],['Explore a new project or inspect a sample flake.','Confirm the example machine for the home lab.','Choose what to include on atlas.'][p])+content+
+ foot(p?link('guide:'+(p-1),'Back','prev'):backConfig(),p===2?btn('go:home','Open atlas','next',true):btn('guide:'+(p+1),'Continue','next',true))
+}
+function jelly(){
+ return heading('Jellyfin','Personal media server on atlas',s.jelly?draftMark():tag('Off'))+
+ `<div class="stack">
+ <div class="box stack">${toggle('jelly','Enable Jellyfin','Add the media service to your configuration.',s.jelly,!!s.phase)}
+ ${s.jelly?`<hr class="rule">${toggle('proxy','Use Caddy for HTTPS','Send private requests through the reverse proxy.',s.proxy,!!s.phase)}`:''}</div>
+ ${hasRoute()?`<div class="form">${field('Private address','media.home.arpa')}${field('Local destination','127.0.0.1:8096')}</div>
+ ${note('Allow access on your home network','This example assumes LAN-only access to Caddy. Jellyfin’s own port stays closed to incoming network traffic.')}
+ ${link('go:proxy','Inspect Caddy route','router')}`:s.jelly?note('Local access only','Only atlas itself can reach Jellyfin on port 8096.'):note('Service removed from draft','The media route has been removed as well.')}
+ ${lockNote()}</div>`+foot(link('go:services','All services','prev'),advance())
+}
+function system(){
+ const area=heading('System settings','Machine identity and the clock used by atlas.')+
+ `<div class="stack"><div class="form">${field('Host name','atlas')}${field('State version','26.05')}</div>
+ <label class="field">Default time zone<select id="zone" data-field="zone" ${frozen()}>${['UTC','Europe/Berlin','Asia/Tokyo','America/New_York'].map(z=>`<option ${s.zone===z?'selected':''}>${z}</option>`).join('')}</select></label>
+ ${s.failed?note('Conflicting definitions','In this failed example both time zones have the same priority. Review the diagnostic to resolve the conflict.','warn'):note('Atlas would use New York',`Your <code>local.nix</code> sets <code>America/New_York</code>. ${s.zone==='America/New_York'?'The default matches it.':'That setting takes priority over the default.'}`,'warn')}
+ ${link('file:1','See the override','code')}
+ ${s.nix?'':snippet('Compare both definitions',`# generated.nix\ntime.timeZone = ${s.failed?'':'lib.mkDefault '}"${s.zone}";\n\n# local.nix · Handwritten\ntime.timeZone = "America/New_York";`,s.zone!=='UTC')}
+ ${lockNote()}</div>`
+ return area+editorFoot()
+}
+function proxy(){
+ return heading('Caddy','Review how clients reach the media server.')+
+ `<div class="stack">${field('Listen on','HTTPS · 443')}
+ ${check('proxy','Route media.home.arpa to Jellyfin',hasRoute(),!s.jelly||!!s.phase)}
+ ${hasRoute()?`${field('Destination','127.0.0.1:8096')}${note('Network assumptions','This example assumes a LAN-only firewall rule, local DNS and clients that trust Caddy’s internal certificate authority. TLS alone does not limit access to your LAN.')}`:
+ note('No media route',s.jelly?'Enable the route to serve Jellyfin through Caddy.':'Enable Jellyfin before adding its route.')}
+ ${link('go:jelly','Jellyfin settings','play')}
+ ${s.nix||!hasRoute()?'':snippet('Caddy configuration','media.home.arpa {\n  tls internal\n  reverse_proxy 127.0.0.1:8096\n}')}
+ ${lockNote()}</div>`+foot(link('go:services','All services','prev'),advance())
+}
+function services(){
+ return heading('Services','Configure the web server and applications on atlas.')+`<div class="stack">
+ ${pane('Configured',`<div class="block">${row('go:proxy','router','Caddy',hasRoute()?'HTTPS for media.home.arpa':'Web server',hasRoute()?draftMark():tag('Enabled','green'))}
+ ${s.jelly?row('go:jelly','play','Jellyfin',hasRoute()?'Private media server':'Local access only',draftMark()):''}</div>`)}
+ ${!s.jelly?pane('Available',`<div class="block">${row('go:jelly','play','Jellyfin','Personal media server',tag('Set up','accent'))}</div>`):''}
+ ${note('Network access',hasRoute()?'This example assumes HTTPS is restricted to the home network. Caddy forwards requests to Jellyfin on atlas.':'No extra firewall ports are requested.')}
+ </div>`+editorFoot()
+}
+function people(){
+ const o=!!s.profile
+ return heading('People & homes','Choose a person to inspect their programs and permissions.')+
+ `<div class="stack">
+ <div class="flex wrap">${['Mira','Owen'].map((name,k)=>chip('profile:'+k,name,s.profile===k)).join('')}</div>
+ <div class="box stack compact">
+ <div class="spread wrap"><b>${o?'Owen':'Mira'}</b>${tag(o?'Standard':'Admin')}</div>
+ <p class="small">${o?'Personal account. No administrator privileges.':'Member of wheel. Can administer atlas.'}</p>
+ <hr class="rule"><b>Home programs</b>
+ ${o?`<div class="small">mpv · Media player</div>${check('git','Install Git for Owen',s.git,!!s.phase)}`:`<div class="small">Git · Version control<br>Fish · Interactive shell</div>`}
+ </div>
+ ${o?'<p class="small">Changing Owen’s programs leaves Mira’s home unchanged.</p>':link('profile:1','Edit Owen’s programs','person')}
+ ${!s.nix&&o?snippet('Home Manager preview',`home-manager.users.owen = { pkgs, ... }: {\n  home.packages = [ pkgs.mpv${s.git?' pkgs.git':''} ];\n};`):''}
+ ${lockNote()}</div>`+editorFoot()
+}
+
+
+
+
+function inspector(){
+ const v=s.view,f=s.file,home=v==='people',systemView=v==='system'||s.failed||(s.fixed&&!s.jelly)
+ const part=systemView?'time':home?'user':v==='proxy'?'proxy':v==='jelly'||v==='services'?'jelly':!s.jelly&&s.git?'user':!s.jelly&&(s.zone!=='UTC'||s.fixed)?'time':s.jelly?'jelly':'host'
+ const data=[
+  ['host','  networking.hostName = "atlas";'],
+  ['time',`  time.timeZone =\n    ${s.failed?'':'lib.mkDefault '}"${s.zone}";`],
+  ['proxy',`  services.caddy = {\n    enable = true;${hasRoute()?`\n    virtualHosts."media.home.arpa"\n      .extraConfig = ''\n        tls internal\n        reverse_proxy 127.0.0.1:8096\n      '';`:''}\n  };`],
+  ['jelly',s.jelly?'  services.jellyfin = {\n    enable = true;\n    openFirewall = false;\n  };':'  # Jellyfin is omitted'],
+  ['user',`  home-manager.users.${home&&!s.profile?'mira':'owen'} =\n    { pkgs, ... }: {\n      home.packages = [\n        ${home&&!s.profile?'pkgs.git\n        pkgs.fish':'pkgs.mpv'+(s.git?'\n        pkgs.git':'')}\n      ];\n    };`]
+ ]
+ const samples=[
+ [['','{ lib, ... }:\n{'],...data,['','  # Other settings omitted\n}']],
+ [['','{'],['time','  time.timeZone = "America/New_York";'],['','}']],
+ [['',`# Project excerpt\nnixosConfigurations.atlas =\n  nixpkgs.lib.nixosSystem {\n    system = "x86_64-linux";\n    modules = [`],['imports',`      ./machines/atlas/generated.nix\n      ./machines/atlas/local.nix`],['','    ];\n  };']],
+ [['',`{\n  "machines": [\n    {\n      "name": "atlas",`],['time',`      "timeZone": "${s.zone}",`],['jelly',`      "jellyfin": ${s.jelly},`],['proxy',`      "mediaRoute": ${hasRoute()},`],['user',`      "owenPackages": ${s.git?'["mpv", "git"]':'["mpv"]'}`],['','    }\n  ]\n}']]
+ ]
+ let idx=0
+ const code=samples[f].map(([key,source])=>source.split('\n').map(line=>{
+  const focus=f===1?'time':f===2?'imports':part
+  const lit=key===focus
+  let str=escapeCode(line).replace(/("[^\n"]*")|\b(true|false|lib\.mkDefault)\b/g,(m,txt)=>`<span class="${txt?'str':'key'}">${m}</span>`)
+  if(line.trimStart().startsWith('#'))str=`<span class="muted">${str}</span>`
+  return `<div class="cline ${lit?'lit':''}"><span class="ln">${++idx}</span><span>${str}</span></div>`
+ }).join('')).join('')
+ const explanations={
+ time:s.failed?'The generated and handwritten values have equal priority.':'The generated value is a default. Your local module takes precedence.',
+ user:home&&!s.profile?'Mira gets Git and Fish. Owen’s home has its own package list.':`Owen gets mpv${s.git?' and Git':''}. Mira’s programs stay the same.`,
+ proxy:hasRoute()?'Caddy forwards media requests to port 8096 on atlas. This example assumes a LAN-only firewall rule.':'Caddy is enabled without a media route.',
+ jelly:s.jelly?hasRoute()?'Jellyfin uses Caddy for HTTPS. Its own firewall port stays closed.':'Only clients on atlas itself can reach this service.':'Turning off Jellyfin also removes its Caddy route.',
+ host:'Each machine has its own generated file and a separate handwritten module.'
+ }
+ const desc=[explanations[part],s.failed?'This assignment conflicts with the generated value.':'This handwritten value overrides the generated default. Haenix preserves this file.',
+ 'This excerpt imports both modules. Nix priorities determine the effective values.','An illustration of future input fields. The current renderer supports only machine settings.'][f]
+ const short=[['host','Machine name'],['time','Time zone'],['user','Home packages'],['proxy','Reverse proxy'],['jelly','Media service']].find(([k])=>k===part)[1]
+ return `<aside class="nixPanel" id="nixPanel" aria-label="Nix inspector">
+ <div class="nixHead"><div class="spread"><h2 class="flex">${i('code')}Nix inspector</h2>${action('nix',i('x'),'xbtn','aria-label="Close Nix inspector"')}</div>
+ <select id="files" aria-label="Preview file">${files.map((name,i)=>`<option value="${i}" ${i===f?'selected':''}>${name}</option>`).join('')}</select>
+ <div class="spread micro"><span class="flex">${i(f?'lock':'file')}${f?'User owned':'Haenix managed'}</span><span>Read-only excerpt</span></div></div>
+ <div class="editor" tabindex="0" aria-label="${filePath(f)}"><div class="code">${code}</div></div>
+ <div class="nixNotes stack compact">
+ <h3>${[short,'Handwritten override','Machine imports','Example input'][f]}</h3><p>${desc}</p>
+ <div class="flex">${f!==0?link('file:0','Generated Nix','code'):part==='time'?link('file:1','Inspect local.nix','file'):part==='jelly'&&v!=='jelly'?link('go:jelly','Jellyfin settings','sliders'):part==='proxy'||part==='jelly'?link('go:proxy','Caddy settings','router'):link('file:1','Inspect local.nix','file')}</div></div></aside>`
+}
+
+function review(){
+ const n=total()
+ if(s.failed)return heading('File review','Separate example · Existing project',badge())+
+  note('No file changes yet','A check on this sample project found conflicting settings. Inspect the source or review the suggested correction.','warn')+
+  foot(link('file:0','Inspect generated Nix','code'),btn('go:validate','See failed check','next',true))
+ const filesChanged=s.fixed&&n===1?2:3
+ if(!n)return heading('Review changes','Home lab / atlas')+note('No edits to review','Enable Jellyfin, add Git for Owen or choose another time zone.')+foot(backConfig(),btn('go:jelly','Set up Jellyfin','next',true))
+ const message=s.phase?'Reviewed changes':'Review changes'
+ const tz=s.zone!=='UTC'
+ const diff=[
+  (s.fixed||tz)&&`− time.timeZone = ${s.fixed?'':'lib.mkDefault '}"UTC";\n+ time.timeZone = lib.mkDefault "${s.zone}";`,
+  s.jelly&&`+ services.jellyfin = {\n+   enable = true;\n+   openFirewall = false;\n+ };`,
+  hasRoute()&&`+ services.caddy.virtualHosts."media.home.arpa".extraConfig = ''\n+   tls internal\n+   reverse_proxy 127.0.0.1:8096\n+ '';`,
+  s.git&&`  # Owen's home\n− home.packages = [ pkgs.mpv ];\n+ home.packages = [ pkgs.mpv pkgs.git ];`
+ ].filter(Boolean).join('\n')
+ const human=`<div class="block">
+ ${s.jelly?row('go:jelly','play','Enable Jellyfin',hasRoute()?'Serve media.home.arpa through Caddy. No new firewall ports.':'Local connections only. No new firewall ports.') :''}
+ ${s.git?row('go:people','people','Install Git for Owen','Mira’s programs and permissions stay the same.'):''}
+ ${s.fixed?row('go:system','clock','Restore the time zone default','Keep the handwritten value by using lib.mkDefault.'): ''}
+ ${tz?row('go:system','clock','Change the default time zone',`UTC → ${s.zone}. New York still takes precedence.`,tag('Override','amber')):''}
+ </div>`
+ const what=`<div class="block">${filesChanged===3?staticRow('file','haenix.json','Save your selected settings explicitly.'):''}${staticRow('code','machines/atlas/generated.nix','Regenerate the managed module.')}${staticRow('review','.haenix/ownership.json','Record the new hash for the generated file.')}</div>`
+ const nix=`<div class="block"><div class="line"><code>machines/atlas/generated.nix</code>${tag('Excerpt')}</div><pre class="code snippet">${escapeCode(diff).split('\n').map(line=>`<span class="${line[0]==='+'?'plus':'minus'}">${line}</span>`).join('\n')}</pre></div>`
+ return heading(message,`atlas · ${n} ${n===1?'change':'changes'} across ${filesChanged} files`,badge())+
+ `<div class="stack">
+ <div class="tabs">${[['summary','Summary'],['files','Files · '+filesChanged],['diff','Nix diff']].map(([id,name])=>tab('tab:'+id,name,s.tab===id)).join('')}</div>
+ ${{summary:human,files:what,diff:nix}[s.tab]}
+ ${s.phase?note('Project files saved in this demo','The write step leaves the running system alone. Evaluation, building and switching each have separate controls.','ok'):
+ note('Only project files would change',(filesChanged===3?'Save settings, the generated module and the ownership record. ':'Regenerate the module and update its ownership record. ')+'Your local.nix, flake files and running machine stay as they are.')}
+ ${!s.phase?check('save','I reviewed the proposed file changes.',s.save):''}
+ </div>`+foot(backConfig(),s.phase?advance():btn('phase:1','Simulate file write','next',true,!s.save))
+}
+function failedCheck(){
+ return heading('Evaluation failed','Build and switch are blocked until the conflict is fixed.',badge())+
+ `<div class="stack">
+ ${note('Two files set different time zones','In this example, both definitions have the same priority. Nix needs a single value before it can build the system.','warn')}
+ ${snippet('Example diagnostic · time.timeZone',`machines/atlas/generated.nix:4\n  time.timeZone = "UTC";\n\nmachines/atlas/local.nix:2\n  time.timeZone = "America/New_York";`,true)}
+ ${note('Keep the handwritten choice','Make UTC a default in the generated module. The handwritten setting will take priority. The corrected example returns to file review.')}
+ </div>`+foot(link('file:1','Inspect local.nix','code'),btn('correct','Review corrected example','next',true))
+}
+function validate(){
+ if(s.failed)return failedCheck()
+ const p=s.phase
+ const state=(stage)=>p>=stage?tag('Passed','green'):p===stage-1?tag('Ready','accent'):tag('Waiting')
+ const next=p===0?btn('go:review','Review files','next',true):p===1?btn('phase:2','Simulate evaluation','next',true):p===2?btn('phase:3','Simulate build','next',true):advance()
+ return heading('Validate atlas','Evaluate the configuration, then build the system.',badge())+
+ `<div class="stack">
+ <div class="block">
+ ${staticRow('review','Reviewed files',p?'Settings and generated Nix match the plan.':'Review the draft and save the project files.',state(1))}
+ ${staticRow('validate','Nix evaluation',p>=2?'Configuration accepted. The effective time zone is New York.':'Check types, options and module conflicts.',state(2))}
+ ${staticRow('box','System build',p>=3?'The example system is ready.':'Prepare a new system without activating it.',state(3))}
+ </div>
+ ${p===0?note('Start by reviewing the draft','Validation runs on a snapshot of the reviewed project.'):p===1?note('Evaluation requires a trusted project','This demo uses pinned inputs and shows an offline check.'):p===2?note('Evaluation passed','A build can execute project code. This demo uses a simulated build.','ok'):note('The example build passed','Compare generations before approving a switch.','ok')}
+ ${p===1?link('fail','Load a separate failure example','alert'):''}
+ </div>`+foot(link('go:review','Review files','prev'),next)
+}
+function deploy(){
+ const p=s.phase
+ const done=p>=4
+ const ready=p===3
+ const desc=done?(p===4?'Generation 43 is active.':'Generation 42 is active again.'):'Switch only after verifying the target and build.'
+ const list=[s.jelly&&'Start Jellyfin',hasRoute()&&'reload Caddy',s.git&&'update Owen’s home',(s.zone!=='UTC'||s.fixed)&&'update the time zone default'].filter(Boolean).join(' · ')
+ return heading('Deploy to atlas',desc,badge())+
+ `<div class="stack">
+ <div class="split"><div class="box stack tight">${stepLabel('Target')}<h2>atlas</h2><small>SSH · Private network</small></div>
+ <div class="box stack tight">${stepLabel(done?'Active generation':'Proposed switch')}<h2>${done?'Generation '+generation():'42 → 43'}</h2><small>${done?'Simulated result':ready?'Build passed':'Build required'}</small></div></div>
+ ${pane('System changes',`<div class="block">${staticRow('layers',list||'No changes selected','Only the selected machine is in scope.')}
+ ${staticRow('history','Recovery point · 42','A system rollback leaves application data in place.')}</div>`)}
+ ${done?note(p===4?s.verified?'Health checks passed':'Switched to generation 43':'Recovery complete',p===4?s.verified?'SSH and service checks passed.':'Verify the new generation before finishing.':'Generation 42 passed its simulated health checks.','ok'):
+ ready?`${note('This step would switch the running system','The reviewed build is bound to atlas. Any change to the project or target requires a new review.','warn')}
+ ${check('consent','I approve the simulated switch to generation 43 on atlas.',s.consent)}`:
+ note('Deployment is locked',s.failed?'Resolve the failed evaluation before building.':p===0?'Review the file changes, then evaluate and build them.':'Finish validation before approving a switch.')}
+ </div>`+foot(link('go:validate','Validation','prev'),ready?btn('phase:4','Simulate switch on atlas','switch',true,!s.consent):advance())
+}
+function history(){
+ const rolled=s.phase===5
+ const active=s.phase===4
+ const state=n=>tag(generation()===n?'Active':'Previous',generation()===n?'green':'')
+ return heading('Generation history','atlas · Simulated system snapshots')+
+ `<div class="stack">
+ <div class="block">
+ ${s.phase>=4?staticRow('server','Generation 43',changes().join(' · '),state('43')):''}
+ ${staticRow('server','Generation 42','Caddy and two Home Manager profiles',state('42'))}
+ ${staticRow('server','Generation 41','Base configuration',tag('Previous'))}
+ </div>
+ ${active?`${note('Roll back atlas to generation 42','This would restore the earlier system configuration. It would leave project files and application data as they are.','warn')}
+ ${check('recover','I approve restoring generation 42 on atlas.',s.recover)}`:
+ rolled?note('Generation 42 restored','The example SSH and service checks passed. The project still contains your proposed settings.','ok'):
+ note('Current generation · 42','A completed switch will add generation 43 here.')}
+ </div>`+foot(backConfig(),active?btn('phase:5','Simulate rollback','history',true,!s.recover):rolled?btn('reset','Restart demo','restart',true):advance())
+}
+
+
+
+function verify(){
+ const done=s.verified
+ const state=done?tag('Passed','green'):tag('Pending')
+ if(s.phase===5)return heading('Recovery complete','Generation 42 is active on atlas.')+note('Original system restored','Project files and application data are unchanged by this rollback.','ok')+foot(backConfig(),btn('go:history','History','history',true))
+ return heading(done?'Atlas is ready':'Verify atlas','Generation 43 · Simulated health checks')+
+ `<div class="stack"><div class="block">
+ ${staticRow('network','SSH access','Connect to the target machine.',state)}
+ ${staticRow('server','Active generation','Confirm that atlas reports generation 43.',state)}
+ ${staticRow('services','Services',s.jelly?hasRoute()?'Reach Jellyfin through Caddy.':'Reach Jellyfin locally on atlas.':'Confirm that Caddy responds.',state)}
+ </div>${done?note('Checks passed','You can return to the machine hub or inspect the recovery point in History.','ok'):note('The system has switched','Run the checks to confirm that the new system responds. Generation 42 remains available in History.')}</div>`+
+ foot(done?link('go:history','History & rollback','history'):link('go:history','Recovery options','history'),done?btn('go:home','Back to atlas','next',true):btn('verify','Simulate checks','validate',true))
+}
+
+
+// Only manipulate this mockup’s display state. Reloading discards the draft.
+function previewScene(name){
+ s={...initial(),view:name==='fail'?'validate':name,phase:({fail:1,deploy:3,history:4})[name]||0,
+  failed:name==='fail',jelly:name!=='fail',zone:name==='system'?'Europe/Berlin':'UTC',nix:['system','jelly'].includes(name),verified:name==='history'}
+}
+function positionSource(){
+ const ed=document.querySelector('.editor'),highlight=document.querySelector('.cline.lit')
+ if(ed&&highlight){
+  const dy=highlight.getBoundingClientRect().top-ed.getBoundingClientRect().top
+  if(dy>ed.clientHeight*.5)ed.scrollTop=dy-ed.clientHeight*.23
+ }
+}
+function paint(){
+ render()
+ if(s.nix)positionSource()
+}
+document.addEventListener('click',event=>{
+ const t=event.target.closest('button[data-act]')
+ if(!t||t.disabled)return
+ const [verb,arg]=t.dataset.act.split(':')
+ const prior=s.view
+ switch(verb){
+ case 'go':
+  s.view=arg==='rollout'?nextPage():arg
+  if(s.view==='review'&&prior!=='review')s.tab='summary'
+  if(s.view==='people'&&prior==='review')s.profile=1
+  if(s.view!==prior)s.file=0
+  break
+ case 'file':s.file=Number(arg);s.nix=true;break
+ case 'nix':s.nix=!s.nix;break
+ case 'profile':s.profile=Number(arg);s.file=0;break
+ case 'entry':s.entry=Number(arg);break
+ case 'guide':s.guide=Number(arg);s.file=0;break
+ case 'tab':s.tab=arg;break
+ case 'fail':previewScene('fail');break
+ case 'correct':s.failed=false;s.fixed=true;s.view='review';s.phase=0;s.tab='diff';s.save=false;s.file=0;break
+ case 'verify':s.verified=true;break
+ case 'reset':s=initial();break
+ case 'phase':
+  s.phase=Number(arg)
+  s.save=s.consent=s.recover=s.verified=false
+  s.view=s.phase===1?'validate':s.phase===4?'verify':s.phase===5?'history':s.view
+  s.file=0
+  break
+ default:return
+ }
+ if(prior!==s.view)s.consent=s.recover=false
+ paint()
+ const match=[...document.querySelectorAll('[data-act]')].find(e=>e.dataset.act===t.dataset.act)
+ const newFocus=['nix','profile','entry','tab'].includes(verb)?match:verb==='file'?$('files'):$('app').querySelector('h1')
+ if(event.detail===0&&newFocus)newFocus.focus({preventScroll:true})
+ if((prior!==s.view||['phase','guide','reset'].includes(verb))&&$('app').getBoundingClientRect().top<0)$('app').scrollIntoView({block:'start'})
+})
+document.addEventListener('change',event=>{
+ const el=event.target
+ if(el.id==='scene'){
+  previewScene(el.value);el.selectedIndex=0
+  paint()
+  if($('app').getBoundingClientRect().top<0)$('app').scrollIntoView({block:'start'})
+  return
+ }
+ if(el.id==='files'){
+  s.file=Number(el.value);paint();$('files').focus({preventScroll:true});return
+ }
+ const k=el.dataset.field
+ if(!k)return
+ s[k]=el.type==='checkbox'?el.checked:el.value
+ if(['jelly','proxy','git','zone'].includes(k)){
+  s.save=s.consent=false
+  if(s.file!==3)s.file=0
+ }
+ paint()
+ if($(k))$(k).focus({preventScroll:true})
+})
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&s.nix){
+  s.nix=false;paint();document.querySelector('.btn.nix').focus({preventScroll:true})
+ }
+})
+$('demoLabel').innerHTML=i('info')+'Interactive prototype. All operations are simulated.'
+$('reset').innerHTML=i('restart')+'Restart'
+paint()
+
+
+</script>
+</body>
+</html>
