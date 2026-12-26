@@ -30,7 +30,7 @@ The key authorizes reads for this server's lifetime. Closing a tab or clearing
 the field does not revoke a copied key.
 
 All requests require exactly one Host matching `127.0.0.1:PORT`. Static GETs
-are public on loopback. The sole API operation is a bodyless
+are public on loopback. Machine discovery uses a bodyless
 `POST /api/machines` with the corresponding exact HTTP Origin and
 `Authorization: Bearer <session-key>`. POST makes the browser supply Origin
 even for this read. The server compares the credential with Blood's
@@ -46,6 +46,11 @@ fields, transfer encoding, nonzero lengths and unknown routes. Denials return
 403 or close the connection. Responses disable caching, cross-origin resource
 sharing, framing and referrers. CSP restricts scripts, Wasm and connections to
 the serving origin. No CORS permissions are granted.
+
+The same authorization checks apply to two more bodyless POSTs.
+
+- `/api/preview` accepts one `X-Haenix-Preview` header containing a machine name and an array of path and value changes encoded as JSON. The limit is 4096 ASCII bytes and 32 unique changes. The pure [editor](editor.md) compares generated modules in memory. It cannot evaluate Nix or inspect local overrides. Its source digest cannot authorize project writes.
+- `/api/plan` returns the [shared plan response](mcp.md) computed at startup. It returns a denial by default. Launch with `scripts/web.sh PROJECT 0 --allow-plan` to grant the session access to the file list and review digest. Restart to refresh the snapshot. No endpoint accepts a root, command or approval.
 
 ## Limits and verification
 

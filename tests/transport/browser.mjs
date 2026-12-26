@@ -15,6 +15,8 @@ for (const [path, options] of [
   [api, { headers, body: "{}" }],
   [api + "?project=elsewhere", { headers }],
   ["/api/apply", { headers }],
+  ["/api/plan", { headers: { origin } }],
+  ["/api/preview", { headers: { ...headers, "X-Haenix-Preview": "machines" } }],
   ["/api/exec", { headers }],
   ["/haenix.json", { method: "GET", headers }],
   ["/session", { method: "GET", headers }],
@@ -25,6 +27,12 @@ for (const [path, options] of [
   assert.equal(await response.text(), "Forbidden");
 }
 const answer = await fetch(origin + api, { method: "POST", headers });
+const denied = await fetch(origin + "/api/plan", { method: "POST", headers });
+assert.equal((await denied.json()).code, "denied");
+const preview = await fetch(origin + "/api/preview", { method: "POST", headers: {
+  ...headers, "X-Haenix-Preview": JSON.stringify({ machine: "homelab", changes: [] }),
+} });
+assert.equal((await preview.json()).fields[0].path, "time.timeZone");
 assert.equal(answer.status, 200);
 assert.equal(answer.headers.get("Cache-Control"), "no-store");
 assert.deepEqual(await answer.json(), { version: 1, project: "project", machines: ["homelab"] });

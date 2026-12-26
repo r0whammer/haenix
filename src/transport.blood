@@ -31,8 +31,16 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.s
     let assets = std.sys.Env.arg(1) ?? ""
     let path = std.sys.Env.arg(2) ?? ""
     let port = std.num.parse_u16(std.sys.Env.arg(3) ?? "0") ?? 1
-    if (port > 0 && port < 1024) || std.sys.Env.arg(4) is .Some { .. } { fail .Input }
+    let scope = std.sys.Env.arg(4) ?? ""
+    if (port > 0 && port < 1024) || std.sys.Env.arg(5) is .Some { .. } ||
+        (scope != "" && scope != "--allow-plan") { fail .Input }
     let json = snapshot(root)?
+    // The caller fixes the project and scope before the server receives requests.
+    let plan = std.json.encode(haenix.access.execute(
+        haenix.access.Principal { root: root.clone(), can_plan: scope == "--allow-plan" },
+        haenix.access.Request { root: root.clone(), operation: .Plan },
+    ))
+    let input = std.sys.Fs.read_regular_bounded_nofollow("$root/haenix.json", 1048576)?.to_str()?
     let pages = load_assets(assets)?
     let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(port), std.sys.ListenOptions { backlog: 16 })?
     defer { std.sys.Net.close_quiet(move listener) }
@@ -42,7 +50,7 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.s
     while true {
         let client = std.sys.Net.accept(listener)?
         defer { std.sys.Net.close_quiet(move client) }
-        serve(client, host, token, pages, json) ?? ()
+        serve(client, host, token, pages, json, input, plan) ?? ()
     }
 }
 
@@ -75,6 +83,7 @@ priv fn route(raw: str, host: str, token: str) -> str {
     let origin = false
     let auth = false
     let length = false
+    let preview = ""
     for line in head.before.split("\r\n") {
         for i in 0..line.len {
             if line.byte(i) < 32 || line.byte(i) > 126 { return "" }
@@ -92,7 +101,10 @@ priv fn route(raw: str, host: str, token: str) -> str {
             if !(b >= 'a' && b <= 'z') && !(b >= '0' && b <= '9') && b != '-' { return "" }
         }
         let value = std.text.trim(pair.after)
-        if key == "host" {
+        if key == "x-haenix-preview" {
+            if preview != "" || value == "" || value.len > 4096 { return "" }
+            preview = value.clone()
+        } else if key == "host" {
             if seen_host || value != host { return "" }
             seen_host = true
         } else if key == "origin" {
@@ -107,7 +119,12 @@ priv fn route(raw: str, host: str, token: str) -> str {
         } else if key == "transfer-encoding" || key == "expect" { return "" }
     }
     if !seen_host { return "" }
+    if preview != "" {
+        if request == "POST /api/preview HTTP/1.1" && origin && auth { if preview.starts_with("{") { return preview } }
+        return ""
+    }
     if request == "POST /api/machines HTTP/1.1" && origin && auth { return "machines" }
+    if request == "POST /api/plan HTTP/1.1" && origin && auth { return "plan" }
     if request.starts_with("GET /") { return request }
     ""
 }
@@ -120,7 +137,7 @@ priv fn respond(fd: std.os.Fd, status: str, mime: str, body: [u8]) needs { std.s
     std.sys.Net.send(fd, body)?
 }
 
-priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, json: str)
+priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, json: str, input: str, plan: str)
     needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
     std.sys.Net.set_nonblocking(fd, true)?
     let rx = std.bytes.Bytes.new()
@@ -136,7 +153,14 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, json: str
         let raw = rx.to_str_ascii() ?? return
         if std.text.contains(raw, "\r\n\r\n") {
             let action = route(raw, host, token)
+            if action.starts_with("{") {
+                if haenix.editor.preview(input, action) is .Some(result) {
+                    return respond(fd, "200 OK", "application/json", result)?
+                }
+                return respond(fd, "400 Bad Request", "text/plain", b"Invalid preview")?
+            }
             if action == "machines" { return respond(fd, "200 OK", "application/json", json)? }
+            if action == "plan" { return respond(fd, "200 OK", "application/json", plan)? }
             for page in pages {
                 if action == page.request { return respond(fd, "200 OK", page.mime, page.body.view_of())? }
             }

@@ -12,7 +12,7 @@ priv struct Request { machine: str, changes: Vec<Edit> }
 priv struct Field {
     path: str, label: str, choices: Vec<str>, saved: str,
     defaultValue: Option<str> = .None, effective: Option<str> = .None,
-    source: Option<str> = .Some("haenix.json"),
+    source: Option<str> = .None,
 }
 
 @derive(std.Json)
@@ -86,10 +86,12 @@ pub fn preview(input: str, request: str) -> Option<str> {
     for i in 0..project.machines.len() {
         if project.machines[i].name != req.machine { continue }
         let .Some(fields) = apply_edits(mut project.machines[i], req.changes) else { return .None }
+        let .Ok(before) = haenix.render.render(input) else { return .None }
         let report = Preview { fields, diff: "", diagnostics: [], digest: .None }
+        // Include the generated module once, keeping the response linear in project size.
+        report.fields[0].source = .Some(before[i].source.clone())
         if req.changes.len() == 0 { return .Some(std.json.encode(report)) }
         if project.version != 2 { return .None }
-        let .Ok(before) = haenix.render.render(input) else { return .None }
         let .Ok(after) = haenix.render.render(std.json.encode(project)) else { return .None }
         report.diff = difference(before[i].source, after[i].source)
         if report.diff != "" {

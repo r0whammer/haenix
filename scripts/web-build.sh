@@ -7,6 +7,8 @@ for asset in index.html app.css mark.svg host.js; do
   test -s "web/$asset" || { echo "Missing web/$asset. Restore the web assets from this revision." >&2; exit 1; }
   cp "web/$asset" "$out/assets/"
 done
+cat web/preview.js web/editor.js >> "$out/assets/host.js"
+cat web/editor.css >> "$out/assets/app.css"
 (
   cd web
   BLOOD_CC="$HAENIX_WASM_CC" blood build --emit cdylib --target wasm32-unknown-unknown -o "$out/assets/app.wasm"

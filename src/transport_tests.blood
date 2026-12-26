@@ -8,6 +8,13 @@ test "one bare read requires the exact origin, authority and session" {
     let token = "dummy"
     let auth = "Authorization: Bearer $token\r\n"
     let headers = "$authority$origin$auth"
+    let preview = "POST /api/preview HTTP/1.1\r\n"
+    let selection = "X-Haenix-Preview: {}\r\n"
+    assert route("$preview$headers$selection\r\n", host, token) == "{}"
+    assert route("$preview$headers$selection$selection\r\n", host, token) == ""
+    assert route("$preview$authority$auth$selection\r\n", host, token) == ""
+    assert route("$preview$headers$selection\r\n", host, "other") == ""
+    assert route("$first$headers$selection\r\n", host, token) == ""
     assert route("$first${headers}Content-Length: 0\r\n\r\n", host, token) == "machines"
     assert route("$first$headers\r\n", host, "other") == ""
     for invalid in [

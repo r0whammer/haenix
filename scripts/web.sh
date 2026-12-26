@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if (( $# < 1 || $# > 2 )); then
-  echo "Usage: nix develop -c bash scripts/web.sh PROJECT [PORT]" >&2
+if (( $# < 1 || $# > 3 )); then
+  echo "Usage: nix develop -c bash scripts/web.sh PROJECT [PORT [--allow-plan]]" >&2
   exit 2
 fi
 umask 077

@@ -10,7 +10,7 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
 fi
 touch "$tmp/session"
 echo "Session file: $tmp/session" >&2
-env --default-signal=INT "$dir/server" "$project" "$dir/assets" "$tmp/session" "${2:-0}" &
+env --default-signal=INT "$dir/server" "$project" "$dir/assets" "$tmp/session" "${2:-0}" "${3:-}" &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true; exit 0' INT TERM HUP
 wait "$pid" || {
