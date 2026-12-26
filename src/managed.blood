@@ -1,0 +1,51 @@
+namespace haenix.managed
+
+@derive(std.Json, std.Eq)
+@std.Json(deny_unknown_fields: true)
+pub struct Service {
+    id: str,
+    kind: str,
+    exposure: str,
+    storage: str,
+    route: str,
+    credentialRef: str,
+    port: u32,
+}
+
+@derive(std.Json, std.Eq)
+@std.Json(deny_unknown_fields: true)
+pub struct User {
+    name: str,
+    role: str,
+    shell: str,
+    credentialRef: str,
+    programs: Vec<str>,
+}
+
+@derive(std.Json, std.Eq)
+@std.Json(deny_unknown_fields: true)
+pub struct Machine {
+    name: str,
+    system: str,
+    hardware: str,
+    timeZone: str,
+    stateVersion: str,
+    services: Vec<Service>,
+    users: Vec<User>,
+}
+
+@derive(std.Json, std.Eq)
+@std.Json(deny_unknown_fields: true)
+pub struct Project { version: u32, machines: Vec<Machine> }
+
+@derive(std.Eq, Copy)
+pub enum Failure {
+    InvalidInput,
+    UnsupportedVersion,
+    DuplicateIdentity,
+    DanglingReference,
+    InvalidService,
+    InvalidUser,
+    InvalidCredential,
+    StalePlan,
+}
