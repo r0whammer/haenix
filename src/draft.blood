@@ -1,0 +1,244 @@
+namespace haenix.draft
+
+// Nonzero identifiers refer to immutable records held by the adapter.
+@derive(std.Eq, Copy)
+pub struct Scope { project: u64, machine: u64, target: u64 }
+
+@derive(std.Eq)
+pub struct Settings { time_zone: str, state_version: str }
+
+pub struct Saved { scope: Scope, files: u64, pins: u64, values: Settings }
+
+@derive(std.Eq, Copy)
+pub enum Field { TimeZone, StateVersion }
+
+@derive(std.Eq, Copy)
+pub enum Page { Hub, Editor, Review, Validation, Switch, Verification }
+
+@derive(std.Eq, Copy)
+pub enum Action { Review, Save, Evaluate, Build, Switch, Verify }
+
+@derive(std.Eq, Copy)
+pub struct Request { scope: Scope, serial: u64, action: Action }
+
+@derive(std.Eq, Copy)
+pub enum Status { Idle, Working, Failed, Cancelled, Succeeded }
+
+@derive(std.Eq, Copy)
+pub enum Decision { Accepted, Unsaved, Blocked }
+
+pub struct State {
+    saved: Saved,
+    draft: Settings,
+    page: Page = .Hub,
+    inspector: Option<Field> = .None,
+    stale: bool = false,
+    plan: u64 = 0,
+    snapshot: u64 = 0,
+    build: u64 = 0,
+    running: u64 = 0,
+    healthy: Option<bool> = .None,
+    reconcile: bool = false,
+    serial: u64 = 0,
+    active: Option<Request> = .None,
+    task: u64 = 0,
+    status: Status = .Idle,
+}
+
+pub fn open(saved: Saved) -> State {
+    State { saved: saved.clone(), draft: saved.values.clone() }
+}
+
+pub fn pending(s: State) -> u32 {
+    let count: u32 = 0
+    if s.saved.values.time_zone != s.draft.time_zone { count += 1 }
+    if s.saved.values.state_version != s.draft.state_version { count += 1 }
+    count
+}
+
+pub fn navigate(mut s: State, page: Page) { s.page = page }
+
+pub fn inspect(mut s: State, field: Option<Field>) { s.inspector = field }
+
+priv fn pinned(s: State) -> bool {
+    let .Some(r) = s.active else { return false }
+    r.action == .Save || r.action == .Switch || r.action == .Verify
+}
+
+priv fn clear_review(mut s: State) {
+    s.plan = 0
+    s.snapshot = 0
+    s.build = 0
+}
+
+priv fn finish(mut s: State, status: Status) {
+    s.active = .None
+    s.task = 0
+    s.status = status
+}
+
+// Discard, reload and selection changes share the same unsaved-work guard.
+pub fn select(mut s: State, saved: Saved, confirmed: bool) -> Decision {
+    if pinned(s) || s.reconcile { return .Blocked }
+    if pending(s) > 0 && !confirmed { return .Unsaved }
+    let serial = s.serial
+    s = open(saved)
+    s.serial = serial
+    .Accepted
+}
+
+pub fn discard(mut s: State, confirmed: bool) -> Decision {
+    if s.stale { return .Blocked }
+    let saved = s.saved.clone()
+    select(mut s, saved, confirmed)
+}
+
+pub fn edit(mut s: State, field: Field, value: str) -> bool {
+    if pinned(s) || s.reconcile || s.stale { return false }
+    match field {
+        .TimeZone => {
+            if s.draft.time_zone == value { return true }
+            s.draft.time_zone = value.clone()
+        },
+        .StateVersion => {
+            if s.draft.state_version == value { return true }
+            s.draft.state_version = value.clone()
+        }
+    }
+    clear_review(mut s)
+    finish(mut s, .Idle)
+    true
+}
+
+pub fn revert(mut s: State, field: Field) -> bool {
+    let value = match field {
+        .TimeZone => s.saved.values.time_zone.clone(),
+        .StateVersion => s.saved.values.state_version.clone(),
+    }
+    edit(mut s, field, value)
+}
+
+pub fn observe(mut s: State, scope: Scope, files: u64, pins: u64) {
+    if scope != s.saved.scope || (files == s.saved.files && pins == s.saved.pins) { return }
+    s.stale = true
+    clear_review(mut s)
+    // A mutation might already have reached its destination.
+    if !pinned(s) { finish(mut s, .Idle) }
+}
+
+// Switch confirmation names the exact displayed build. Never persist approval.
+pub fn confirm_switch(mut s: State, scope: Scope, build: u64) -> Option<Request> {
+    if scope != s.saved.scope || build != s.build { return .None }
+    begin(mut s, .Switch)
+}
+
+pub fn start(mut s: State, action: Action) -> Option<Request> {
+    if action == .Switch { return .None }
+    begin(mut s, action)
+}
+
+priv fn begin(mut s: State, action: Action) -> Option<Request> {
+    if s.status == .Working { return .None }
+    if action != .Verify && (s.stale || s.reconcile) { return .None }
+    match action {
+        .Review => clear_review(mut s),
+        .Save => {
+            if s.plan == 0 || pending(s) == 0 { return .None }
+        },
+        .Evaluate => {
+            if s.plan == 0 { return .None }
+            s.snapshot = 0
+            s.build = 0
+        },
+        .Build => {
+            if s.snapshot == 0 { return .None }
+            s.build = 0
+        },
+        .Switch => {
+            if s.build == 0 || pending(s) != 0 { return .None }
+            s.healthy = .None
+        },
+        .Verify => {
+            if !s.reconcile { return .None }
+        }
+    }
+    s.serial += 1
+    s.active = .Some(Request { scope: s.saved.scope, serial: s.serial, action })
+    s.status = .Working
+    s.active
+}
+
+// Bind once after native authorization. Reconnection only resumes observation.
+pub fn attach(mut s: State, request: Request, task: u64) -> bool {
+    if s.active != .Some(request) || task == 0 || s.task != 0 { return false }
+    s.task = task
+    true
+}
+
+pub fn resume(s: State, request: Request, task: u64) -> bool {
+    task != 0 && s.task == task && s.active == .Some(request)
+}
+
+// The service confirmed that execution never started.
+pub fn denied(mut s: State, request: Request) -> bool {
+    if s.active != .Some(request) || s.task != 0 { return false }
+    finish(mut s, .Failed)
+    true
+}
+
+@derive(Copy)
+pub enum Outcome {
+    Failed,
+    Cancelled,
+    Reviewed { plan: u64 },
+    Saved { files: u64 },
+    Evaluated { snapshot: u64 },
+    Built { build: u64 },
+    Switched,
+    Verified { generation: u64, healthy: bool },
+}
+
+// Only terminal service responses count. A local disconnect is not cancellation.
+pub fn complete(mut s: State, request: Request, task: u64, outcome: Outcome) -> bool {
+    if !resume(s, request, task) { return false }
+    let status: Status = .Succeeded
+    match outcome {
+        .Failed => status = .Failed,
+        .Cancelled => status = .Cancelled,
+        .Reviewed { plan } => {
+            if request.action != .Review || plan == 0 { return false }
+            s.plan = plan
+        },
+        .Saved { files } => {
+            if request.action != .Save || files == 0 { return false }
+            if !s.stale {
+                s.saved.files = files
+                s.saved.values = s.draft.clone()
+            }
+        },
+        .Evaluated { snapshot } => {
+            if request.action != .Evaluate || snapshot == 0 { return false }
+            s.snapshot = snapshot
+        },
+        .Built { build } => {
+            if request.action != .Build || build == 0 { return false }
+            s.build = build
+        },
+        .Switched => {
+            if request.action != .Switch { return false }
+        },
+        .Verified { generation, healthy } => {
+            if request.action != .Verify || generation == 0 { return false }
+            s.running = generation
+            s.healthy = .Some(healthy)
+            s.reconcile = false
+        }
+    }
+    if request.action == .Save || request.action == .Switch { clear_review(mut s) }
+    if request.action == .Switch {
+        s.running = 0
+        s.reconcile = true
+    }
+    finish(mut s, status)
+    true
+}
