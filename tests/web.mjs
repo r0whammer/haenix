@@ -69,7 +69,7 @@ try {
         assert.ok(!existsSync(root + "/haenix.json"));
         await page.locator("#setup-trust").check();
         await click("Save project");
-        await page.getByRole("heading", { name: "atlas" }).waitFor();
+        await page.getByRole("heading", { name: "atlas", exact: true }).waitFor();
         const saved = () => JSON.parse(readFileSync(root + "/haenix.json", "utf8")).machines[0];
         assert.equal(saved().timeZone, "UTC");
         await page.locator("#config [data-edit=system]").click();
@@ -168,7 +168,7 @@ try {
             changes: { "services.jellyfin.enable": "false" } }));
           assert.ok(await page.locator("#route").isHidden());
         }
-        await page.getByRole("heading", { name: "edge-7" }).waitFor();
+        await page.getByRole("heading", { name: "edge-7", exact: true }).waitFor();
         await page.getByText("Café", { exact: true }).waitFor();
         await page.locator("#machines").selectOption("edge-8");
         assert.ok(await page.locator("#draft").isHidden());
@@ -183,7 +183,7 @@ try {
         await page.locator("#refresh").click();
         await page.getByText("Snapshot refreshed.").waitFor();
       }
-      await page.getByRole("heading", { name: attempt === 2 ? "homelab" : "edge-8" }).waitFor();
+      await page.getByRole("heading", { name: attempt === 2 ? "homelab" : "edge-8", exact: true }).waitFor();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       assert.ok(requests.every(url => url.startsWith(origin) && !url.includes(key)));
       if (attempt === 0) {
