@@ -76,7 +76,8 @@ A draft always starts at Review, even when an earlier operation is in progress.
 With no pending draft, **View operation** focuses the reported validation,
 switch or verification stage. It never retries an interrupted command or
 grants approval. Without an observation the hub offers only available review
-actions. Interrupted writes still require recovery outside the hub.
+actions. The editor offers [review and recovery](review.md) for an
+interrupted save in the same session.
 
 The editor integration listens on `window` for `haenix-edit` with
 `detail.machine` and `detail.section` (system, services, people, caddy or

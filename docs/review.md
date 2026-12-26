@@ -1,0 +1,36 @@
+# Review a draft before saving
+
+Open an existing managed project with [planning permission](web.md).
+Change a setting and choose **Review changes**, then **Review files**.
+The first preview compares rendered module text in memory. The second
+compares the exact approved files with disk. Follow a setting to edit it,
+or use a diff button to expand a file. Each replacement shows every old
+line with `-`, every new line with `+` and missing final newlines explicitly.
+Cancel keeps the draft and writes nothing.
+
+The summary describes the generated configuration. With trusted saved
+evaluation, a winning local time-zone definition can make a new default
+ineffective. Review that definition and inspect the saved result again.
+The warning requires a native override diagnostic and a supported effective
+value. An unsaved proposal has no evaluated result.
+
+The plan identity covers the canonical root and guarded before and after
+hashes. Compare the same [CLI or MCP draft](mcp.md) on the same snapshot.
+An ordinary project plan regenerates from saved input. The module preview
+digest identifies only the proposed generated source.
+
+**Accept and save** requires write permission. The approved changes can
+include saving and reformatting `haenix.json`, regenerating machine modules
+and recording their hashes in `.haenix/ownership.json`. Review every path,
+including changes for other machines. Existing local modules, flake,
+lock and unrelated Git changes remain untouched. Check imports yourself
+if the flake differs. Saving runs no build, commit or activation.
+
+If the project changes externally, reopen it and review again. For an
+interrupted publication keep the session open, correct the filesystem
+problem and choose **Resume accepted save**. Recovery checks the original
+approval, input and every file against the journal before completing any
+remaining changes. A timeout can also mean that the write succeeded.
+Check disk before retrying. After losing the session, the native
+`resume_edit` API requires the original input, proposal and approval.
+The journal contains hashes only. Preserve it and the project for recovery.

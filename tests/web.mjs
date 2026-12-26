@@ -5,6 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "nod
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { preparePeople, checkPeople } from "./web-people.mjs";
+import { checkReview, saveReviewed } from "./review.mjs";
 
 const [, , driver, executablePath, tmp] = process.argv;
 const { chromium } = await import(driver);
@@ -78,10 +79,12 @@ try {
         await page.getByText("Review ready. No files written.").waitFor();
         await click("Review files");
         await page.locator("#edit-review").getByText("haenix.json", { exact: false }).first().waitFor();
+        await checkReview(page, tmp + "/haenix", root, zone);
         assert.equal(saved().timeZone, "UTC");
         const published = page.waitForResponse(res => res.url() === origin + "api/machines");
-        await click("Accept and save");
+        await saveReviewed(page, root);
         await published;
+        assert.ok(!existsSync(root + "/.haenix/pending.json"));
         assert.equal(saved().timeZone, "Europe/Berlin");
         assert.match(readFileSync(root + "/machines/atlas/generated.nix", "utf8"), /Europe\/Berlin/);
         await page.close();

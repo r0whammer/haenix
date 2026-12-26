@@ -14,6 +14,7 @@ cat > "$tmp/Café/haenix.json" <<'JSON'
 JSON
 (cd web && blood test)
 bash scripts/web-build.sh "$tmp/bundle"
+blood build -o "$tmp/haenix"
 driver=$(nix build --no-link --print-out-paths .#playwright)
 browser=$(nix build --no-link --print-out-paths .#chromium)
 node tests/web.mjs "$driver/index.mjs" "$browser/bin/chromium" "$tmp"

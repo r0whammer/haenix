@@ -55,6 +55,23 @@ object. Paths, commands and permission flags are rejected. The static catalog
 includes plan even when the principal lacks plan permission. Unknown tools
 and invalid tool parameters return JSON-RPC error -32602.
 
+For an existing managed project, supply an editor draft to compare a
+[file review](review.md) with the CLI and MCP. Without arguments the plan
+uses the saved input. This example assumes the managed machine is atlas.
+
+```bash
+./haenix plan "$project" --draft '{"machine":"atlas","changes":[{"path":"time.timeZone","value":"Europe/Berlin"}]}'
+```
+
+```jsonl
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"plan","arguments":{"machine":"atlas","changes":[{"path":"time.timeZone","value":"Europe/Berlin"}]}}}
+```
+
+Use string values and at most 32 distinct editor paths in 4096 bytes.
+Planning can model account changes. Publishing them from a browser still
+requires the corresponding launcher grants. Neither interface accepts a
+replacement input file or exposes the reviewed file bodies.
+
 Tool results include identical JSON as text and as `structuredContent`.
 Application failures set `isError` and return `ok: false` with a stable
 `code` of `denied`, `unsafe_path`, `invalid_input`, `conflict` or `unreadable`.
