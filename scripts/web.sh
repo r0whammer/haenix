@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (( $# < 1 || $# > 2 )); then
+  echo "Usage: nix develop -c bash scripts/web.sh PROJECT [PORT]" >&2
+  exit 2
+fi
+umask 077
+tmp=$(mktemp -d /tmp/haenix-web.XXXXXXXX)
+trap 'rm -rf -- "$tmp"' EXIT
+bash "$(dirname "$0")/web-build.sh" "$tmp"
+# Keep one foreground shell responsible for the listener and temporary files.
+source "$tmp/run"

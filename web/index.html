@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Haenix · Local workspace</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/host.js"></script>
+</head>
+<body>
+<header>
+  <strong><img src="/mark.svg" alt="" width="32" height="32">Haenix</strong>
+  <span class="local">Local session</span>
+  <button id="disconnect" hidden>Disconnect</button>
+</header>
+<main>
+  <section id="login" aria-labelledby="welcome">
+    <div class="intro">
+      <svg viewBox="0 0 250 172" width="250" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+        <path stroke-dasharray="4 5" d="m12 110 112 55 116-58M21 84l101 50 107-54M124 15V0"/>
+        <g fill="#f9faff">
+          <path d="m52 87 73-36 73 36v23l-73 36-73-36z"/>
+          <path fill="#c7c2ff" d="m125 123 73-36v23l-73 36z"/>
+          <path d="m52 87 73 36v23M52 53l73-36 73 36v23l-73 36-73-36z"/>
+          <path fill="#c7c2ff" d="m125 89 73-36v23l-73 36z"/>
+          <path d="m52 53 73 36v23"/>
+        </g>
+        <path stroke-width="4" d="m66 72 7 3m6 3 7 3m-20 25 7 3m6 3 7 3"/>
+        <path fill="currentColor" d="m98 53 6-3 16 8 14-7-16-8 6-3 28 14-6 3-7-4-14 7 7 4-6 3z"/>
+      </svg>
+      <h1 id="welcome">Open your workspace</h1>
+      <p>Browse the machines in your selected project. This session has read-only access.</p>
+    </div>
+    <form id="auth" autocomplete="off" method="post">
+      <label for="key">Session key</label>
+      <p id="hint">Paste the key from the private session file shown in your terminal.</p>
+      <input id="key" type="password" autocomplete="off" required minlength="64" maxlength="64" pattern="[a-f0-9]{64}" aria-describedby="hint" disabled>
+      <button class="primary" disabled>Connect to project <span aria-hidden="true">→</span></button>
+      <p id="fallback">If the controls stay disabled, enable JavaScript and restart Haenix to rebuild the web assets.</p>
+    </form>
+  </section>
+  <p role="status" id="status"></p>
+  <section id="workspace" hidden aria-label="Machine workspace">
+    <div class="rail">
+      <label for="machines">Machine</label>
+      <select id="machines"></select>
+      <a href="#overview" aria-current="page">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M2 2h5v5H2zm9 0h5v5h-5zM2 11h5v5H2zm9 0h5v5h-5z"/>
+        </svg>Overview
+      </a>
+    </div>
+    <div id="overview" tabindex="-1">
+      <div class="heading">
+        <div><small>Project</small><bdi id="project"></bdi></div>
+        <button id="refresh"><span aria-hidden="true">↻</span> Refresh</button>
+      </div>
+      <h1 id="name" dir="auto"></h1>
+      <article>
+        <h2>Machine overview</h2>
+        <dl>
+          <dt>Project machines</dt><dd id="count"></dd>
+          <dt>Access</dt><dd>Read only</dd>
+          <dt>Last read</dt><dd id="time"></dd>
+        </dl>
+        <p>This snapshot lists machines at startup. Restart Haenix to see file changes. Nix and running machines haven’t been checked.</p>
+      </article>
+    </div>
+  </section>
+</main>
+</body>
+</html>

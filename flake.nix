@@ -24,6 +24,12 @@
         '';
       };
     in {
+      packages.${system} = {
+        chromium = pkgs.writeShellScriptBin "chromium" ''
+          exec ${pkgs.playwright-driver.components.chromium-headless-shell}/chrome-headless-shell-linux64/chrome-headless-shell "$@"
+        '';
+        playwright = pkgs.playwright-driver;
+      };
       devShells.${system}.default = pkgs.mkShellNoCC {
         packages = [ blood pkgs.clang pkgs.lld pkgs.nodejs pkgs.nix ];
         BLOOD_CC = "${pkgs.clang}/bin/clang";
