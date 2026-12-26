@@ -1,0 +1,111 @@
+namespace haenix.editor
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct SavedValues {
+    zone: Option<str>, exposed: Option<bool>, defaultOpen: Option<bool>, git: Vec<bool>,
+}
+
+// Only validated user identifiers enter the expression. Never evaluate a
+// path from a preview, return a whole profile or echo child output.
+priv fn saved_projection(machine: haenix.managed.Machine) -> Option<str> {
+    if !haenix.render.valid_name(machine.name) || machine.users.len() > 128 ||
+        machine.services.len() > 1 { return .None }
+    let expr = "m: let c = m.config; z = c.time.timeZone; f = c.networking.firewall; in { "
+    expr.push("zone = if z == null then \"null\" else if builtins.isString z && builtins.stringLength z <= 128 && ")
+    expr.push("builtins.match \"(UTC|GMT|[A-Za-z]+(/[A-Za-z0-9_+.-]+)+)\" z != null then z else null; ")
+    if machine.services.len() == 0 {
+        expr.push("exposed = null; defaultOpen = null; ")
+    } else {
+        let service = machine.services[0]
+        if !haenix.render.valid_name(service.id) || service.kind != "jellyfin" || service.port != 8096 { return .None }
+        let port = if service.route == "" { "8096" } else { "443" }
+        expr.push("defaultOpen = builtins.elem $port m.options.networking.firewall.allowedTCPPorts.default; ")
+        expr.push("exposed = if f.enable then builtins.elem $port f.allowedTCPPorts else null; ")
+    }
+    expr.push("git = [ ")
+    for user in machine.users {
+        if !haenix.render.valid_name(user.name) || user.name.len > 32 { return .None }
+        expr.push("(if c.home-manager.users.\"${user.name}\".programs.git.enable then true else false) ")
+    }
+    expr.push("]; }")
+    .Some(expr)
+}
+
+priv fn note(mut report: Preview, diagnostic: haenix.diagnostic.Diagnostic) {
+    let text = ""
+    if diagnostic.optionPath is .Some(path) { text.push("$path: ") }
+    if diagnostic.file is .Some(file) { text.push("$file: ") }
+    text.push("${diagnostic.message} ${diagnostic.action}")
+    report.diagnostics.push(text)
+}
+
+priv fn attach_values(mut report: Preview, machine: haenix.managed.Machine, values: SavedValues) {
+    if values.git.len() != machine.users.len() {
+        note(mut report, haenix.diagnostic.failure(.Evaluation, .InvalidJson))
+        return
+    }
+    for i in 0..report.fields.len() {
+        let path = report.fields[i].path.clone()
+        if path == "time.timeZone" {
+            report.fields[i].defaultValue = .Some(machine.timeZone.clone())
+            report.fields[i].effective = values.zone.clone()
+            if values.zone is .None { report.diagnostics.push("time.timeZone: Unsupported time zone value.") }
+        }
+        for service in machine.services {
+            if path != "services.${service.id}.exposure" { continue }
+            if values.defaultOpen is .Some(enabled) {
+                report.fields[i].defaultValue = .Some(if enabled { "lan" } else { "local" })
+            }
+            if values.exposed is .Some(open) {
+                report.fields[i].effective = .Some(if open { "lan" } else { "local" })
+            } else {
+                report.diagnostics.push("$path: Firewall disabled. Exposure is unknown.")
+            }
+        }
+        for j in 0..machine.users.len() {
+            if path == "users.${machine.users[j].name}.programs.git" {
+                report.fields[i].effective = .Some(if values.git[j] { "true" } else { "false" })
+            }
+        }
+    }
+}
+
+// Native host only, after trust and saved-project checks. No draft evaluation.
+pub fn enrich(root: str, machine: haenix.managed.Machine, preview: str) -> str needs { std.sys.Process } {
+    let report = try { std.json.decode<Preview>(preview)? } catch { _ => return preview.clone() }
+    for i in 0..report.fields.len() { report.fields[i].effective = .None }
+    let .Some(expr) = saved_projection(machine) else {
+        note(mut report, haenix.diagnostic.input())
+        return std.json.encode(report)
+    }
+    let checks = haenix.diagnostic.evaluate(root, machine.name)
+    let failed = false
+    for diagnostic in checks.diagnostics {
+        note(mut report, diagnostic)
+        if diagnostic.severity == .Error { failed = true }
+    }
+    if failed { return std.json.encode(report) }
+
+    let limits = haenix.nix.Limits {}
+    match haenix.nix.snapshot(root, limits) {
+        .Err(reason) => note(mut report, haenix.diagnostic.failure(.Evaluation, reason)),
+        .Ok(source) => {
+            let target = "${source.reference}#nixosConfigurations.${machine.name}"
+            let digest = std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(target).view_of()))
+            if checks.draft != .Some(digest) {
+                report.diagnostics.push("Project changed during evaluation. Reload and retry.")
+                return std.json.encode(report)
+            }
+            match haenix.nix.eval_json<SavedValues>(root, [target, "--apply", expr], limits) {
+                .Err(reason) => note(mut report, haenix.diagnostic.failure(.Evaluation, reason)),
+                .Ok(values) => {
+                    attach_values(mut report, machine, values)
+                    // #33: apply system_evaluation(std.json.encode(report), inspected)
+                    // here only with an inspect.Report verified against this snapshot.
+                },
+            }
+        }
+    }
+    std.json.encode(report)
+}

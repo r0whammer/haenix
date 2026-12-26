@@ -1,0 +1,42 @@
+namespace haenix.editor
+
+@timeout(ms: 240000)
+test "trusted editor evaluation projects saved settings and keeps the draft" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let input = std.sys.Fs.read_text("tests/fixtures/v2/haenix.json")?
+        let .Ok(project) = haenix.managed.decode(input) else { assert false; return }
+        let machine = project.machines[0]
+        let plan = haenix.project.plan_initial(root, input, .Create)?
+        haenix.project.create_project(root, input, .Create, plan.approval)?
+        let path = "$root/machines/homelab/local.nix"
+        let local = "{ time.timeZone = \"Europe/London\"; networking.firewall.allowedTCPPorts = [ 443 ]; home-manager.users.bob.programs.git.enable = true; }"
+        std.sys.write_text(path, local)?
+        let req = Request { machine: "homelab", changes: [Edit { path: "users.alice.programs.git", value: "false" }] }
+        let .Some(json) = preview(input, std.json.encode(req)) else { assert false; return }
+        let before = std.json.decode<Preview>(json)?
+        let result = enrich(root, machine, json)
+        let report = std.json.decode<Preview>(result)?
+        assert report.digest == before.digest && report.diff == before.diff
+        assert report.fields[0].source == before.fields[0].source
+        assert report.fields[0].defaultValue is .Some("UTC")
+        assert report.fields[0].effective is .Some("Europe/London")
+        assert report.fields[1].defaultValue is .Some("local")
+        assert report.fields[1].saved == "local" && report.fields[1].effective is .Some("lan")
+        assert report.fields[2].effective is .Some("true")
+        assert report.fields[3].saved == "false" && report.fields[3].effective is .Some("true")
+        assert report.diagnostics.len() == 1 && report.diagnostics[0].contains("local.nix")
+        assert !result.contains("alice-login") && std.sys.Fs.read_text(path)? == local
+
+        std.sys.write_text(path, "{ time.timeZone = [ \"HAENIX_TEST_MARKER\" ]; }")?
+        let invalid = enrich(root, machine, json)
+        let error = std.json.decode<Preview>(invalid)?
+        assert error.fields[0].effective is .None && !invalid.contains("HAENIX_TEST_MARKER")
+        assert error.diagnostics[0].contains("incompatible type")
+
+        machine.users[0].name = "bad\""
+        assert saved_projection(machine) is .None
+    }
+}
