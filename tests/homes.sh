@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/fixtures/homes"
+# Keep Nix from archiving the enclosing Git checkout on a WSL mount.
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cp "$(dirname "$0")/fixtures/homes/"{flake.nix,flake.lock,generated.nix,local.nix} "$tmp/"
+cd "$tmp"
 nix flake archive --no-update-lock-file --json . >/dev/null
 nix eval --offline --no-update-lock-file --json .#nixosConfigurations.homes --apply '
   system:
