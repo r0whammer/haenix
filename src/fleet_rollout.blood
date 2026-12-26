@@ -1,0 +1,25 @@
+namespace haenix.fleet
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct Observation { name: str, revision: str, healthy: bool }
+
+// A fresh, ordered observation of every lab host replaces a mutable cursor.
+// Only a healthy prefix and a confirmed unstarted suffix are resumable.
+pub fn next_host(approved: Plan, current: Inventory, observed: Vec<Observation>)
+    -> Option<str> fails { Failure } {
+    let fresh = resolve(current)?
+    if fresh != approved { fail .Changed }
+    if observed.len() != fresh.members.len() { fail .Unsafe }
+    let next: Option<str> = .None
+    for i in 0..observed.len() {
+        let sample = observed[i]
+        if sample.name != fresh.members[i].name { fail .Unsafe }
+        if sample.revision == "" && !sample.healthy {
+            if next is .None { next = .Some(sample.name.clone()) }
+        } else if next is .Some { .. } || sample.revision != fresh.revision || !sample.healthy {
+            fail .Unsafe
+        }
+    }
+    next
+}

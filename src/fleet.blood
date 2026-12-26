@@ -1,0 +1,103 @@
+namespace haenix.fleet
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct Host { name: str, tags: Vec<str> }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct Selector { name: str, hosts: Vec<str>, tags: Vec<str>, groups: Vec<str> }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct Inventory { revision: str, hosts: Vec<Host>, groups: Vec<Selector> }
+
+@derive(std.Json, std.Eq)
+pub struct Member { name: str, forgejo: bool, vaultwarden: bool, postgresql: bool }
+
+@derive(std.Json, std.Eq)
+pub struct Plan { revision: str, members: Vec<Member> }
+
+pub enum Failure { Invalid, Duplicate, Missing, Empty, Cycle, DatabaseRequired, Changed, Unsafe }
+
+priv fn has(items: Vec<str>, name: str) -> bool {
+    for item in items { if item == name { return true } }
+    false
+}
+
+priv struct Group { name: str, members: Vec<str> }
+
+priv fn selected(groups: Vec<Group>, role: str, host: str) -> bool {
+    for group in groups {
+        if group.name == role { return has(group.members, host) }
+    }
+    false
+}
+
+// Expand only groups whose dependencies have already been resolved.
+// A pass without progress leaves a cycle, even in an unused selector.
+pub fn resolve(inventory: Inventory) -> Plan fails { Failure } {
+    if !haenix.render.valid_name(inventory.revision) { fail .Invalid }
+    let names: Vec<str> = []
+    for host in inventory.hosts {
+        if !haenix.render.valid_name(host.name) { fail .Invalid }
+        if has(names, host.name) { fail .Duplicate }
+        for tag in host.tags { if !haenix.render.valid_name(tag) { fail .Invalid } }
+        names.push(host.name.clone())
+    }
+    names.sort()
+    let ids: Vec<str> = []
+    for group in inventory.groups {
+        if !haenix.render.valid_name(group.name) { fail .Invalid }
+        if has(ids, group.name) { fail .Duplicate }
+        ids.push(group.name.clone())
+    }
+    let done: Vec<str> = []
+    let groups: Vec<Group> = []
+    while done.len() < ids.len() {
+        let before = done.len()
+        for group in inventory.groups {
+            if has(done, group.name) { continue }
+            let ready = true
+            for dep in group.groups {
+                if !has(ids, dep) { fail .Missing }
+                if !has(done, dep) { ready = false }
+            }
+            if !ready { continue }
+            for name in group.hosts { if !has(names, name) { fail .Missing } }
+            let matches = Set.new<str>()
+            for tag in group.tags {
+                let found = false
+                for host in inventory.hosts {
+                    if has(host.tags, tag) {
+                        matches.insert(host.name.clone())
+                        found = true
+                    }
+                }
+                if !found { fail .Empty }
+            }
+            let members: Vec<str> = []
+            for name in names {
+                let include = matches.contains(name) || has(group.hosts, name)
+                for dep in group.groups {
+                    if selected(groups, dep, name) { include = true }
+                }
+                if include { members.push(name.clone()) }
+            }
+            if members.len() == 0 { fail .Empty }
+            groups.push(Group { name: group.name.clone(), members })
+            done.push(group.name.clone())
+        }
+        if done.len() == before { fail .Cycle }
+    }
+    let members: Vec<Member> = []
+    for name in names {
+        let forgejo = selected(groups, "forgejo", name)
+        let vaultwarden = selected(groups, "vaultwarden", name)
+        let postgresql = selected(groups, "postgresql", name)
+        if (forgejo || vaultwarden) && !postgresql { fail .DatabaseRequired }
+        if postgresql { members.push(Member { name: name.clone(), forgejo, vaultwarden, postgresql }) }
+    }
+    if members.len() == 0 { fail .Empty }
+    Plan { revision: inventory.revision.clone(), members }
+}

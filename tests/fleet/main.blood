@@ -1,0 +1,28 @@
+namespace haenix
+
+pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio }
+    fails { std.sys.IoError, std.Malformed, std.json.Bad, haenix.fleet.Failure } {
+    let inventory = std.json.decode<haenix.fleet.Inventory>(std.sys.Fs.read_text("inventory.json")?)?
+    let action = std.sys.Env.arg(0) ?? ""
+    if action == "plan" {
+        std.sys.Stdio.write_out(std.json.encode(haenix.fleet.resolve(inventory)?))?
+        return
+    }
+    if action != "rollout" { fail haenix.fleet.Failure.Invalid }
+    let approved = std.json.decode<haenix.fleet.Plan>(std.sys.Fs.read_text("plan.json")?)?
+    loop {
+        let current = std.json.decode<haenix.fleet.Inventory>(std.sys.Fs.read_text("inventory.json")?)?
+        let samples = std.json.decode<Vec<haenix.fleet.Observation>>(std.sys.Fs.read_text("observed.json")?)?
+        let next = haenix.fleet.next_host(approved, current, samples)?
+        let .Some(host) = next else {
+            std.sys.Stdio.write_out("complete\n")?
+            return
+        }
+        std.sys.Stdio.write_out("start $host\n")?
+        // The driver signals only after replacing the entire observation set.
+        let ack = std.bytes.Bytes.new()
+        if std.sys.Stdio.read_in_max(mut ack, 1)? != 1 || ack.to_str_ascii()? != "\n" {
+            fail haenix.fleet.Failure.Unsafe
+        }
+    }
+}

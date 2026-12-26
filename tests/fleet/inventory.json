@@ -1,0 +1,12 @@
+{
+  "revision": "lab-v1",
+  "hosts": [
+    {"name": "safe", "tags": ["passwords"]},
+    {"name": "code", "tags": ["git"]}
+  ],
+  "groups": [
+    {"name": "postgresql", "hosts": [], "tags": [], "groups": ["vaultwarden", "forgejo"]},
+    {"name": "vaultwarden", "hosts": [], "tags": ["passwords"], "groups": []},
+    {"name": "forgejo", "hosts": ["code"], "tags": ["git"], "groups": []}
+  ]
+}

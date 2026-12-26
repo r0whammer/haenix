@@ -1,0 +1,80 @@
+namespace haenix.fleet
+
+priv fn fixture() -> Inventory needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad, std.Malformed } {
+    std.json.decode<Inventory>(std.sys.Fs.read_text("tests/fleet/inventory.json")?)?
+}
+
+test "fleet membership unions explicit hosts, tags and dependencies deterministically" {
+    provide { std.sys.SystemFs } {
+        let inv = fixture()?
+        let plan = resolve(inv)?
+        assert plan.members.len() == 2 && plan.members[0].name == "code"
+        assert plan.members[0].forgejo && !plan.members[0].vaultwarden
+        assert plan.members[1].vaultwarden && !plan.members[1].forgejo
+        inv.hosts = [inv.hosts[1].clone(), inv.hosts[0].clone()]
+        inv.groups = [inv.groups[2].clone(), inv.groups[0].clone(), inv.groups[1].clone()]
+        inv.groups[0].hosts = ["code", "code"]
+        assert resolve(inv)? == plan
+        inv.groups[0].hosts.push("safe")
+        let expanded = resolve(inv)?
+        assert expanded.members[1].forgejo && expanded.members[1].vaultwarden
+    }
+}
+
+priv fn rejected(inv: Inventory) -> Result<Plan, Failure> {
+    try { .Ok(resolve(inv)?) } catch { reason => .Err(reason) }
+}
+
+test "fleet refuses dangling, empty, cyclic and ambiguous groups" {
+    provide { std.sys.SystemFs } {
+        let inv = fixture()?
+        inv.groups[1].tags = []
+        assert rejected(inv) is .Err(.Empty)
+        inv.groups[1].tags = ["missing"]
+        assert rejected(inv) is .Err(.Empty)
+        inv.groups[1].tags = ["passwords"]
+        inv.groups[1].groups = ["postgresql"]
+        assert rejected(inv) is .Err(.Cycle)
+        inv.groups[1].groups = ["vaultwarden"]
+        assert rejected(inv) is .Err(.Cycle)
+        inv.groups[1].groups = ["missing"]
+        assert rejected(inv) is .Err(.Missing)
+        inv.groups[1].groups = []
+        inv.groups[0].groups = ["forgejo"]
+        assert rejected(inv) is .Err(.DatabaseRequired)
+        inv.groups[2].hosts = ["missing"]
+        assert rejected(inv) is .Err(.Missing)
+        inv.groups[2].name = "postgresql"
+        assert rejected(inv) is .Err(.Duplicate)
+    }
+}
+
+priv fn stopped(plan: Plan, inv: Inventory, samples: Vec<Observation>) -> Result<Option<str>, Failure> {
+    try { .Ok(next_host(plan, inv, samples)?) } catch { reason => .Err(reason) }
+}
+
+test "fleet resumes only a healthy contiguous prefix of the reviewed placement" {
+    provide { std.sys.SystemFs } {
+        let inv = fixture()?
+        let plan = resolve(inv)?
+        let a = Observation { name: "code", revision: "", healthy: false }
+        let b = Observation { name: "safe", revision: "", healthy: false }
+        assert next_host(plan, inv, [a.clone(), b.clone()])? == .Some("code")
+        assert stopped(plan, inv, [a.clone()]) is .Err(.Unsafe)
+        assert stopped(plan, inv, [b.clone(), a.clone()]) is .Err(.Unsafe)
+        b.revision = "lab-v1"
+        b.healthy = true
+        assert stopped(plan, inv, [a.clone(), b.clone()]) is .Err(.Unsafe)
+        a.revision = "lab-v1"
+        assert stopped(plan, inv, [a.clone(), b.clone()]) is .Err(.Unsafe)
+        a.healthy = true
+        assert next_host(plan, inv, [a.clone(), b.clone()])? is .None
+        b.revision = ""
+        b.healthy = false
+        assert next_host(plan, inv, [a.clone(), b.clone()])? == .Some("safe")
+        a.revision = "other"
+        assert stopped(plan, inv, [a.clone(), b.clone()]) is .Err(.Unsafe)
+        inv.groups[2].hosts.push("safe")
+        assert stopped(plan, inv, [a.clone(), b.clone()]) is .Err(.Changed)
+    }
+}
