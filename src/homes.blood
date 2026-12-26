@@ -1,0 +1,61 @@
+namespace haenix.homes
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+pub struct User {
+    name: str,
+    role: str,
+    shell: str,
+    credentialRef: str,
+    programs: Vec<str>,
+}
+
+@derive(std.Eq, Copy)
+pub enum Failure { InvalidName, DuplicateName, InvalidRole, InvalidShell, InvalidProgram, DuplicateProgram }
+
+// Render one NixOS module. Credential references belong to the separate
+// credential workflow and never participate in rendering or diagnostics.
+pub fn render(users: Vec<User>) -> Result<str, Failure> {
+    if users.len() == 0 { return .Ok("{ }\n") }
+    let ordered = users.clone()
+    ordered.sort_by(|a: User, b: User| -> Ordering { a.name.cmp(b.name) })
+    let text = "{ lib, pkgs, ... }:\n{\n"
+    text.push("  home-manager.useGlobalPkgs = true;\n")
+    text.push("  home-manager.sharedModules = [\n    {\n")
+    text.push("      home.stateVersion = \"26.05\";\n")
+    text.push("      home.sessionVariables.PAGER = lib.mkDefault \"less\";\n    }\n  ];\n")
+    let zsh = false
+    for i in 0..ordered.len() {
+        let user = ordered[i]
+        let name = user.name
+        if !haenix.render.valid_name(name) || name.len > 32 || name == "root" || name == "nobody" {
+            return .Err(.InvalidName)
+        }
+        if i > 0 && ordered[i - 1].name == name { return .Err(.DuplicateName) }
+        if user.role != "admin" && user.role != "member" { return .Err(.InvalidRole) }
+        if user.shell != "bash" && user.shell != "zsh" { return .Err(.InvalidShell) }
+        if user.shell == "zsh" { zsh = true }
+        let groups = if user.role == "admin" { "[ \"wheel\" ]" } else { "[ ]" }
+        text.push("\n  users.users.\"$name\" = {\n    isNormalUser = true;\n")
+        text.push("    extraGroups = $groups;\n    shell = pkgs.${user.shell};\n  };\n")
+        text.push("  home-manager.users.\"$name\" = {\n")
+        text.push("    programs.${user.shell}.enable = true;\n")
+        let programs = user.programs.clone()
+        programs.sort_by(|a: str, b: str| -> Ordering { a.cmp(b) })
+        for j in 0..programs.len() {
+            let program = programs[j]
+            if j > 0 && programs[j - 1] == program { return .Err(.DuplicateProgram) }
+            if program == "htop" {
+                text.push("    home.packages = [ pkgs.htop ];\n")
+            } else if program == "git" || program == "neovim" || program == "direnv" {
+                text.push("    programs.${program}.enable = true;\n")
+            } else {
+                return .Err(.InvalidProgram)
+            }
+        }
+        text.push("  };\n")
+    }
+    if zsh { text.push("\n  programs.zsh.enable = true;\n") }
+    text.push("}\n")
+    .Ok(text)
+}

@@ -1,0 +1,51 @@
+namespace haenix.homes
+
+priv fn member(name: str, programs: Vec<str>) -> User {
+    User {
+        name: name.clone(), programs: programs.clone(),
+        role: "member", shell: "bash", credentialRef: "",
+    }
+}
+
+test "homes are canonical and credential references never enter the module" {
+    let alice = User {
+        name: "alice", role: "admin", shell: "zsh",
+        credentialRef: "HAENIX_TEST_MARKER", programs: ["neovim", "direnv", "git"],
+    }
+    let bob = member("bob", ["htop"])
+    let .Ok(source) = render([bob.clone(), alice.clone()]) else { assert false; return }
+    assert !source.contains("HAENIX_TEST_MARKER")
+    alice.programs = ["git", "neovim", "direnv"]
+    alice.credentialRef = ""
+    let .Ok(again) = render([alice, bob]) else { assert false; return }
+    assert again == source
+    provide { std.sys.SystemFs } {
+        assert source == std.sys.Fs.read_text("tests/fixtures/homes/generated.nix")?
+    }
+}
+
+test "reject invalid or duplicate accounts and unsupported options" {
+    for name in ["root", "nobody", "../alice", "a.b", "$${throw 1}", ""] {
+        assert render([member(name, [])]) is .Err(.InvalidName)
+    }
+    assert render([member("a", []), member("a", [])]) is .Err(.DuplicateName)
+    assert render([member("a", ["git", "git"])]) is .Err(.DuplicateProgram)
+    assert render([member("a", ["git; abort"])]) is .Err(.InvalidProgram)
+    let user = member("a", [])
+    user.role = "wheel"
+    assert render([user.clone()]) is .Err(.InvalidRole)
+    user.role = "member"
+    user.shell = "fish"
+    assert render([user]) is .Err(.InvalidShell)
+}
+
+test "evaluate locked homes, permissions and local override" {
+    provide { std.sys.SystemProcess } {
+        let cmd = std.sys.command("bash")
+        std.sys.arg(mut cmd, "tests/homes.sh")
+        cmd.timeout_ns = 180000000000
+        let result = std.sys.run_bytes(cmd, 65536)?
+        assert !result.timed_out && !result.truncated
+        assert result.status == std.sys.Exit.Code { code: 0 }
+    }
+}
