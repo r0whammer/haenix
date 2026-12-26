@@ -1,0 +1,134 @@
+namespace haenix.project
+
+priv fn seed(root: str) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.write_text("$root/haenix.json", std.sys.Fs.read_text("tests/fixtures/homelab.json")?)?
+}
+
+test "preview is read only and approval binds input and lock bytes" {
+    assert hash("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        seed(root)?
+        let plan = preview(root)?
+        assert plan.approval == preview(root)?.approval
+        assert plan.changes.len() == 4
+        assert plan.changes[0].path == "machines/homelab/generated.nix"
+        assert plan.changes[1].path == "machines/homelab/local.nix"
+        assert plan.changes[2].path == "flake.nix"
+        assert plan.changes[3].path == OWNER
+        assert try { apply(root, "")?; false } catch { Conflict.Stale => true, _ => ? }
+        assert std.sys.Fs.list(root)?.len() == 1
+        std.sys.write_text("$root/flake.lock", "{}")?
+        assert try { apply(root, plan.approval)?; false } catch { Conflict.Stale => true, _ => ? }
+        let next = preview(root)?
+        let input = std.sys.Fs.read_text("$root/haenix.json")?
+        std.sys.write_text("$root/haenix.json", "$input\n")?
+        assert try { apply(root, next.approval)?; false } catch { Conflict.Stale => true, _ => ? }
+        assert !std.sys.Fs.exists("$root/.haenix")?
+    }
+}
+
+test "updates are ordered and preserve handwritten files and detect drift" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        seed(root)?
+        apply(root, preview(root)?.approval)?
+        assert preview(root)?.changes.len() == 0
+        let dir = "$root/machines/homelab"
+        let original = std.sys.Fs.read_text("$dir/generated.nix")?
+        let input = std.sys.Fs.read_text("$root/haenix.json")?
+        std.sys.write_text("$root/haenix.json", std.text.replace(input, "UTC", "Europe/Paris"))?
+        let stale = preview(root)?
+        std.sys.write_text("$dir/local.nix", "# mine\n{}")?
+        assert try { apply(root, stale.approval)?; false } catch { Conflict.Stale => true, _ => ? }
+        std.sys.write_text("$root/flake.nix", "# custom")?
+        let update = preview(root)?
+        assert update.manual_flake is .Some { .. }
+        assert update.changes.len() == 2
+        assert update.changes[0].prior_hash == hash(original)
+        assert update.changes[0].before == original
+        assert update.changes[0].after.contains("Europe/Paris")
+        apply(root, update.approval)?
+        assert std.sys.Fs.read_text("$dir/local.nix")? == "# mine\n{}"
+        assert std.sys.Fs.read_text("$root/flake.nix")? == "# custom"
+        assert preview(root)?.changes.len() == 0
+        std.sys.Fs.remove("$dir/local.nix")?
+        assert try { let _ = preview(root)?; false } catch { Conflict.Ownership => true, _ => ? }
+        std.sys.write_text("$dir/local.nix", "# restored")?
+        std.sys.Fs.remove("$root/flake.nix")?
+        assert try { let _ = preview(root)?; false } catch { Conflict.Ownership => true, _ => ? }
+        std.sys.write_text("$root/flake.nix", "# restored")?
+        std.sys.write_text("$dir/generated.nix", "# drift")?
+        assert try { let _ = preview(root)?; false } catch { Conflict.Ownership => true, _ => ? }
+        std.sys.Fs.remove("$dir/generated.nix")?
+        assert try { let _ = preview(root)?; false } catch { Conflict.Ownership => true, _ => ? }
+    }
+}
+
+test "reject unexpected ownership entries and metadata symlinks" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        seed(root)?
+        std.sys.Fs.symlink(root, "$root/.haenix")?
+        assert try { let _ = preview(root)?; false } catch { Conflict.UnsafePath => true, _ => ? }
+        std.sys.Fs.remove("$root/.haenix")?
+        apply(root, preview(root)?.approval)?
+        let manifest = std.sys.Fs.read_text("$root/$OWNER")?
+        std.sys.write_text("$root/$OWNER", std.text.replace(manifest, "machines", "../outside"))?
+        assert try { let _ = preview(root)?; false } catch { Conflict.Ownership => true, _ => ? }
+    }
+}
+
+test "reject unowned files, path traversal and symlinks including dangling links" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let base = std.r#test.TempDir.path(tmp)
+        let root = "$base/project"
+        std.sys.Fs.create_dir(root)?
+        seed(root)?
+        let plan = preview(root)?
+        assert try { let _ = read(root, "../outside")?; false } catch { Conflict.UnsafePath => true, _ => ? }
+        std.sys.Fs.symlink(base, "$root/machines")?
+        assert try { apply(root, plan.approval)?; false } catch { Conflict.UnsafePath => true, _ => ? }
+        assert !std.sys.Fs.exists("$base/homelab")?
+        std.sys.Fs.remove("$root/machines")?
+        std.sys.Fs.make_dir_all("$root/machines/homelab")?
+        let path = "$root/machines/homelab/generated.nix"
+        std.sys.Fs.symlink("$base/outside", path)?
+        assert try { let _ = preview(root)?; false } catch { Conflict.UnsafePath => true, _ => ? }
+        std.sys.Fs.remove(path)?
+        std.sys.write_text(path, "mine")?
+        assert try { apply(root, plan.approval)?; false } catch { Conflict.Ownership => true, _ => ? }
+        assert std.sys.Fs.read_text(path)? == "mine"
+    }
+}
+
+test "resume a partially published scaffold only with original approval and intact files" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        seed(root)?
+        let plan = preview(root)?
+        assert begin(root, plan.approval)?
+        std.sys.Fs.make_dir_all("$root/machines/homelab")?
+        let path = "$root/machines/homelab/generated.nix"
+        create(path, plan.changes[0].after)?
+        assert try { let _ = preview(root)?; false } catch { Conflict.Pending => true, _ => ? }
+        assert try { resume(root, "wrong")?; false } catch { Conflict.Stale => true, _ => ? }
+        std.sys.write_text(path, "edited")?
+        assert try { resume(root, plan.approval)?; false } catch { Conflict.Stale => true, _ => ? }
+        assert !std.sys.Fs.exists("$root/flake.nix")?
+        std.sys.write_text(path, plan.changes[0].after)?
+        resume(root, plan.approval)?
+        assert !std.sys.Fs.exists("$root/$PENDING")?
+        assert preview(root)?.changes.len() == 0
+    }
+}

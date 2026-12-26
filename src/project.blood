@@ -1,0 +1,132 @@
+namespace haenix.project
+
+priv const OWNER: str = ".haenix/ownership.json"
+priv const PENDING: str = ".haenix/pending.json"
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct Entry { path: str, sha256: str }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct Manifest { version: u32, files: Vec<Entry> }
+
+// An empty hash means absent. The digest of an empty file is nonempty.
+@derive(std.Json)
+priv struct Guard { path: str, before: str, after: str }
+
+@derive(std.Json)
+priv struct Receipt { version: u32, root: str, guards: Vec<Guard> }
+
+pub struct Change { path: str, prior_hash: str, before: str, after: str }
+pub struct Plan { approval: str, changes: Vec<Change>, manual_flake: Option<str> }
+pub enum Conflict { UnsafePath, InvalidInput, Ownership, Pending, Stale }
+
+priv fn hash(text: str) -> str {
+    std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(text).view_of()))
+}
+
+priv fn check_root(root: str) needs { std.sys.Fs } fails { Conflict, std.sys.IoError } {
+    if !root.starts_with("/") || root == "/" || std.sys.Fs.resolve(root)? != root ||
+        !(std.sys.Fs.lstat(root)?.kind is .Dir) { fail .UnsafePath }
+}
+
+// Paths originate only from the renderer and fixed project names.
+priv fn read(root: str, path: str) -> Option<str> needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    let full = root.clone()
+    for part in path.split("/") {
+        if part == "" || part == "." || part == ".." { fail .UnsafePath }
+        full.push("/$part")
+        let stat = try { std.sys.Fs.lstat(full)? } catch {
+            std.sys.IoError { kind: .NotFound, .. } => return .None,
+            other => fail other,
+        }
+        if full == "$root/$path" {
+            if !(stat.kind is .File) { fail .UnsafePath }
+        } else if !(stat.kind is .Dir) { fail .UnsafePath }
+    }
+    .Some(std.sys.Fs.read_text(full)?)
+}
+
+priv fn fingerprint(value: Option<str>) -> str {
+    if value is .Some(text) { return hash(text) }
+    ""
+}
+
+priv fn candidates(input: str) -> Vec<haenix.render.File> fails { Conflict } {
+    let .Ok(rendered) = haenix.render.render(input) else { fail .InvalidInput }
+    let files: Vec<haenix.render.File> = []
+    let entries: Vec<Entry> = []
+    for file in rendered {
+        files.push(file.clone())
+        if file.path != "flake.nix" {
+            entries.push(Entry { path: file.path.clone(), sha256: hash(file.source) })
+            let dir = std.path.parent(file.path) ?? ""
+            files.push(haenix.render.File { path: "$dir/local.nix", source: "{}\n" })
+        }
+    }
+    let manifest = std.json.encode(Manifest { version: 1, files: entries })
+    files.push(haenix.render.File { path: OWNER, source: "$manifest\n" })
+    files
+}
+
+priv fn ownership(text: str) -> Manifest fails { Conflict } {
+    let data = try { std.json.decode<Manifest>(text)? } catch { _ => fail .Ownership }
+    if data.version != 1 { fail .Ownership }
+    data
+}
+
+priv fn review(root: str) -> (Plan, str) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    check_root(root)?
+    if read(root, PENDING)? is .Some { .. } { fail .Pending }
+    let .Some(input) = read(root, "haenix.json")? else { fail .InvalidInput }
+    let files = candidates(input)?
+    let previous = read(root, OWNER)?
+    let owned = ownership(previous ?? "{\"version\":1,\"files\":[]}")?
+    let lock = fingerprint(read(root, "flake.lock")?)
+    let guards: Vec<Guard> = [
+        Guard { path: "haenix.json", before: hash(input), after: hash(input) },
+        Guard { path: "flake.lock", before: lock.clone(), after: lock.clone() },
+    ]
+    let changes: Vec<Change> = []
+    let manual: Option<str> = .None
+    let index: u64 = 0
+    let existing_machine = false
+    for file in files {
+        let old = if file.path == OWNER { previous.clone() } else { read(root, file.path)? }
+        let before = fingerprint(old)
+        let after = hash(file.source)
+        if file.path.ends_with("/generated.nix") {
+            existing_machine = before != ""
+            if index < owned.files.len() && owned.files[index].path == file.path {
+                if before == "" || before != owned.files[index].sha256 { fail .Ownership }
+                index = index + 1
+            } else if before != "" { fail .Ownership }
+        } else if file.path != OWNER {
+            if before == "" {
+                // A new machine may need an empty local module. Never recreate a
+                // missing user file for a previously managed machine.
+                if file.path == "flake.nix" {
+                    if owned.files.len() > 0 { fail .Ownership }
+                } else if existing_machine {
+                    fail .Ownership
+                }
+            } else {
+                if file.path == "flake.nix" && before != after { manual = .Some(file.source.clone()) }
+                after = before.clone()
+            }
+        }
+        if before != after {
+            changes.push(Change { path: file.path.clone(), prior_hash: before.clone(), before: old ?? "", after: file.source.clone() })
+        }
+        guards.push(Guard { path: file.path.clone(), before, after })
+    }
+    if index != owned.files.len() { fail .Ownership }
+    let journal = std.json.encode(Receipt { version: 1, root: root.clone(), guards })
+    (Plan { approval: hash(journal), changes, manual_flake: manual }, journal)
+}
+
+pub fn preview(root: str) -> Plan needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    let (plan, _) = review(root)?
+    plan
+}
