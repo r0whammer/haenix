@@ -1,5 +1,7 @@
 # Fleet service lab
 
+The [service catalog assessment](research/catalog.md) covers Immich, Nextcloud and Tailscale separately. None participates in this rollout.
+
 From the project root on x86-64 Ubuntu, run `nix develop -c bash tests/fleet/vm.sh` for the two-host drill. The ordinary `nix develop -c bash tests/check.sh` includes the Blood tests. Both live drills are opt-in and run without administrator privileges.
 
 ## Placement decision
