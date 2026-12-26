@@ -17,38 +17,40 @@ const unchanged = before => assert.ok(snapshot().every((v, i) => v === before[i]
 
 async function session(name, flags, work) {
   const token = out + "/key";
-  write("key", "");
+  writeFileSync(token, "", {mode:0o600});
   const server = spawn(out + "/bundle/server", [out + "/" + name, out + "/bundle/assets", token, "0", ...flags], {cwd: out});
   const stopped = once(server, "exit");
   let origin = "";
   server.stdout.on("data", chunk => origin += chunk);
   server.stderr.pipe(process.stderr);
-  const page = await browser.newPage();
-  page.setDefaultTimeout(180000);
+  let page;
   const responses = [];
   try {
     for (let i = 0; i < 200 && !origin; i++) await delay(50);
     origin = origin.trim();
     assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+\/$/);
-    await page.route("**/*", route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
-    page.on("response", r => {
-      if (r.url().startsWith(origin + "api/")) {
-        responses.push(r.text().then(s => !s.includes("HAENIX_TEST_MARKER") && !s.includes(read("key")))
-          .catch(() => Boolean(r.request().failure())));
-      }
-    });
     const click = name => page.getByRole("button", {name, exact: true}).click();
     const connect = async () => {
+      page = await browser.newPage();
+      page.setDefaultTimeout(180000);
+      await page.route("**/*", route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
+      page.on("response", r => {
+        if (r.url().startsWith(origin + "api/")) {
+          responses.push(r.text().then(s => !s.includes("HAENIX_TEST_MARKER") && !s.includes(read("key")))
+            .catch(() => Boolean(r.request().failure())));
+        }
+      });
       await page.goto(origin);
       await page.locator("#key:enabled").evaluate((el, key) => el.value = key, read("key"));
       await page.locator("#key").press("Enter");
       await page.locator(name === "new" ? "#setup" : "#workspace").waitFor();
+      return page;
     };
     await connect();
     await work(page, click, connect);
     assert.ok(responses.length && (await Promise.all(responses)).every(Boolean), "Missing or unsafe API response");
   } finally {
-    await page.close();
+    await page?.close();
     server.kill();
     await stopped;
   }

@@ -12,17 +12,30 @@ export async function guest(session, compute, out) {
   };
   await session("candidate", ["--allow-plan", "--trust-evaluation", "--allow-build"], async (page, click, connect) => {
     await compute(page, "build", "built");
+    await page.close();
     await wait("prepared");
-    await connect();
+    page = await connect();
+    const queued = page.waitForResponse(r => r.url().endsWith("/api/switch") &&
+      r.request().headers()["x-haenix-switch"]?.includes('"approve"'));
     await click("Approve switch of lab to #2");
+    if ((await (await queued).json()).code !== "queued") throw new Error("Switch approval rejected");
+    await page.close();
     await wait("failed");
-    await connect();
+    page = await connect();
     await click("Preview rollback");
     await click("Cancel recovery");
     await click("Preview rollback");
+    const requested = page.waitForResponse(r => r.url().endsWith("/api/recovery") &&
+      r.request().headers()["x-haenix-recovery"]?.includes('"request"'));
     await click("Request rollback approval");
+    if ((await (await requested).json()).code !== "requested") throw new Error("Recovery request rejected");
+    await page.close();
     await wait("restored");
-    await click("Refresh recovery");
-    await page.locator("#recovery-panel").getByText(/System restored/).waitFor();
+    page = await connect();
+    // The driver exits once the last observation is delivered. Its five-second
+    // freshness window may expire during reconnect on an emulated machine.
+    await page.locator("#recovery-panel [role=status]").filter({
+      hasText:/System restored|Rollback was verified earlier/,
+    }).waitFor();
   });
 }
