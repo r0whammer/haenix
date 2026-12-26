@@ -1,0 +1,30 @@
+# Haenix GUI wireframes
+
+Start with [the hybrid design](hybrid.html). Open the file locally in a modern browser. The sidebar, screen links and browser Back button navigate fixed examples. Each screen has a fragment you can link to in an issue. No server, JavaScript, Nix installation or live project is needed.
+
+[![Machine overview for atlas with a proposed Jellyfin route through Caddy](overview.png)](hybrid.html#overview)
+
+The [original A/B/C comparison](alternatives.html) preserves the machine hub, guided steps and Nix workspace. [Decision 0003](../decisions/0003-gui-direction.md) explains why the hybrid combines them.
+
+## What to implement
+
+These are M5 design references. The controls, code excerpts, checks and generations are illustrative. Links jump between snapshots. They do not carry edits or grant approvals. The example machine `atlas` is fictional. The [homelab fixture](../../tests/fixtures/homelab.json) is for evaluation only.
+
+| Screens | Expected behavior in the Blood application |
+| --- | --- |
+| [Hub](hybrid.html#overview) · [Setup](hybrid.html#setup) · [Existing flake](hybrid.html#import) | Keep the selected project and machine visible. Show pending edits separately from the active generation. Returning to the hub preserves work in progress. |
+| [Services](hybrid.html#services) · [Jellyfin](hybrid.html#jellyfin) · [Caddy](hybrid.html#caddy) · [Homes](hybrid.html#people) | Unchecking Jellyfin removes its proposed route. Editing Owen’s programs leaves Mira’s home alone. These examples depend on future service and Home Manager support. |
+| [Inspector](hybrid.html#inspector) · [Default](hybrid.html#time-zone) · [Override](hybrid.html#override) | **View Nix** opens the relevant definition beside the form. Mark file ownership. Distinguish the requested default from the effective value reported by Nix. Escape closes the panel and restores focus without losing edits. |
+| [Review](hybrid.html#review) · [Files](hybrid.html#files) · [Diff](hybrid.html#diff) | Show the exact changes for the selected draft. Saving user input requires an explicit action. Recheck ownership and drift before writing. Preserve handwritten modules. |
+| [Evaluate](hybrid.html#validate) · [Build](hybrid.html#evaluated) · [Failed check](hybrid.html#failed) · [Correction](hybrid.html#correction) | Request evaluation and build separately. A conflict blocks the switch. Show the option, both definitions and a proposed fix. Return the corrected draft to review. |
+| [Switch](hybrid.html#switch) · [Verify](hybrid.html#verify) · [History](hybrid.html#history) · [Restored](hybrid.html#restored) | Require fresh approval for the reviewed target and build. Check health after activation. Confirm rollback separately and explain that rolling back a system generation leaves application data in place. |
+
+## First Blood implementation
+
+Start with the time zone. It exercises the hub, a form and the inspector using the existing [v1 input](../decisions/0002-managed-input.md). No schema extension or deployment is needed.
+
+1. Keep selection, the editable draft, the inspector location and the last reviewed plan distinct in Blood. A change to the draft invalidates the review. Navigating or hiding the inspector leaves the draft intact.
+2. Use [`haenix.render.render`](../../src/render.blood) to preview candidate files in memory. A default of `UTC` and a handwritten value of `America/New_York` illustrate the difference between generated source and evaluated configuration. Label unevaluated and stale results explicitly.
+3. Keep browser glue limited to host interop. The [Wasm probe](../../examples/wasm/probe.blood) only proves a numeric boundary. Follow the [Blood feasibility notes](../research/blood.md) for bounded text transfer and browser events. Keep authorization, file access and the [Nix adapter](../../src/nix.blood) native behind the [operation policy](../architecture.md#proposed-operation-policy).
+
+Test the draft transitions in Blood. Check keyboard navigation, focus restoration, narrow layouts, preservation of unsupported expressions and CLI/MCP/UI plan parity against the [M5 exit criteria](../roadmap.md). Treat the screenshots and HTML as visual references. The versioned input and native operation results define the data contracts.

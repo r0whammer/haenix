@@ -41,6 +41,7 @@ Run `bash tests/reference.sh` with Bash, Git and flake-enabled Nix. It primes th
 
 - [Architecture](docs/architecture.md) and [foundation decision](docs/decisions/0001-foundation.md)
 - [Roadmap and next tasks](docs/roadmap.md)
+- [GUI wireframes and Blood implementation guide](docs/wireframes/README.md)
 - [Clan research and extraction decisions](docs/research/clan.md)
 - [Contributing](CONTRIBUTING.md) and [third-party provenance](THIRD_PARTY_NOTICES.md)
 

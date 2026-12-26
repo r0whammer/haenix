@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Haenix · Layout alternatives</title>
+<style>
+:root {
+  --paper:var(--card,#fff);
+  --ink:var(--foreground,#20242b);
+  --edge:var(--border,#dcdfe4);
+  --blue:var(--accent,#275ac7);
+  --sans:var(--font-sans,"Segoe UI",system-ui,sans-serif);
+  --mono:var(--font-mono,"Cascadia Code",Consolas,monospace);
+  --r:var(--radius,11px);
+  --sub:color-mix(in srgb,var(--ink) 68%,var(--paper));
+  --pale:color-mix(in srgb,var(--ink) 3.3%,var(--paper));
+  --soft:color-mix(in srgb,var(--blue) 8%,var(--paper));
+  --strong:color-mix(in srgb,var(--blue) 82%,var(--ink));
+  --line:color-mix(in srgb,var(--blue) 34%,var(--paper));
+  --ok:#237458;
+  --warn:#966018;
+  --pad:clamp(16px,2.55vw,34px);
+  --rail:clamp(155px,20.2vw,228px);
+}
+@media(prefers-color-scheme:dark){:root{ --paper:var(--card,#1c2026); --ink:var(--foreground,#e8ecf1); --edge:var(--border,#3b404a); --blue:var(--accent,#91b6ff); --ok:#78d4ad; --warn:#f1bd75 }}
+*{ box-sizing:border-box }
+body{ margin:0; font:14px/1.45 var(--sans); color:var(--ink); -webkit-font-smoothing:antialiased }
+a,select,input{ font:inherit; color:inherit; accent-color:var(--strong) }
+a,summary{ cursor:pointer }
+a{ background:none; border:0; padding:0; text-align:left; transition:background .12s ease,color .12s ease }
+a:hover{ background:var(--pale) }
+a:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{ outline:3px solid var(--blue); outline-offset:2px }
+[aria-disabled="true"]{ cursor:default; opacity:.48 }
+svg{ flex:none; width:1.25em; height:1.25em; vertical-align:middle; stroke:currentColor; stroke-width:1.65; fill:none; stroke-linecap:round; stroke-linejoin:round }
+h1,h2,h3,p,pre,fieldset{ margin:0 }
+h1{ font-size:clamp(23px,2.3vw,31px); line-height:1.2; letter-spacing:-.038em; font-weight:650 }
+h2{ font-size:17px; line-height:1.3; letter-spacing:-.02em; font-weight:630 }
+h3{ font-size:1em; font-weight:620 }
+p{ color:var(--sub); line-height:1.52 }
+small,.small{ font-size:12px; color:var(--sub) }
+strong,b{ font-weight:630 }
+code,.mono{ font: .94em/1.55 var(--mono); overflow-wrap:anywhere }
+#study{ max-width:1344px; margin:clamp(4px,1.35vw,20px) auto 16px }
+.flex,.spread,.btn,.nav,.brand,.tag,.line,.crumb,.step,.tile,.micro,.pick,.file,.tab,.dotline,.node,.mode,.textBtn,.notice,.chip{ display:flex; align-items:center; gap:9px }
+.spread{ justify-content:space-between }
+.flex,.spread{ min-width:0 }
+.push{ margin-left:auto }
+.wrap{ flex-wrap:wrap }
+.grow{ flex:1; min-width:0 }
+.start{ align-items:flex-start }
+.end{ justify-content:flex-end }
+.g4{ gap:4px }
+.g16{ gap:16px }
+.g24{ gap:24px }
+.stack{ display:grid; gap:17px; align-content:start; min-width:0; grid-template-columns:minmax(0,1fr) }
+.compact{ gap:10px }
+.tight{ gap:4px }
+.spacer{ flex:1 }
+.sub{ color:var(--sub) }
+.accent{ color:var(--strong) }
+.green{ color:var(--ok) }
+.amber{ color:var(--warn) }
+.mt{ margin-top:14px }
+.eyebrow{ font-size:10.5px; font-weight:680; letter-spacing:.095em; color:var(--sub); text-transform:uppercase }
+.options{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+.mode{ position:relative; gap:12px; background:var(--paper); padding:13px 15px; border-radius:var(--r); border:1px solid var(--edge); line-height:1.25 }
+.mode:hover{ border-color:var(--line); background:var(--soft) }
+body:not(:has(.choice:target)) .mode[href="#machine-hub"],body:has(#machine-hub:target) .mode[href="#machine-hub"],body:has(#guided-steps:target) .mode[href="#guided-steps"],body:has(#nix-workspace:target) .mode[href="#nix-workspace"]{ border-color:var(--strong); box-shadow:0 0 0 .5px var(--strong); background:var(--soft); color:var(--strong) }
+.mode .mini{ width:48px; height:36px; stroke-width:1.5 }
+.mode b{ font-size:15px; letter-spacing:-.02em }
+.mode small{ display:block; margin-top:4px }
+.letter{ font:600 11px/1 var(--mono); align-self:flex-start; position:absolute; right:10px; top:12px }
+.caption{ font-size:13px; color:var(--sub); margin:10px 0 13px; min-height:26px }
+.textBtn{ display:inline-flex; gap:6px; font-weight:590; color:var(--strong); border-radius:5px; line-height:1.35; padding:4px 1px }
+.textBtn:hover{ text-decoration:underline; background:none }
+.textBtn svg{ width:1.12em; height:1.12em }
+.restart{ white-space:nowrap; color:var(--sub); font-size:12px }
+.frame{ border:1px solid var(--edge); border-radius:var(--r); background:var(--paper); overflow:hidden; min-height:570px; display:flex; flex-direction:column; isolation:isolate }
+.brand{ font-size:19px; font-weight:680; letter-spacing:-.045em; gap:8px; line-height:1.2 }
+.brand svg{ width:25px; height:25px; color:var(--strong) }
+.btn,.chip,.tab{ justify-content:center; line-height:1.3; border-radius:7px; font-weight:580; font-size:13px }
+.btn{ min-height:36px; gap:7px; padding:8px 13px; border:1px solid var(--edge); background:var(--paper); text-align:center }
+.btn:hover,.chip:hover{ background:var(--pale); border-color:var(--sub) }
+.primary{ background:var(--strong); border-color:transparent; color:var(--paper) }
+.primary:hover{ background:color-mix(in srgb,var(--strong) 80%,var(--ink)); border-color:transparent }
+.btn:disabled{ background:var(--pale); color:var(--sub); border-color:var(--edge); opacity:.78 }
+.full{ width:100% }
+.micro{ font-size:12px; color:var(--sub) }
+.tag{ display:inline-flex; gap:5px; line-height:1.25; background:var(--pale); font-size:11.5px; border-radius:5px; padding:4px 7px; font-weight:580; white-space:nowrap }
+.tag.accent,.count{ background:var(--soft); color:var(--strong) }
+.tag.amber{ background:color-mix(in srgb,var(--warn) 10%,var(--paper)) }
+.tag.green{ background:color-mix(in srgb,var(--ok) 9%,var(--paper)) }
+.count{ min-width:18px; border-radius:5px; font-size:11.5px; line-height:18px; text-align:center; padding:0 4px }
+.dot{ display:inline-block; width:7px; height:7px; border-radius:50%; background:currentColor }
+.bar,.strip{ display:flex; align-items:center; gap:12px; padding:13px var(--pad); border-bottom:1px solid var(--edge); min-height:57px }
+.crumb{ color:var(--sub); font-size:13px; gap:7px }
+.crumb strong{ color:var(--ink) }
+.crumb svg{ opacity:.65; width:13px }
+.appA{ display:grid; grid-template-columns:var(--rail) minmax(0,1fr); flex:1 }
+.rail,.tree{ display:flex; flex-direction:column; gap:3px; background:var(--pale); border-right:1px solid var(--edge); padding:17px 12px }
+.rail .brand{ padding:2px 8px 19px }
+.rail .eyebrow,.tree .eyebrow{ padding:20px 10px 5px }
+.pick{ background:var(--paper); border:1px solid var(--edge); border-radius:7px; padding:10px; gap:9px; font-size:13px }
+.pick .grow{ display:grid; gap:2px }
+.pick small{ font-size:11px }
+.nav,.file,.tab{ gap:10px; padding:10px; border-radius:6px; color:var(--sub); font-size:13.5px; line-height:1.35 }
+.nav:hover,.file:hover,.step:hover{ background:color-mix(in srgb,var(--ink) 6%,var(--paper)); color:var(--ink) }
+.nav.sel,.step.sel,.tab.sel,.file.sel{ background:var(--soft); color:var(--strong); font-weight:625 }
+.rail .btn{ margin-top:16px }
+.rail .micro{ margin:20px 9px 3px; font:11px var(--mono) }
+.section{ padding:var(--pad); width:100%; margin:auto; max-width:1060px }
+.title{ display:flex; align-items:center; justify-content:space-between; gap:13px; margin-bottom:22px }
+.title p{ margin-top:6px; font-size:13px }
+.title h1{ overflow-wrap:anywhere }
+.title>.btn{ flex:none }
+.tile{ justify-content:center; width:34px; height:34px; background:var(--pale); border:1px solid var(--edge); border-radius:8px; flex:none }
+.tile svg{ width:18px; height:18px }
+.tile.accent{ background:var(--soft); border-color:var(--line) }
+.block,.route,.box{ border:1px solid var(--edge); border-radius:9px }
+.box{ padding:17px }
+.block{ overflow:hidden }
+.line{ gap:13px; text-align:left; width:100%; padding:14px 16px; line-height:1.35 }
+.line+.line,.sep{ border-top:1px solid var(--edge) }
+.line>.grow,.node>.grow{ display:grid; gap:4px }
+.line>.sub{ width:16px }
+.line .small,.line small{ line-height:1.45 }
+.route{ background:radial-gradient(circle at center,color-mix(in srgb,var(--ink) 12%,transparent) .75px,transparent 1px) 0 0/13px 13px,var(--pale); padding:24px 18px; display:flex; align-items:center; justify-content:center }
+.node{ display:flex; flex-direction:column; justify-content:center; gap:4px; background:var(--paper); border:1px solid color-mix(in srgb,var(--ink) 21%,var(--paper)); padding:13px 7px; flex:1; max-width:200px; border-radius:8px; min-width:0; font-size:13px; box-shadow:0 2px 0 #00000005; text-align:center }
+.node svg{ width:22px; height:22px; margin:0 0 3px }
+.node small{ font-size:11.5px }
+.node.next{ color:var(--strong); border-color:var(--strong); border-style:dashed }
+.node:hover{ background:var(--soft); border-color:var(--strong) }
+.wire{ display:flex; align-items:center; width:9%; color:var(--sub); flex:none }
+.wire:before{ content:''; flex:1; border-top:1px solid }
+.wire:after{ content:''; height:6px; width:6px; border:solid currentColor; border-width:1px 1px 0 0; transform:translateX(-2px) rotate(45deg) }
+.wire.next{ color:var(--strong) }
+.wire.next:before{ border-top-style:dashed }
+.footer{ display:flex; gap:12px; align-items:center; padding-top:18px; margin-top:21px; border-top:1px solid var(--edge); flex-wrap:wrap }
+.footnote{ margin-top:12px; display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12px; color:var(--sub) }
+.footnote .textBtn{ font-size:12px }
+.wizard{ display:flex; flex-direction:column; flex:1 }
+.track{ display:flex; align-items:center; gap:6px; padding:14px var(--pad); background:var(--pale); border-bottom:1px solid var(--edge) }
+.step{ flex:1; justify-content:center; color:var(--sub); font-weight:560; gap:7px; font-size:13px; padding:7px 4px; border-radius:7px }
+.step i,.number{ display:grid; place-items:center; width:22px; height:22px; border:1px solid var(--edge); border-radius:50%; font:600 11px var(--mono); background:var(--paper); flex:none }
+.step.sel i,.number.sel{ background:var(--strong); color:var(--paper); border-color:var(--strong) }
+.track>svg{ width:13px; color:var(--sub) }
+.wizard .section{ margin:0 auto; padding-block:clamp(25px,3.1vw,43px); max-width:990px }
+.guided{ display:grid; grid-template-columns:minmax(0,1.68fr) minmax(192px,1fr); gap:var(--pad); align-items:start }
+.aside{ padding:19px; background:var(--pale); border-radius:9px; display:grid; gap:14px }
+.aside p{ font-size:13px }
+.tasks{ display:grid; gap:11px }
+.tasks .line{ border:1px solid var(--edge); border-radius:8px; min-height:75px }
+.tasks .line:hover{ border-color:var(--strong); background:var(--soft) }
+.tasks .tile{ border:0; background:none; width:26px }
+.studio{ display:grid; grid-template-columns:clamp(150px,18%,222px) minmax(0,1fr); flex:1 }
+.studio>.bar,.studio>.dock{ grid-column:1/-1 }
+.studio>.bar{ padding:11px 16px; gap:17px; flex-wrap:wrap }
+.studio{ grid-template-rows:auto 1fr auto }
+.tree{ padding:10px 9px }
+.tree .eyebrow{ padding:12px 6px 5px }
+.file{ padding:7px 6px; font-size:12.8px; gap:6px; min-width:0; overflow-wrap:anywhere }
+.file svg{ width:15px }
+.file.path{ font:12px/1.4 var(--mono); letter-spacing:-.015em }
+.editor{ display:grid; grid-template-columns:minmax(0,1fr) minmax(218px,35%); min-height:405px }
+.inspector{ padding:18px; border-left:1px solid var(--edge); background:var(--paper) }
+.inspector .title{ margin-bottom:15px }
+.inspector h1{ font-size:20px }
+.inspector .stack{ gap:13px }
+.inspector .btn{ width:100% }
+.inspector .box{ padding:12px }
+.source{ min-width:0; background:var(--pale) }
+.source .tabs{ background:var(--paper) }
+.code{ font:12.5px/1.8 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; tab-size:2; margin:0; min-width:0 }
+.lines{ white-space:normal; padding:15px 0 }
+.codeRow{ white-space:pre-wrap; display:grid; grid-template-columns:33px minmax(0,1fr); width:100%; padding:1px 10px 1px 0; line-height:1.75 }
+.ln{ user-select:none; text-align:right; padding-right:10px; color:var(--sub); font-size:.93em }
+.hl{ background:var(--soft); color:var(--strong); box-shadow:inset 2px 0 var(--strong) }
+.comment{ color:var(--sub); font-style:italic }
+.dock{ padding:14px 17px; border-top:1px solid var(--edge); flex-wrap:wrap; display:flex; align-items:center; gap:12px }
+.tabs{ display:flex; gap:3px; align-items:center; border-bottom:1px solid var(--edge); flex-wrap:wrap }
+.tab{ font-size:12.5px; gap:6px; border-radius:0; padding:12px 13px; border-bottom:2px solid transparent }
+.tab.sel{ border-color:var(--strong); background:none }
+.tab:hover{ background:var(--pale) }
+.chip{ padding:7px 10px; border:1px solid var(--edge); gap:7px; font-size:12px }
+.chip.sel{ border-color:var(--strong); color:var(--strong); background:var(--soft) }
+.notice{ font-size:13px; align-items:flex-start; line-height:1.52; background:var(--pale); border-radius:7px; padding:13px 14px; gap:10px }
+.notice svg{ margin-top:1px }
+.notice p{ margin-top:3px }
+.notice.warn{ background:color-mix(in srgb,var(--warn) 7%,var(--paper)) }
+.notice.warn>svg{ color:var(--warn) }
+.notice.ok{ background:color-mix(in srgb,var(--ok) 8%,var(--paper)) }
+.notice.ok>svg{ color:var(--ok) }
+.form{ display:grid; grid-template-columns:1fr 1fr; gap:15px }
+label.field{ display:grid; gap:6px; font-weight:560; font-size:13px }
+label.field small{ font-weight:400 }
+select,input[type=text],.input{ display:block; border:1px solid var(--edge); border-radius:6px; background:var(--paper); width:100%; min-width:0; padding:9px 10px; font-weight:450; font-size:13px }
+.input{ background:var(--pale); font-family:var(--mono) }
+.check{ display:flex; align-items:flex-start; gap:9px; cursor:pointer; font-size:13px }
+input[type=checkbox]{ margin:2px 0 0; width:16px; height:16px; flex:none }
+details{ border:1px solid var(--edge); border-radius:7px; overflow:hidden }
+summary{ font-size:13px; font-weight:600; padding:12px 14px }
+summary:hover{ background:var(--pale) }
+details>.code,.snippet{ border-top:1px solid var(--edge); background:var(--pale); padding:13px 15px }
+details>p{ padding:0 14px 12px; font-size:13px }
+.plus{ color:var(--ok) }
+.minus{ color:var(--warn) }
+.rule{ border:0; border-top:1px solid var(--edge); margin:1px 0 }
+.split{ display:grid; grid-template-columns:1fr 1fr; gap:14px }
+.divider{ height:17px; width:1px; background:var(--edge); display:inline-block }
+.mark{ height:1.2em; width:1.2em }
+.quiet{ font-size:12px }
+.just{ justify-content:center }
+.now{ color:var(--strong); font-weight:600 }
+.visually{ position:absolute; clip:rect(0,0,0,0); clip-path:inset(50%); height:1px; width:1px; overflow:hidden; white-space:nowrap }
+@media(min-width:1180px){.frame{ min-height:670px }
+.rail{ padding:21px 15px }
+.line{ padding:17px 20px }
+.node{ padding:18px }
+.route{ padding:30px 20px }
+.bar{ min-height:63px }
+.section{ max-width:1010px }
+.studio .code{ font-size:13.5px }
+.inspector{ padding:23px }
+.guided{ gap:42px }
+.step{ font-size:14px }
+.rail .nav{ font-size:14px }
+.stack:not(.compact,.tight){ gap:21px }}
+@media(max-width:900px){.mode{ padding:12px 10px; gap:10px }
+.mode .mini{ width:39px; height:31px }
+.mode b{ font-size:13.5px }
+.mode small{ font-size:11.5px }
+.mode .letter{ font-size:10px; top:8px; right:7px }
+.line{ padding:13px 12px; gap:10px }
+.rail{ padding:15px 8px }
+.rail .eyebrow{ padding:17px 8px 5px }
+.nav,.pick{ font-size:13px; padding:9px 8px; gap:8px }
+.rail .brand{ padding-left:6px }
+.rail .micro{ font-size:10px }
+.node{ font-size:12px }
+.node small{ font-size:11px }
+.route{ padding:19px 12px }
+.wire{ width:8% }
+.btn{ font-size:12.5px; padding:8px 10px }
+.section{ padding:20px 18px }
+.bar{ padding:12px 16px }
+.studio>.bar{ gap:11px }
+.track{ padding:11px; gap:1px }
+.step{ font-size:12px; gap:5px }
+.step i{ width:19px; height:19px }
+.editor{ grid-template-columns:minmax(0,1fr) minmax(203px,37%) }
+.inspector{ padding:13px }
+.code{ font-size:11.8px }
+.studio .code{ font-size:11.3px }
+.codeRow{ white-space:pre-wrap; grid-template-columns:26px minmax(0,1fr) }
+.tab{ font-size:12px; padding:11px 9px }
+.tree{ padding:10px 6px }
+.tree .file{ font-size:12px }
+.tree .path{ font-size:11px }
+.title{ margin-bottom:18px }
+.caption{ font-size:12.5px }
+.dock{ gap:9px }
+.aside{ padding:15px }
+.title p{ font-size:12.5px }
+.hideSmall{ display:none }}
+@media(max-width:675px){.mode .letter,.mode small,.step i,.hideNarrow,.track>svg{ display:none }
+.mode{ flex-direction:column; justify-content:center; padding:9px 4px; gap:4px }
+.mode b{ font-size:12.5px }
+.options{ gap:5px }
+.mode .mini{ width:36px; height:27px }
+.guided{ grid-template-columns:1fr }
+.caption{ align-items:flex-start; font-size:12px }
+.title{ flex-wrap:wrap }
+.rail .nav svg,.rail .pick>svg:first-child{ display:none }
+.rail .brand{ font-size:16px; gap:5px }
+.rail .brand svg{ width:20px; height:20px }
+.rail .micro{ margin:13px 4px }
+.appA{ grid-template-columns:127px minmax(0,1fr) }
+.rail .eyebrow,.rail .nav{ padding-left:5px }
+.line{ gap:8px }
+.bar,.section,.wizard .section{ padding:14px }
+.rail .pick{ padding:7px }
+.studio{ grid-template-columns:136px minmax(0,1fr) }
+.editor{ grid-template-columns:1fr }
+.inspector{ border-left:0; border-top:1px solid var(--edge) }
+.step{ font-size:12px; padding:8px }
+.track{ flex-wrap:wrap }
+.route{ flex-direction:column; align-items:stretch; gap:0; padding:10px }
+.node{ flex-direction:row; align-items:center; max-width:100%; justify-content:space-between; padding:10px; gap:6px }
+.node svg{ width:17px; height:17px; margin:0 }
+.wire{ height:17px; width:17px; align-self:center; transform:rotate(90deg) }
+.split,.form{ grid-template-columns:1fr }
+.footnote{ align-items:flex-start }
+.footnote .textBtn{ flex:none }
+.title h1{ font-size:22px }}
+@media(max-width:510px){.appA,.studio{ display:block }
+.rail,.tree{ display:flex; flex-direction:row; align-items:center; flex-wrap:wrap; padding:9px; border-bottom:1px solid var(--edge); border-right:none; gap:2px }
+.rail .nav,.tree .file{ padding:6px 7px; font-size:12px }
+.tree .file.path{ font-size:11px }
+.rail .brand{ padding:4px; margin-right:auto }
+.rail .eyebrow,.tree .eyebrow,.rail .micro,.rail .spacer,.rail .btn,.rail .pick small,.rail .pick .push,.rail .pick>svg,.tree .path,.divider{ display:none }
+.rail .pick{ margin-left:20%; font-size:12px }
+.frame .bar{ min-height:0; padding:10px 12px; gap:9px }
+.mode b{ font-size:11.8px }
+.frame .btn{ font-size:12px; padding:8px }
+.tile{ width:27px; height:27px }
+.line{ padding:11px 10px }
+.title{ gap:10px }
+.tag{ font-size:10.8px }
+.crumb{ font-size:12px }
+.stack{ gap:13px }
+.dock{ padding:10px }
+.tree .file svg{ display:none }
+.footnote{ flex-wrap:wrap }
+.restart{ font-size:0 }
+.restart svg{ width:17px; height:17px }
+.bar{ flex-wrap:wrap }
+.frame .bar .brand{ font-size:17px }
+.track{ padding:6px }
+.step{ font-size:11.5px; padding:6px }
+.codeRow{ white-space:pre-wrap; grid-template-columns:23px minmax(0,1fr) }}
+@media(min-width:676px) and (max-width:900px){.rail .nav{ font-size:12.5px; gap:7px }}
+#scene{ flex:none; width:109px; cursor:pointer; color:var(--ink); font:600 12px var(--sans); padding:6px 5px; border-radius:6px }
+.caption .flex{ flex:none; gap:14px }
+.caption{ gap:15px }
+@media(max-width:675px){.caption{ display:flex; align-items:center; gap:8px }
+.caption .flex{ gap:8px }
+#hint{ font-size:11.5px }
+#scene{ font-size:11.5px; width:99px }}
+@media(min-width:1050px){.section .stack>.block .line{ min-height:77px }
+.codeRow{ white-space:pre-wrap; line-height:1.7 }
+.studio .source .lines{ white-space:normal; max-height:610px; overflow:auto }
+.editor .code{ padding-block:12px }
+.studio .source{ border-bottom:0 }
+.frame{ min-height:625px }
+.rail .nav{ padding:10px 12px; font-size:14px }}
+@media(min-width:680px) and (max-width:900px){.studio .source .lines{ white-space:normal; max-height:490px; overflow:auto }}
+@media(min-width:901px) and (max-width:1049px){.studio .source .lines{ white-space:normal; max-height:539px; overflow:auto }}
+@media(min-width:1350px){.rail{ padding:22px 16px }
+.rail .nav{ padding-block:11px }
+.stage{ max-width:1210px }}
+@media(min-width:1344px){#study{ width:calc(100% - 24px) }}
+@media (prefers-reduced-motion:reduce){*{ transition:none!important }}
+
+/* Static documentation. Each fragment selects a fixed example. */
+a{ color:inherit; text-decoration:none }
+a[href]{ cursor:pointer }
+select:disabled,.switchline input:disabled,input:disabled{ opacity:1; color:var(--ink); -webkit-text-fill-color:var(--ink) }
+label,select:disabled,.switchline,.check,.switchline input:disabled{ cursor:default }
+.reference{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; font-size:13px; margin:12px 0; color:var(--sub) }
+.reference a{ color:var(--strong); font-weight:600 }
+.reference a:hover{ text-decoration:underline }
+.reference span{ margin-right:auto }
+#study{ width:calc(100% - 24px) }
+@media(max-width:650px){#study{ width:calc(100% - 12px) }
+.reference{ font-size:12px; gap:6px 12px }}
+.choice{ display:none; scroll-margin-top:180px }
+.choice:target,body:not(:has(.choice:target)) #machine-hub{ display:block }
+.choice .frame{ pointer-events:none }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true">
+  <defs>
+    <path id="icon-branch" d="M6 4v13M6 17q0-5 5-5t6-5M17 7a2 2 0 1 0 0-4 2 2 0 1 0 0 4M6 21a2 2 0 1 0 0-4 2 2 0 1 0 0 4"/>
+    <path id="icon-check" d="M5 12l4.5 4.5L19 7"/>
+    <path id="icon-chevron" d="m9 6 6 6-6 6"/>
+    <path id="icon-code" d="m7 7-5 5 5 5m10-10 5 5-5 5M14 3l-4 18"/>
+    <path id="icon-deploy" d="M3 16v4h18v-4M12 16V3M6 9l6-6 6 6"/>
+    <path id="icon-down" d="m6 9 6 6 6-6"/>
+    <path id="icon-file" d="M5 2h9l5 5v15H5zM14 2v6h5M9 13h6M9 17h5"/>
+    <path id="icon-folder" d="M3 5h7l2 3h9v12H3z"/>
+    <path id="icon-globe" d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c-5 4-5 14 0 18 5-4 5-14 0-18"/>
+    <path id="icon-grid" d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>
+    <path id="icon-history" d="M3 11a9 9 0 1 1 2.5 7M3 4v7h6M12 7v6l4 2"/>
+    <path id="icon-lock" d="M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3"/>
+    <path id="icon-next" d="M4 12h16M14 6l6 6-6 6"/>
+    <path id="icon-people" d="M14 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M8 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 1 0 0 7M16 3.2a3.5 3.5 0 0 1 0 6.6M17 13a5 5 0 0 1 5 5v2"/>
+    <path id="icon-play" d="M5 3l15 9-15 9z"/>
+    <path id="icon-review" d="M5 3h14v18H5zM9 9h6M12 6v6M9 16h6"/>
+    <path id="icon-router" d="M4 12h16M15 7l5 5-5 5M4 6v12"/>
+    <path id="icon-server" d="M3 3h18v7H3z M3 14h18v7H3z M6.5 6.5h.1M6.5 17.5h.1M15 6.5h3M15 17.5h3"/>
+    <path id="icon-services" d="M4 3h6v6H4zM14 15h6v6h-6zM4 15h6v6H4zM14 6h6M17 3v6"/>
+    <path id="icon-sliders" d="M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z"/>
+    <path id="icon-validate" d="M12 2 3 6v6q1 7 9 10 8-3 9-10V6zM8 12l3 3 5-6"/>
+  </defs>
+</svg>
+<main id="study">
+  <nav class="reference" aria-label="Design reference">
+    <span>Original layouts · Select A, B or C to compare</span>
+    <a href="hybrid.html">Open preferred hybrid →</a>
+  </nav>
+  <nav class="options" aria-label="Layout options">
+    <a class="mode" href="#machine-hub"><svg class="mini" viewBox="0 0 48 36" aria-hidden="true"><rect x="1" y="1" width="46" height="34" rx="4"/><rect x="4" y="4" width="10" height="28" rx="1" fill="currentColor" opacity=".2"/><path d="M17 1v34M22 8h15M22 24h21M22 28h14"/><path d="M22 13h20v6H22z"/></svg>
+ <span><b>Machine hub</b><small>Browse by machine</small></span><span class="letter">A</span></a>
+    <a class="mode" href="#guided-steps"><svg class="mini" viewBox="0 0 48 36" aria-hidden="true"><rect x="1" y="1" width="46" height="34" rx="4"/><path d="M1 11h46M8 6h3m7 0h3m7 0h3m6 0h3M11 17h26M11 22h19"/><rect x="25" y="26" width="12" height="5" rx="1" fill="currentColor" opacity=".65"/></svg>
+ <span><b>Guided steps</b><small>Follow a task</small></span><span class="letter">B</span></a>
+    <a class="mode" href="#nix-workspace"><svg class="mini" viewBox="0 0 48 36" aria-hidden="true"><rect x="1" y="1" width="46" height="34" rx="4"/><path d="M11 1v34M34 1v34M11 28h23M15 7h10M18 12h12M18 17h8M15 22h11M38 7h5M38 13h5M38 19h3"/><path d="M3 3h6v30H3z" fill="currentColor" opacity=".2"/></svg>
+ <span><b>Nix workspace</b><small>Inspect files and forms</small></span><span class="letter">C</span></a>
+  </nav>
+  <section class="choice" id="machine-hub" aria-label="Machine hub">
+    <p class="caption">A · Persistent navigation keeps the selected machine in view.</p>
+    <div class="frame">
+      <div class="appA">
+        <aside class="rail">
+          <div class="brand"><svg viewBox="0 0 26 26" aria-hidden="true" style="stroke-width:3.6"><path d="M5 4v17m16-16v17M5 16 21 9M13 4v4m0 10v4"/></svg>Haenix</div>
+          <span class="pick"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg><span class="grow"><b>Home lab</b><small>1 machine</small></span><span class="push"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-down"/></svg></span></span>
+          <div class="eyebrow">Machine</div>
+          <span class="nav sel"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-grid"/></svg>Overview</span>
+          <span class="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-sliders"/></svg>System</span>
+          <span class="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-services"/></svg>Services</span>
+          <span class="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-people"/></svg>People &amp; homes</span>
+          <span class="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>Nix files</span>
+          <div class="eyebrow">Changes</div>
+          <span class="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-review"/></svg>Review<span class="count push">1</span></span>
+          <span class="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-validate"/></svg>Validate</span>
+          <span class="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-deploy"/></svg>Deploy</span>
+          <span class="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-history"/></svg>History</span>
+          <div class="spacer"></div>
+          <div class="micro"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-branch"/></svg> main</div>
+        </aside>
+        <div class="grow">
+          <div class="bar">
+            <div class="crumb"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-server"/></svg><span class="hideNarrow">atlas</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg><strong>Overview</strong></div>
+            <div class="push"></div>
+            <span class="textBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</span>
+          </div>
+          <div class="section">
+            <div class="title">
+              <div>
+                <h1>atlas</h1>
+                <p>NixOS <span aria-hidden="true">·</span> x86_64-linux <span aria-hidden="true">·</span> Generation 42</p>
+              </div>
+              <span class="btn primary">Review changes<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></span>
+            </div>
+            <div class="stack g24">
+              <div class="stack compact">
+                <div class="spread">
+                  <h2>Media access</h2>
+                  <span class="tag accent">Draft</span>
+                </div>
+                <div class="route"><span class="node"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-globe"/></svg><b>media.home.arpa</b><small>Private address</small></span>
+ <span class="wire"></span>
+ <span class="node"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-router"/></svg><b>Caddy</b><small>HTTPS · 443</small></span>
+ <span class="wire next"></span>
+ <span class="node next"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-play"/></svg><b>Jellyfin</b><small>Local · 8096</small></span></div>
+              </div>
+              <div class="stack compact">
+                <div class="spread">
+                  <h2>Configuration</h2>
+                  <span class="textBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-history"/></svg>History</span>
+                </div>
+                <div class="block"><span class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-sliders"/></svg></span><span class="grow"><b>System</b><small>New York · Set by local.nix</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span>
+ <span class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-services"/></svg></span><span class="grow"><b>Services</b><small>Caddy and Jellyfin</small></span><span class="tag accent">Draft</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span>
+ <span class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-people"/></svg></span><span class="grow"><b>People &amp; homes</b><small>Mira and Owen</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="choice" id="guided-steps" aria-label="Guided steps">
+    <p class="caption">B · Guided steps keep the next action visible.</p>
+    <div class="frame">
+      <div class="wizard">
+        <div class="bar">
+          <div class="brand"><svg viewBox="0 0 26 26" aria-hidden="true" style="stroke-width:3.6"><path d="M5 4v17m16-16v17M5 16 21 9M13 4v4m0 10v4"/></svg>Haenix</div>
+          <span class="divider"></span><span class="crumb">Home lab <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg> <strong>atlas</strong></span>
+          <div class="push"></div>
+          <span class="textBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg>View Nix</span>
+        </div>
+        <nav class="track" aria-label="Workflow">
+          <span class="step"><i>1</i>Project</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <span class="step sel"><i>2</i>Configure</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <span class="step"><i>3</i>Review</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <span class="step"><i>4</i>Validate</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <span class="step"><i>5</i>Deploy</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+          <span class="step"><i>6</i>History</span>
+        </nav>
+        <div class="section">
+          <div class="title">
+            <div>
+              <h1>What would you like to change?</h1>
+              <p>Choose a task for atlas. You can check the Nix at any step.</p>
+            </div>
+          </div>
+          <div class="guided">
+            <div class="tasks"><span class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-services"/></svg></span><span class="grow"><b>Set up a service</b><small>Add Jellyfin or edit the Caddy route</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span>
+ <span class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-people"/></svg></span><span class="grow"><b>Manage people and apps</b><small>Choose programs for each home</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span>
+ <span class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-sliders"/></svg></span><span class="grow"><b>Change a system setting</b><small>See why the time zone is different</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span>
+ <span class="line"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg></span><span class="grow"><b>Inspect the files</b><small>Compare generated and handwritten Nix</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></span></div>
+            <div class="aside">
+              <div class="spread">
+                <h2>Your draft</h2>
+                <span class="tag accent">Draft</span>
+              </div>
+              <div class="flex start">
+                <span class="accent"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"/></svg></span>
+                <div>
+                  <b>Enable Jellyfin</b>
+                  <p>At media.home.arpa</p>
+                </div>
+              </div>
+              <hr class="rule">
+              <p>Review each file before saving.</p>
+              <span class="btn primary">Review changes<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="choice" id="nix-workspace" aria-label="Nix workspace">
+    <p class="caption">C · The source and controls share one workspace.</p>
+    <div class="frame">
+      <div class="studio">
+        <div class="bar">
+          <div class="brand"><svg viewBox="0 0 26 26" aria-hidden="true" style="stroke-width:3.6"><path d="M5 4v17m16-16v17M5 16 21 9M13 4v4m0 10v4"/></svg>Haenix</div>
+          <span class="divider"></span>
+ <span class="crumb"><span class="hideNarrow">Home lab</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg><strong>atlas</strong><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>Editor</span>
+          <div class="push"></div>
+          <span class="micro"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-branch"/></svg>main</span><span class="tag accent">Draft</span>
+        </div>
+        <aside class="tree">
+          <div class="eyebrow">Home lab</div>
+          <span class="file"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg>Project</span>
+          <div class="eyebrow">atlas</div>
+          <span class="file sel"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-grid"/></svg>Overview</span>
+          <span class="file"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-sliders"/></svg>System</span>
+          <span class="file"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-services"/></svg>Services</span>
+          <span class="file"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-people"/></svg>People &amp; homes</span>
+          <div class="eyebrow">Files</div>
+          <span class="file path"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-file"/></svg>haenix.json</span>
+          <span class="file path"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-file"/></svg>flake.nix</span>
+          <span class="file path sel"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-file"/></svg>generated.nix</span>
+          <span class="file path"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-lock"/></svg>local.nix</span>
+          <div class="eyebrow">Changes</div>
+          <span class="file"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-review"/></svg>Review<span class="count push">1</span></span>
+          <span class="file"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-validate"/></svg>Validate</span>
+          <span class="file"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-deploy"/></svg>Deploy</span>
+          <span class="file"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-history"/></svg>History</span>
+        </aside>
+        <div class="editor">
+          <div class="source">
+            <div class="flex wrap bar"><span class="micro"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-file"/></svg><code>generated.nix</code></span><span class="push"><span class="tag">Preview</span></span></div>
+            <div class="code lines" aria-label="generated.nix source excerpt">
+              <div class="codeRow"><span class="ln">1</span><span>{ lib, ... }:</span></div>
+              <div class="codeRow"><span class="ln">2</span><span>{</span></div>
+              <div class="codeRow"><span class="ln">3</span><span>  networking.hostName = "atlas";</span></div>
+              <div class="codeRow"><span class="ln">4</span><span>  time.timeZone =</span></div>
+              <div class="codeRow"><span class="ln">5</span><span>    lib.mkDefault "UTC";</span></div>
+              <div class="codeRow"><span class="ln">6</span><span> </span></div>
+              <div class="codeRow"><span class="ln">7</span><span>  services.caddy = {</span></div>
+              <div class="codeRow"><span class="ln">8</span><span>    enable = true;</span></div>
+              <div class="codeRow"><span class="ln">9</span><span>    virtualHosts."media.home.arpa".extraConfig = ''</span></div>
+              <div class="codeRow"><span class="ln">10</span><span>      tls internal</span></div>
+              <div class="codeRow"><span class="ln">11</span><span>      reverse_proxy 127.0.0.1:8096</span></div>
+              <div class="codeRow"><span class="ln">12</span><span>    '';</span></div>
+              <div class="codeRow"><span class="ln">13</span><span>  };</span></div>
+              <div class="codeRow"><span class="ln">14</span><span> </span></div>
+              <div class="codeRow hl"><span class="ln">15</span><span>  services.jellyfin = {</span></div>
+              <div class="codeRow"><span class="ln">16</span><span>    enable = true;</span></div>
+              <div class="codeRow"><span class="ln">17</span><span>    openFirewall = false;</span></div>
+              <div class="codeRow"><span class="ln">18</span><span>  };</span></div>
+              <div class="codeRow"><span class="ln">19</span><span> </span></div>
+              <div class="codeRow"><span class="ln">20</span><span>  home-manager.users.owen =</span></div>
+              <div class="codeRow"><span class="ln">21</span><span>    { pkgs, ... }: {</span></div>
+              <div class="codeRow"><span class="ln">22</span><span>      home.packages = [</span></div>
+              <div class="codeRow"><span class="ln">23</span><span>        pkgs.mpv</span></div>
+              <div class="codeRow"><span class="ln">24</span><span>      ];</span></div>
+              <div class="codeRow"><span class="ln">25</span><span>    };</span></div>
+              <div class="codeRow comment"><span class="ln">26</span><span>  # Other settings omitted</span></div>
+              <div class="codeRow"><span class="ln">27</span><span>}</span></div>
+            </div>
+          </div>
+          <div class="inspector">
+            <div class="stack">
+              <div class="flex wrap"><span class="eyebrow">Inspector</span><span class="push"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-sliders"/></svg></span></div>
+              <div class="title">
+                <div>
+                  <h1>Jellyfin</h1>
+                  <p>Media server</p>
+                </div>
+              </div>
+              <div class="stack">
+                <label class="check"><input type="checkbox" checked disabled><span><b>Enable Jellyfin</b></span></label>
+                <hr class="rule">
+                <label class="check"><input type="checkbox" checked disabled><span>Use Caddy for private HTTPS</span></label>
+                <label class="field">Private address<span class="input">media.home.arpa</span></label>
+                <small>Caddy forwards requests to port 8096 on atlas. The app port stays closed to the network.</small>
+ <span class="textBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-router"/></svg>View Caddy route</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="dock">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-review"/></svg><b>1 change</b><span class="micro hideNarrow">·</span><span class="small hideNarrow">Source preview · Excerpt</span>
+          <div class="push"></div>
+          <span class="btn primary">Review changes<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></span>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>
