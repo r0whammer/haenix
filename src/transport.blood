@@ -2,17 +2,63 @@ namespace haenix.transport
 
 priv enum Invalid { Input }
 
+// Only display metadata crosses the boundary. Never serialize a Machine or Plan.
 @derive(std.Json)
-priv struct Workspace { version: u32, project: str, machines: Vec<str> }
+priv struct Summary {
+    name: str, system: str, people: u64, services: str, route: str, exposure: str,
+    generated: str, local: str, managed: bool,
+}
+
+@derive(std.Json)
+priv struct Workspace {
+    version: u32, project: str, machines: Vec<str>, branch: str, details: Vec<Summary>,
+    changes: Vec<str>, manualFlake: bool, reason: str,
+}
+
+priv fn summarize(machine: haenix.managed.Machine, entry: haenix.project.MachineInfo) -> Summary {
+    let result = Summary {
+        name: machine.name.clone(), system: machine.system.clone(), people: machine.users.len(),
+        services: "None", route: "", exposure: "", generated: entry.generated.clone(),
+        local: entry.local.clone(), managed: entry.managed,
+    }
+    // The validated renderer supports one Jellyfin instance with optional Caddy.
+    for service in machine.services {
+        result.services = if service.route == "" { "Jellyfin" } else { "Caddy, Jellyfin" }
+        result.route = service.route.clone()
+        result.exposure = if service.exposure == "lan" { "LAN" } else { "Local" }
+    }
+    result
+}
 
 priv fn snapshot(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, Invalid, std.Malformed } {
     if root == "/" || std.sys.Fs.resolve(root)? != root { fail .Input }
-    let _ = std.sys.Fs.read_regular_bounded_nofollow("$root/haenix.json", 1048576)?
-    let entries = try { haenix.project.list_machines(root)? } catch { _ => fail .Input }
-    let machines: Vec<str> = []
-    for machine in entries { machines.push(machine.name.clone()) }
-    if machines.len() == 0 || machines.len() > 256 { fail .Input }
-    std.json.encode(Workspace { version: 1, project: std.path.file_name(root) ?? "", machines: machines })
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow("$root/haenix.json", 1048576)?
+    let input = bytes.to_str()?
+    let .Ok(project) = haenix.managed.decode(input) else { fail .Input }
+    let view = try { haenix.project.open(root)? } catch { _ => fail .Input }
+    if view.machines.len() == 0 || project.machines.len() > 256 { fail .Input }
+    let plan = try { haenix.project.preview(root)? } catch { _ => fail .Input }
+    let names: Vec<str> = []
+    let details: Vec<Summary> = []
+    for entry in view.machines {
+        for machine in project.machines {
+            if entry.name == machine.name {
+                names.push(entry.name.clone())
+                details.push(summarize(machine, entry))
+                break
+            }
+        }
+    }
+    if names.len() != view.machines.len() { fail .Input }
+    let changes: Vec<str> = []
+    for change in plan.changes { changes.push(change.path.clone()) }
+    let branch = view.branch ?? ""
+    if branch.len > 255 || branch.contains("\n") || branch.contains("\r") { branch = "" }
+    std.json.encode(Workspace {
+        version: 1, project: std.path.file_name(root) ?? "", machines: names, details,
+        branch: if view.detached { "Detached HEAD" } else { branch },
+        changes, manualFlake: plan.manual_flake is .Some { .. }, reason: view.readOnlyReason ?? "",
+    })
 }
 
 priv fn session(path: str) -> str needs { std.sys.Random, std.sys.Fs } fails { std.os.Errno, std.sys.IoError, Invalid } {

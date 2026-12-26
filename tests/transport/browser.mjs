@@ -35,7 +35,15 @@ const preview = await fetch(origin + "/api/preview", { method: "POST", headers: 
 assert.equal((await preview.json()).fields[0].path, "time.timeZone");
 assert.equal(answer.status, 200);
 assert.equal(answer.headers.get("Cache-Control"), "no-store");
-assert.deepEqual(await answer.json(), { version: 1, project: "project", machines: ["homelab"] });
+const snapshot = await answer.json();
+assert.deepEqual(snapshot, {
+  version: 1, project: "project", machines: ["homelab"], branch: "",
+  details: [{ name: "homelab", system: "x86_64-linux", people: 0, services: "None",
+    route: "", exposure: "", generated: "machines/homelab/generated.nix",
+    local: "machines/homelab/local.nix", managed: false }],
+  changes: ["machines/homelab/generated.nix", "machines/homelab/local.nix", "flake.nix", ".haenix/ownership.json"],
+  manualFlake: false, reason: "Input preview only. No ownership manifest or flake.",
+});
 
 const { chromium } = await import(driver);
 const browser = await chromium.launch({ executablePath });

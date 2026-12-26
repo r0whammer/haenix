@@ -15,8 +15,9 @@ outside the project and Nix store. The launcher owns cleanup. Omit the port
 or pass zero to let the kernel choose one. Explicit ports start at 1024.
 
 Startup reads up to 1 MiB of regular, non-symlink `haenix.json`, uses
-`haenix.project.list_machines` for managed projects and read-only input previews and freezes the project basename and up to 256 machine
-names. The asset allowlist is `index.html` at `/`, `app.css`, `host.js`,
+`haenix.project.open` and `haenix.project.preview` for managed projects and
+input previews, and freezes the project basename and up to 256 machine
+names with their display metadata. The asset allowlist is `index.html` at `/`, `app.css`, `host.js`,
 `app.wasm` and `mark.svg`, each at most 8 MiB. The request handler has only
 network and clock capabilities. It cannot reopen a project, evaluate Nix,
 write files, start processes or activate a configuration.
@@ -34,11 +35,20 @@ are public on loopback. Machine discovery uses a bodyless
 `POST /api/machines` with the corresponding exact HTTP Origin and
 `Authorization: Bearer <session-key>`. POST makes the browser supply Origin
 even for this read. The server compares the credential with Blood's
-constant-time equality function. An example response follows.
+constant-time equality function. The original v1 fields remain available.
 
 ```json
 {"version":1,"project":"lab","machines":["homelab"]}
 ```
+
+The hub also receives the branch label (empty when unavailable), read-only
+reason, proposed file paths in `changes`, a `manualFlake` flag and a `details`
+array aligned by machine name. Each entry contains architecture, service
+summary, proposed route and exposure, user count, managed status and relative
+module paths. The response excludes file contents, plan approvals, storage,
+user identities, credential references and arbitrary option text. Treat the
+project, branch and route names as private session data. Startup fails if
+the native preview fails. No target state or approved workflow is inferred.
 
 The adapter accepts one HTTP/1.1 request per connection with at most 8192
 header bytes. It rejects duplicate authority, origin, authorization or length
