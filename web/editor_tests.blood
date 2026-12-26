@@ -1,5 +1,17 @@
 namespace hub
 
+test "scalar drafts warn before loss, track free input and freeze on drift" {
+    assert editor_guard(0, 0) == 1
+    assert editor_guard(2, 0) == 0
+    assert editor_guard(2, 1) == 1
+    assert editor_text(1) == 1
+    assert editor_text(0) == 2
+    let stale = editor_review(3, 4, 2, 0, 0)
+    assert stale == 5
+    assert editor_review(stale, 2, 2, 1, 1) == 5
+    assert editor_review(stale, 1, 2, 0, 0) == 5
+}
+
 test "editor preserves unsupported values and limits choice indices" {
     assert editor_field(0, 0, 0) == 0
     assert editor_field(2, 2, 1) == 0

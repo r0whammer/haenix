@@ -1,6 +1,6 @@
 # One draft per workspace
 
-[haenix.draft](../src/draft.blood) implements the [GUI decision](decisions/0003-gui-direction.md)
+[haenix.draft](../web/draft.blood) implements the [GUI decision](decisions/0003-gui-direction.md)
 without host capabilities. Keep one State for the lifetime of the workspace.
 Treat its fields as read-only outside the transition functions. A page is a
 location, never evidence that a check passed.
@@ -61,6 +61,15 @@ serial with the service. Never route old session replies into a new workspace.
 Handles are references to immutable records, never credentials. The native
 service must enforce [operation policy](architecture.md#proposed-operation-policy),
 including permissions, fresh target-specific approval, preconditions and exact
-plan, snapshot and build identity. No service, persistence, browser ABI or
-activation is implemented here. [Blood tests](../src/draft_tests.blood) use
-synthetic records and run with `nix develop -c bash tests/check.sh`.
+plan, snapshot and build identity. [Blood tests](../web/draft_tests.blood) use
+synthetic records and run with `nix develop -c bash tests/editor.sh`.
+
+## Browser boundary
+
+The [scalar Wasm exports](../web/editor.blood) share the unsaved-work
+guard and review transitions with the typed model. The browser holds the
+actual strings, sparse path map and abort handles per machine within one
+authenticated project. The [editor events](editor.md) share the selected
+draft with other views. They carry no authority. The full task, verification
+and resume transitions remain Blood APIs for service adapters. A preview
+response cannot advance those operations.

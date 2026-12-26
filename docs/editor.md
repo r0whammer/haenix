@@ -2,8 +2,9 @@
 
 Open a machine’s settings. Use Space on a Git checkbox or the arrow keys
 on an exposure menu. Each control edits just its own path, such as
-`users.alice.programs.git` or `services.media.exposure`. Time zone and
-unsupported values are read-only. The saved value, default and effective
+`users.alice.programs.git` or `services.media.exposure`. Disabling a service
+restores its subordinate controls and drops those edits. Unsupported
+values are read-only. The saved value, default and effective
 value describe the loaded snapshot. Unknown defaults and unevaluated
 settings are labelled explicitly. **View Nix** shows supplied source as
 plain text. Press Escape in the inspector to return to its button.
@@ -14,8 +15,10 @@ diagnostics separately. A preview alone says nothing about validation,
 a running system or approval to write. **Cancel review** aborts the
 browser request and keeps the draft. It makes no claim about server task
 termination. Editing invalidates the preview. **Discard draft** restores
-the machine’s saved controls. Navigation retains drafts by machine in
-memory until disconnect or reload. This editor has no write operation.
+the machine’s saved controls after confirmation. Navigation retains drafts
+by machine in memory. Disconnect asks before discarding pending work across
+machines. The browser may show its own warning on reload or close. Forced
+session termination clears all panels. This editor has no write operation.
 
 ## Integration
 
@@ -25,13 +28,28 @@ host supplies the `hub` Wasm exports, a hidden section with id `editor`
 and an authenticated `editorRequest(machine, changes, signal)` adapter.
 Dispatch `haenix-edit` on window with `detail.machine` and `detail.section`.
 Dispatch `haenix-disconnect` when leaving the session to forget all panels.
+Each session serves one project. Disconnect before changing projects.
+
+* Dispatch `haenix-select` with `{machine}` when the hub selects a machine.
+  The editor emits `haenix-draft` on window for the selection and subsequent
+  transitions with `detail` of `{machine, count, changes, digest}`. Changes is
+  a plain object of string values. The digest is null until explicit review.
+* Dispatch `haenix-invalidate` with `{machine}` on file, pin or target drift.
+  Omit the machine for project-wide drift. This aborts previews and freezes
+  dirty controls until a confirmed reload. Clean panels reload immediately.
+* Dispatch `haenix-saved` with `{machine, digest}` on confirmed save using
+  the original preview digest. A matching review reloads the saved baseline.
+  A different current draft stays visible and requires a guarded reload.
 
 The adapter receives an empty object on load and a sparse map of path to
 string on review. It returns fields, a string diff, a nullable digest and
 a list of diagnostic strings. Each field supplies a path, label, saved
 string, ordered string choices and nullable defaultValue, effective and
 source strings. The pair `["false", "true"]` denotes a checkbox. Empty
-choices and unrecognized saved values are inspect-only. The native service
+choices and unrecognized saved values are inspect-only unless the service
+explicitly supplies `kind: "text"` for a single-line input. A supplied
+`systemInspector` can render the time zone inspector from `data.inspector`.
+Its live preview cannot set the reviewed digest. The native service
 owns path authorization, input validation, preservation of untouched source,
 redaction and generation of the exact diff and digest.
 

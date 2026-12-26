@@ -2,6 +2,17 @@
 ;(() => {
   const root = document.getElementById("editor");
   const panels = new Map();
+  let selected;
+  function confirmLoss(count, destination) {
+    return hub.editor_guard(count, 0) || hub.editor_guard(count,
+      Number(window.confirm("Discard " + count + " unsaved change(s) " + destination + "?")));
+  }
+
+  function publish(machine, changes = new Map(), digest = null) {
+    if (machine !== selected) return;
+    const detail = { machine, count: changes.size, changes: Object.fromEntries(changes), digest };
+    window.dispatchEvent(new CustomEvent("haenix-draft", { detail }));
+  }
   const node = (tag, text) => {
     const element = document.createElement(tag);
     if (text !== undefined) element.textContent = text;
@@ -26,7 +37,8 @@
     const result = node("div");
     const fields = new Map();
     const changes = new Map();
-    let state = 0, request, section;
+    let state = 0, request, section, baseline, updateInspector, digest = null;
+    const count = node("small");
     const review = button("Review changes", preview);
     const cancel = button("Cancel review", () => {
       invalidate();
@@ -34,16 +46,14 @@
       review.focus();
     });
     const discard = button("Discard draft", () => {
-      for (const { control, saved, kind } of fields.values()) {
-        if (kind === 1) control.checked = Boolean(saved);
-        if (kind === 2) control.selectedIndex = saved;
-        control.removeAttribute("data-pending");
-      }
-      changes.clear();
+      if (!confirmLoss(changes.size, "for " + machine)) return;
+      if (state === 5) return reload();
+      for (const path of fields.keys()) restore(path);
+      syncServices();
       invalidate();
       title.focus();
     });
-    actions.append(review, cancel, discard);
+    actions.append(count, review, cancel, discard);
     actions.hidden = true;
     panel.append(title, notice, list, actions, result);
 
@@ -51,14 +61,19 @@
       const returnFocus = document.activeElement === cancel;
       state = hub.editor_review(state, event, changes.size,
         Number(Boolean(response?.diff?.trim())), Number(Boolean(response?.digest?.trim())));
-      review.disabled = state === 0 || state === 2;
+      digest = state === 3 ? response.digest : null;
+      count.textContent = changes.size + " pending";
+      review.disabled = state === 0 || state === 2 || state === 5;
       cancel.hidden = state !== 2;
       discard.disabled = state === 0;
       notice.textContent = [
         "No pending changes.", "Pending changes · " + changes.size,
         "Preparing source diff…", "Review ready. No files written.",
-        "Review unavailable. Check diagnostics or retry."
+        "Review unavailable. Check diagnostics or retry.",
+        "Snapshot changed. Reload settings before reviewing again."
       ][state];
+      discard.textContent = state === 5 ? "Reload settings" : "Discard draft";
+      publish(machine, changes, digest);
       if (returnFocus && !review.disabled) review.focus();
     }
 
@@ -66,6 +81,28 @@
       request?.abort();
       result.replaceChildren();
       transition(0);
+      updateInspector?.(changes.size ? {} : baseline, changes.size > 0);
+    }
+
+    function restore(path) {
+      const { control, saved, kind, value } = fields.get(path);
+      if (kind === 1) control.checked = Boolean(saved);
+      if (kind === 2) control.selectedIndex = saved;
+      if (kind === 3) control.value = value;
+      control.removeAttribute("data-pending");
+      changes.delete(path);
+    }
+
+    function syncServices() {
+      for (const [path, { control, kind }] of fields) {
+        if (kind !== 1 || !/^services\.[^.]+\.enable$/.test(path)) continue;
+        const prefix = path.slice(0, -"enable".length);
+        for (const [key, field] of fields) {
+          if (key === path || !key.startsWith(prefix) || !field.kind) continue;
+          field.control.disabled = !control.checked;
+          if (!control.checked) restore(key);
+        }
+      }
     }
 
     function diagnostics(data, container) {
@@ -74,15 +111,31 @@
       }
     }
 
+    async function inspectDraft() {
+      const current = request = new AbortController();
+      updateInspector(null, true);
+      try {
+        const data = await editorRequest(machine, Object.fromEntries(changes), current.signal);
+        if (!current.signal.aborted) updateInspector(data, true);
+      } catch {
+        if (current.signal.aborted) return;
+        updateInspector({}, true);
+        notice.textContent = "Inspector preview unavailable. Draft kept.";
+      }
+    }
+
     async function preview() {
+      request?.abort();
       const current = request = new AbortController();
       result.replaceChildren();
       transition(1);
+      updateInspector?.(null, true);
       cancel.focus();
       try {
         const data = await editorRequest(machine, Object.fromEntries(changes), current.signal);
         if (current.signal.aborted) return;
         transition(2, data);
+        updateInspector?.(data, true);
         diagnostics(data, result);
         if (state === 3) {
           result.append(node("h3", "Source diff"), node("pre", data.diff),
@@ -91,14 +144,15 @@
       } catch {
         if (current.signal.aborted) return;
         transition(3);
+        updateInspector?.({}, true);
         result.replaceChildren(node("p", "Couldn’t read the preview. Your draft is still here."));
       }
     }
 
     function addField(field, index) {
-      const { path, label, choices, saved: value, defaultValue, effective, source } = field;
+      const { path, label, choices = [], saved: value, defaultValue, effective, source } = field;
       const saved = choices.indexOf(value);
-      const kind = hub.editor_field(choices.length, saved,
+      const kind = field.kind === "text" ? 3 : hub.editor_field(choices.length, saved,
         Number(choices[0] === "false" && choices[1] === "true"));
       const row = node("div");
       row.className = "edit-row";
@@ -108,31 +162,40 @@
         (defaultValue ?? "Unknown") + "   /   Effective · " + (effective ?? "Not evaluated"));
       details.id = "edit-values-" + index;
       main.append(name, node("code", path), details);
-      const control = node(kind === 1 ? "input" : kind === 2 ? "select" : "span");
+      const control = node(kind === 2 ? "select" : kind ? "input" : "span");
       if (kind === 1) {
         control.type = "checkbox";
         control.checked = Boolean(saved);
       } else if (kind === 2) {
         for (const choice of choices) control.add(new Option(choice, choice));
         control.selectedIndex = saved;
+      } else if (kind === 3) {
+        control.type = "text";
+        control.value = value;
+        control.autocomplete = "off";
       } else {
         control.textContent = "Read only";
       }
       if (kind) {
         name.htmlFor = control.id = "edit-field-" + index;
         control.setAttribute("aria-describedby", details.id);
-        control.onchange = () => {
+        control.addEventListener(kind === 3 ? "input" : "change", () => {
           const selected = kind === 1 ? Number(control.checked) : control.selectedIndex;
-          const change = hub.editor_change(choices.length, saved, selected);
+          const change = kind === 3 ? hub.editor_text(Number(control.value === value))
+            : hub.editor_change(choices.length, saved, selected);
           control.toggleAttribute("data-pending", change === 2);
-          if (change === 2) changes.set(path, choices[selected]);
+          if (change === 2) changes.set(path, kind === 3 ? control.value : choices[selected]);
           else changes.delete(path);
+          syncServices();
           invalidate();
-        };
+          if (updateInspector && changes.has("time.timeZone")) inspectDraft();
+        });
       }
-      fields.set(path, { control, saved, kind });
+      fields.set(path, { control, saved, kind, value });
       row.append(main, control);
-      if (source !== null) {
+      if (path === "time.timeZone" && baseline.inspector && window.systemInspector) {
+        updateInspector = window.systemInspector(row, field, baseline);
+      } else if (source != null) {
         const inspector = node("pre", source);
         inspector.id = "edit-source-" + index;
         inspector.hidden = true;
@@ -158,6 +221,19 @@
       list.append(row);
     }
 
+    function reload() {
+      request?.abort();
+      changes.clear();
+      fields.clear();
+      list.replaceChildren();
+      actions.hidden = true;
+      state = 0;
+      digest = baseline = updateInspector = null;
+      publish(machine);
+      load();
+      title.focus();
+    }
+
     async function load() {
       const current = request = new AbortController();
       notice.textContent = "Loading settings…";
@@ -165,7 +241,9 @@
       try {
         const data = await editorRequest(machine, {}, current.signal);
         if (current.signal.aborted) return;
+        baseline = data;
         data.fields.forEach(addField);
+        syncServices();
         actions.hidden = !data.fields.length;
         transition(0);
         if (actions.hidden) notice.textContent = "No settings available for this machine.";
@@ -182,8 +260,8 @@
     }
 
     function focusSection() {
-      const prefix = { services: "services.", homes: "users." }[section];
-      const match = [...fields].find(([path, field]) => field.kind && path.startsWith(prefix));
+      const prefix = { services: "services.", homes: "users.", people: "users.", system: "time." }[section];
+      const match = [...fields].find(([path, field]) => field.kind && !field.control.disabled && path.startsWith(prefix));
       (match?.[1].control ?? title).focus();
     }
 
@@ -196,21 +274,60 @@
         focusSection();
       },
       close() { request?.abort(); },
+      emit() { publish(machine, changes, digest); },
+      saved(plan) {
+        if (digest && digest === plan) reload();
+        else this.stale();
+      },
+      stale() {
+        request?.abort();
+        if (!changes.size) return reload();
+        result.replaceChildren();
+        for (const field of fields.values()) field.control.disabled = true;
+        updateInspector?.({}, true);
+        transition(4);
+      },
       pending() { return changes.size; }
     };
   }
 
   window.addEventListener("haenix-edit", ({ detail: { machine, section } }) => {
+    selected = machine;
     if (!panels.has(machine)) panels.set(machine, panelFor(machine));
     panels.get(machine).open(section);
+    panels.get(machine).emit();
+  });
+  window.addEventListener("haenix-select", ({ detail: { machine } }) => {
+    selected = machine;
+    if (panels.has(machine)) panels.get(machine).emit();
+    else publish(machine);
+  });
+  window.addEventListener("haenix-invalidate", ({ detail }) => {
+    for (const [machine, panel] of panels) {
+      if (!detail?.machine || detail.machine === machine) panel.stale();
+    }
+  });
+  window.addEventListener("haenix-saved", ({ detail }) => {
+    panels.get(detail.machine)?.saved(detail.digest);
   });
   window.addEventListener("haenix-disconnect", () => {
+    selected = undefined;
     for (const panel of panels.values()) panel.close();
     panels.clear();
     root.replaceChildren();
     root.hidden = true;
   });
+  const pending = () => [...panels.values()].reduce((n, panel) => n + panel.pending(), 0);
+  document.getElementById("disconnect")?.addEventListener("click", event => {
+    if (pending() && !confirmLoss(pending(), "across all machines")) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
   window.addEventListener("beforeunload", event => {
-    if ([...panels.values()].some(panel => panel.pending())) event.preventDefault();
+    if (pending()) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
   });
 })();

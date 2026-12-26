@@ -79,11 +79,17 @@ priv fn finish(mut s: State, status: Status) {
 
 // Discard, reload and selection changes share the same unsaved-work guard.
 pub fn select(mut s: State, saved: Saved, confirmed: bool) -> Decision {
-    if pinned(s) || s.reconcile { return .Blocked }
-    if pending(s) > 0 && !confirmed { return .Unsaved }
+    let decision = guard(pending(s), pinned(s) || s.reconcile, confirmed)
+    if decision != .Accepted { return decision }
     let serial = s.serial
     s = open(saved)
     s.serial = serial
+    .Accepted
+}
+
+pub fn guard(count: u32, blocked: bool, confirmed: bool) -> Decision {
+    if blocked { return .Blocked }
+    if count > 0 && !confirmed { return .Unsaved }
     .Accepted
 }
 
@@ -164,7 +170,7 @@ priv fn begin(mut s: State, action: Action) -> Option<Request> {
     }
     s.serial += 1
     s.active = .Some(Request { scope: s.saved.scope, serial: s.serial, action })
-    s.status = .Working
+    s.status = if action == .Review { preview(s.status, .Request) } else { .Working }
     s.active
 }
 
@@ -198,6 +204,24 @@ pub enum Outcome {
     Verified { generation: u64, healthy: bool },
 }
 
+// The browser owns opaque field strings and request identities. This projection
+// of the review step never creates a task or grants write permission.
+pub enum Preview { Edit, Request, Reply { diff: bool, digest: bool }, Failed, Drift }
+
+pub fn preview(previous: Status, event: Preview) -> Status {
+    match event {
+        .Request => .Working,
+        .Reply { diff, digest } => {
+            if previous != .Working { return previous }
+            if diff && digest { return .Succeeded }
+            .Failed
+        },
+        .Failed => if previous == .Working { .Failed } else { previous },
+        .Edit => .Idle,
+        .Drift => .Cancelled,
+    }
+}
+
 // Only terminal service responses count. A local disconnect is not cancellation.
 pub fn complete(mut s: State, request: Request, task: u64, outcome: Outcome) -> bool {
     if !resume(s, request, task) { return false }
@@ -206,7 +230,9 @@ pub fn complete(mut s: State, request: Request, task: u64, outcome: Outcome) -> 
         .Failed => status = .Failed,
         .Cancelled => status = .Cancelled,
         .Reviewed { plan } => {
-            if request.action != .Review || plan == 0 { return false }
+            if request.action != .Review { return false }
+            status = preview(s.status, .Reply { diff: true, digest: plan != 0 })
+            if status != .Succeeded { return false }
             s.plan = plan
         },
         .Saved { files } => {

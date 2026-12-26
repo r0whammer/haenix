@@ -19,14 +19,38 @@ pub fn editor_change(count: u32, saved: u32, selected: u32) -> u32 {
     2
 }
 
-// 0 = clean, 1 = draft, 2 = awaiting preview, 3 = reviewed, 4 = unavailable.
+@export("editor_guard")
+pub fn editor_guard(count: u32, confirmed: u32) -> u32 {
+    if haenix.draft.guard(count, false, confirmed == 1) == .Accepted { return 1 }
+    0
+}
+
+@export("editor_text")
+pub fn editor_text(same: u32) -> u32 {
+    if same == 1 { return 1 }
+    2
+}
+
+// 0 = clean, 1 = draft, 2 = awaiting preview, 3 = reviewed, 4 = unavailable, 5 = stale.
 // Events: 0 edit/cancel, 1 request, 2 response, 3 failure. A cancelled
 // request cannot complete. Host also checks identity across repeated requests.
 @export("editor_review")
 pub fn editor_review(state: u32, event: u32, pending: u32, has_diff: u32, has_digest: u32) -> u32 {
+    if state == 5 { return 5 }
     if pending == 0 { return 0 }
-    if event == 1 { return 2 }
-    if event == 0 || state != 2 { return 1 }
-    if event == 2 && has_diff == 1 && has_digest == 1 { return 3 }
-    4
+    let previous: haenix.draft.Status = if state == 2 { .Working } else if state == 3 { .Succeeded } else { .Idle }
+    let update: haenix.draft.Preview = match event {
+        0 => .Edit,
+        1 => .Request,
+        2 => .Reply { diff: has_diff == 1, digest: has_digest == 1 },
+        4 => .Drift,
+        _ => .Failed,
+    }
+    match haenix.draft.preview(previous, update) {
+        .Idle => 1,
+        .Working => 2,
+        .Succeeded => 3,
+        .Failed => 4,
+        .Cancelled => 5,
+    }
 }
