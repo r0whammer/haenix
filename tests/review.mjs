@@ -29,6 +29,8 @@ export async function checkReview(page, binary, root, zone) {
   await review.getByText("Plan " + cli.digest, { exact: true }).waitFor();
   await click("Cancel review");
   assert.equal(await review.locator("details").count(), 0);
+  await page.locator("#refresh").click();
+  await page.locator("#status", { hasText: "Snapshot refreshed." }).waitFor();
   await click("Review files");
   await review.getByText("Plan " + cli.digest, { exact: true }).waitFor();
 }

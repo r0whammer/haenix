@@ -22,6 +22,10 @@
   };
   const settings = new Map();
   window.addEventListener("haenix-settings", ({ detail }) => settings.set(detail.machine, detail.fields));
+  window.addEventListener("haenix-invalidate", ({ detail }) => {
+    if (detail?.machine) settings.delete(detail.machine);
+    else settings.clear();
+  });
   window.addEventListener("haenix-saved", () => settings.clear());
   let request, selected, interrupted, displayed;
   function clear() {
@@ -31,10 +35,11 @@
     root.hidden = true;
   }
   window.addEventListener("haenix-disconnect", () => { clear(); settings.clear(); selected = interrupted = null; });
+  // Clear the old review before the editor synchronously republishes its draft.
   window.addEventListener("haenix-select", ({ detail }) => {
     clear();
     selected = detail.machine;
-  });
+  }, { capture: true });
 
   function file(change, diff) {
     const box = node("details", "");
