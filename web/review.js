@@ -78,6 +78,10 @@
     });
     root.hidden = false;
     root.append(notice, body, actions);
+    if (interrupted && !recovery) {
+      notice.textContent = "Return to " + interrupted.machine + " to check the previous save first.";
+      return;
+    }
     if (recovery) {
       notice.textContent = errors.pending;
       body.append(node("code", "Plan " + recovery.approval));
@@ -148,6 +152,12 @@
         result = { code: "unavailable" };
       }
       if (current.signal.aborted) return;
+      if (result.code === "stale") {
+        // Invalidation immediately publishes a new draft. A rejected save has no journal.
+        interrupted = null;
+        window.dispatchEvent(new CustomEvent("haenix-invalidate", { detail: { machine } }));
+        return;
+      }
       if (result.code !== "ok") {
         notice.textContent = errors[result.code] || errors.unavailable;
         if (interrupted?.machine === machine && ["pending", "unavailable"].includes(result.code)) {

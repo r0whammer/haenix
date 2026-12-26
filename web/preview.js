@@ -34,7 +34,5 @@ async function reviewRequest(action, machine, changes, approval, signal) {
     signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
   });
   if (!response.ok) throw new Error("Review unavailable");
-  const result = await response.json();
-  if (result.code === "stale") window.dispatchEvent(new CustomEvent("haenix-invalidate", { detail: { machine } }));
-  return result;
+  return response.json();
 }
