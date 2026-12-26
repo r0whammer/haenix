@@ -1,5 +1,20 @@
 namespace haenix.editor
 
+test "login errors are scoped and never echo rejected input" {
+    provide { std.sys.SystemFs } {
+        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let req = Request { machine: "atlas", changes: [Edit { path: "users._new.shell", value: "zsh" }] }
+        assert login_error(input, std.json.encode(req), true) is .Some("Enter a login for the new account.")
+        req.changes.push(Edit { path: "users._new.name", value: "owen" })
+        assert login_error(input, std.json.encode(req), false) is .None
+        assert login_error(input, std.json.encode(req), true) is .Some(message) && message.contains("already exists")
+        req.changes[1].value = "INVALID_MARKER"
+        assert login_error(input, std.json.encode(req), true) is .Some(error) && !error.contains("INVALID_MARKER")
+        req.changes[1].value = "evan"
+        assert login_error(input, std.json.encode(req), true) is .None
+    }
+}
+
 test "people controls validate account creation, roles and packages atomically" {
     provide { std.sys.SystemFs } {
         let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?

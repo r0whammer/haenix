@@ -18,6 +18,13 @@ reserved and duplicate logins. Existing identities and credential references
 are preserved. The form exposes no credential controls. A new account has
 no credential reference.
 
+For a rejected new login, the native preview returns HTTP 400 with a fixed
+diagnostic to an authorized administrator. The editor selects **New account**
+and focuses the login field, keeping changes for other accounts. Use up to
+32 lowercase letters, digits and internal hyphens, beginning with a letter.
+Choose a unique login on this machine. The names `root`, `nobody`, `caddy`
+and `jellyfin` are reserved.
+
 The preview describes generated declarations. Check effective group membership
 and handwritten overrides separately. Adding the first home to a machine
 requires reviewing the Home Manager module import and possibly the flake

@@ -11,6 +11,8 @@ export function preparePeople(root) {
 export async function checkPeople(page, root) {
   const saved = () => readFileSync(root + "/haenix.json", "utf8");
   const before = saved();
+  await page.getByText("No saved snapshot is ready to validate.").waitFor();
+  await page.locator("#compute").getByRole("button", { name: "Refresh checks" }).waitFor();
   await page.locator(".rail [data-edit=people]").press("Enter");
   const account = page.getByRole("combobox", { name: "Account", exact: true });
   await account.waitFor();
@@ -40,6 +42,7 @@ export async function checkPeople(page, root) {
   assert.ok(await git.isChecked());
   await page.getByRole("button", { name: "Review changes", exact: true }).press("Enter");
   await page.getByText("Review ready. No files written.").waitFor();
+  await page.getByText("Generated module digest", { exact: true }).waitFor();
   assert.match(await page.locator("#editor").innerText(), /programs.git.enable = true/);
   await page.evaluate(() => dispatchEvent(new CustomEvent("haenix-edit", {
     detail: { machine: "atlas", section: "people", path: "users.mira.programs.git" }
@@ -49,5 +52,19 @@ export async function checkPeople(page, root) {
   await page.getByRole("button", { name: "Discard draft" }).press("Enter");
   await account.press("ArrowDown");
   assert.equal(await git.isChecked(), false);
+  await account.selectOption("_new");
+  const login = page.getByLabel("New system account login");
+  const review = page.getByRole("button", { name: "Review changes", exact: true });
+  await login.fill("owen");
+  await account.selectOption("mira");
+  await review.click();
+  await page.getByText(/That login already exists/).waitFor();
+  assert.ok(await focused(login));
+  assert.equal(await login.getAttribute("aria-invalid"), "true");
+  await login.fill("evan");
+  assert.equal(await login.getAttribute("aria-invalid"), null);
+  await review.click();
+  await page.getByText("Review ready. No files written.").waitFor();
+  assert.match(await page.locator("#editor").innerText(), /users.users."evan"/);
   assert.equal(saved(), before);
 }

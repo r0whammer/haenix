@@ -1,5 +1,33 @@
 namespace haenix.editor
 
+// A rejected preview may explain a correctable login error to the account
+// administrator. Never echo arbitrary input, or return a candidate or digest.
+pub fn login_error(input: str, request: str, admin: bool) -> Option<str> {
+    if !admin || request.len > 4096 { return .None }
+    let req = try { std.json.decode<Request>(request)? } catch { _ => return .None }
+    if req.changes.len() > 32 { return .None }
+    let creating = false
+    let login = ""
+    for edit in req.changes {
+        if edit.path.starts_with("users._new.") { creating = true }
+        if edit.path == "users._new.name" { login = edit.value.clone() }
+    }
+    if !creating { return .None }
+    let .Ok(project) = haenix.managed.decode(input) else { return .None }
+    if project.version != 2 { return .None }
+    for machine in project.machines {
+        if machine.name != req.machine { continue }
+        if login == "" { return .Some("Enter a login for the new account.") }
+        if !haenix.managed.valid_login(login) {
+            return .Some("Choose a non-reserved login of up to 32 lowercase letters, digits or internal hyphens. Start with a letter. The names root, nobody, caddy and jellyfin are reserved.")
+        }
+        for user in machine.users {
+            if user.name == login { return .Some("That login already exists on this machine. Choose another login or edit the existing account.") }
+        }
+    }
+    .None
+}
+
 // _new cannot collide with a managed login. Existing logins are stable identities.
 priv fn profile_fields(user: haenix.managed.User, mut fields: Vec<Field>, admin: bool) {
     let name = if user.name == "" { "_new" } else { user.name.clone() }

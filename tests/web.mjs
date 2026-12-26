@@ -18,7 +18,7 @@ try {
     if (attempt === 4) preparePeople(root);
     if (attempt === 3) mkdirSync(root);
     const child = spawn("bash", [tmp + "/bundle/run", root, "0", "--allow-plan",
-      ...(attempt === 3 ? ["--allow-write"] : [])]);
+      ...(attempt === 3 ? ["--allow-write"] : attempt === 4 ? ["--allow-write", "--allow-admin"] : [])]);
     const stopped = once(child, "exit");
     let log = "";
     for (const stream of [child.stdout, child.stderr]) stream.on("data", chunk => log += chunk);

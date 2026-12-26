@@ -7,6 +7,11 @@ Select a machine and review **Validate**. Confirm the target, trust setting and 
 - **Cancel** stops queued work before evaluation or between evaluation and realization. A running subprocess finishes or times out before the serialized server handles another request. Disconnecting does not cancel work. Reconnect with the same launcher and machine, then use **Refresh** to see the last stage. Retrying creates a new operation.
 - Compare the system fingerprint and closure size with the last successful build retained for this target. Added and removed counts compare those two closures. The operation feed supplies the observed recovery generation when available. A prior build record alone cannot confirm that a recovery generation exists. This workflow never switches, installs a profile or creates a GC root.
 
+**Refresh checks** rereads the saved snapshot. If a preview-only example has
+no saved snapshot, check for pending regeneration and missing flake, lock or
+machine files. Reconnecting cannot create these files. **Reconnect** retries
+the connection after a transport failure.
+
 ## Correct an equal-priority conflict
 
 In a disposable generated project with a managed UTC default, use this complete handwritten module in the selected machine's `local.nix`.

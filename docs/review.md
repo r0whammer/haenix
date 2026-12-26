@@ -16,8 +16,9 @@ value. An unsaved proposal has no evaluated result.
 
 The plan identity covers the canonical root and guarded before and after
 hashes. Compare the same [CLI or MCP draft](mcp.md) on the same snapshot.
-An ordinary project plan regenerates from saved input. The module preview
-digest identifies only the proposed generated source.
+An ordinary project plan regenerates from saved input. The **Generated module
+digest** in the editor identifies only the proposed generated source. Open
+**Review files** for the plan ID used to accept a save.
 
 **Accept and save** requires write permission. The approved changes can
 include saving and reformatting `haenix.json`, regenerating machine modules

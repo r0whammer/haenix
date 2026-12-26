@@ -66,6 +66,11 @@ priv fn credential(value: str) fails { Failure } {
     if value != "" && !haenix.render.valid_name(value) { fail .InvalidCredential }
 }
 
+pub fn valid_login(name: str) -> bool {
+    haenix.render.valid_name(name) && name.len <= 32 &&
+        name != "root" && name != "nobody" && name != "jellyfin" && name != "caddy"
+}
+
 priv fn validate(mut m: Machine) fails { Failure } {
     if !haenix.render.valid_name(m.name) { fail .InvalidName }
     if m.system != "x86_64-linux" || m.hardware != "evaluation-tmpfs" { fail .UnsupportedTarget }
@@ -84,8 +89,7 @@ priv fn validate(mut m: Machine) fails { Failure } {
         m.users[i].programs.sort_by(|a: str, b: str| -> Ordering { a.cmp(b) })
         let u = m.users[i]
         if i > 0 && u.name == m.users[i - 1].name { fail .DuplicateIdentity }
-        if !haenix.render.valid_name(u.name) || u.name.len > 32 ||
-            u.name == "root" || u.name == "nobody" || u.name == "jellyfin" || u.name == "caddy" ||
+        if !valid_login(u.name) ||
             (u.role != "admin" && u.role != "member") ||
             (u.shell != "bash" && u.shell != "zsh") { fail .InvalidUser }
         credential(u.credentialRef)?

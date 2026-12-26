@@ -234,6 +234,9 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
             if action.starts_with("{") {
                 if !current(state) { return respond(fd, "409 Conflict", "text/plain", b"Stale")? }
                 let .Some(draft) = haenix.editor.prepare(state.input, action, state.scope.admin) else {
+                    if haenix.editor.login_error(state.input, action, state.scope.admin) is .Some(message) {
+                        return respond(fd, "400 Bad Request", "application/json", std.json.encode(message))?
+                    }
                     return respond(fd, "400 Bad Request", "text/plain", b"Invalid preview")?
                 }
                 let result = if state.scope.trusted {

@@ -13,6 +13,9 @@ async function editorRequest(machine, changes, signal) {
   if (response.status === 409 && edits.length) {
     window.dispatchEvent(new CustomEvent("haenix-invalidate", { detail: { machine } }));
   }
+  if (response.status === 400 && edits.length && response.headers.get("content-type") === "application/json") {
+    return { loginError: await response.json(), diagnostics: [], digest: null, diff: "" };
+  }
   if (!response.ok) throw new Error("Preview unavailable. Check the selection and reconnect.");
   const data = await response.json();
   if (!signal.aborted && !edits.length && Array.isArray(data.fields)) {

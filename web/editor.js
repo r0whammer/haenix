@@ -39,6 +39,9 @@
     const changes = new Map();
     const profiles = new Map();
     const account = node("select");
+    const loginError = node("small", "");
+    loginError.id = "edit-login-error";
+    loginError.hidden = true;
     account.setAttribute("aria-label", "Account");
     let login, targetPath;
     account.onchange = () => {
@@ -117,6 +120,8 @@
       if (kind === 2) control.selectedIndex = saved;
       if (kind === 3) control.value = value;
       control.removeAttribute("data-pending");
+      control.removeAttribute("aria-invalid");
+      if (path === "users._new.name") loginError.hidden = true;
       changes.delete(path);
     }
 
@@ -163,6 +168,17 @@
         if (current.signal.aborted) return;
         transition(2, data);
         updateInspector?.(data, true);
+        if (data.loginError && profiles.has("_new")) {
+          account.value = "_new";
+          account.onchange();
+          const field = fields.get("users._new.name").control;
+          field.setAttribute("aria-invalid", "true");
+          loginError.textContent = data.loginError;
+          loginError.hidden = false;
+          notice.textContent = "Check the new account login. Draft kept.";
+          field.focus();
+          return;
+        }
         diagnostics(data, result);
         if (state === 3) {
           for (const [path, value] of changes) {
@@ -174,7 +190,7 @@
             }
           }
           result.append(node("h3", "Source diff"), node("pre", data.diff),
-            node("small", "Plan digest"), node("code", data.digest));
+            node("small", "Generated module digest"), node("code", data.digest));
         }
       } catch {
         if (current.signal.aborted) return;
@@ -214,7 +230,14 @@
       if (kind) {
         name.htmlFor = control.id = "edit-field-" + index;
         control.setAttribute("aria-describedby", details.id);
+        if (path === "users._new.name") {
+          loginError.hidden = true;
+          main.append(loginError);
+          control.setAttribute("aria-describedby", details.id + " " + loginError.id);
+        }
         control.addEventListener(kind === 3 ? "input" : "change", () => {
+          control.removeAttribute("aria-invalid");
+          if (path === "users._new.name") loginError.hidden = true;
           const selected = kind === 1 ? Number(control.checked) : control.selectedIndex;
           const change = kind === 3 ? hub.editor_text(Number(control.value === value))
             : hub.editor_change(choices.length, saved, selected);
