@@ -1,0 +1,45 @@
+namespace haenix
+
+// The only executor is installed by the disposable test node.
+priv fn step(name: str) -> u64 needs { std.sys.Process } {
+    let cmd = std.sys.command("/etc/haenix-lab-step")
+    std.sys.arg(mut cmd, name)
+    cmd.timeout_ns = 600000000000
+    let result = try { std.sys.run_bytes(cmd, 4096)? } catch { _ => return 0 }
+    if result.timed_out || result.truncated { return 0 }
+    let .Code { code } = result.status else { return 0 }
+    if code != 0 { return 0 }
+    try { std.json.decode_bytes<u64>(result.stdout.view_of())? } catch { _ => 0 }
+}
+
+priv fn valid(permit: haenix.activation.Permit) -> bool needs { std.sys.Process } {
+    let now = step("clock")
+    if now == 0 { return false }
+    try { haenix.activation.verify(permit.build, permit, now)?; true } catch { _ => false }
+}
+
+priv fn activate(permit: haenix.activation.Permit, fault: str) -> str
+    needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    if !valid(permit) { return "refused" }
+    let before = step("identity")
+    if before == 0 { return "identity-failed" }
+    std.sys.Stdio.write_out("identity-ok generation=$before\n")?
+    let transfer = if fault == "transfer" { "broken-copy" } else { "copy" }
+    if step(transfer) == 0 { return "transfer-failed" }
+    std.sys.Stdio.write_out("transfer-ok\n")?
+    if !valid(permit) || step("identity") != before { return "refused" }
+    let after = step("profile")
+    if after == 0 { return "profile-unknown" }
+    std.sys.Stdio.write_out("profile-ok generation=$after\n")?
+    let action = if fault == "interrupt" { "interrupt" } else { "switch" }
+    if step(action) == 0 { return "switch-unknown" }
+    "switch-ok"
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env }
+    fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let permit = std.json.decode<haenix.activation.Permit>(std.sys.Fs.read_text("/etc/haenix-permit")?)?
+    let result = activate(permit, std.sys.Env.arg(0) ?? "")?
+    std.sys.Stdio.write_out("$result\n")?
+    if result != "switch-ok" { std.sys.Process.exit(1) }
+}
