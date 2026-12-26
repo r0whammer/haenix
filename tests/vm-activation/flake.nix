@@ -7,7 +7,15 @@
         (nixpkgs + "/nixos/modules/virtualisation/qemu-vm.nix")
         (nixpkgs + "/nixos/lib/testing/nixos-test-base.nix")
         ./hardware.nix
-        {
+        ({ pkgs, ... }: {
+          # The test driver boots the kernel directly. Never install GRUB.
+          boot.loader.external = {
+            enable = true;
+            installHook = "${pkgs.coreutils}/bin/true";
+          };
+          # No guest evaluation. Avoid copying the entire Nixpkgs source tree.
+          nixpkgs.flake.setNixPath = false;
+          nixpkgs.flake.setFlakeRegistry = false;
           system.stateVersion = "25.11";
           networking.hostName = "lab";
           networking.useDHCP = false;
@@ -17,7 +25,7 @@
           virtualisation.writableStore = true;
           system.switch.enable = true;
           environment.etc."haenix-generation".text = "approved";
-        }
+        })
       ];
     };
   };

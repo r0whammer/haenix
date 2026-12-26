@@ -24,7 +24,7 @@ case "$1" in
     nix copy --offline --from file:///run/missing-cache /nix/store/00000000000000000000000000000000-missing >&2 ;;
   copy)
     if [[ $route == ssh ]]; then
-      nix copy --offline --to ssh://root@192.168.1.2 "$output" >&2
+      nix copy --quiet --offline --to ssh://root@192.168.1.2 "$output" >&2
     fi
     run "nix-store -qR $output >/dev/null"
     echo 1 ;;
@@ -33,7 +33,7 @@ case "$1" in
     generation ;;
   interrupt) run 'kill -TERM $$' ;;
   switch)
-    run "$output/bin/switch-to-configuration switch >&2"
+    run "$output/bin/switch-to-configuration switch >/dev/null 2>&1; status=\$?; echo \$status >/run/haenix-switch-status; exit \$status"
     echo 1 ;;
   *) exit 2 ;;
 esac
