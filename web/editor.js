@@ -37,6 +37,33 @@
     const result = node("div");
     const fields = new Map();
     const changes = new Map();
+    const profiles = new Map();
+    const account = node("select");
+    account.setAttribute("aria-label", "Account");
+    let login, targetPath;
+    account.onchange = () => {
+      login = account.value;
+      for (const [key, profile] of profiles) profile.hidden = key !== login;
+    };
+
+    function profileFor(key) {
+      if (!profiles.size) {
+        const header = node("div");
+        header.className = "people-heading";
+        header.append(node("h3", "People & homes"), account);
+        list.append(header, node("p", "Role and groups affect the system account. The shell also configures Home Manager. Removing a home program leaves personal data in place."),
+          node("p", "Effective values include handwritten settings in the saved project. Review covers all edited accounts."));
+      }
+      if (!profiles.has(key)) {
+        const profile = node("section");
+        const name = key === "_new" ? "New account" : key;
+        profile.setAttribute("aria-label", name);
+        profiles.set(key, profile);
+        account.add(new Option(name, key));
+        list.append(profile);
+      }
+      return profiles.get(key);
+    }
     let state = 0, request, section, baseline, updateInspector, digest = null;
     const count = node("small");
     const review = button("Review changes", preview);
@@ -138,6 +165,14 @@
         updateInspector?.(data, true);
         diagnostics(data, result);
         if (state === 3) {
+          for (const [path, value] of changes) {
+            if (path.startsWith("users.") && path.endsWith(".role")) {
+              const key = path.split(".")[1];
+              result.append(node("p", (key === "_new" ? changes.get("users._new.name") : key) +
+                (value === "admin" ? " · Grant administrator privileges through wheel." :
+                  " · Remove the managed wheel grant. Other grants may remain.")));
+            }
+          }
           result.append(node("h3", "Source diff"), node("pre", data.diff),
             node("small", "Plan digest"), node("code", data.digest));
         }
@@ -218,7 +253,8 @@
         };
         row.append(toggle, inspector);
       }
-      list.append(row);
+      const container = path.startsWith("users.") ? profileFor(path.split(".")[1]) : list;
+      container.append(row);
     }
 
     function reload() {
@@ -242,7 +278,14 @@
         const data = await editorRequest(machine, {}, current.signal);
         if (current.signal.aborted) return;
         baseline = data;
+        profiles.clear();
+        account.replaceChildren();
         data.fields.forEach(addField);
+        if (profiles.size) {
+          account.hidden = profiles.size === 1 && !profiles.has("_new");
+          if (profiles.has(login)) account.value = login;
+          account.onchange();
+        }
         syncServices();
         actions.hidden = !data.fields.length;
         transition(0);
@@ -261,14 +304,24 @@
 
     function focusSection() {
       const prefix = { services: "services.", homes: "users.", people: "users.", system: "time." }[section];
+      if (prefix === "users." && profiles.size) {
+        const target = fields.get(targetPath);
+        if (target && targetPath.startsWith(prefix)) {
+          account.value = targetPath.split(".")[1];
+          account.onchange();
+          if (target.kind && !target.control.disabled) return target.control.focus();
+        }
+        if (!account.hidden) return account.focus();
+      }
       const match = [...fields].find(([path, field]) => field.kind && !field.control.disabled && path.startsWith(prefix));
       (match?.[1].control ?? title).focus();
     }
 
     load();
     return {
-      open(destination) {
+      open(destination, path) {
         section = destination;
+        targetPath = path;
         root.replaceChildren(panel);
         root.hidden = false;
         focusSection();
@@ -291,10 +344,10 @@
     };
   }
 
-  window.addEventListener("haenix-edit", ({ detail: { machine, section } }) => {
+  window.addEventListener("haenix-edit", ({ detail: { machine, section, path } }) => {
     selected = machine;
     if (!panels.has(machine)) panels.set(machine, panelFor(machine));
-    panels.get(machine).open(section);
+    panels.get(machine).open(section, path);
     panels.get(machine).emit();
   });
   window.addEventListener("haenix-select", ({ detail: { machine } }) => {

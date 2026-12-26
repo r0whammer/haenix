@@ -2,7 +2,7 @@ namespace haenix.editor
 
 @derive(std.Json)
 priv struct Account {
-    wheel: bool, shell: str, git: bool, neovim: bool, direnv: bool, htop: bool,
+    wheel: bool, groups: str, shell: str, pager: str, git: bool, neovim: bool, direnv: bool, htop: bool,
 }
 
 @derive(std.Json)
@@ -33,8 +33,14 @@ priv fn saved_projection(machine: haenix.managed.Machine) -> Option<str> {
     for user in machine.users {
         if !haenix.render.valid_name(user.name) || user.name.len > 32 { return .None }
         let login = user.name
-        expr.push("(let u = c.users.users.\"$login\"; h = c.home-manager.users.\"$login\"; in { ")
-        expr.push("wheel = builtins.elem \"wheel\" u.extraGroups || builtins.elem \"$login\" c.users.groups.wheel.members; ")
+        expr.push("(let u = c.users.users.\"$login\"; h = c.home-manager.users.\"$login\"; lib = m.pkgs.lib; ")
+        expr.push("direct = lib.filterAttrs (_: g: builtins.elem \"$login\" g.members) c.users.groups; ")
+        expr.push("groups = lib.unique ([ u.group ] ++ u.extraGroups ++ builtins.attrNames direct); ")
+        expr.push("safe = g: if builtins.match \"[a-zA-Z_][a-zA-Z0-9_-]{0,31}\" g != null then g else \"(other)\"; ")
+        expr.push("pager = h.home.sessionVariables.PAGER or null; in { ")
+        expr.push("wheel = builtins.elem \"wheel\" groups; ")
+        expr.push("groups = builtins.concatStringsSep \", \" (map safe (lib.take 32 groups)) + (if builtins.length groups > 32 then \", …\" else \"\" ); ")
+        expr.push("pager = if pager == \"less\" then \"less\" else if pager == \"cat\" then \"cat\" else \"other or unset\"; ")
         expr.push("shell = if u.shell == m.pkgs.bash then \"bash\" else if u.shell == m.pkgs.zsh then \"zsh\" else \"other\"; ")
         expr.push("git = h.programs.git.enable; neovim = h.programs.neovim.enable; direnv = h.programs.direnv.enable; ")
         expr.push("htop = builtins.any (p: m.pkgs.lib.getName p == \"htop\") h.home.packages; }) ")
@@ -79,14 +85,26 @@ priv fn attach_values(mut report: Preview, machine: haenix.managed.Machine, valu
             let u = values.accounts[j]
             if path == "$prefix.role" {
                 report.fields[i].effective = .Some(if u.wheel { "admin (wheel)" } else { "member (no wheel)" })
+                if u.wheel != (machine.users[j].role == "admin") {
+                    report.fields[i].label.push(" · Differs from managed role")
+                }
+            } else if path == "$prefix.groups" {
+                report.fields[i].effective = .Some(u.groups.clone())
+            } else if path == "$prefix.pager" {
+                report.fields[i].effective = .Some(u.pager.clone())
+                if u.pager != "less" { report.fields[i].label.push(" · Shared default overridden") }
             } else if path == "$prefix.shell" {
                 report.fields[i].effective = .Some(u.shell.clone())
+                if u.shell != machine.users[j].shell { report.fields[i].label.push(" · Differs from managed shell") }
             } else if path.starts_with("$prefix.programs.") {
                 let enabled = if path == "$prefix.programs.git" { u.git }
                     else if path == "$prefix.programs.neovim" { u.neovim }
                     else if path == "$prefix.programs.direnv" { u.direnv }
                     else { u.htop }
                 report.fields[i].effective = .Some(if enabled { "true" } else { "false" })
+                if enabled != (report.fields[i].saved == "true") {
+                    report.fields[i].label.push(" · Differs from managed selection")
+                }
             }
         }
     }

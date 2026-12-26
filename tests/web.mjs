@@ -4,15 +4,17 @@ import { once } from "node:events";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
+import { preparePeople, checkPeople } from "./web-people.mjs";
 
 const [, , driver, executablePath, tmp] = process.argv;
 const { chromium } = await import(driver);
 const browser = await chromium.launch({ executablePath });
 let previous;
 try {
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 5; attempt++) {
     if (attempt === 2) copyFileSync("tests/fixtures/v2/haenix.json", tmp + "/Café/haenix.json");
-    const root = tmp + (attempt === 3 ? "/new" : "/Café");
+    const root = tmp + (attempt === 4 ? "/people" : attempt === 3 ? "/new" : "/Café");
+    if (attempt === 4) preparePeople(root);
     if (attempt === 3) mkdirSync(root);
     const child = spawn("bash", [tmp + "/bundle/run", root, "0", "--allow-plan",
       ...(attempt === 3 ? ["--allow-write"] : [])]);
@@ -30,7 +32,7 @@ try {
       assert.equal(statSync(path).mode & 0o777, 0o600);
       const key = readFileSync(path, "utf8");
       assert.ok(/^[0-9a-f]{64}$/.test(key) && !log.includes(key));
-      const page = await browser.newPage({ viewport: { width: [1200, 360, 960, 1200][attempt], height: 800 } });
+      const page = await browser.newPage({ viewport: { width: [1200, 360, 960, 1200, 1200][attempt], height: 800 } });
       page.setDefaultTimeout(6000);
       const requests = [];
       page.on("request", req => requests.push(req.url()));
@@ -51,6 +53,11 @@ try {
       const response = page.waitForResponse(res => res.url() === origin + "api/machines");
       await connect(key);
       const payload = await (await response).text();
+      if (attempt === 4) {
+        await checkPeople(page, root);
+        await page.close();
+        continue;
+      }
       if (attempt === 3) {
         const click = name => page.getByRole("button", { name, exact: true }).click();
         await click("New project");
@@ -117,6 +124,7 @@ try {
           await page.locator(selector).click();
           assert.deepEqual(await page.evaluate(() => window.selectionEvent), { machine: "homelab", section });
           if (section === "people") {
+            await page.getByRole("combobox", { name: "Account", exact: true }).selectOption("bob");
             await page.locator("#editor .edit-row").filter({ hasText: "users.bob.programs.git" }).locator("input").check();
             await page.getByRole("button", { name: "Review changes", exact: true }).click();
             await page.getByText("Review ready. No files written.").waitFor();

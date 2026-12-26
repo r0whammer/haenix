@@ -13,6 +13,7 @@ test "trusted editor evaluation projects saved settings and keeps the draft" {
         haenix.project.create_project(root, input, .Create, plan.approval)?
         let path = "$root/machines/homelab/local.nix"
         let local = "{ time.timeZone = \"Europe/London\"; networking.firewall.allowedTCPPorts = [ 443 ]; home-manager.users.bob.programs.git.enable = true; }"
+        local = std.text.replace(local, "}", "users.groups.audio.members = [ \"bob\" ]; users.users.bob.extraGroups = [ \"video\" ]; home-manager.users.alice.home.sessionVariables.PAGER = \"cat\"; home-manager.users.bob.home.sessionVariables.PAGER = \"HAENIX_TEST_MARKER\"; }")
         std.sys.write_text(path, local)?
         let req = Request { machine: "homelab", changes: [Edit { path: "users.alice.programs.git", value: "false" }] }
         let .Some(json) = preview(input, std.json.encode(req)) else { assert false; return }
@@ -25,6 +26,21 @@ test "trusted editor evaluation projects saved settings and keeps the draft" {
         assert report.fields[0].effective is .Some("Europe/London")
         let checked: u64 = 0
         for field in report.fields {
+            if field.path == "users.bob.groups" {
+                let .Some(groups) = field.effective else { assert false; return }
+                assert groups.contains("users") && groups.contains("audio") && groups.contains("video")
+                checked = checked + 1
+            }
+            if field.path == "users.alice.pager" {
+                assert field.defaultValue is .Some("less") && field.effective is .Some("cat")
+                assert field.label.contains("overridden")
+                checked = checked + 1
+            }
+            if field.path == "users.bob.pager" {
+                assert field.effective is .Some("other or unset")
+                checked = checked + 1
+            }
+            if field.path == "users.bob.programs.git" { assert field.label.contains("Differs") }
             if field.path == "users.alice.role" { assert field.effective is .Some("admin (wheel)"); checked = checked + 1 }
             if field.path == "users.bob.programs.htop" { assert field.effective is .Some("true"); checked = checked + 1 }
             if field.path == "users.alice.shell" { assert field.effective is .Some("zsh"); checked = checked + 1 }
@@ -38,7 +54,7 @@ test "trusted editor evaluation projects saved settings and keeps the draft" {
                 checked = checked + 1
             }
         }
-        assert checked == 6
+        assert checked == 9 && !result.contains("HAENIX_TEST_MARKER")
         assert report.diagnostics.len() == 1 && report.diagnostics[0].contains("local.nix")
         assert !result.contains("alice-login") && std.sys.Fs.read_text(path)? == local
 

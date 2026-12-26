@@ -20,7 +20,29 @@ diff and digest remain independent of these saved values.
 | Time zone | Generated managed `lib.mkDefault` | Merged time zone, including local overrides. Nix null displays as `null`. UTC, GMT and slash-separated zone names up to 128 bytes are supported. |
 | Exposure | Membership in the declared default TCP port list | Membership in the merged global TCP port list, using 443 for a route or 8096 for direct access. A disabled firewall leaves exposure unknown. |
 | Role and shell | No inferred default | Wheel membership, plus Bash, Zsh or another login shell. Other privilege grants remain outside this projection. |
+| System groups | Only the managed wheel request is saved | Primary group first, then supplementary groups from both user and group declarations |
+| Home Manager PAGER | Shared `lib.mkDefault "less"` | `less`, `cat` or “other or unset” to avoid exposing arbitrary session values |
 | Home programs | Unselected by default | Merged Git, Neovim and direnv enable flags and htop package membership |
+
+In **People & homes**, use the Account menu to switch between profiles
+with the arrow keys. Tab to a program and press Space to toggle it.
+The menu appears for multiple profiles or when account creation is available.
+Each machine retains one draft across accounts. Review includes every pending
+change and calls out wheel grants and removals. Removing a selection changes
+the generated module and leaves personal files alone.
+
+Compare saved selections with the effective values to spot settings supplied
+or overridden by other modules. The editor identifies differences, without
+attributing them to a particular file or detecting equal-value definitions.
+Group names are limited to 32 conventional identifier characters and the
+first 32 distinct memberships are displayed. Wheel detection uses the full
+list. These are Nix declarations, independent of live group databases.
+
+The [Chromium keyboard check](../tests/web-people.mjs) runs with
+`nix develop -c bash tests/web.sh`. It starts with a disposable Atlas input
+without Git for Owen, checks Mira after editing Owen and discards the draft.
+The [native profile test](../src/editor_people_tests.blood) covers generated
+Nix, reopening, a handwritten override and a conflicting definition.
 
 Exposure describes only the [managed firewall setting](services.md).
 Port ranges, interface rules, custom packet filters and actual network

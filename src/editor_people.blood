@@ -8,8 +8,17 @@ priv fn profile_fields(user: haenix.managed.User, mut fields: Vec<Field>, admin:
     if admin { roles = ["member", "admin"] }
     fields.push(Field { path: "users.$name.role", label: "$label · System role (admin grants wheel)",
         choices: roles, saved: user.role.clone() })
+    if user.name != "" {
+        fields.push(Field { path: "users.$name.groups", label: "$label · System groups (primary and supplementary)",
+            choices: [], saved: if user.role == "admin" { "wheel requested" } else { "No extra groups requested" } })
+    }
     fields.push(Field { path: "users.$name.shell", label: "$label · Login shell and Home Manager shell",
         choices: ["bash", "zsh"], saved: user.shell.clone() })
+    if user.name != "" {
+        fields.push(Field { path: "users.$name.pager", label: "$label · Home Manager · PAGER",
+            choices: [], saved: "Inherited from shared module", defaultValue: .Some("less"),
+            source: .Some("home.sessionVariables.PAGER = lib.mkDefault \"less\";") })
+    }
     for program in ["git", "neovim", "direnv", "htop"] {
         let saved = "false"
         for p in user.programs { if p == program { saved = "true" } }
