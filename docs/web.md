@@ -30,6 +30,27 @@ It does not need a CDN, the wireframes or a browser extension.
    session and remove temporary files. A forced kill may leave files in
    `/tmp`. Check the process is stopped before removing its private directory.
 
+## Machine hub
+
+The launcher selects one project. The rail and configuration rows open the
+selected machine’s editor when installed. Route nodes open Caddy or Jellyfin.
+The proposed map reflects the input, including Caddy’s loopback upstream.
+Active endpoints and generations require target data unavailable here.
+**View Nix** identifies managed or proposed files and user-owned override
+paths. It does not read out source or claim an override took effect. Escape
+closes the inspector and returns focus to its toggle.
+
+**Review changes** lists project-wide file paths from the native preview.
+A manual flake suggestion is separate from the file count. Returning to
+Overview or refreshing the same snapshot preserves an open review.
+Validation, switch and verification remain unavailable. Reconnecting starts
+again at review. Interrupted writes still require recovery outside the hub.
+
+The editor integration listens on `window` for `haenix-edit` with
+`detail.machine` and `detail.section` (system, services, people, caddy or
+jellyfin). It reveals `#editor` when handling the event and clears its
+in-memory state on `haenix-disconnect`. No session key travels in events.
+
 ## Troubleshooting
 
 - The default port is assigned by the OS. An optional final argument selects
@@ -57,5 +78,5 @@ and unsupported operations and exercise repeated Wasm events.
 The browser passes label bytes to Blood one at a time. A state belongs to one
 label and is discarded after at most 255 accepted bytes. No pointer, allocator
 or imported host function is exposed. Blood decides the response view and
-selection. The host handles fetch, event binding, JSON conversion and DOM text.
+selection, route visibility and review eligibility. The host handles fetch, event binding, JSON conversion and DOM text.
 The key stays outside Wasm and persistent browser storage.
