@@ -43,3 +43,11 @@ the generated service module into a disposable NixOS guest. An isolated
 network namespace acts as a client. It uses a temporary address mapping
 and the guest CA to check HTTPS and attempts direct access to TCP 8096.
 This checks the routed case without relying on a live DNS or target host.
+
+In a separate Ubuntu network namespace check, Jellyfin 12.4 listened on
+`0.0.0.0:8096` and Caddy 2.11.9 on `*:443`. The guest Caddyfile was used
+with automatic trust installation skipped and logs redirected to scratch
+storage. The isolated client reached HTTP before filtering. With a test
+nftables rule allowing only TCP 443 on the client link, HTTPS returned
+`Healthy` with the internal CA and direct HTTP timed out. These addresses
+describe the lab defaults. Existing Jellyfin settings can change them.

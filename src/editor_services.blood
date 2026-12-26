@@ -2,10 +2,10 @@ namespace haenix.editor
 
 priv fn network_summary(service: haenix.managed.Service, enabled: bool) -> str {
     if !enabled { return "No managed Jellyfin listener, Caddy route or added firewall port. Live state unknown." }
-    let text = "Jellyfin HTTP TCP 8096 (default, bind address unknown). "
+    let text = "Jellyfin HTTP TCP 8096 (lab default 0.0.0.0, live bind unknown). "
     let port = "8096"
     if service.route != "" {
-        text.push("Caddy HTTPS ${service.route}:443 -> 127.0.0.1:8096. Verify private DNS and client trust in Caddy's internal CA. ")
+        text.push("Caddy HTTPS ${service.route}:443 -> 127.0.0.1:8096 (lab listener *:443). Verify private DNS and client trust in Caddy's internal CA. ")
         port = "443"
     }
     if service.exposure == "lan" {
