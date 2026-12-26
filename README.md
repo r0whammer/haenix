@@ -24,6 +24,10 @@ The shell preserves the official Blood 0.0.23 executable and requires the host g
 
 Generate a small homelab configuration, explain the changes, and verify it with Nix. Start with Caddy, a self-hosted service, and two users with different programs and permissions. Keep handwritten modules separate from generated files.
 
+The [reference flake](tests/fixtures/homelab/flake.nix) is a handwritten target for the future generator. Its synthetic root filesystem is for evaluation only. Do not install or activate it.
+
+Run `bash tests/reference.sh` with Bash, Git and flake-enabled Nix. It primes the locked Nixpkgs input, clones the fixture into a temporary directory and evaluates the hostname, time zone and system derivation path offline. Removing the handwritten override in that clone changes the time zone from America/New_York to UTC. The test never builds or switches a system.
+
 ## Design
 
 - Use [Anomaly's Blood](https://github.com/anomalyco/blood) for a shared core, starting with the CLI and MCP. Explore Blood compiled to WebAssembly for the web interface, with minimal browser glue.

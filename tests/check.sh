@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
+bash tests/reference.sh
 blood check
 blood test
 blood build -o "$out/haenix"
