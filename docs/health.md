@@ -19,6 +19,6 @@ A generation switch changes system software and configuration. Files in /var/lib
 
 ## Disposable drill
 
-Run `nix develop -c bash tests/vm-health/run.sh` from a Linux checkout. The optional [VM test](../tests/vm-health/default.nix) uses the root Nixpkgs pin, a fresh guest with no test VLANs and a temporary writable store overlay. The driver can use software emulation. All profile and activation commands run through the guest backdoor. The host runs the Blood checker and builds the test driver.
+Run `nix develop -c bash tests/vm-health/run.sh` from a Linux checkout. The optional [VM test](../tests/vm-health/default.nix) uses the root Nixpkgs pin, a fresh RAM-backed guest with no test VLANs and a temporary writable store overlay. The driver can use software emulation. The guest uses no disk image and loses all state on shutdown. All profile and activation commands run through the guest backdoor. The host runs the Blood checker and builds the test driver.
 
 The guest starts with an active probe, selects an unhealthy specialisation and writes a marker after switching. A deliberately nonexistent generation simulates failed selection. A separate operator step selects the saved generation, reactivates it and checks that the marker survived. The drill uses test activation and exercises neither bootloader updates, reboot persistence, SSH nor production application data recovery.

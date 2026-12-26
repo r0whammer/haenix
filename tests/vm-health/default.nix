@@ -6,6 +6,7 @@
     nix.enable = true;
     virtualisation = {
       vlans = [ ];
+      diskImage = null;
       writableStore = true;
       memorySize = 2048;
     };
@@ -25,6 +26,7 @@
   testScript = ''
     import json
     import os
+    import select
     import subprocess
 
     profile = "/nix/var/nix/profiles/system"
@@ -51,7 +53,8 @@
 
     # Delay the driver's five-minute shell deadline on slow emulated boots.
     lab.start()
-    lab.wait_for_console_text("Reached target .*Basic System")
+    if lab.shell is None or not select.select([lab.shell], [], [], 840)[0]:
+        raise RuntimeError("guest shell unavailable")
     lab.wait_for_unit("multi-user.target")
     lab.wait_for_unit("probe.service")
     read(f"nix-env -p {profile} --set $(readlink -f /run/current-system)")
