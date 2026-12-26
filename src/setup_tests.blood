@@ -1,0 +1,84 @@
+namespace haenix.setup
+
+priv fn draft() -> Draft {
+    Draft {
+        kind: "empty", machine: "atlas", system: "x86_64-linux", hardware: "evaluation-tmpfs",
+        stateVersion: "25.11", service: "https-lan", trusted: false, approval: "",
+    }
+}
+
+test "setup cancellation, trust, scope, stale review and reopening" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let d = draft()
+        let inspect = "{\"inspect\":true}"
+        assert std.json.decode<Inspection>(request(root, inspect, false))?.kind == "empty"
+        let plan = std.json.decode<Review>(request(root, std.json.encode(d), false))?
+        assert !plan.writable && !plan.manual && plan.files.len() == 6
+        assert std.sys.Fs.list(root)?.len() == 0
+        d.approval = plan.approval.clone()
+        assert request(root, std.json.encode(d), true).contains("explicit trust")
+        d.trusted = true
+        assert request(root, std.json.encode(d), false).contains("write access")
+        d.service = "none"
+        assert request(root, std.json.encode(d), true).contains("changed")
+        assert std.sys.Fs.list(root)?.len() == 0
+        d.service = "https-lan"
+        assert request(root, std.json.encode(d), true) == "{\"saved\":true,\"machine\":\"atlas\"}"
+        assert request(root, std.json.encode(d), true).contains("Conflicting")
+        let reopened = std.json.decode<Inspection>(request(root, inspect, true))?
+        assert reopened.kind == "haenix" && reopened.machines[0] == "atlas"
+        let .Ok(project) = haenix.managed.decode(std.sys.Fs.read_text("$root/haenix.json")?) else { assert false; return }
+        let m = project.machines[0]
+        assert m.name == "atlas" && m.stateVersion == "25.11"
+        assert m.services[0].route == "media.home.arpa" && m.services[0].exposure == "lan"
+        assert haenix.project.preview(root)?.changes.len() == 0
+    }
+}
+
+test "setup static adoption preserves imports and rejects changed files" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let d = draft()
+        d.kind = "standalone"
+        d.service = "none"
+        std.sys.write_text("$root/flake.nix", "throw \"do not evaluate\"")?
+        std.sys.Fs.make_dir_all("$root/machines/atlas")?
+        let local = "$root/machines/atlas/local.nix"
+        std.sys.write_text(local, "{ imports = [ ./hardware.nix ]; }")?
+        let plan = std.json.decode<Review>(request(root, std.json.encode(d), true))?
+        assert plan.manual && plan.files.len() == 3
+        d.trusted = true
+        d.approval = plan.approval.clone()
+        std.sys.write_text("$root/flake.lock", "user lock")?
+        assert request(root, std.json.encode(d), true).contains("changed")
+        d.approval = ""
+        let next = std.json.decode<Review>(request(root, std.json.encode(d), true))?
+        d.approval = next.approval.clone()
+        assert request(root, std.json.encode(d), true).contains("\"saved\":true")
+        assert std.sys.Fs.read_text(local)? == "{ imports = [ ./hardware.nix ]; }"
+        assert std.sys.Fs.read_text("$root/flake.lock")? == "user lock"
+        assert std.sys.Fs.read_text("$root/flake.nix")? == "throw \"do not evaluate\""
+    }
+}
+
+test "setup missing machine, invalid choices and conflicting root" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let raw = std.json.encode(draft())
+        for key in ["atlas", "x86_64-linux", "evaluation-tmpfs", "25.11", "https-lan", "empty"] {
+            assert request(root, std.text.replace(raw, key, ""), true).contains("\"error\"")
+        }
+        assert request(root, std.text.replace(raw, "{", "{\"root\":\"/tmp\","), true).contains("Invalid")
+        std.sys.write_text("$root/notes", "mine")?
+        assert request(root, "{\"inspect\":true}", true).contains("unsupported")
+        assert request(root, raw, true).contains("Conflicting")
+        assert std.sys.Fs.list(root)?.len() == 1
+    }
+}

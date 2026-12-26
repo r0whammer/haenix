@@ -1,0 +1,101 @@
+namespace haenix.setup
+
+// The launcher supplies both root and authority. No source text or paths cross
+// this boundary, including when a handwritten flake needs manual integration.
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct Draft {
+    kind: str,
+    machine: str,
+    system: str,
+    hardware: str,
+    stateVersion: str,
+    service: str,
+    trusted: bool,
+    approval: str,
+}
+
+@derive(std.Json)
+priv struct Inspection {
+    kind: str, reason: str, writable: bool, machines: Vec<str>,
+}
+
+@derive(std.Json)
+priv struct Review {
+    machine: str, files: Vec<str>, manual: bool, approval: str, writable: bool,
+}
+
+@derive(std.Json)
+priv struct Problem { error: str }
+
+priv fn problem(message: str) -> str {
+    std.json.encode(Problem { error: message.clone() })
+}
+
+priv fn proposal(d: Draft) -> str {
+    let services: Vec<haenix.managed.Service> = []
+    if d.service != "none" {
+        let proxy = d.service == "https-local" || d.service == "https-lan"
+        services.push(haenix.managed.Service {
+            id: "media", kind: "jellyfin", port: 8096, storage: "/var/lib/jellyfin",
+            route: if proxy { "media.home.arpa" } else { "" },
+            exposure: if d.service.ends_with("-lan") { "lan" } else { "local" },
+            credentialRef: "",
+        })
+    }
+    let machine = haenix.managed.Machine {
+        name: d.machine.clone(), system: d.system.clone(), hardware: d.hardware.clone(),
+        stateVersion: d.stateVersion.clone(), timeZone: "UTC", services, users: [],
+    }
+    std.json.encode(haenix.managed.Project { version: 2, machines: [machine] })
+}
+
+priv fn handle(root: str, raw: str, allow_write: bool) -> str needs { std.sys.Fs }
+    fails { haenix.project.Conflict, std.sys.IoError, std.Malformed } {
+    if raw == "{\"inspect\":true}" {
+        let view = haenix.project.open(root)?
+        let names: Vec<str> = []
+        for item in view.machines { names.push(item.name.clone()) }
+        return std.json.encode(Inspection {
+            kind: view.kind.clone(), reason: view.readOnlyReason ?? "", writable: allow_write, machines: names,
+        })
+    }
+    let d = try { std.json.decode<Draft>(raw)? } catch { _ => return problem("Invalid setup request.") }
+    if d.kind != "empty" && d.kind != "standalone" { return problem("Select an empty directory or standalone flake.") }
+    if !haenix.render.valid_name(d.machine) { return problem("Enter a valid lowercase machine name.") }
+    if d.system != "x86_64-linux" || d.hardware != "evaluation-tmpfs" {
+        return problem("Only x86_64-linux with evaluation-tmpfs is supported.")
+    }
+    if d.stateVersion != "26.05" && d.stateVersion != "25.11" && d.stateVersion != "25.05" &&
+        d.stateVersion != "24.11" && d.stateVersion != "24.05" {
+        return problem("Unsupported compatibility version. Keep your original state version.")
+    }
+    if d.service != "none" && d.service != "http-local" && d.service != "http-lan" &&
+        d.service != "https-local" && d.service != "https-lan" {
+        return problem("Unsupported service selection.")
+    }
+    let mode: haenix.project.Setup = if d.kind == "empty" { .Create } else { .Adopt }
+    let input = proposal(d)
+    let name = d.machine
+    if d.approval != "" {
+        if !allow_write || !d.trusted { return problem("Saving requires write access and explicit trust.") }
+        haenix.project.create_project(root, input, mode, d.approval)?
+        return "{\"saved\":true,\"machine\":\"$name\"}"
+    }
+    let plan = haenix.project.plan_initial(root, input, mode)?
+    let files: Vec<str> = []
+    for change in plan.changes { files.push(change.path.clone()) }
+    std.json.encode(Review {
+        machine: name.clone(), files, manual: plan.manual_flake is .Some { .. },
+        approval: plan.approval.clone(), writable: allow_write,
+    })
+}
+
+pub fn request(root: str, raw: str, allow_write: bool) -> str needs { std.sys.Fs } {
+    if raw.len > 4096 { return problem("Setup request too large.") }
+    try { handle(root, raw, allow_write)? } catch {
+        haenix.project.Conflict.Stale => problem("The proposal or project changed. Review a new plan."),
+        haenix.project.Conflict.Ownership => problem("Conflicting project or generated file. Reopen and check ownership."),
+        _ => problem("Setup failed. Inspect the project for unsafe paths or interrupted writes before retrying."),
+    }
+}

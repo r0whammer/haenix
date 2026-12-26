@@ -1,0 +1,41 @@
+#setup {
+  margin: 0 auto;
+  max-width: 720px;
+  overflow-wrap: anywhere;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  box-shadow: 0 10px 36px #24226208;
+}
+#setup small { color: var(--accent); font-weight: 650 }
+#setup h2, #setup label, #setup details { margin-top: 20px }
+#setup input, #setup select { margin-top: 6px }
+#setup input[type=checkbox] {
+  min-height: 0;
+  margin: 0 6px 0 0;
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  accent-color: var(--accent);
+}
+#setup ul { background: var(--canvas); padding: 16px 16px 16px 36px; border-radius: 10px }
+#setup li { font: 14px/1.7 monospace }
+#setup summary { cursor: pointer }
+#setup [role=alert]:not(:empty), #setup-import:not(:empty) {
+  padding: 12px;
+  border-left: 3px solid var(--accent);
+  color: var(--ink);
+  background: var(--tint);
+}
+#setup footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--edge);
+  margin-top: 26px;
+  padding-top: 20px;
+}
+#setup-cancel { margin-right: auto }
+#setup .primary { width: auto; margin: 0 }
+#setup button:disabled { cursor: default }
