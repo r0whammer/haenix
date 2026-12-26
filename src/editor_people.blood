@@ -1,0 +1,82 @@
+namespace haenix.editor
+
+// _new cannot collide with a managed login. Existing logins are stable identities.
+priv fn profile_fields(user: haenix.managed.User, mut fields: Vec<Field>, admin: bool) {
+    let name = if user.name == "" { "_new" } else { user.name.clone() }
+    let label = if user.name == "" { "New account" } else { user.name.clone() }
+    let roles: Vec<str> = []
+    if admin { roles = ["member", "admin"] }
+    fields.push(Field { path: "users.$name.role", label: "$label · System role (admin grants wheel)",
+        choices: roles, saved: user.role.clone() })
+    fields.push(Field { path: "users.$name.shell", label: "$label · Login shell and Home Manager shell",
+        choices: ["bash", "zsh"], saved: user.shell.clone() })
+    for program in ["git", "neovim", "direnv", "htop"] {
+        let saved = "false"
+        for p in user.programs { if p == program { saved = "true" } }
+        fields.push(Field { path: "users.$name.programs.$program", label: "$label · Home Manager · $program",
+            choices: ["false", "true"], saved, defaultValue: .Some("false") })
+    }
+}
+
+priv fn people_fields(mut m: haenix.managed.Machine, edits: Vec<Edit>, mut fields: Vec<Field>, admin: bool) -> Option<u64> {
+    let profiles: Vec<Field> = []
+    for user in m.users { profile_fields(user, mut profiles, admin) }
+    let fresh = haenix.managed.User { name: "", role: "member", shell: "bash", credentialRef: "", programs: [] }
+    if admin {
+        profiles.push(Field { path: "users._new.name", label: "New system account login",
+            kind: "text", choices: [], saved: "" })
+        profile_fields(fresh, mut profiles, admin)
+    }
+
+    let users = m.users.clone()
+    let count: u64 = 0
+    let creating = false
+    for i in 0..edits.len() {
+        let edit = edits[i]
+        if !edit.path.starts_with("users.") { continue }
+        for j in 0..i { if edits[j].path == edit.path { return .None } }
+        // Only emitted controls with an allowed value can reach the mutation below.
+        let allowed = false
+        for field in profiles {
+            if field.path != edit.path { continue }
+            if field.kind == "text" { allowed = true }
+            for value in field.choices { if value == edit.value { allowed = true } }
+            break
+        }
+        if !allowed { return .None }
+        let parts = edit.path.split(".")
+        let index: u64 = 0
+        if parts[1] == "_new" {
+            if !creating { users.push(fresh.clone()); creating = true }
+            index = m.users.len()
+        } else {
+            while index < users.len() && users[index].name != parts[1] { index = index + 1 }
+            if index == users.len() { return .None }
+        }
+        if parts[2] == "name" {
+            users[index].name = edit.value.clone()
+        } else if parts[2] == "role" {
+            users[index].role = edit.value.clone()
+        } else if parts[2] == "shell" {
+            users[index].shell = edit.value.clone()
+        } else {
+            let programs: Vec<str> = []
+            for p in users[index].programs {
+                if p != parts[3] { programs.push(p.clone()) }
+            }
+            if edit.value == "true" { programs.push(parts[3].clone()) }
+            users[index].programs = programs
+        }
+        count = count + 1
+    }
+    if count > 0 {
+        // Use the managed schema for reserved names, duplicate identities and canonical ordering.
+        let candidate = m.clone()
+        candidate.users = users
+        let project = haenix.managed.Project { version: 2, machines: [candidate] }
+        let .Ok(valid) = haenix.managed.decode(std.json.encode(project)) else { return .None }
+        m.users = valid.machines[0].users.clone()
+    }
+    for field in profiles { fields.push(field.clone()) }
+    .Some(count)
+}

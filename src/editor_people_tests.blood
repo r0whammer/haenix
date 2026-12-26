@@ -1,0 +1,128 @@
+namespace haenix.editor
+
+test "people controls validate account creation, roles and packages atomically" {
+    provide { std.sys.SystemFs } {
+        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let .Ok(project) = haenix.managed.decode(input) else { assert false; return }
+        let machine = project.machines[0].clone()
+        let fields: Vec<Field> = []
+        assert people_fields(mut machine, [], mut fields, false) is .Some(0)
+        let roles: u64 = 0
+        for field in fields {
+            assert !field.path.starts_with("users._new.")
+            if field.path.ends_with(".role") {
+                assert field.choices.len() == 0
+                roles = roles + 1
+            }
+        }
+        assert roles == 2 && !std.json.encode(fields).contains("-login")
+        fields = []
+        let grant = Edit { path: "users.owen.role", value: "admin" }
+        let add = Edit { path: "users._new.name", value: "new" }
+        for denied in [grant.clone(), add.clone(), Edit { path: "users.mira.role", value: "member" }] {
+            assert people_fields(mut machine, [denied.clone()], mut fields, false) is .None
+        }
+        for name in ["", "root", "nobody", "caddy", "jellyfin", "owen", "../bad", "abcdefghijklmnopqrstuvwxyz1234567"] {
+            let edit = Edit { path: "users._new.name", value: name.clone() }
+            assert people_fields(mut machine, [edit], mut fields, true) is .None
+        }
+        for invalid in [
+            Edit { path: "users.owen.shell", value: "fish" },
+            Edit { path: "users.owen.programs.git", value: "yes" },
+            Edit { path: "users.owen.programs.unknown", value: "true" },
+            Edit { path: "users.owen.credentialRef", value: "" },
+            Edit { path: "users.mira.role", value: "owner" },
+            Edit { path: "users._new.shell", value: "zsh" },
+            grant.clone(),
+        ] {
+            assert people_fields(mut machine, [grant.clone(), invalid.clone()], mut fields, true) is .None
+        }
+        assert machine == project.machines[0] && fields.len() == 0
+        let edits: Vec<Edit> = [
+            Edit { path: "users._new.programs.neovim", value: "true" },
+            Edit { path: "services.media.exposure", value: "local" },
+            add, grant, Edit { path: "users.owen.shell", value: "zsh" },
+            Edit { path: "users.owen.programs.htop", value: "false" },
+            Edit { path: "users.owen.programs.direnv", value: "true" },
+        ]
+        assert people_fields(mut machine, edits, mut fields, true) is .Some(6)
+        assert machine.users[0] == project.machines[0].users[0]
+        assert machine.users[1] == haenix.managed.User {
+            name: "new", role: "member", shell: "bash", credentialRef: "", programs: ["neovim"],
+        }
+        assert machine.users[2].role == "admin" && machine.users[2].shell == "zsh"
+        assert machine.users[2].credentialRef == "owen-login"
+        assert std.json.encode(machine.users[2].programs) == "[\"direnv\",\"git\"]"
+        let text = false
+        for field in fields {
+            if field.path == "users._new.name" { text = field.kind == "text" && field.saved == "" }
+            if field.path == "users.owen.role" { assert field.saved == "member" && field.label.contains("wheel") }
+        }
+        assert text
+        let .Ok(source) = haenix.homes.render(machine.users) else { assert false; return }
+        assert source.contains("users.users.\"owen\" = {\n    isNormalUser = true;\n    extraGroups = [ \"wheel\" ];")
+    }
+}
+
+priv fn check_profiles(root: str) -> Result<bool, haenix.nix.Failure> needs { std.sys.Process } {
+    let projection = "m: let h = m.config.home-manager.users; u = m.config.users.users; in "
+    projection.push("assert h.mira.programs.git.enable && h.mira.programs.direnv.enable; ")
+    projection.push("assert h.mira.home.sessionVariables.PAGER == \"cat\"; ")
+    projection.push("assert builtins.elem \"wheel\" u.mira.extraGroups && !(builtins.elem \"wheel\" u.owen.extraGroups); ")
+    projection.push("h.owen.programs.git.enable")
+    haenix.nix.eval_json<bool>(root, [".#nixosConfigurations.atlas", "--apply", projection],
+        haenix.nix.Limits { timeout_ns: 90000000000 })
+}
+
+@timeout(ms: 300000)
+test "people review adds Git only to Owen and preserves Mira after reopening" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let fixture = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let .Ok(project) = haenix.managed.decode(fixture) else { assert false; return }
+        let fields: Vec<Field> = []
+        let git = Edit { path: "users.owen.programs.git", value: "false" }
+        assert people_fields(mut project.machines[0], [git.clone()], mut fields, false) is .Some(1)
+        let before = std.json.encode(project)
+        let initial = haenix.project.plan_initial(root, before, .Create)?
+        haenix.project.create_project(root, before, .Create, initial.approval)?
+        let local = "$root/machines/atlas/local.nix"
+        let manual = "{ home-manager.users.mira.home.sessionVariables.PAGER = \"cat\"; }\n"
+        std.sys.write_text(local, manual)?
+        assert check_profiles(root) is .Ok(false)
+        let generated = "$root/machines/atlas/generated.nix"
+        let source = std.sys.Fs.read_text(generated)?
+        git.value = "true"
+        let request = Request { machine: "atlas", changes: [git.clone()] }
+        let .Some(json) = preview(before, std.json.encode(request)) else { assert false; return }
+        let report = std.json.decode<Preview>(json)?
+        assert report.digest is .Some { .. } && !json.contains("-login")
+        // Cancelling here leaves the project unchanged.
+        assert std.sys.Fs.read_text(generated)? == source
+        assert haenix.project.preview(root)?.changes.len() == 0
+        assert people_fields(mut project.machines[0], [git], mut fields, false) is .Some(1)
+        let after = std.json.encode(project)
+        let .Ok(expected) = haenix.render.render(fixture) else { assert false; return }
+        assert report.diff == difference(source, expected[0].source)
+        std.sys.write_text("$root/haenix.json", after)?
+        let plan = haenix.project.preview(root)?
+        haenix.project.apply(root, plan.approval)?
+        assert std.sys.Fs.read_text(generated)? == expected[0].source
+        assert std.sys.Fs.read_text(local)? == manual
+        assert check_profiles(root) is .Ok(true)
+        let reopened = std.sys.Fs.read_text("$root/haenix.json")?
+        request.changes = []
+        let .Some(saved) = preview(reopened, std.json.encode(request)) else { assert false; return }
+        let enabled: u64 = 0
+        for field in std.json.decode<Preview>(saved)?.fields {
+            if field.path.ends_with(".programs.git") && field.saved == "true" { enabled = enabled + 1 }
+        }
+        assert enabled == 2
+        let conflict = std.text.replace(manual, "}", "home-manager.users.owen.programs.git.enable = false; }")
+        std.sys.write_text(local, conflict)?
+        assert check_profiles(root) is .Err(.Nonzero { .. })
+        assert std.sys.Fs.read_text(local)? == conflict
+    }
+}

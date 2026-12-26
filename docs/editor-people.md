@@ -1,0 +1,31 @@
+# People and homes in a settings preview
+
+The [people fields](../src/editor_people.blood) describe the saved accounts
+on one managed machine. Group fields by the login in the second path component.
+Keep a draft per machine across account selections. Send only changed paths.
+
+| Path | Choices and effect |
+| --- | --- |
+| `users.owen.role` | `member` or `admin`. Admin requests NixOS wheel membership. Member requests no extra groups. Other modules may still grant privileges. |
+| `users.owen.shell` | `bash` or `zsh`. Sets the NixOS login shell and enables its Home Manager integration. Zsh also enables system zsh support. |
+| `users.owen.programs.git` | `true` or `false`. Git, direnv and neovim toggle Home Manager programs. The htop path controls a home package. Removing a selection only removes the managed declaration. |
+| `users._new.name` | Text login for one new account. Use the same `_new` prefix for its role, shell and programs in any order. Defaults are member, bash and no programs. |
+
+Only the trusted caller supplies the admin flag. Without it, role fields have
+empty choices and the editor rejects role and creation paths. The managed
+[v2 schema](decisions/0025-managed-v2.md) validates the candidate, including
+reserved and duplicate logins. Existing identities and credential references
+are preserved. The form exposes no credential controls. A new account has
+no credential reference.
+
+The preview describes generated declarations. Check effective group membership
+and handwritten overrides separately. Adding the first home to a machine
+requires reviewing the Home Manager module import and possibly the flake
+input and lock as described in [Home Manager profiles](homes.md).
+
+Run `nix develop -c blood test haenix.editor` with the locked inputs cached.
+The [tests](../src/editor_people_tests.blood) start from Atlas with Owen's Git
+selection removed in memory. They evaluate a disposable project before and
+after adding Git back, compare the review with generated Nix, reopen the
+saved input and check a conflicting handwritten definition. Only the test
+harness applies an approved plan inside its temporary directory.
