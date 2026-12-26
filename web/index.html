@@ -70,7 +70,7 @@
       <button data-edit="system" title="System" aria-label="System"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-sliders"/></svg> <span>System</span></button>
       <button data-edit="services" title="Services" aria-label="Services"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-services"/></svg> <span>Services</span></button>
       <button data-edit="people" title="People and homes" aria-label="People and homes"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-people"/></svg> <span>People &amp; homes</span></button>
-      <button id="deployment" title="Deployment review" aria-label="Deployment review"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-deploy"/></svg> <span>Deployment</span></button>
+      <button id="deployment" title="Deployment" aria-label="Deployment" aria-controls="deployment-links"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-deploy"/></svg> <span>Deployment</span></button>
     </nav>
     <div class="desk">
       <div class="meta"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-branch"/></svg> <bdi id="branch"></bdi> · <b id="scope"></b> <span>Last read <time id="time"></time></span></div>
@@ -116,19 +116,29 @@
           <p id="empty"></p>
           <p id="progress" role="status"></p>
           <ol aria-label="Deployment steps">
-            <li>Review</li><li aria-disabled="true">Validate</li><li aria-disabled="true">Switch</li><li aria-disabled="true">Verify</li>
+            <li>Review</li><li>Validate</li><li>Switch</li><li>Verify</li>
           </ol>
+          <nav id="deployment-links" class="spread" aria-label="Deployment panels" tabindex="-1">
+            <button aria-controls="review">Project files</button>
+            <button aria-controls="compute">Validation</button>
+            <button aria-controls="switch-panel">Switch review</button>
+            <button aria-controls="operations">History</button>
+            <button aria-controls="recovery-panel">Recovery</button>
+          </nav>
         </div>
         <div id="config">
           <h2>Configuration</h2>
-          <button data-edit="system"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-sliders"/></svg> System <span>Overrides unknown</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></button>
+          <button data-edit="system"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-sliders"/></svg> System <span id="overrides"></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></button>
           <button data-edit="services"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-services"/></svg> Services <span id="services"></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></button>
           <button data-edit="people"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-people"/></svg> People &amp; homes <span id="people"></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></button>
         </div>
       </div>
       <section id="editor" hidden></section>
       <section id="edit-review" hidden></section>
-      <section id="operations"></section>
+      <section id="compute" tabindex="-1" aria-label="Validation"></section>
+      <section id="switch-panel" tabindex="-1" aria-label="Switch and verify"></section>
+      <section id="operations" tabindex="-1" aria-label="Operation history"></section>
+      <section id="recovery-panel" tabindex="-1" aria-label="Recovery"></section>
       <p id="reason"></p>
       <p>The snapshot may be stale. Restart Haenix to load external changes or select another project.</p>
     </div>
@@ -136,7 +146,7 @@
       <div class="spread"><h2>Nix sources</h2><button id="close">Close</button></div>
       <small id="ownership"></small><code id="generated"></code>
       <small>User-owned overrides</small><code id="local"></code>
-      <p>Source contents unavailable. Nix hasn’t been evaluated, so effective overrides are unknown.</p>
+      <p id="override-detail"></p>
     </aside>
   </section>
   <section id="setup" hidden></section>

@@ -7,6 +7,8 @@ const status = byId("status");
 const encoder = new TextEncoder();
 let hub, session, request, snapshot;
 const drafts = new Map();
+const settings = new Map();
+let compute = 0;
 let observed = 0, destination = 0;
 const editor = byId("editor");
 const overview = byId("overview");
@@ -14,6 +16,9 @@ const toggle = byId("toggle");
 const review = byId("review");
 const action = byId("action");
 const editButtons = document.querySelectorAll("[data-edit]");
+const panelButtons = document.querySelectorAll("#deployment-links button");
+const projectFiles = byId("deployment-links").querySelector("[aria-controls=review]");
+let reviewOpener;
 
 function label(text) {
   if (typeof text !== "string" || !text.isWellFormed()) return false;
@@ -29,6 +34,9 @@ function disconnect(message) {
   request?.abort();
   session = snapshot = null;
   drafts.clear();
+  settings.clear();
+  compute = observed = destination = 0;
+  for (const id of ["compute", "switch-panel", "recovery-panel"]) byId(id).replaceChildren();
   byId("setup").hidden = byId("start-setup").hidden = true;
   byId("operations").replaceChildren();
   byId("edit-review").replaceChildren();
@@ -40,7 +48,7 @@ function disconnect(message) {
   input.value = "";
   machines.replaceChildren();
   for (const field of ["project", "name", "time", "branch", "system", "reason", "changes",
-    "draft", "scope", "progress", "generation", "upstream", "domain", "services", "people", "generated", "local", "pending", "empty", "exposure", "ownership"]) byId(field).textContent = "";
+    "draft", "scope", "progress", "generation", "upstream", "domain", "services", "people", "generated", "local", "pending", "empty", "exposure", "ownership", "overrides", "override-detail"]) byId(field).textContent = "";
   byId("workspace").hidden = byId("disconnect").hidden = true;
   byId("login").hidden = false;
   status.textContent = message;
@@ -62,7 +70,7 @@ function select(index) {
   byId("system").textContent = detail ? "NixOS · " + detail.system : "Architecture unavailable";
   byId("generation").textContent = "Unavailable";
   byId("progress").textContent = "";
-  observed = 0;
+  observed = compute = 0;
   byId("people").textContent = detail?.people ?? "Unavailable";
   byId("ownership").textContent = !detail ? "Unavailable" : detail.managed ? "Managed module" : "Proposed module";
   byId("generated").textContent = detail?.generated ?? "Unavailable";
@@ -73,9 +81,50 @@ function select(index) {
   renderSelection();
   window.dispatchEvent(new CustomEvent("haenix-select", { detail: { machine: machines.value } }));
   window.haenixOperations?.(machines.value, session);
+  window.haenixCompute?.(machines.value, session);
+  window.haenixSwitch?.(machines.value, session);
+  window.haenixRecovery?.(machines.value, session);
 }
 
+function renderOverrides() {
+  const saved = settings.get(machines.value);
+  byId("overrides").textContent = saved?.summary ?? "Overrides unknown";
+  byId("override-detail").textContent = saved?.description ??
+    (snapshot.trusted ? "Saved time zone unknown. Open System to check the saved settings."
+      : "Saved overrides unknown. Trusted evaluation is unavailable in this session.");
+}
+
+window.addEventListener("haenix-settings", ({ detail }) => {
+  if (!snapshot?.machines.includes(detail.machine)) return;
+  const zone = Array.isArray(detail.fields) && detail.fields.find(field => field?.path === "time.timeZone");
+  const local = detail.inspector?.machine === detail.machine &&
+    typeof detail.inspector.local === "string" && detail.inspector.local.length > 0;
+  const comparison = !label(zone?.defaultValue) ? 0 : zone.defaultValue === zone.effective ? 1 : 2;
+  const view = hub.override_view(snapshot.trusted === true, label(zone?.effective), local, comparison);
+  const summary = ["", "Time zone overridden by local.nix", "Time zone matches default",
+    "Time zone differs from default", "Time zone evaluated"][view];
+  if (summary) settings.set(detail.machine, {
+    summary, description: summary + ". Saved effective time zone · " + zone.effective +
+      ". Draft and running values are unverified.",
+  });
+  else if (snapshot.trusted && detail.diagnostics?.length) settings.set(detail.machine, {
+    summary: "Overrides unknown", description: "Saved time zone unavailable. See diagnostics in System.",
+  });
+  else settings.delete(detail.machine);
+  if (detail.machine === machines.value) renderOverrides();
+});
+
+window.addEventListener("haenix-invalidate", ({ detail }) => {
+  if (detail?.machine) settings.delete(detail.machine);
+  else settings.clear();
+  if (snapshot && (!detail?.machine || detail.machine === machines.value)) {
+    compute = 0;
+    renderSelection();
+  }
+});
+
 function renderSelection() {
+  renderOverrides();
   const detail = snapshot.details?.[machines.selectedIndex];
   const draft = drafts.get(machines.value);
   const prefix = "services." + (detail?.serviceId || "jellyfin") + ".";
@@ -99,11 +148,20 @@ function renderSelection() {
   byId("draft").hidden = !count;
   byId("draft").textContent = count ? count + " unsaved setting" + (count === 1 ? "" : "s") : "";
   const files = snapshot.details ? snapshot.changes : null;
-  destination = hub.next_action(files?.length ?? -1, snapshot.manualFlake, !!count, observed);
-  byId("deployment").disabled = action.disabled = !destination;
-  byId("action-label").textContent = ["Review changes", "Review changes", "Review draft", "View operation"][destination];
-  action.setAttribute("aria-controls", ["review", "review", "editor", "operations"][destination]);
-  if (destination !== 1) showReview(false);
+  destination = hub.next_action(files?.length ?? -1, snapshot.manualFlake, !!count, observed,
+    compute, !!window.haenixSwitch);
+  action.disabled = !destination;
+  byId("action-label").textContent = ["Review changes", "Review changes", "Review draft", "View operation",
+    "View validation", "Review switch"][destination];
+  action.setAttribute("aria-controls", ["review", "review", "editor", "operations", "compute", "switch-panel"][destination]);
+  const panels = {
+    review: files?.length || snapshot.manualFlake, compute: window.haenixCompute,
+    "switch-panel": window.haenixSwitch, operations: window.haenixOperations, "recovery-panel": window.haenixRecovery,
+  };
+  byId("deployment").disabled = byId("deployment-links").hidden = !machines.value || !Object.values(panels).some(Boolean);
+  for (const button of panelButtons) button.hidden = !panels[button.getAttribute("aria-controls")];
+  if (!panels.review) showReview(false);
+  else action.setAttribute("aria-expanded", String(destination === 1 && !review.hidden));
   const step = hub.workflow_step(destination, observed);
   document.querySelectorAll("#feature ol li").forEach((item, index) => {
     if (index + 1 === step) item.setAttribute("aria-current", "step");
@@ -119,9 +177,22 @@ window.addEventListener("haenix-draft", ({ detail }) => {
 });
 window.addEventListener("haenix-saved", ({ detail }) => {
   if (!snapshot?.machines.includes(detail.machine)) return;
+  settings.clear();
+  compute = 0;
   if (drafts.get(detail.machine)?.digest === detail.digest) drafts.delete(detail.machine);
+  renderSelection();
   showReview(false);
   read();
+});
+window.addEventListener("haenix-compute", ({ detail }) => {
+  if (!snapshot || !machines.value || detail.machine !== machines.value) return;
+  compute = !detail.snapshot ? 0 : detail.code === "built" ? 2 :
+    ["ready", "queued", "building", "evaluated", "failed", "cancelled", "timeout"].includes(detail.code) ? 1 : 0;
+  renderSelection();
+});
+window.addEventListener("haenix-recovery", ({ detail }) => {
+  if (snapshot && machines.value && detail.machine === machines.value && window.haenixRecovery)
+    byId("recovery-panel").focus();
 });
 window.addEventListener("haenix-observation", ({ detail }) => {
   if (!snapshot || !machines.value || detail.machine !== machines.value) return;
@@ -132,10 +203,14 @@ window.addEventListener("haenix-observation", ({ detail }) => {
   renderSelection();
 });
 
-function showReview(open) {
+function showReview(open, opener = action) {
   review.hidden = !open;
-  action.setAttribute("aria-expanded", String(open));
-  if (open) review.focus();
+  projectFiles.setAttribute("aria-expanded", String(open));
+  action.setAttribute("aria-expanded", String(destination === 1 && open));
+  if (open) {
+    reviewOpener = opener;
+    review.focus();
+  }
 }
 
 function inspect(open) {
@@ -202,6 +277,7 @@ async function read() {
     if (errors[panel]) return disconnect(errors[panel]);
 
     const previous = machines.value;
+    if (!data.trusted) settings.clear();
     snapshot = data;
     machines.replaceChildren(...names.map(name => new Option(name, name)));
     select(names.indexOf(previous));
@@ -253,22 +329,31 @@ function navigate(open) {
   if (destination === 2) {
     const [path] = Object.keys(drafts.get(machines.value).changes);
     openEditor(path?.startsWith("users.") ? "people" : path?.startsWith("services.") ? "services" : "system");
-  } else if (destination === 3) {
-    byId("operations").tabIndex = -1;
-    byId("operations").focus();
+  } else if (destination >= 3) {
+    byId(action.getAttribute("aria-controls")).focus();
   } else if (destination === 1) {
     showOverview();
     showReview(open);
   }
 }
 action.onclick = () => navigate(review.hidden);
-byId("deployment").onclick = () => navigate(true);
+byId("deployment").onclick = () => {
+  showOverview();
+  byId("deployment-links").focus();
+};
+for (const button of panelButtons) {
+  button.onclick = () => {
+    const id = button.getAttribute("aria-controls");
+    if (id === "review") showReview(true, button);
+    else byId(id).focus();
+  };
+}
 toggle.onclick = () => inspect(byId("inspector").hidden);
 byId("close").onclick = () => { inspect(false); toggle.focus(); };
 window.addEventListener("keydown", event => {
   if (event.key !== "Escape" || !session) return;
   if (!byId("inspector").hidden) byId("close").click();
-  else if (!review.hidden && !overview.hidden) { showReview(false); action.focus(); }
+  else if (!review.hidden && !overview.hidden) { showReview(false); reviewOpener.focus(); }
 });
 refresh.onclick = read;
 byId("disconnect").onclick = () => disconnect("Disconnected. Stop Haenix in the terminal to expire the key.");
@@ -277,7 +362,7 @@ window.addEventListener("pagehide", () => disconnect(""));
 try {
   const wasm = await WebAssembly.instantiateStreaming(fetch("/app.wasm", { mode: "same-origin" }));
   hub = wasm.instance.exports;
-  if (!hub.view || !hub.label_byte || !hub.selection || !hub.route_view || !hub.next_action || !hub.workflow_step) throw new Error();
+  if (!hub.view || !hub.label_byte || !hub.selection || !hub.route_view || !hub.next_action || !hub.workflow_step || !hub.override_view) throw new Error();
   byId("fallback").hidden = true;
   input.disabled = form.querySelector("button").disabled = false;
 } catch {

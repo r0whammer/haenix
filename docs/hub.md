@@ -1,0 +1,34 @@
+# Machine hub
+
+Connect to the [local workspace](web.md) and select a machine. Use **System**
+to load its saved settings. With [trusted evaluation](editor-evaluation.md)
+enabled, return to **Overview** to see whether the saved time zone matches
+the generated default. **View Nix** shows the effective value. Only a verified
+winning local definition earns the `local.nix` override label, even when the
+two values are equal. The hub never infers provenance from a file path.
+
+The summary covers the saved time zone only. A draft, a proposed route and
+the running machine can all differ. The hub reuses the editor's initial
+`haenix-settings` projection per machine without starting another evaluation.
+It drops saved summaries on save, invalidation, loss of trust or disconnect.
+Refresh reads the server snapshot. Restart to pick up external changes.
+
+## Deployment navigation
+
+Use **Deployment** in the rail, then Tab to reach project file review,
+validation, switch review, history or recovery when available. Enter moves
+focus to a panel. Escape closes the file review and restores focus.
+
+The main button follows the selected machine. An unsaved draft always goes
+back to review. An observed switch or verification leads to operation history.
+Pending project files or manual flake work need review before the hub can
+suggest a new switch. With a clean plan, a validation result leads back to
+validation, and a successful build can lead to switch review. A recovery
+request for the selected machine moves focus to its recovery panel.
+
+These links only move focus. They never start a build, retry a command,
+approve a switch or roll back a system. Each panel checks its own authority
+and snapshot. Only operation observations supply the active generation.
+
+Run `nix develop -c bash tests/web.sh` to exercise the Blood navigation and
+override rules and the Chromium workspace checks.
