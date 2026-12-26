@@ -1,0 +1,24 @@
+namespace lab
+
+pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+    let disk = haenix.hardware.Report {
+        device: std.sys.Env.arg(0) ?? "",
+        serial: std.sys.Env.arg(1) ?? "",
+        sectors: std.sys.Env.arg(2) ?? "",
+    }
+    let approval = std.sys.Env.arg(3) ?? ""
+    try {
+        let digest = haenix.disk.review(disk)?
+        if approval == "review" {
+            std.sys.Stdio.write_out("REVIEW=$digest\n")?
+            return
+        }
+        haenix.disk.authorize(disk, approval)?
+    } catch {
+        haenix.disk.Refusal.Changed => {
+            std.sys.Stdio.write_out("DISK-CHANGED\n")?
+            std.sys.Process.exit(1)
+        },
+        _ => std.sys.Process.exit(2),
+    }
+}

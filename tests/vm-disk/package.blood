@@ -1,0 +1,8 @@
+Package {
+    name: "lab"
+    version: "0.1.0"
+    toolchain: "0.0.23"
+    src: "src"
+    entry: "lab.main"
+    caps: [.Env, .Stdio, .Process]
+}
