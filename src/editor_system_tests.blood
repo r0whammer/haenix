@@ -1,0 +1,51 @@
+namespace haenix.editor
+
+test "system edit preserves v1 shape and separates saved, rendered and evaluated values" {
+    provide { std.sys.SystemFs } {
+        let input = std.sys.Fs.read_text("tests/fixtures/homelab.json")?
+        let .Ok(project) = haenix.managed.decode(input) else { assert false; return }
+        let fields: Vec<Field> = []
+        let edits: Vec<Edit> = [Edit { path: "time.timeZone", value: "Europe/Berlin" },
+            Edit { path: "services.media.exposure", value: "lan" }]
+        let .Some(count) = system_fields(mut project.machines[0], edits, mut fields) else { assert false; return }
+        assert count == 1 && fields.len() == 3
+        assert fields[0].saved == "UTC" && fields[0].effective is .None
+        assert fields[1].saved == "homelab" && fields[2].saved == "26.05"
+        let draft = system_input(project)
+        assert !draft.contains("services")
+        let .Ok(files) = haenix.render.render(draft) else { assert false; return }
+        let view = system_inspector(project.machines[0], files[0].source, files[1].source)
+        assert view.generated.contains("4    time.timeZone = lib.mkDefault \"Europe/Berlin\";")
+        assert view.managed.contains("\"timeZone\": \"Europe/Berlin\"")
+        assert view.flake.contains("./machines/homelab/local.nix")
+        assert view.local is .None
+        let .Some(saved) = system_evaluation(.Some(view), .Some("America/New_York"), true) else { assert false; return }
+        assert saved.local == .Some("time.timeZone = \"America/New_York\";")
+        let .Some(stale) = system_evaluation(.Some(saved), .Some("UTC"), false) else { assert false; return }
+        assert stale.local is .None
+    }
+}
+
+test "system inspector suppresses arbitrary legacy strings and unrelated module content" {
+    provide { std.sys.SystemFs } {
+        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let .Ok(project) = haenix.managed.decode(input) else { assert false; return }
+        let m = project.machines[0].clone()
+        let fields: Vec<Field> = []
+        for path in ["networking.hostName", "system.stateVersion", "time.timeZone"] {
+            assert system_fields(mut m, [Edit { path: path.clone(), value: "../invalid" }], mut fields) is .None
+        }
+        m.timeZone = "unsupported-zone"
+        m.stateVersion = "26.05\nhidden"
+        let edit = Edit { path: "time.timeZone", value: "UTC" }
+        assert system_fields(mut m, [edit], mut fields) is .None
+        assert m.timeZone == "unsupported-zone"
+        project.machines[0] = m.clone()
+        let .Ok(files) = haenix.render.render(system_input(project)) else { assert false; return }
+        let out = std.json.encode(system_inspector(m, files[0].source, files[1].source))
+        for marker in ["unsupported-zone", "hidden", "media-admin", "mira-login", "home-manager", "media.home.arpa"] {
+            assert !out.contains(marker)
+            assert !std.json.encode(fields).contains(marker)
+        }
+    }
+}

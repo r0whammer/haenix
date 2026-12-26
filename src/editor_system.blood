@@ -1,0 +1,94 @@
+namespace haenix.editor
+
+// The renderer accepts free-form legacy strings. Only expose supported values.
+priv fn zones() -> Vec<str> { ["UTC", "Europe/Berlin", "America/New_York"] }
+
+priv fn known_zone(value: str) -> bool {
+    for zone in zones() { if zone == value { return true } }
+    false
+}
+
+priv fn release(value: str) -> bool {
+    if value.len != 5 || value.byte(2) != '.' { return false }
+    for i in 0..value.len {
+        if i != 2 && (value.byte(i) < '0' || value.byte(i) > '9') { return false }
+    }
+    true
+}
+
+priv fn system_fields(mut m: haenix.managed.Machine, edits: Vec<Edit>, mut fields: Vec<Field>) -> Option<u64> {
+    let zone = "Unsupported"
+    let version = "Unsupported"
+    if known_zone(m.timeZone) { zone = m.timeZone.clone() }
+    if release(m.stateVersion) { version = m.stateVersion.clone() }
+    fields.push(Field { path: "time.timeZone", label: "Time zone", choices: zones(), saved: zone })
+    fields.push(Field { path: "networking.hostName", label: "Host name", choices: [], saved: m.name.clone() })
+    fields.push(Field { path: "system.stateVersion", label: "State version", choices: [], saved: version })
+    let count: u64 = 0
+    for edit in edits {
+        if edit.path == "system.stateVersion" || edit.path == "networking.hostName" { return .None }
+        if edit.path != "time.timeZone" { continue }
+        if count != 0 || !known_zone(m.timeZone) || !known_zone(edit.value) { return .None }
+        m.timeZone = edit.value.clone()
+        count = 1
+    }
+    .Some(count)
+}
+
+// Legacy input excludes the empty service and user arrays added by decode.
+priv fn system_input(project: haenix.managed.Project) -> str {
+    if project.version != 1 { return std.json.encode(project) }
+    let machines: Vec<haenix.managed.LegacyMachine> = []
+    for m in project.machines {
+        machines.push(haenix.managed.LegacyMachine {
+            name: m.name.clone(), system: m.system.clone(), hardware: m.hardware.clone(),
+            timeZone: m.timeZone.clone(), stateVersion: m.stateVersion.clone(),
+        })
+    }
+    std.json.encode(haenix.managed.Legacy { version: 1, machines })
+}
+
+@derive(std.Json)
+priv struct SystemInspector {
+    machine: str, generated: str, flake: str, managed: str,
+    local: Option<str> = .None,
+}
+
+priv fn system_inspector(m: haenix.managed.Machine, module_text: str, flake_text: str) -> SystemInspector {
+    let name = m.name.clone()
+    let zone = m.timeZone.clone()
+    let version = m.stateVersion.clone()
+    let generated = ""
+    let flake = ""
+    let managed = "\"name\": \"$name\"\n"
+    if known_zone(zone) { managed.push("\"timeZone\": \"$zone\"\n") }
+    if release(version) { managed.push("\"stateVersion\": \"$version\"\n") }
+    let number: u64 = 0
+    for line in module_text.split("\n") {
+        number = number + 1
+        if line == "  networking.hostName = \"$name\";" ||
+            (known_zone(zone) && line == "  time.timeZone = lib.mkDefault \"$zone\";") ||
+            (release(version) && line == "  system.stateVersion = \"$version\";") {
+            generated.push("$number  $line\n")
+        }
+    }
+    number = 0
+    for line in flake_text.split("\n") {
+        number = number + 1
+        if line == "        ./machines/$name/generated.nix" || line == "        ./machines/$name/local.nix" {
+            flake.push("$number  $line\n")
+        }
+    }
+    SystemInspector { machine: name, generated, flake, managed }
+}
+
+// A winning definition proves provenance, not the spelling of handwritten Nix.
+priv fn system_evaluation(view: Option<SystemInspector>, effective: Option<str>, local: bool) -> Option<SystemInspector> {
+    let .Some(original) = view else { return .None }
+    let info = original.clone()
+    info.local = .None
+    if local && effective is .Some(zone) {
+        if known_zone(zone) { info.local = .Some("time.timeZone = \"$zone\";") }
+    }
+    .Some(info)
+}

@@ -1,0 +1,22 @@
+namespace haenix.editor
+
+@derive(std.Json)
+priv struct BrowserFixture { fields: Vec<Field>, inspector: Option<SystemInspector> }
+
+// Compiled only in the temporary browser harness. The fixture is trusted.
+pub fn fixture() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let input = std.sys.Fs.read_text("tests/fixtures/homelab.json")?
+    let .Ok(project) = haenix.managed.decode(input) else { std.sys.Process.exit(1); return }
+    let .Ok(report) = haenix.inspect.machine("tests/fixtures/homelab", "homelab") else { std.sys.Process.exit(1); return }
+    for zone in ["UTC", "Europe/Berlin"] {
+        let fields: Vec<Field> = []
+        let edits: Vec<Edit> = [Edit { path: "time.timeZone", value: zone.clone() }]
+        let .Some(count) = system_fields(mut project.machines[0], edits, mut fields) else { std.sys.Process.exit(1); return }
+        let .Ok(files) = haenix.render.render(system_input(project)) else { std.sys.Process.exit(1); return }
+        let view = system_inspector(project.machines[0], files[0].source, files[1].source)
+        let inspector = system_evaluation(.Some(view), report.timeZone.value, report.timeZone.localOverride)
+        fields[0].effective = report.timeZone.value.clone()
+        let line = std.json.encode(BrowserFixture { fields, inspector })
+        std.sys.Stdio.write_out("$line\n")?
+    }
+}
