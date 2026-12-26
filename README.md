@@ -67,6 +67,8 @@ Run `nix develop -c bash tests/parity/check.sh` to compare plan digests and auth
 
 Run `nix develop -c bash scripts/web.sh "$PWD/tests/fixtures/v2"` from a Linux checkout. Follow the [private session instructions](docs/web.md) to list and select machines. The default session is read-only. See [setup](docs/setup.md) and [session permissions](docs/web.md) to create a project, review file changes or opt into saved Nix evaluation. Run `nix develop -c bash tests/web.sh` separately for Chromium checks.
 
+The [review guide](docs/review.md) shows how to compare a draft across the browser, CLI and MCP. [Validation](docs/compute.md) runs against saved files. Building requires a separate grant. The ordinary launcher has no deployment worker. See the [workflow lab](docs/workflow.md) for disposable guest testing.
+
 ## Design
 
 - Use [Anomaly's Blood](https://github.com/anomalyco/blood) for a shared core, starting with the CLI and MCP. Compile Blood to WebAssembly for the web interface, with minimal browser glue.

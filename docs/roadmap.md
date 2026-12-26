@@ -28,6 +28,8 @@ The [switch](switch.md) and [recovery](recovery.md) panels use a native operatio
 
 The [activation lab](vm-activation.md) verified local and SSH switches inside disposable NixOS guests. Both routes rejected a target mismatch and a failed transfer. After interruption between selecting the profile and switching, the driver checked the observed state before retrying and verified generation 2. Mid-switch crashes, boot persistence and production deployment remain unverified.
 
-The [fleet lab](fleet.md) checks service selection, TLS and controller resumption in a private network namespace. Separate-host deployment and backup restoration remain open.
+The [fleet lab](fleet.md) checks service selection, TLS and controller resumption in a private network namespace. The [backup drill](backup.md) uses a simulated nightly schedule and restores Forgejo and Vaultwarden records and files into isolated storage. Production scheduling and live-service recovery remain unverified.
+
+Run the [layout checks](layout.md) for responsive and keyboard coverage. The [workflow lab](workflow.md) separates browser and clean-clone tests from its optional guest switch and recovery drill. Record which phase ran when reporting results.
 
 The [operation journal](history.md) handles reconnects while its process survives. The [disk lab](vm-disk.md) tests a disposable Linux image. Keep guest activation, generation rollback and persistent data restoration as separate acceptance checks.
