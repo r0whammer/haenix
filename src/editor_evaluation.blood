@@ -3,7 +3,7 @@ namespace haenix.editor
 @derive(std.Json)
 @std.Json(deny_unknown_fields: true)
 priv struct SavedValues {
-    zone: Option<str>, exposed: Option<bool>, defaultOpen: Option<bool>, git: Vec<bool>,
+    zone: Option<str>, local: bool, exposed: Option<bool>, defaultOpen: Option<bool>, git: Vec<bool>,
 }
 
 // Only validated user identifiers enter the expression. Never evaluate a
@@ -12,6 +12,7 @@ priv fn saved_projection(machine: haenix.managed.Machine) -> Option<str> {
     if !haenix.render.valid_name(machine.name) || machine.users.len() > 128 ||
         machine.services.len() > 1 { return .None }
     let expr = "m: let c = m.config; z = c.time.timeZone; f = c.networking.firewall; in { "
+    expr.push("local = m.options.time.timeZone.files == [ \"@ROOT@/machines/${machine.name}/local.nix\" ]; ")
     expr.push("zone = if z == null then \"null\" else if builtins.isString z && builtins.stringLength z <= 128 && ")
     expr.push("builtins.match \"(UTC|GMT|[A-Za-z]+(/[A-Za-z0-9_+.-]+)+)\" z != null then z else null; ")
     if machine.services.len() == 0 {
@@ -48,6 +49,7 @@ priv fn attach_values(mut report: Preview, machine: haenix.managed.Machine, valu
     for i in 0..report.fields.len() {
         let path = report.fields[i].path.clone()
         if path == "time.timeZone" {
+            // #33: guard this default with known_zone(machine.timeZone).
             report.fields[i].defaultValue = .Some(machine.timeZone.clone())
             report.fields[i].effective = values.zone.clone()
             if values.zone is .None { report.diagnostics.push("time.timeZone: Unsupported time zone value.") }
@@ -97,12 +99,12 @@ pub fn enrich(root: str, machine: haenix.managed.Machine, preview: str) -> str n
                 report.diagnostics.push("Project changed during evaluation. Reload and retry.")
                 return std.json.encode(report)
             }
-            match haenix.nix.eval_json<SavedValues>(root, [target, "--apply", expr], limits) {
+            let projection = std.text.replace(expr, "@ROOT@", source.directory)
+            match haenix.nix.eval_json<SavedValues>(root, [target, "--apply", projection], limits) {
                 .Err(reason) => note(mut report, haenix.diagnostic.failure(.Evaluation, reason)),
                 .Ok(values) => {
                     attach_values(mut report, machine, values)
-                    // #33: apply system_evaluation(std.json.encode(report), inspected)
-                    // here only with an inspect.Report verified against this snapshot.
+                    // #33: report.inspector = system_evaluation(report.inspector, values.zone, values.local)
                 },
             }
         }
