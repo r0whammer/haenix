@@ -177,7 +177,7 @@ try {
       }
       assert.ok((await field.inputValue()).length === 0, "Session input was not cleared");
       for (let n = 0; n < 3; n++) {
-        await page.getByRole("button", { name: /Refresh/ }).click();
+        await page.locator("#refresh").click();
         await page.getByText("Snapshot refreshed.").waitFor();
       }
       await page.getByRole("heading", { name: attempt === 2 ? "homelab" : "edge-8" }).waitFor();

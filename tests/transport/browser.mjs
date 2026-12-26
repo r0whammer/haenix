@@ -40,6 +40,19 @@ for (const [path, options] of [
   assert.equal(await response.text(), "Forbidden");
 }
 const answer = await fetch(origin + api, { method: "POST", headers });
+// An authenticated input preview has no locked project, worker or generation.
+for (const [name, request, expected] of [
+  ["compute", { action: "status" }, "unavailable"],
+  ["switch", { action: "approve", digest: "0".repeat(64) }, "denied"],
+  ["recovery", { action: "read", operation: "", generation: "", ticket: "" }, "empty"],
+]) {
+  const response = await fetch(origin + "/api/" + name, {
+    method: "POST",
+    headers: { ...headers, ["X-Haenix-" + name]: JSON.stringify({ machine: "homelab", ...request }) },
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).code, expected);
+}
 const denied = await fetch(origin + "/api/plan", { method: "POST", headers });
 assert.equal((await denied.json()).code, "denied");
 const preview = await fetch(origin + "/api/preview", { method: "POST", headers: {
