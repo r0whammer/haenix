@@ -25,7 +25,16 @@
       };
     in {
       packages.${system} = {
-        desktopDialogs = pkgs.zenity;
+        desktop = pkgs.stdenvNoCC.mkDerivation {
+          name = "haenix-window";
+          dontUnpack = true;
+          nativeBuildInputs = [ pkgs.wrapGAppsHook4 pkgs.gobject-introspection ];
+          buildInputs = [ pkgs.gtk4 pkgs.webkitgtk_6_0 pkgs.gsettings-desktop-schemas pkgs.adwaita-icon-theme ];
+          installPhase = ''
+            mkdir -p "$out/bin"
+            makeWrapper ${pkgs.gjs}/bin/gjs "$out/bin/haenix-window" --add-flags -m
+          '';
+        };
         browser = pkgs.chromium;
         chromium = pkgs.writeShellScriptBin "chromium" ''
           exec ${pkgs.playwright-driver.components.chromium-headless-shell}/chrome-headless-shell-linux64/chrome-headless-shell "$@"

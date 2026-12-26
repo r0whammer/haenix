@@ -16,7 +16,7 @@
 
 ## Integration status
 
-The [native Blood desktop and browser launchers](graphical.md) support machine inspection and project preview. Bring guided editing and review to the desktop as part of M5.
+The [GTK desktop and browser launchers](graphical.md) share the machine hub, editor and review workflow. The graphical parity test exercises both WebKit and Chromium.
 
 [Opening and scaffolding](project-opening.md), [service rendering](services.md) and [Home Manager profiles](homes.md) are implemented in the native core. The [Atlas fixture](combined.md) builds with ordinary Nix. [Schema measurements](research/schema.md) cover SSH options in both module systems.
 

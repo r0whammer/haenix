@@ -55,7 +55,7 @@ nix develop -c bash scripts/desktop.sh tests/fixtures/v2 --allow-plan
 nix develop -c bash scripts/browser.sh tests/fixtures/v2 --allow-plan
 ```
 
-The [native Blood desktop](docs/graphical.md) uses GTK dialogs for machine details and project previews. The browser launcher opens the Blood/Wasm workspace in a fresh Chromium window and signs in automatically. Close the workspace tab to stop that session. Both examples leave the fixture unchanged.
+The [desktop and browser launchers](docs/graphical.md) open the same Blood/Wasm workspace in a GTK window with embedded WebKit or a fresh Chromium window. Both sign in automatically and run the same native Blood server. Close the window or workspace tab to end the session. Both examples leave the fixture unchanged.
 
 ## Try the terminal workspace
 

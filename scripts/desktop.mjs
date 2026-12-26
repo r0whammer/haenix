@@ -1,0 +1,68 @@
+// GTK and WebKit bindings only. The native Blood server owns the project.
+import Gtk from "gi://Gtk?version=4.0";
+import WebKit from "gi://WebKit?version=6.0";
+import GLib from "gi://GLib";
+import Gio from "gi://Gio";
+import System from "system";
+
+const [url] = ARGV;
+const app = new Gtk.Application({
+  application_id: "org.haenix.Workspace", flags: Gio.ApplicationFlags.NON_UNIQUE,
+});
+let failed = false;
+function fail() {
+  failed = true;
+  printerr("Haenix could not open the local workspace.");
+  app.quit();
+}
+
+app.connect("activate", () => {
+  const view = new WebKit.WebView({ network_session: WebKit.NetworkSession.new_ephemeral() });
+  const window = new Gtk.ApplicationWindow({
+    application: app, title: "Haenix", default_width: 1280, default_height: 850, child: view,
+  });
+  view.connect("decide-policy", (_, decision, type) => {
+    if (type === WebKit.PolicyDecisionType.RESPONSE) return false;
+    if (type === WebKit.PolicyDecisionType.NAVIGATION_ACTION &&
+        decision.get_navigation_action().get_request().get_uri() === url) return false;
+    decision.ignore();
+    return true;
+  });
+  view.connect("web-process-terminated", fail);
+  view.connect("load-failed", () => { fail(); return true; });
+  const initial = view.connect("load-changed", (_, event) => {
+    if (event !== WebKit.LoadEvent.FINISHED) return;
+    view.disconnect(initial);
+    if (view.get_uri() !== url) return fail();
+    const key = new TextDecoder().decode(GLib.file_get_contents("/dev/stdin")[1]);
+    if (!/^[a-f0-9]{64}$/.test(key)) return fail();
+    const args = new GLib.Variant("a{sv}", {
+      key: new GLib.Variant("s", key), url: new GLib.Variant("s", url),
+    });
+    const smoke = GLib.getenv("HAENIX_BROWSER_SMOKE");
+    const check = smoke === "parity"
+      ? new TextDecoder().decode(GLib.file_get_contents("tests/gui.js")[1]) : "true";
+    view.call_async_javascript_function(`
+      if (location.href !== url) return false;
+      const field = document.getElementById("key");
+      const wait = () => new Promise(resolve => setTimeout(resolve, 50));
+      for (let i = 0; field.disabled && i < 600; i++) await wait();
+      if (field.disabled || location.href !== url) return false;
+      field.value = key;
+      field.form.requestSubmit();
+      const workspace = document.getElementById("workspace");
+      for (let i = 0; workspace.hidden && i < 600; i++) await wait();
+      return !workspace.hidden && await (${check});
+    `, -1, args, null, null, null, (_, result) => {
+      try {
+        if (!view.call_async_javascript_function_finish(result).to_boolean()) return fail();
+        print("Haenix connected. Close the window to stop the server.");
+        if (smoke === "1" || smoke === "parity") window.close();
+      } catch { fail(); }
+    });
+  });
+  view.load_uri(url);
+  window.present();
+});
+const status = app.run([]);
+System.exit(failed ? 1 : status);

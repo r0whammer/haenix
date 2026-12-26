@@ -23,7 +23,9 @@ try {
   }, { url, key: readFileSync(0, "utf8") });
   await page.locator("#workspace").waitFor();
   console.log("Haenix connected. Close the workspace tab to stop the server.");
-  if (process.env.HAENIX_BROWSER_SMOKE !== "1") await once(page, "close");
+  if (process.env.HAENIX_BROWSER_SMOKE === "parity") {
+    if (!await page.evaluate(readFileSync("tests/gui.js", "utf8"))) throw new Error();
+  } else if (process.env.HAENIX_BROWSER_SMOKE !== "1") await once(page, "close");
 } catch {
   console.error("Could not open the private workspace. Check your graphical session or use scripts/web.sh.");
   process.exitCode = 1;

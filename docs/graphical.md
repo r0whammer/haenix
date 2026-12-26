@@ -8,7 +8,7 @@ Use the locked shell on x86-64 Ubuntu with a graphical session or WSLg. Run from
 nix develop -c bash scripts/desktop.sh tests/fixtures/v2 --allow-plan
 ```
 
-Blood builds a Linux executable in a temporary directory. It runs GTK dialogs through the pinned Zenity package. Select a machine and choose **Open** to see its module paths. **Review changes** shows the project file list and plan digest. **Refresh** rereads the directory. Omit `--allow-plan` for metadata only. The desktop opens no server and has no session key, editor, write or activation command.
+The launcher opens a standalone GTK 4 window with an ephemeral WebKit view. The window is restricted to the local workspace address and has no browser tabs or address bar. The first launch downloads GTK, WebKit and their GJS bindings from the locked flake.
 
 ## Browser
 
@@ -16,8 +16,14 @@ Blood builds a Linux executable in a temporary directory. It runs GTK dialogs th
 nix develop -c bash scripts/browser.sh tests/fixtures/v2 --allow-plan
 ```
 
-The first launch downloads Chromium and the Playwright driver from the locked flake. The launcher starts the local Blood server on an available loopback port, opens an isolated Chromium context and submits the private key once to the original address. The browser driver reads the key through standard input. Keep the terminal open. Closing the workspace tab stops the server and removes the temporary files. After disconnect or reload, close the tab and launch again for a fresh session.
+The first launch downloads Chromium and the Playwright driver from the locked flake. Each session opens an isolated Chromium context.
+
+## Shared workspace
+
+Both commands build the same native Blood server and the same Blood/Wasm module. Wasm runs the control logic. HTML and CSS define the layout, and JavaScript connects controls to the DOM. Font metrics and built-in controls can differ between engines.
+
+The launcher starts the server on an available loopback port. Each host reads the private key through standard input and signs in once at the original address. Keep the terminal open. Close the desktop window or browser tab to stop the server and remove temporary files. After disconnect or reload, relaunch for a fresh session.
 
 Pass [server permissions](web.md) after the directory. The default is read-only. For another browser or a manually chosen port, use [the manual launcher](web.md).
 
-To check automatic sign-in with a display available, prefix the browser command with `HAENIX_BROWSER_SMOKE=1`. It exits after the authenticated workspace becomes visible. The desktop selection and authorization tests run with `nix develop -c bash tests/check.sh`.
+With a display available, run `nix develop -c bash tests/gui.sh`. Both hosts open a disposable v2 project, inspect module paths, review the file list, select Bob and preview enabling Git. The test checks the resulting diff and verifies that the project stays unchanged.

@@ -4,7 +4,7 @@ Preferred design direction for M5. M2 is still underway.
 
 ## Decision
 
-Support [two graphical clients](../graphical.md). Native Blood calls the project API directly and uses GTK dialogs through Zenity. Browser controls use Blood/Wasm with an authenticated local Blood server. Keep authorization in the native core and use the same project plans across clients. The initial desktop client covers inspection and preview. Editing parity remains open.
+Use [one workspace in two hosts](../graphical.md). GTK embeds WebKit on the desktop and Chromium runs the browser session. Both use the same HTML, CSS, host bindings, Blood/Wasm controls and authenticated native Blood server. This replaces the separate Zenity menu so new editor features reach both hosts together. The tradeoff is a web engine and loopback listener for desktop sessions. Keep authorization in the native core.
 
 Use the [hybrid wireframes](../wireframes/README.md) as the starting point for the desktop web interface. Keep the machine, project and draft in view. Guide setup and deployment in steps. Let users open a read-only Nix inspector beside the current setting and close it without losing their place.
 
