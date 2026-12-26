@@ -1,0 +1,56 @@
+namespace haenix.tui
+
+test "keyboard selection stays in bounds and reload clears stale metadata" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let p = haenix.access.Principal { root: root.clone(), can_plan: false }
+        let s = Screen {}
+        let input = std.sys.Fs.read_text("tests/fixtures/homelab.json")?
+        let .Ok(project) = haenix.managed.decode(input) else { assert false; return }
+        let other = project.machines[0].clone()
+        other.name = "zulu"
+        project.machines.push(other)
+        std.sys.write_text("$root/haenix.json", std.json.encode(project))?
+        assert std.text.contains(reload(mut s, p), "1/2  homelab")
+        assert command(mut s, p, "k") == "Machine 1/2  homelab\n"
+        assert command(mut s, p, "j") == "Machine 2/2  zulu\n"
+        assert command(mut s, p, "j") == "Machine 2/2  zulu\n"
+        assert std.text.contains(command(mut s, p, "i"), "machines/zulu/local.nix")
+        assert command(mut s, p, "k") == "Machine 1/2  homelab\n"
+        std.sys.Fs.remove("$root/haenix.json")?
+        std.sys.Fs.symlink("other", "$root/haenix.json")?
+        assert command(mut s, p, "r") == "Read error  unsafe_path\n"
+        assert command(mut s, p, "i") == "No machines available.\n"
+        std.sys.Fs.remove("$root/haenix.json")?
+        std.sys.write_text("$root/haenix.json", input)?
+        assert std.text.contains(command(mut s, p, "r"), "1/1  homelab")
+    }
+}
+
+test "only an explicit confirmation requests a preview with the original scope" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let p = haenix.access.Principal { root: root.clone(), can_plan: true }
+        let s = Screen {}
+        for cancel in ["", "n", "?", "p"] {
+            assert command(mut s, p, "p").starts_with("Preview")
+            assert command(mut s, p, cancel) == "Preview cancelled.\n"
+            assert command(mut s, p, "y") == "Unknown command.\n"
+        }
+        std.sys.write_text("$root/haenix.json", "{}")?
+        assert command(mut s, p, "p").starts_with("Preview")
+        assert command(mut s, p, "y") == "Plan error  invalid_input\n"
+        std.sys.write_text("$root/haenix.json", std.sys.Fs.read_text("tests/fixtures/combined.json")?)?
+        let expected = haenix.project.preview(root)?
+        assert command(mut s, p, "p").starts_with("Preview")
+        assert command(mut s, p, "y").starts_with("Plan digest  ${expected.approval}\n")
+        p.can_plan = false
+        assert command(mut s, p, "p").starts_with("Preview")
+        assert command(mut s, p, "y") == "Plan error  denied\n"
+        assert std.sys.Fs.list(root)?.len() == 1
+    }
+}
