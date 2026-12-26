@@ -1,0 +1,147 @@
+namespace haenix.transport
+
+// Compiled only in the disposable bundle. No address, path or command from HTTP.
+priv struct Lab { sequence: u64 = 0, snapshot: str = "", done: bool = false }
+
+@derive(std.Json)
+priv struct Status { code: str, snapshot: str = "" }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct Evidence { live: haenix.health.Observation, available: Vec<u64>, output: str }
+
+priv fn identity() -> haenix.target.Target {
+    haenix.target.Target {
+        name: "lab", system: "x86_64-linux", stateVersion: "25.11",
+        rootUuid: "8e201a23-47d6-4a7b-a0b0-761c9bf4c496", hardware: "hardware.nix",
+    }
+}
+
+priv fn build(root: str) -> (haenix.target.Review, haenix.validation.Build)
+    needs { std.sys.Fs, std.sys.Process }
+    fails { haenix.target.Refusal, haenix.validation.Failure, std.sys.IoError, std.Malformed } {
+    let path = std.sys.Fs.resolve(root)?
+    let native = haenix.target.validate(path, identity())?
+    let limits = haenix.nix.Limits { timeout_ns: 300000000000, stream_bytes: 16777216 }
+    let result = haenix.validation.build(haenix.activation.evaluation(identity(), native), limits)?
+    (native, result)
+}
+
+priv fn matches(a: haenix.validation.Build, b: haenix.validation.Build) -> bool {
+    a.evaluation.target == "lab" && b.evaluation.target == "lab" &&
+        a.evaluation.drv == b.evaluation.drv && a.output == b.output &&
+        a.closure.len() > 0 && a.closure == b.closure
+}
+
+// The NixOS driver replies by atomic rename. Consume a distinct observation
+// for each request, including immediately before each one-shot handoff.
+priv fn exchange(mut lab: Lab, action: str) -> Evidence needs { std.sys.Clock, std.sys.Fs }
+    fails { Invalid, std.sys.IoError, std.Malformed, std.json.Bad } {
+    lab.sequence = lab.sequence + 1
+    let n = lab.sequence
+    std.sys.write_text("io/$n.request", "$action\n")?
+    for _ in 0..6000 {
+        let raw = try { std.sys.Fs.read_regular_bounded_nofollow("io/$n.reply", 4096)? } catch {
+            std.sys.IoError { kind: .NotFound, .. } => {
+                std.sys.Clock.sleep(std.time.nanos(50000000))
+                continue
+            },
+            other => fail other,
+        }
+        let data = std.json.decode<Evidence>(raw.to_str()?)?
+        if data.live.target != "lab" || data.live.service != "probe.service" { fail .Input }
+        return data
+    }
+    fail .Input
+}
+
+priv fn probe(e: Evidence) -> haenix.operation.Probe {
+    .Live { live: e.live.clone(), available: e.available.clone() }
+}
+
+priv fn tick(mut state: Browser, mut lab: Lab)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Env }
+    fails { Invalid, std.sys.IoError, std.Malformed, std.json.Bad, haenix.target.Refusal, haenix.validation.Failure } {
+    if lab.done { return }
+    if state.root != std.sys.Fs.resolve("candidate")? || state.runtime.targets.len() != 1 ||
+        state.runtime.targets[0].name != "lab" || state.scope.writable { fail .Input }
+    if lab.snapshot == "" {
+        let raw = haenix.compute.request(mut state.compute, "{\"machine\":\"lab\",\"action\":\"status\"}")
+        let status = std.json.decode<Status>(raw)?
+        if status.code != "built" { return }
+        lab.snapshot = status.snapshot.clone()
+    }
+    let .Some(gui) = haenix.compute.reviewed(state.compute, "lab", lab.snapshot) else { fail .Input }
+    let target = state.runtime.targets[0].clone()
+    if state.switches.entries.len() == 0 {
+        let (_, before) = build("previous")?
+        let (native, after) = build("candidate")?
+        if !matches(gui, after) { fail .Input }
+        let sample = exchange(mut lab, "transfer")?
+        if sample.output != after.output || sample.live.profile.link != "system-1-link" { fail .Input }
+        let review = haenix.operation.Review {
+            previous: 1, proposed: 2, remote: false, before, after: after.clone(),
+            change: haenix.health.Change { before: sample.live.clone(),
+                candidate: haenix.health.Generation { link: "system-2-link", system: after.output.clone() } },
+        }
+        let now = std.sys.Clock.now()
+        let permit = haenix.activation.authorize(after, .Local, now + 600000000000, now)?
+        if !haenix.switching.prepare(mut state.switches, mut target, 1, identity(), native, review, permit) { fail .Input }
+        if !haenix.switching.transfer(mut state.switches.entries[0], mut target, true, probe(sample)) { fail .Input }
+        std.sys.write_text("io/prepared", "ready")?
+    } else {
+        let entry = state.switches.entries[0].clone()
+        if !entry.approved {
+            let live = exchange(mut lab, "probe")?
+            let _ = haenix.switching.observe(mut entry, mut target, .Switch, probe(live), .Settled)
+        } else if !entry.consumed {
+            let (_, fresh) = build("candidate")?
+            let live = exchange(mut lab, "probe")?
+            if !matches(gui, fresh) || !haenix.switching.claim(mut entry, mut target, identity(), fresh, probe(live)) { fail .Input }
+            let switched = exchange(mut lab, "switch")?
+            if !switched.live.active || !haenix.switching.observe(mut entry, mut target, .Switch, probe(switched), .Settled) { fail .Input }
+            let failure = exchange(mut lab, "fault")?
+            if failure.live.active || !haenix.switching.observe(mut entry, mut target, .Checks, probe(failure), .Settled) { fail .Input }
+            haenix.recovery.saved(mut state.recovery, entry.worker, gui)
+            std.sys.write_text("io/failed", "checked")?
+        } else {
+            let live = exchange(mut lab, "probe")?
+            let _ = haenix.switching.observe(mut entry, mut target, .Rollback, probe(live), .Settled)
+            haenix.recovery.saved(mut state.recovery, entry.worker, gui)
+            if haenix.recovery.pending(state.recovery, target) is .Some(ticket) {
+                let (_, fresh) = build("previous")?
+                let checked = exchange(mut lab, "probe")?
+                let _ = haenix.switching.observe(mut entry, mut target, .Rollback, probe(checked), .Settled)
+                let now = std.sys.Clock.now()
+                let permit = haenix.activation.authorize(entry.worker.review.before, .Local, now + 60000000000, now)?
+                let auth = haenix.operation.Authorization { id: entry.worker.id, stage: .Rollback, permit }
+                if !haenix.recovery.dispatch(mut state.recovery, mut target, entry.worker, auth, fresh, probe(checked), now, ticket) { fail .Input }
+                let restored = exchange(mut lab, "rollback")?
+                if !restored.live.active || !haenix.switching.observe(mut entry, mut target, .Rollback,
+                    probe(restored), .RollbackSucceeded) { fail .Input }
+                haenix.recovery.saved(mut state.recovery, entry.worker, gui)
+                lab.done = true
+                std.sys.write_text("io/restored", "checked")?
+            }
+        }
+        state.switches.entries[0] = move entry
+    }
+    state.runtime.targets[0] = move target
+}
+
+test "a GUI snapshot must identify the same complete native build" {
+    let native = haenix.validation.Build {
+        evaluation: haenix.validation.Evaluation { target: "lab", drv: "a", sources: [] },
+        output: "out", closure: ["path hash"],
+    }
+    let ui = native.clone()
+    assert matches(ui, native)
+    ui.closure = ["path changed"]
+    assert !matches(ui, native)
+    ui = native.clone()
+    ui.evaluation.drv = "other"
+    assert !matches(ui, native)
+    ui = native.clone()
+    ui.output = "other"
+    assert !matches(ui, native)
+}

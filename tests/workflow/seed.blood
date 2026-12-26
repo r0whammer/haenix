@@ -1,0 +1,16 @@
+namespace haenix.workflow
+
+// Run only in the harness's fresh, private directory.
+pub fn main() needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, haenix.project.Conflict } {
+    let root = std.sys.Fs.resolve("project")?
+    let input = std.sys.Fs.read_text("combined.json")?
+    input = std.text.replace(input, "media.home.arpa", "")
+    input = std.text.replace(input, "\"git\", \"htop\"", "\"git\"")
+    let plan = haenix.project.plan_initial(root, input, .Create)?
+    haenix.project.create_project(root, input, .Create, plan.approval)?
+    std.sys.write_text("$root/media-admin", "HAENIX_TEST_MARKER\n")?
+    let lab = std.sys.Fs.resolve("candidate")?
+    let metadata = "{\"version\":1,\"machines\":[{\"name\":\"lab\",\"system\":\"x86_64-linux\",\"hardware\":\"evaluation-tmpfs\",\"timeZone\":\"UTC\",\"stateVersion\":\"25.11\"}]}"
+    let preview = haenix.project.plan_initial(lab, metadata, .Create)?
+    haenix.project.create_project(lab, metadata, .Create, preview.approval)?
+}

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+umask 077
+[[ $# == 0 || ( $# == 1 && $1 == --approve-vm ) ]] || exit 2
+out=$(mktemp -d /tmp/haenix-workflow.XXXXXXXX)
+trap 'rm -rf -- "$out"' EXIT
+mkdir "$out"/{project,new,candidate}
+cp -r src package.blood tests/fixtures/combined.json "$out/"
+cp tests/workflow/seed.blood "$out/src/"
+blood build -o "$out/haenix"
+bash scripts/web-build.sh "$out/bundle"
+(cd "$out" && blood build haenix.workflow.main -o seed && ./seed)
+cp tests/workflow/local.nix "$out/project/machines/atlas/local.nix"
+git init -q "$out/project"
+git -C "$out/project" add flake.nix flake.lock machines
+nix flake archive --no-update-lock-file --json ./tests/fixtures/combined >/dev/null
+driver=$(nix build --no-link --print-out-paths .#playwright)
+browser=$(nix build --no-link --print-out-paths .#chromium)
+node tests/workflow/browser.mjs "$out" "$driver/index.mjs" "$browser/bin/chromium"
+cmp tests/workflow/local.nix "$out/project/machines/atlas/local.nix"
+cmp tests/fixtures/combined/flake.lock "$out/project/flake.lock"
+(cd "$out/project" && ../haenix inspect atlas >../inspection)
+cp tests/workflow/verify.blood "$out/"
+(cd "$out" && blood run verify.blood)
+bash tests/combined.sh "$out/project"
+echo 'Browser review and clean clone passed.'
+if (( $# )); then
+  source tests/workflow/vm.sh
+fi
