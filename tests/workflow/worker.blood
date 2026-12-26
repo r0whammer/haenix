@@ -91,6 +91,12 @@ priv fn tick(mut state: Browser, mut lab: Lab)
         std.sys.write_text("io/prepared", "ready")?
     } else {
         let entry = state.switches.entries[0].clone()
+        // One page load can request several assets and panels. Reuse only a
+        // recent display sample. Both dispatch paths always probe again.
+        let sampled = std.sys.Clock.now()
+        let recent = sampled >= target.sampled && sampled - target.sampled < 2000000000
+        if recent && (!entry.approved || (entry.consumed &&
+            haenix.recovery.pending(state.recovery, target) is .None)) { return }
         if !entry.approved {
             let live = exchange(mut lab, "probe")?
             let _ = haenix.switching.observe(mut entry, mut target, .Switch, probe(live), .Settled)
