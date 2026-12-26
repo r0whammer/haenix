@@ -11,7 +11,8 @@ nix develop -c bash scripts/web.sh /absolute/path/to/project
 Use `nix develop -c bash scripts/web.sh /absolute/path/to/project 0 --allow-plan`
 to include pending project files and enable project review. The default
 session can inspect machines and [preview in-memory edits](editor.md)
-without obtaining a project plan. Neither session can write or switch.
+without obtaining a project plan. The hub shows the scope granted by the
+launcher. A planning grant alone does not authorize saving or switching.
 
 The locked development shell builds the native transport and a freestanding
 Blood/Wasm module. The first run downloads tools. The launcher packages just
@@ -26,9 +27,9 @@ It does not need a CDN, the wireframes or a browser extension.
    shell commands, logs and URLs. The server authorizes anyone with the key
    who can send requests locally.
 3. Check the project name and use the machine selector. The snapshot lists
-   managed names or an input-only preview at startup. **Refresh** requests that snapshot
-   again. Restart to see disk changes. This view cannot evaluate Nix, edit
-   files or activate a system.
+   managed names or an input-only preview. **Refresh** requests the current
+   server snapshot again. A save also refreshes the snapshot. Restart to
+   pick up external changes.
 4. **Disconnect** clears the page and its in-memory key. Reload also requires
    reauthentication. Closing a tab leaves the process available to other
    tabs. Press Ctrl+C in the launching terminal to shut down, invalidate the
@@ -39,8 +40,11 @@ It does not need a CDN, the wireframes or a browser extension.
 
 The launcher selects one project. The rail and configuration rows open the
 selected machine’s editor when installed. Route nodes open Caddy or Jellyfin.
-The proposed map reflects the input, including Caddy’s loopback upstream.
-Active endpoints and generations require target data unavailable here.
+The proposed map includes unsaved changes to service selection, exposure and
+the Caddy domain. Without a domain it shows the direct Jellyfin port. With a
+domain it shows Caddy and its loopback upstream. Active endpoints stay
+unknown. Only a confirmed observation for this machine can supply an active
+generation. Switching machines or refreshing clears the prior observation.
 **View Nix** identifies managed or proposed files and user-owned override
 paths. It does not read out source or claim an override took effect. Escape
 closes the inspector and returns focus to its toggle.
@@ -48,13 +52,22 @@ closes the inspector and returns focus to its toggle.
 **Review changes** lists project-wide file paths from the native preview.
 A manual flake suggestion is separate from the file count. Returning to
 Overview or refreshing the same snapshot preserves an open review.
-Validation, switch and verification remain unavailable. Reconnecting starts
-again at review. Interrupted writes still require recovery outside the hub.
+The unsaved count describes settings for this machine, separate from those
+project files. **Review draft** opens the editor at the first changed section.
+A draft always starts at Review, even when an earlier operation is in progress.
+With no pending draft, **View operation** focuses the reported validation,
+switch or verification stage. It never retries an interrupted command or
+grants approval. Without an observation the hub offers only available review
+actions. Interrupted writes still require recovery outside the hub.
 
 The editor integration listens on `window` for `haenix-edit` with
 `detail.machine` and `detail.section` (system, services, people, caddy or
 jellyfin). It reveals `#editor` when handling the event and clears its
-in-memory state on `haenix-disconnect`. No session key travels in events.
+in-memory state on `haenix-disconnect`. Each selection and successful refresh
+emits `haenix-select` with the machine name (empty for an empty project).
+The editor reports `haenix-draft` with machine, count, sparse string changes
+and digest, and `haenix-saved` with machine and digest. No session key
+travels in events.
 
 ## Troubleshooting
 
@@ -83,5 +96,5 @@ and unsupported operations and exercise repeated Wasm events.
 The browser passes label bytes to Blood one at a time. A state belongs to one
 label and is discarded after at most 255 accepted bytes. No pointer, allocator
 or imported host function is exposed. Blood decides the response view and
-selection, route visibility and review eligibility. The host handles fetch, event binding, JSON conversion and DOM text.
+selection, route visibility, workflow step and navigation eligibility. The host handles fetch, event binding, JSON conversion and DOM text.
 The key stays outside Wasm and persistent browser storage.

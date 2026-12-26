@@ -46,7 +46,7 @@
         <path fill="currentColor" d="m98 53 6-3 16 8 14-7-16-8 6-3 28 14-6 3-7-4-14 7 7 4-6 3z"/>
       </svg>
       <h1 id="welcome">Open your workspace</h1>
-      <p>Browse the machines in your selected project. This session has read-only access.</p>
+      <p>Browse the machines in your selected project. Connect to see the actions allowed in this session.</p>
     </div>
     <form id="auth" autocomplete="off" method="post">
       <label for="key">Session key</label>
@@ -61,6 +61,7 @@
     <div class="bar">
       <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg> <bdi id="project"></bdi> <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
       <select id="machines" aria-label="Machine"></select>
+      <button id="start-setup" hidden>Project setup</button>
       <button id="refresh">Refresh</button>
       <button id="toggle" aria-controls="inspector" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg> View Nix</button>
     </div>
@@ -72,7 +73,7 @@
       <button id="deployment" title="Deployment review" aria-label="Deployment review"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-deploy"/></svg> <span>Deployment</span></button>
     </nav>
     <div class="desk">
-      <div class="meta"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-branch"/></svg> <bdi id="branch"></bdi> · Read only <span>Last read <time id="time"></time></span></div>
+      <div class="meta"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-branch"/></svg> <bdi id="branch"></bdi> · <b id="scope"></b> <span>Last read <time id="time"></time></span></div>
       <div id="overview" tabindex="-1">
         <div class="hero">
           <svg viewBox="0 0 64 64" class="rack" aria-hidden="true">
@@ -91,28 +92,29 @@
                <path stroke-width="2" d="m24 17 10 5M30 14l10 5M28 19l7-3.5"/>
               </svg>
           <div><h1 id="name" dir="auto"></h1><p id="system"></p></div>
-          <div class="live"><small>Active generation</small>Unavailable</div>
+          <div class="live"><small>Active generation</small><b id="generation"></b></div>
         </div>
         <div id="feature">
           <div class="spread">
-            <div><small>Project preview</small><h2 id="pending"></h2></div>
-            <button id="action" class="primary" aria-controls="review" aria-expanded="false">Review changes <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></button>
+            <div><small>Project preview</small><h2 id="draft" hidden></h2><h2 id="pending"></h2></div>
+            <button id="action" class="primary" aria-controls="review" aria-expanded="false"><b id="action-label">Review changes</b> <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></button>
           </div>
           <div id="review" hidden tabindex="-1">
             <h2>Project file review</h2>
             <ul id="changes"></ul>
             <p id="manual">The flake also needs manual review.</p>
-            <p>Validation and activation are unavailable in this read-only session.</p>
+            <p>File review alone does not validate or activate a system.</p>
           </div>
           <div id="route">
             <small>Proposed route · Active endpoints unknown</small>
             <div class="nodes">
               <button data-edit="caddy"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-globe"/></svg> <span><b id="domain"></b><small id="exposure"></small></span></button>
               <button data-edit="caddy"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-cabinet"/></svg> <span>Caddy<small>HTTPS · 443</small></span></button>
-              <button data-edit="jellyfin"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-play"/></svg> <span>Jellyfin<small>Loopback · 8096</small></span></button>
+              <button data-edit="jellyfin"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-play"/></svg> <span>Jellyfin<small id="upstream">Loopback · 8096</small></span></button>
             </div>
           </div>
           <p id="empty"></p>
+          <p id="progress" role="status"></p>
           <ol aria-label="Deployment steps">
             <li>Review</li><li aria-disabled="true">Validate</li><li aria-disabled="true">Switch</li><li aria-disabled="true">Verify</li>
           </ol>
@@ -125,8 +127,10 @@
         </div>
       </div>
       <section id="editor" hidden></section>
+      <section id="edit-review" hidden></section>
+      <section id="operations"></section>
       <p id="reason"></p>
-      <p>Startup snapshot may be stale. Restart Haenix to load file changes or select another project.</p>
+      <p>The snapshot may be stale. Restart Haenix to load external changes or select another project.</p>
     </div>
     <aside id="inspector" aria-label="Nix inspector" tabindex="-1" hidden>
       <div class="spread"><h2>Nix sources</h2><button id="close">Close</button></div>
@@ -135,6 +139,7 @@
       <p>Source contents unavailable. Nix hasn’t been evaluated, so effective overrides are unknown.</p>
     </aside>
   </section>
+  <section id="setup" hidden></section>
 </main>
 </body>
 </html>

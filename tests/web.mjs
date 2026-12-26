@@ -31,6 +31,10 @@ try {
       page.setDefaultTimeout(6000);
       const requests = [];
       page.on("request", req => requests.push(req.url()));
+      await page.addInitScript(() => {
+        window.selections = [];
+        window.addEventListener("haenix-select", event => window.selections.push(event.detail.machine));
+      });
       await page.goto(origin);
       const field = page.getByLabel("Session key");
       async function connect(token) {
@@ -52,6 +56,8 @@ try {
         window.addEventListener("haenix-edit", event => window.selectionEvent = event.detail);
         window.addEventListener("haenix-disconnect", () => window.disconnected = true);
       });
+      assert.match(await page.locator("#scope").textContent(), /Read only/);
+      assert.equal(await page.locator("#generation").textContent(), "Unavailable");
       await page.locator("#toggle").press("Enter");
       await page.locator("#inspector").waitFor();
       await page.keyboard.press("Escape");
@@ -62,6 +68,8 @@ try {
       await page.locator("#refresh").click();
       await page.getByText("Snapshot refreshed.").waitFor();
       assert.ok(await page.locator("#review").isVisible());
+      const initial = attempt === 2 ? "homelab" : "edge-7";
+      assert.deepEqual(await page.evaluate(() => window.selections), [initial, initial]);
       await page.keyboard.press("Escape");
       if (attempt === 2) {
         await page.getByText("media.example.test").waitFor();
@@ -81,15 +89,51 @@ try {
             await page.getByRole("button", { name: "Review changes", exact: true }).click();
             await page.getByText("Review ready. No files written.").waitFor();
             assert.match(await page.locator("#editor").innerText(), /programs.git.enable = true/);
+            page.once("dialog", dialog => dialog.accept());
             await page.getByRole("button", { name: "Discard draft" }).click();
           }
           await page.locator("#home").press("Enter");
         }
       } else {
         await page.getByText(/No services selected/).waitFor();
+        if (attempt === 0) {
+          // Exercise the integration events independently of a live target.
+          await page.evaluate(() => {
+            window.emitHubEvent = (name, detail) => window.dispatchEvent(new CustomEvent("haenix-" + name,
+              { detail: { machine: "edge-7", ...detail } }));
+            window.emitHubEvent("observation", { generation: 17, step: 3, status: "Awaiting approval" });
+          });
+          assert.equal(await page.locator("#generation").textContent(), "17");
+          assert.equal(await page.locator("li[aria-current=step]").textContent(), "Switch");
+          await page.locator("#action").press("Enter");
+          assert.ok(await page.locator("#operations").evaluate(el => el === document.activeElement));
+          await page.evaluate(() => window.emitHubEvent("draft", { count: 3, digest: null, changes: {
+            "services.jellyfin.enable": "true", "services.jellyfin.exposure": "lan",
+            "services.jellyfin.route": "draft.example.test"
+          }}));
+          assert.equal(await page.locator("#domain").textContent(), "draft.example.test");
+          assert.equal(await page.locator("#exposure").textContent(), "LAN");
+          assert.equal(await page.locator("#draft").textContent(), "3 unsaved settings");
+          assert.equal(await page.locator("li[aria-current=step]").textContent(), "Review");
+          await page.locator("#action").press("Enter");
+          assert.deepEqual(await page.evaluate(() => window.selectionEvent), { machine: initial, section: "services" });
+          await page.locator("#home").press("Enter");
+          await page.evaluate(() => window.emitHubEvent("draft", { count: 1, digest: null,
+            changes: { "services.jellyfin.enable": "true" } }));
+          assert.equal(await page.locator(".nodes button:visible").count(), 1);
+          await page.evaluate(() => window.emitHubEvent("draft", { count: 1, digest: null,
+            changes: { "services.jellyfin.enable": "false" } }));
+          assert.ok(await page.locator("#route").isHidden());
+        }
         await page.getByRole("heading", { name: "edge-7" }).waitFor();
         await page.getByText("Café", { exact: true }).waitFor();
-        await page.getByRole("combobox").selectOption("edge-8");
+        await page.locator("#machines").selectOption("edge-8");
+        assert.ok(await page.locator("#draft").isHidden());
+        assert.equal(await page.locator("#generation").textContent(), "Unavailable");
+        if (attempt === 0) {
+          await page.evaluate(() => window.emitHubEvent("observation", { generation: 18, step: 4, status: "Late" }));
+          assert.equal(await page.locator("#generation").textContent(), "Unavailable");
+        }
       }
       assert.ok((await field.inputValue()).length === 0, "Session input was not cleared");
       for (let n = 0; n < 3; n++) {
@@ -109,6 +153,17 @@ try {
         await page.getByText("Pending changes unavailable").waitFor();
         assert.ok(await page.locator("#action").isDisabled());
         assert.equal(await page.locator("#machines").inputValue(), "edge-8");
+        // A save re-reads both capabilities and inventory, including an empty snapshot.
+        await page.route("**/api/machines", route => route.fulfill({ json: {
+          ...JSON.parse(payload), machines: [], details: [], changes: null, manualFlake: false,
+          writable: true, trusted: true, admin: false
+        }}));
+        await page.evaluate(() => window.emitHubEvent("saved", { machine: "edge-8", digest: "test" }));
+        await page.getByRole("heading", { name: "No machines yet" }).waitFor();
+        assert.match(await page.locator("#scope").textContent(), /Save enabled.*Trusted evaluation/);
+        assert.ok(await page.locator("#machines").isDisabled());
+        assert.ok(await page.locator("#toggle").isDisabled());
+        assert.equal(await page.evaluate(() => window.selections.at(-1)), "");
       }
       await page.getByRole("button", { name: "Disconnect" }).click();
       assert.ok(await page.evaluate(() => window.disconnected));

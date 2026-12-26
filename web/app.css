@@ -25,6 +25,7 @@
 * { box-sizing: border-box }
 body, h1, h2, p, dl, dd { margin: 0 }
 [hidden] { display: none !important }
+#editor[hidden] + #edit-review { display: none }
 header, header strong, .local { display: flex; align-items: center; gap: 10px }
 header {
   padding: 14px clamp(16px, 4vw, 64px);
@@ -71,7 +72,7 @@ input, select, .primary { width: 100%; margin-top: 16px }
 input { font-family: monospace }
 .primary { background: #5944cf; color: white; border: 0 }
 .primary:hover { background: #4834b4 }
-.primary span { margin-left: 8px }
+#auth .primary span { margin-left: 8px }
 #status:not(:empty) { text-align: center; padding: 16px; color: var(--accent) }
 body > svg { position: absolute }
 #workspace {
@@ -108,6 +109,10 @@ body > svg { position: absolute }
 #workspace small { display: block; font-size: 12px; font-weight: 500 }
 .spread { justify-content: space-between }
 #feature { padding: 20px; background: color-mix(in srgb, var(--tint) 54%, var(--paper)); border: 1px solid var(--line); border-radius: 12px }
+#feature #draft:not([hidden]) + #pending { color: var(--muted); font-size: 13px; font-weight: 500 }
+#progress:not(:empty) { margin-top: 16px }
+#route.direct .nodes { grid-template-columns: 1fr }
+#route.direct .nodes button::before { content: none }
 #feature h2, #config h2 { font-size: 17px }
 #feature .primary { margin: 0; width: auto }
 #route, #empty, #review, #config { margin-top: 22px }
