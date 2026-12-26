@@ -19,7 +19,8 @@ diff and digest remain independent of these saved values.
 | --- | --- | --- |
 | Time zone | Generated managed `lib.mkDefault` | Merged time zone, including local overrides. Nix null displays as `null`. UTC, GMT and slash-separated zone names up to 128 bytes are supported. |
 | Exposure | Membership in the declared default TCP port list | Membership in the merged global TCP port list, using 443 for a route or 8096 for direct access. A disabled firewall leaves exposure unknown. |
-| Git | The editor supplies the pinned Home Manager default of false | Merged Git enable flag for the saved user |
+| Role and shell | No inferred default | Wheel membership, plus Bash, Zsh or another login shell. Other privilege grants remain outside this projection. |
+| Home programs | Unselected by default | Merged Git, Neovim and direnv enable flags and htop package membership |
 
 Exposure describes only the [managed firewall setting](services.md).
 Port ranges, interface rules, custom packet filters and actual network

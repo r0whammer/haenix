@@ -18,6 +18,7 @@ priv struct Field {
 
 @derive(std.Json)
 priv struct Preview {
+    inspector: Option<SystemInspector> = .None,
     fields: Vec<Field>, diff: str, diagnostics: Vec<str>, digest: Option<str>,
 }
 
@@ -38,45 +39,27 @@ priv fn difference(before: str, after: str) -> str {
     text
 }
 
-priv fn apply_edits(mut m: haenix.managed.Machine, edits: Vec<Edit>) -> Option<Vec<Field>> {
-    let result: Vec<Field> = [Field { path: "time.timeZone", label: "Time zone", choices: [], saved: m.timeZone.clone() }]
-    let count: u64 = 0
-    for i in 0..m.services.len() {
-        let id = m.services[i].id.clone()
-        let path = "services.$id.exposure"
-        result.push(Field { path: path.clone(), label: "$id exposure",
-            choices: ["local", "lan"], saved: m.services[i].exposure.clone() })
-        for edit in edits {
-            if edit.path != path { continue }
-            if edit.value != "local" && edit.value != "lan" { return .None }
-            m.services[i].exposure = edit.value.clone()
-            count = count + 1
-        }
+priv fn apply_edits(mut m: haenix.managed.Machine, edits: Vec<Edit>, version: u32, admin: bool) -> Option<Vec<Field>> {
+    let result: Vec<Field> = []
+    let .Some(count) = system_fields(mut m, edits, mut result) else { return .None }
+    if version == 1 {
+        if count != edits.len() { return .None }
+        return .Some(result)
     }
-    for i in 0..m.users.len() {
-        let name = m.users[i].name.clone()
-        let path = "users.$name.programs.git"
-        let git = "false"
-        let programs: Vec<str> = []
-        for p in m.users[i].programs {
-            if p == "git" { git = "true" } else { programs.push(p.clone()) }
-        }
-        result.push(Field { path: path.clone(), label: "Git for $name",
-            choices: ["false", "true"], saved: git, defaultValue: .Some("false") })
-        for edit in edits {
-            if edit.path != path { continue }
-            if edit.value != "true" && edit.value != "false" { return .None }
-            if edit.value == "true" { programs.push("git") }
-            m.users[i].programs = programs.clone()
-            count = count + 1
-        }
-    }
-    if count != edits.len() { return .None }
+    let .Some(media) = service_fields(mut m, edits, mut result) else { return .None }
+    let .Some(people) = people_fields(mut m, edits, mut result, admin) else { return .None }
+    if count + media + people != edits.len() { return .None }
     .Some(result)
 }
 
-// Only a source comparison. No process, filesystem or write approval.
+pub struct Draft { json: str, proposed: str, saved: haenix.managed.Machine }
+
 pub fn preview(input: str, request: str) -> Option<str> {
+    let .Some(result) = prepare(input, request, false) else { return .None }
+    .Some(result.json.clone())
+}
+
+pub fn prepare(input: str, request: str, admin: bool) -> Option<Draft> {
     if request.len > 4096 { return .None }
     let req = try { std.json.decode<Request>(request)? } catch { _ => return .None }
     if req.changes.len() > 32 { return .None }
@@ -86,20 +69,21 @@ pub fn preview(input: str, request: str) -> Option<str> {
     let .Ok(project) = haenix.managed.decode(input) else { return .None }
     for i in 0..project.machines.len() {
         if project.machines[i].name != req.machine { continue }
-        let .Some(fields) = apply_edits(mut project.machines[i], req.changes) else { return .None }
+        let saved = project.machines[i].clone()
+        let version = project.version
+        let .Some(fields) = apply_edits(mut project.machines[i], req.changes, version, admin) else { return .None }
         let .Ok(before) = haenix.render.render(input) else { return .None }
         let report = Preview { fields, diff: "", diagnostics: [], digest: .None }
-        // Include the generated module once, keeping the response linear in project size.
-        report.fields[0].source = .Some(before[i].source.clone())
-        if req.changes.len() == 0 { return .Some(std.json.encode(report)) }
-        if project.version != 2 { return .None }
-        let .Ok(after) = haenix.render.render(std.json.encode(project)) else { return .None }
+        let proposed = if req.changes.len() == 0 { input.clone() } else { system_input(project) }
+        let .Ok(after) = haenix.render.render(proposed) else { return .None }
+        report.inspector = .Some(system_inspector(project.machines[i], after[i].source, after[after.len() - 1].source))
         report.diff = difference(before[i].source, after[i].source)
         if report.diff != "" {
             let bytes = after[i].source.clone()
             report.digest = .Some(std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(bytes).view_of())))
         }
-        return .Some(std.json.encode(report))
+        if report.diff == "" { proposed = input.clone() }
+        return .Some(Draft { json: std.json.encode(report), proposed, saved })
     }
     .None
 }

@@ -1,9 +1,14 @@
 namespace haenix.editor
 
 @derive(std.Json)
+priv struct Account {
+    wheel: bool, shell: str, git: bool, neovim: bool, direnv: bool, htop: bool,
+}
+
+@derive(std.Json)
 @std.Json(deny_unknown_fields: true)
 priv struct SavedValues {
-    zone: Option<str>, local: bool, exposed: Option<bool>, defaultOpen: Option<bool>, git: Vec<bool>,
+    zone: Option<str>, local: bool, exposed: Option<bool>, defaultOpen: Option<bool>, accounts: Vec<Account>,
 }
 
 // Only validated user identifiers enter the expression. Never evaluate a
@@ -24,10 +29,15 @@ priv fn saved_projection(machine: haenix.managed.Machine) -> Option<str> {
         expr.push("defaultOpen = builtins.elem $port m.options.networking.firewall.allowedTCPPorts.default; ")
         expr.push("exposed = if f.enable then builtins.elem $port f.allowedTCPPorts else null; ")
     }
-    expr.push("git = [ ")
+    expr.push("accounts = [ ")
     for user in machine.users {
         if !haenix.render.valid_name(user.name) || user.name.len > 32 { return .None }
-        expr.push("(if c.home-manager.users.\"${user.name}\".programs.git.enable then true else false) ")
+        let login = user.name
+        expr.push("(let u = c.users.users.\"$login\"; h = c.home-manager.users.\"$login\"; in { ")
+        expr.push("wheel = builtins.elem \"wheel\" u.extraGroups || builtins.elem \"$login\" c.users.groups.wheel.members; ")
+        expr.push("shell = if u.shell == m.pkgs.bash then \"bash\" else if u.shell == m.pkgs.zsh then \"zsh\" else \"other\"; ")
+        expr.push("git = h.programs.git.enable; neovim = h.programs.neovim.enable; direnv = h.programs.direnv.enable; ")
+        expr.push("htop = builtins.any (p: m.pkgs.lib.getName p == \"htop\") h.home.packages; }) ")
     }
     expr.push("]; }")
     .Some(expr)
@@ -42,15 +52,14 @@ priv fn note(mut report: Preview, diagnostic: haenix.diagnostic.Diagnostic) {
 }
 
 priv fn attach_values(mut report: Preview, machine: haenix.managed.Machine, values: SavedValues) {
-    if values.git.len() != machine.users.len() {
+    if values.accounts.len() != machine.users.len() {
         note(mut report, haenix.diagnostic.failure(.Evaluation, .InvalidJson))
         return
     }
     for i in 0..report.fields.len() {
         let path = report.fields[i].path.clone()
         if path == "time.timeZone" {
-            // #33: guard this default with known_zone(machine.timeZone).
-            report.fields[i].defaultValue = .Some(machine.timeZone.clone())
+            if known_zone(machine.timeZone) { report.fields[i].defaultValue = .Some(machine.timeZone.clone()) }
             report.fields[i].effective = values.zone.clone()
             if values.zone is .None { report.diagnostics.push("time.timeZone: Unsupported time zone value.") }
         }
@@ -66,8 +75,18 @@ priv fn attach_values(mut report: Preview, machine: haenix.managed.Machine, valu
             }
         }
         for j in 0..machine.users.len() {
-            if path == "users.${machine.users[j].name}.programs.git" {
-                report.fields[i].effective = .Some(if values.git[j] { "true" } else { "false" })
+            let prefix = "users.${machine.users[j].name}"
+            let u = values.accounts[j]
+            if path == "$prefix.role" {
+                report.fields[i].effective = .Some(if u.wheel { "admin (wheel)" } else { "member (no wheel)" })
+            } else if path == "$prefix.shell" {
+                report.fields[i].effective = .Some(u.shell.clone())
+            } else if path.starts_with("$prefix.programs.") {
+                let enabled = if path == "$prefix.programs.git" { u.git }
+                    else if path == "$prefix.programs.neovim" { u.neovim }
+                    else if path == "$prefix.programs.direnv" { u.direnv }
+                    else { u.htop }
+                report.fields[i].effective = .Some(if enabled { "true" } else { "false" })
             }
         }
     }
@@ -104,7 +123,7 @@ pub fn enrich(root: str, machine: haenix.managed.Machine, preview: str) -> str n
                 .Err(reason) => note(mut report, haenix.diagnostic.failure(.Evaluation, reason)),
                 .Ok(values) => {
                     attach_values(mut report, machine, values)
-                    // #33: report.inspector = system_evaluation(report.inspector, values.zone, values.local)
+                    report.inspector = system_evaluation(report.inspector.clone(), values.zone, values.local)
                 },
             }
         }

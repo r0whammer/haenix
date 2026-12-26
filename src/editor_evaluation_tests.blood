@@ -23,10 +23,22 @@ test "trusted editor evaluation projects saved settings and keeps the draft" {
         assert report.fields[0].source == before.fields[0].source
         assert report.fields[0].defaultValue is .Some("UTC")
         assert report.fields[0].effective is .Some("Europe/London")
-        assert report.fields[1].defaultValue is .Some("local")
-        assert report.fields[1].saved == "local" && report.fields[1].effective is .Some("lan")
-        assert report.fields[2].effective is .Some("true")
-        assert report.fields[3].saved == "false" && report.fields[3].effective is .Some("true")
+        let checked: u64 = 0
+        for field in report.fields {
+            if field.path == "users.alice.role" { assert field.effective is .Some("admin (wheel)"); checked = checked + 1 }
+            if field.path == "users.bob.programs.htop" { assert field.effective is .Some("true"); checked = checked + 1 }
+            if field.path == "users.alice.shell" { assert field.effective is .Some("zsh"); checked = checked + 1 }
+            if field.path == "services.media.exposure" {
+                assert field.defaultValue is .Some("local")
+                assert field.saved == "local" && field.effective is .Some("lan")
+                checked = checked + 1
+            }
+            if field.path == "users.alice.programs.git" || field.path == "users.bob.programs.git" {
+                assert field.effective is .Some("true")
+                checked = checked + 1
+            }
+        }
+        assert checked == 6
         assert report.diagnostics.len() == 1 && report.diagnostics[0].contains("local.nix")
         assert !result.contains("alice-login") && std.sys.Fs.read_text(path)? == local
 
