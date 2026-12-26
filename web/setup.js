@@ -109,6 +109,8 @@
     form.querySelector("small").textContent = snapshot.project + "  /  Project → Machine → Services → Review";
     function leave(keep) {
       if (keep) {
+        trust.checked = false;
+        if (step === 3) next.disabled = true;
         paused = panel.hidden = true;
         start.textContent = "Resume setup";
       } else clear();
@@ -167,6 +169,10 @@
         if (saving) {
           if (!result.saved) throw new Error();
           const instructions = byId("setup-import").textContent;
+          const receipt = document.createElement("details");
+          const title = document.createElement("summary");
+          title.textContent = "Review saved files";
+          receipt.append(title, byId("setup-summary").textContent, form.querySelector("ul"), form.querySelector("details"));
           leave(false);
           await read();
           if (!snapshot) return;
@@ -176,6 +182,7 @@
           showOverview();
           overview.focus();
           status.textContent = "Saved " + result.machine + ". " + instructions;
+          status.append(receipt);
           return;
         }
         proposal.approval = result.approval;
@@ -192,7 +199,7 @@
           result.machine + "/generated.nix and ./machines/" + result.machine + "/local.nix to the intended nixosSystem modules." : "";
         trust.parentElement.hidden = !result.writable;
         show(3);
-        if (!result.writable) alert.textContent = "Preview only. Restart with setup write access to save.";
+        if (!result.writable) alert.textContent = "Preview only. Restart with --allow-plan --allow-write to save.";
       } catch {
         if (!signal.aborted) alert.textContent = saving ? "Save outcome unknown. Reopen before retrying." : "Review failed. Check the session.";
       } finally {
