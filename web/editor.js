@@ -352,8 +352,12 @@
   });
   window.addEventListener("haenix-select", ({ detail: { machine } }) => {
     selected = machine;
-    if (panels.has(machine)) panels.get(machine).emit();
-    else publish(machine);
+    // Let every adapter finish clearing the previous selection before publishing.
+    queueMicrotask(() => {
+      if (selected !== machine) return;
+      if (panels.has(machine)) panels.get(machine).emit();
+      else publish(machine);
+    });
   });
   window.addEventListener("haenix-invalidate", ({ detail }) => {
     for (const [machine, panel] of panels) {

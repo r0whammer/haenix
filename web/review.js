@@ -35,11 +35,10 @@
     root.hidden = true;
   }
   window.addEventListener("haenix-disconnect", () => { clear(); settings.clear(); selected = interrupted = null; });
-  // Clear the old review before the editor synchronously republishes its draft.
   window.addEventListener("haenix-select", ({ detail }) => {
     clear();
     selected = detail.machine;
-  }, { capture: true });
+  });
 
   function file(change, diff) {
     const box = node("details", "");
