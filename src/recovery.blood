@@ -1,0 +1,173 @@
+namespace haenix.recovery
+
+// One outstanding review per target. Tickets correlate requests, never grant authority.
+pub struct Slot {
+    id: haenix.history.Id, ticket: u64 = 0, issued: u64 = 0, requested: bool = false,
+    savedAt: Option<u64> = .None, difference: Option<haenix.history.Summary> = .None,
+}
+
+pub struct Runtime { slots: Vec<Slot> = [], serial: u64 = 0 }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct Request { machine: str, action: str, operation: str, generation: str, ticket: str }
+
+@derive(std.Json)
+priv struct Delta { sources: u64, added: u64, removed: u64 }
+
+@derive(std.Json)
+priv struct Result {
+    machine: str, code: str = "empty", operation: str = "", generation: str = "",
+    ticket: str = "", proposed: str = "", state: str = "stale", active: str = "",
+    health: str = "Unknown", available: bool = false,
+    reviewed: Option<Delta> = .None, saved: Option<Delta> = .None,
+}
+
+priv fn delta(s: haenix.history.Summary) -> Delta {
+    Delta { sources: s.sources, added: s.added, removed: s.removed }
+}
+
+priv fn index(mut rt: Runtime, id: haenix.history.Id) -> u64 {
+    for i in 0..rt.slots.len() {
+        if rt.slots[i].id.scope.target == id.scope.target {
+            if rt.slots[i].id != id { rt.slots[i] = Slot { id } }
+            return i
+        }
+    }
+    rt.slots.push(Slot { id })
+    rt.slots.len() - 1
+}
+
+// Only the trusted worker can supply a fresh build of the saved project.
+pub fn saved(mut rt: Runtime, worker: haenix.operation.Worker, current: haenix.validation.Build)
+    needs { std.sys.Clock } {
+    let i = index(mut rt, worker.id)
+    rt.slots[i].savedAt = .None
+    if current.evaluation.target != worker.review.before.evaluation.target { return }
+    rt.slots[i].difference = .Some(haenix.history.summarize(haenix.validation.changes(worker.review.before, current)))
+    rt.slots[i].savedAt = .Some(std.sys.Clock.now())
+}
+
+priv fn recent(now: u64, at: u64) -> bool { now >= at && now - at < 5000000000 }
+
+priv fn latest(t: haenix.operation.Target, now: u64) -> Option<haenix.history.View> {
+    if t.journal.records.len() == 0 { return .None }
+    let r = t.journal.records[t.journal.records.len() - 1]
+    let sample = haenix.history.Observation { id: r.id, stage: r.stage, state: .Stale }
+    if t.sample is .Some(last) && recent(now, t.sampled) {
+        if last.settled || last.state is .Unreachable { sample = last.clone() }
+    }
+    haenix.history.read(t.journal, t.scope, r.id, sample)
+}
+
+priv fn valid(slot: Slot, now: u64) -> bool {
+    slot.ticket != 0 && now >= slot.issued && now - slot.issued < 120000000000
+}
+
+pub fn pending(rt: Runtime, t: haenix.operation.Target) -> Option<u64> needs { std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    let .Some(view) = latest(t, now) else { return .None }
+    if !view.actions.requestRollback { return .None }
+    for slot in rt.slots {
+        if slot.id == view.operation.id && slot.requested && valid(slot, now) { return .Some(slot.ticket) }
+    }
+    .None
+}
+
+// Capture pending() before seeking separate approval. Consume even on a failed recheck.
+pub fn dispatch(mut rt: Runtime, mut t: haenix.operation.Target, worker: haenix.operation.Worker,
+    auth: haenix.operation.Authorization, fresh: haenix.validation.Build, probe: haenix.operation.Probe,
+    now: u64, ticket: u64) -> bool needs { std.sys.Clock } {
+    if auth.stage != .Rollback || auth.id != worker.id || pending(rt, t) != .Some(ticket) { return false }
+    let record = t.journal.records[t.journal.records.len() - 1]
+    if worker.id != record.id || worker.review.previous != record.previous ||
+        worker.review.proposed != record.proposed || worker.review.change.before.target != t.name { return false }
+    let i = index(mut rt, worker.id)
+    if rt.slots[i].ticket != ticket || worker.attempted is .None { return false }
+    rt.slots[i].ticket = 0
+    haenix.operation.dispatch(mut t, worker, auth, fresh, probe, now)
+}
+
+priv fn describe(t: haenix.operation.Target, view: haenix.history.View, slot: Slot, now: u64) -> Result {
+    let r = view.operation
+    let s = r.id.scope
+    let out = Result {
+        machine: t.name.clone(), operation: "${s.principal}.${s.project}.${s.target}.${s.snapshot}.${r.id.serial}",
+        generation: "${r.previous}", proposed: "${r.proposed}", reviewed: .Some(delta(r.changes)),
+        code: "blocked",
+    }
+    if view.target is .Unreachable { out.state = "unreachable" }
+    if view.target is .Confirmed { generations } {
+        out.state = "confirmed"
+        out.active = "${generations.active}"
+        out.health = match generations.health { .Unknown => "Unknown", .Passing => "Passing", .Failing => "Failing" }
+        for n in generations.available { if n == r.previous { out.available = true } }
+        if slot.savedAt is .Some(at) && recent(now, at) && slot.difference is .Some(diff) {
+            out.saved = .Some(delta(diff))
+        }
+    }
+    if r.stage != .Rollback { return out }
+    if r.outcome == .Uncertain { out.code = "uncertain" }
+    if r.outcome == .Failed { out.code = "failed" }
+    if r.outcome == .Restored {
+        out.code = "historical"
+        if out.active == out.generation && out.health == "Passing" { out.code = "restored" }
+    }
+    if view.actions.requestRollback {
+        out.code = "eligible"
+        if valid(slot, now) {
+            out.ticket = "${slot.ticket}"
+            out.code = if slot.requested { "requested" } else { "preview" }
+        }
+    }
+    out
+}
+
+priv fn handle(mut rt: Runtime, t: haenix.operation.Target, req: Request, now: u64) -> Result {
+    let stale = Result { machine: t.name.clone(), code: "stale" }
+    let .Some(view) = latest(t, now) else {
+        if req.action != "read" { return stale }
+        return Result { machine: t.name.clone() }
+    }
+    let i = index(mut rt, view.operation.id)
+    if !view.actions.requestRollback || !valid(rt.slots[i], now) { rt.slots[i].ticket = 0 }
+    let out = describe(t, view, rt.slots[i], now)
+    if req.action == "read" { return out }
+    if !view.actions.requestRollback { return stale }
+    return transition(mut rt, i, req, out, now)
+}
+
+priv fn transition(mut rt: Runtime, i: u64, req: Request, out: Result, now: u64) -> Result {
+    let stale = Result { machine: out.machine.clone(), code: "stale" }
+    if req.operation != out.operation || req.generation != out.generation ||
+        req.ticket != out.ticket { return stale }
+    let next = out.clone()
+    if req.action == "preview" && out.code == "eligible" {
+        rt.serial = rt.serial + 1
+        rt.slots[i].ticket = rt.serial
+        rt.slots[i].issued = now
+        rt.slots[i].requested = false
+        next.ticket = "${rt.serial}"
+        next.code = "preview"
+    } else if req.action == "request" && out.code == "preview" {
+        rt.slots[i].requested = true
+        next.code = "requested"
+    } else if req.action == "cancel" && out.ticket != "" {
+        rt.slots[i].ticket = 0
+        next.ticket = ""
+        next.code = "cancelled"
+    } else { return stale }
+    next
+}
+
+pub fn request(mut rt: Runtime, operations: haenix.operation.Runtime, raw: str) -> Option<str>
+    needs { std.sys.Clock } {
+    if raw.len() > 1024 { return .None }
+    let req = try { std.json.decode<Request>(raw)? } catch { _ => return .None }
+    for t in operations.targets {
+        if req.machine != "" && req.machine == t.name {
+            return .Some(std.json.encode(handle(mut rt, t, req, std.sys.Clock.now())))
+        }
+    }
+    .None
+}

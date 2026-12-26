@@ -1,0 +1,12 @@
+#recovery-panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 20px clamp(16px, 3vw, 32px);
+  border-top: 1px solid var(--edge);
+}
+#recovery-panel [role="status"] { font-weight: 600 }
+#recovery-panel p { line-height: 1.5; margin: 8px 0 }
+#recovery-panel strong { display: block; margin-top: 16px }
+#recovery-panel button { margin: 8px 8px 0 0; white-space: normal }
+#recovery-panel button:first-child:not(:only-child) { background: var(--accent); color: var(--paper) }
+#recovery-panel button:disabled { opacity: .6; cursor: wait }

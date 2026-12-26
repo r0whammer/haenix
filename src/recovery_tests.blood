@@ -1,0 +1,59 @@
+namespace haenix.recovery
+
+test "recovery denies client evidence, unknown targets and actions without history" {
+    provide { std.sys.Clock.Test } {
+        let rt = Runtime {}
+        let ops = haenix.operation.open(["lab"])
+        let req = Request { machine: "lab", action: "read", operation: "", generation: "", ticket: "" }
+        let .Some(raw) = request(mut rt, ops, std.json.encode(req)) else { assert false; return }
+        let empty = std.json.decode<Result>(raw)?
+        assert empty.code == "empty" && empty.active == "" && empty.ticket == ""
+        req.machine = "missing"
+        assert request(mut rt, ops, std.json.encode(req)) is .None
+        req.machine = "lab"
+        req.action = "request"
+        let .Some(denied) = request(mut rt, ops, std.json.encode(req)) else { assert false; return }
+        assert std.json.decode<Result>(denied)?.code == "stale"
+        assert request(mut rt, ops, "{\"machine\":\"lab\",\"action\":\"read\",\"operation\":\"\",\"generation\":\"\",\"ticket\":\"\",\"permit\":true}") is .None
+        assert pending(rt, ops.targets[0]) is .None
+        assert rt.slots.len() == 0
+    }
+}
+
+// Exercise the request sequence independently of guest probes or activation permits.
+test "recovery review binds serial and generation, expires and cancels before handoff" {
+    let rt = Runtime {}
+    let scope = haenix.history.Scope { principal: 1, project: 1, target: 1, snapshot: 1 }
+    let id = haenix.history.Id { scope, serial: 5 }
+    let i = index(mut rt, id)
+    let menu = Result { machine: "lab", operation: "1.1.1.1.5", generation: "7", code: "eligible" }
+    let req = Request { machine: "lab", action: "preview", operation: "1.1.1.1.5", generation: "7", ticket: "" }
+    let preview = transition(mut rt, i, req, menu, 10)
+    assert preview.code == "preview" && preview.ticket != ""
+    assert !rt.slots[i].requested && valid(rt.slots[i], 10)
+    assert !valid(rt.slots[i], 9) && !valid(rt.slots[i], 120000000010)
+    req.action = "request"
+    assert transition(mut rt, i, req, preview, 11).code == "stale"
+    req.ticket = preview.ticket.clone()
+    req.generation = "6"
+    assert transition(mut rt, i, req, preview, 11).code == "stale"
+    req.generation = "7"
+    req.operation = "1.1.2.1.5"
+    assert transition(mut rt, i, req, preview, 11).code == "stale"
+    req.operation = menu.operation.clone()
+    let waiting = transition(mut rt, i, req, preview, 11)
+    assert waiting.code == "requested" && rt.slots[i].requested
+    assert transition(mut rt, i, req, waiting, 12).code == "stale"
+    req.action = "cancel"
+    assert transition(mut rt, i, req, waiting, 13).code == "cancelled"
+    assert !valid(rt.slots[i], 14)
+    req.action = "preview"
+    req.ticket = ""
+    let second = transition(mut rt, i, req, menu, 15)
+    assert second.ticket != preview.ticket && !rt.slots[i].requested
+    req.action = "request"
+    req.ticket = preview.ticket.clone()
+    assert transition(mut rt, i, req, second, 16).code == "stale"
+    assert index(mut rt, haenix.history.Id { scope, serial: 6 }) == i
+    assert !valid(rt.slots[i], 17)
+}
