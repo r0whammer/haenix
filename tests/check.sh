@@ -45,6 +45,15 @@ invalid --unknown
 invalid ""
 invalid --version extra
 invalid --help --version
+invalid inspect
+invalid inspect ../outside
+invalid inspect homelab extra
+
+(
+  cd tests/fixtures/homelab
+  cli inspect homelab
+  grep -Fq '"timeZone":{"value":"America/New_York","sources":["machines/homelab/local.nix"],"localOverride":true}' "$out/stdout"
+)
 
 (
   cd examples/wasm

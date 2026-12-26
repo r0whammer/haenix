@@ -2,7 +2,7 @@
 
 [GitHub milestones](https://github.com/r0whammer/haenix/milestones?state=all) track progress. This document defines the exit criteria. Within each milestone, P0 issues unblock dependent work, P1 issues deliver core functionality and P2 issues cover follow-up work.
 
-[M2](https://github.com/r0whammer/haenix/milestone/3) is in progress. The [in-memory renderer](../src/render.blood) implements [versioned JSON input](decisions/0002-managed-input.md). The [project API](decisions/0003-project-writes.md) separates preview, approved writes and recovery. Next is [clean-clone verification of generated projects](https://github.com/r0whammer/haenix/issues/7).
+[M2](https://github.com/r0whammer/haenix/milestone/3) is in progress. The [project API](decisions/0003-project-writes.md) separates preview, approved writes and recovery. The [inspector](../src/inspect.blood) reports effective settings and the test suite verifies generated projects from a clean clone.
 
 | Phase | Deliverable | Exit check |
 | --- | --- | --- |
@@ -16,5 +16,5 @@
 
 ## Next pull requests
 
-1. Extend the clean-clone check to generated projects and inspect effective overrides.
+1. Support safe project opening and initial scaffolding in [#24](https://github.com/r0whammer/haenix/issues/24).
 2. Prototype the [schema experiment](research/clan.md) on both module systems and publish its unsupported-type list before building forms.

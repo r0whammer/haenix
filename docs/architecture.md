@@ -2,7 +2,9 @@
 
 ## Running today
 
-The root Blood package has a single entry point in [src/main.blood](../src/main.blood). It reads arguments, writes help or a version to stdout and rejects malformed calls with status 2 on stderr. It has no configuration commands. The separate [Wasm package](../examples/wasm) tests a numeric boundary with no host capabilities.
+The entry point in [src/main.blood](../src/main.blood) serves help, version and read-only inspection. It returns status 2 for malformed arguments and status 1 for failed evaluation. The separate [Wasm package](../examples/wasm) tests a numeric boundary with no host capabilities.
+
+The [inspector](../src/inspect.blood) validates the machine name and uses a fixed Nix projection over the evaluated options for networking.hostName, time.timeZone and system.stateVersion. Each setting reports its effective value and recognized winning definition files. The localOverride flag means the machine's local.nix contributes a winning definition, even if its value equals the generated default. The inspector recognizes project file suffixes and omits unrelated store paths. This is file-level attribution, not proof of authorship or a line number. The inspector requires no Haenix metadata.
 
 The pure [renderer](../src/render.blood) decodes a versioned JSON string, validates machine identities, sorts them by name and emits project-relative paths and Nix source. Its only supported hardware profile is for evaluation. Tests compare the managed output with the handwritten [reference flake](../tests/fixtures/homelab/flake.nix) and module. A disposable clone test checks portability without Haenix. See [decision 0002](decisions/0002-managed-input.md) for the input schema and proposed write policy.
 

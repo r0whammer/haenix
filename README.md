@@ -4,7 +4,7 @@ Haenix is an early-stage project for creating, understanding, and deploying NixO
 
 ## Try the CLI
 
-The CLI currently supports help and version output. It does not read or change your system configuration. Deployment, MCP, the TUI and the web interface are planned.
+The CLI can inspect selected settings in a trusted NixOS flake. It does not change your system configuration. Deployment, MCP, the TUI and the web interface are planned.
 
 Use Ubuntu x86-64 under WSL with Nix and the `nix-command` and `flakes` features enabled. Run these commands from the repository root in Bash. The first run downloads the locked tools. A checkout under your Linux home directory is faster than a Windows-mounted path.
 
@@ -16,9 +16,23 @@ blood build -o haenix
 bash tests/check.sh
 ```
 
-The expected version is `haenix 0.1.0`. No arguments shows help. Invalid arguments return status 2. Run the complete suite directly with `nix develop -c bash tests/check.sh`. It requires Git and checks the reference flake, bounded Blood subprocess adapter, CLI and freestanding WebAssembly example in Node.
+The expected version is `haenix 0.1.0`. No arguments shows help. Invalid arguments return status 2. Run the complete suite directly with `nix develop -c bash tests/check.sh`. It requires Git and checks both handwritten and generated flakes, the bounded Blood subprocess adapter, the CLI and a freestanding WebAssembly example in Node.
 
 The shell preserves the official Blood 0.0.23 executable and requires the host glibc loader. Native Windows and NixOS development hosts remain unverified. See the [toolchain notes](docs/research/blood.md) for details.
+
+## Inspect a machine
+
+Run `haenix inspect MACHINE` from a trusted flake directory. To try the example from the repository root after building the CLI, run the following in the development shell.
+
+```bash
+(
+  cd tests/fixtures/homelab
+  nix flake archive --no-update-lock-file --json . >/dev/null
+  ../../../haenix inspect homelab
+)
+```
+
+The archive command primes the pinned inputs. Inspection evaluates offline and prints JSON for the hostname, time zone and NixOS state version. The example reports `America/New_York` from `machines/homelab/local.nix`, overriding the generated UTC default. An empty source list means no recognized project file was reported. Nix evaluation failures return status 1. Offline mode does not sandbox untrusted Nix code.
 
 ## First configuration milestone
 
@@ -29,6 +43,8 @@ The [Blood renderer](src/render.blood) accepts [versioned JSON](tests/fixtures/h
 The internal Blood API can [preview, apply and resume project writes](docs/decisions/0003-project-writes.md) in trusted local directories. Tests exercise these operations in disposable projects. The current target uses a synthetic root filesystem for evaluation only. Do not install or activate it. See the [input and ownership decision](docs/decisions/0002-managed-input.md) for supported settings and file boundaries.
 
 Run `bash tests/reference.sh` with Bash, Git and flake-enabled Nix. It primes the locked Nixpkgs input, clones the fixture into a temporary directory and evaluates the hostname, time zone and system derivation path offline. Removing the handwritten override in that clone changes the time zone from America/New_York to UTC. The test never builds or switches a system.
+
+The full suite also generates `edge-7` in a temporary project. It checks that a second plan is empty and a handwritten edit survives regeneration. It then clones only the flake, lock and native modules and evaluates them with Nix alone.
 
 ## Design
 
