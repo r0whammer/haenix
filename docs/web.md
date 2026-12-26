@@ -104,6 +104,10 @@ travels in events.
 
 ## Verification
 
+Run `nix develop -c bash tests/layout.sh` for the [responsive layout and
+keyboard checks](layout.md), including both themes and the intermediate
+route widths.
+
 Run `nix develop -c bash tests/web.sh` separately from other Blood builds.
 It runs the Blood tests, builds a fresh bundle and uses the locked Playwright
 driver and Chromium headless shell against a disposable project. It checks
