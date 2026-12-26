@@ -42,7 +42,7 @@ async function session(name, flags, work) {
       await page.goto(origin);
       await page.locator("#key:enabled").evaluate((el, key) => el.value = key, read("key"));
       await page.locator("#key").press("Enter");
-      await page.locator("#workspace").waitFor();
+      await page.locator(name === "new" ? "#setup" : "#workspace").waitFor();
     };
     await connect();
     await work(page, click, connect);
@@ -119,7 +119,7 @@ async function project() {
     await page.locator("#setup-trust").check();
     assert.ok(!existsSync(out + "/new/haenix.json"));
     await click("Save project");
-    await page.getByRole("heading", {name:"studio"}).waitFor();
+    await page.getByRole("heading", {name:"studio", exact:true}).waitFor();
   });
   const before = snapshot();
   ["input","module","owner"].forEach((path,i) => write(path,before[i]));
