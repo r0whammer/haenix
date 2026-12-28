@@ -1,8 +1,13 @@
 {
   description = "Haenix Blood development environment";
   inputs.nixpkgs.url = "https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1151133.c6886d43ba48/nixexprs.tar.zst";
+  # Read for its options only. Projects pin the same revision in src/workspace.blood.
+  inputs.home-manager = {
+    url = "github:nix-community/home-manager/b6cc56a63aff4bbf35f9b147820d3ff55a4acdce";
+    flake = false;
+  };
 
-  outputs = { nixpkgs, ... }:
+  outputs = { nixpkgs, home-manager, ... }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
@@ -36,11 +41,14 @@
           '';
         };
         browser = pkgs.chromium;
+        cursors = pkgs.adwaita-icon-theme;
         chromium = pkgs.writeShellScriptBin "chromium" ''
           exec ${pkgs.playwright-driver.components.chromium-headless-shell}/chrome-headless-shell-linux64/chrome-headless-shell "$@"
         '';
         playwright = pkgs.playwright-driver;
       };
+      # Text that scripts/catalog.sh turns into the list behind "All options".
+      catalog = import ./nix/options.nix { inherit pkgs nixpkgs home-manager; };
       devShells.${system}.default = pkgs.mkShellNoCC {
         packages = [ blood pkgs.clang pkgs.lld pkgs.nodejs pkgs.nix ];
         BLOOD_CC = "${pkgs.clang}/bin/clang";

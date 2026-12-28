@@ -22,7 +22,8 @@ test "workspace creation, cancellation, clean clone and dirty detached opening" 
         let input = std.sys.Fs.read_text("tests/fixtures/homelab.json")?
         let plan = plan_initial(root, input, .Create)?
         assert plan.changes.len() == 6
-        assert plan.changes[1].after == std.sys.Fs.read_text("flake.lock")?
+        // A machine without Home Manager uses the NixOS-only project pin.
+        assert plan.changes[1].after == std.sys.Fs.read_text("tests/fixtures/homelab/flake.lock")?
         assert std.sys.Fs.list(root)?.len() == 0
         assert try { create_project(root, "$input\n", .Create, plan.approval)?; false } catch { Conflict.Stale => true, _ => ? }
         assert std.sys.Fs.list(root)?.len() == 0

@@ -1,0 +1,109 @@
+namespace haenix.catalog
+
+// Only the launcher's locked, public metadata is indexed. The project and
+// user-provided expressions never participate in discovery.
+@derive(std.Json)
+priv struct Metadata {
+    p: Vec<str>, h: bool = false, i: bool = false, d: str = "",
+}
+
+priv struct Row { name: str, key: str, description: str, data: str, hidden: bool }
+pub struct Index { system: Vec<Row> = [], home: Vec<Row> = [], names: Vec<Row> = [] }
+
+priv fn rows(text: str, names: str) -> Index {
+    let index = Index {}
+    for line in text.split("\n") {
+        if line == "" { continue }
+        let meta = try { std.json.decode<Metadata>(line)? } catch { _ => continue }
+        let name = std.text.join(meta.p, ".")
+        let row = Row { name: name.clone(), key: std.text.ascii_lower_str(name),
+            description: std.text.ascii_lower_str(meta.d), data: line.clone(), hidden: meta.i }
+        if meta.h { index.home.push(row) } else { index.system.push(row) }
+    }
+    for line in names.split("\n") {
+        if line == "" { continue }
+        let name = line.clone()
+        let description = ""
+        let tab = line.find("\t") ?? line.len()
+        if tab < line.len() {
+            name = line[0..tab].clone()
+            description = line[tab + 1..].clone()
+        }
+        index.names.push(Row { key: std.text.ascii_lower_str(name), name,
+            description: std.text.ascii_lower_str(description), data: description, hidden: false })
+    }
+    index
+}
+
+pub fn load(dir: str) -> Index needs { std.sys.Fs } {
+    let options = try { std.sys.Fs.read_regular_bounded_nofollow("$dir/options.jsonl", 33554432)?.to_str()? } catch { _ => return Index {} }
+    let names = try { std.sys.Fs.read_regular_bounded_nofollow("$dir/names.tsv", 16777216)?.to_str()? } catch { _ => "" }
+    rows(options, names)
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct Query { action: str, scope: str, query: str, offset: u64 = 0 }
+
+@derive(std.Json)
+priv struct Match { name: str, data: str }
+@derive(std.Json)
+priv struct Page { count: u64, total: u64, hits: Vec<Match> }
+
+priv fn page(all: Vec<Row>, query: str, offset: u64) -> Page {
+    let words = std.text.ascii_lower_str(query.trim())
+    let terms = words.split(" ")
+    // Exact, prefix and other path matches come before prose and internals.
+    let ranks: Vec<Vec<u64>> = [[], [], [], [], []]
+    let result = Page { count: 0, total: all.len(), hits: [] }
+    if terms.len() > 32 { return result }
+    for i in 0..all.len() {
+        let rank: u64 = 2
+        if all[i].key == words || all[i].key == "pkgs.$words" {
+            rank = 0
+        } else if all[i].key.starts_with(words) {
+            rank = 1
+        } else {
+            for word in terms {
+                if word == "" || all[i].key.contains(word) { continue }
+                if !all[i].description.contains(word) { rank = 5; break }
+                rank = 3
+            }
+        }
+        if rank == 5 { continue }
+        if rank > 0 && all[i].hidden { rank = 4 }
+        ranks[rank].push(i)
+        result.count += 1
+    }
+    let skip = offset
+    for group in ranks {
+        for i in group {
+            if skip > 0 { skip -= 1; continue }
+            result.hits.push(Match { name: all[i].name.clone(), data: all[i].data.clone() })
+            if result.hits.len() == 20 { return result }
+        }
+    }
+    result
+}
+
+pub fn search(index: Index, raw: str) -> str {
+    let query = try { std.json.decode<Query>(raw)? } catch { _ => return "{\"code\":\"invalid\"}" }
+    if query.query.len > 512 { return "{\"code\":\"invalid\"}" }
+    match query.scope {
+        "system" => std.json.encode(page(index.system, query.query, query.offset)),
+        "home" => std.json.encode(page(index.home, query.query, query.offset)),
+        "names" => std.json.encode(page(index.names, query.query, query.offset)),
+        _ => "{\"code\":\"invalid\"}",
+    }
+}
+
+test "search ranks paths before prose and separates the two module systems" {
+    let text = "{\"p\":[\"a\"],\"d\":\"See SSH\"}\n{\"p\":[\"ssh\",\"enable\"]}\n{\"p\":[\"ssh\"],\"h\":true}"
+    let catalog = rows(text, "pkgs.gitg\npkgs.git\tDistributed version control\nlib.mkIf\n")
+    let found = page(catalog.system, "SSH", 0)
+    assert found.count == 2 && found.hits[0].name == "ssh.enable"
+    assert page(catalog.system, "ssh", 1).hits[0].name == "a"
+    assert page(catalog.home, "", 0).count == 1
+    assert page(catalog.names, "git", 0).hits[0].name == "pkgs.git"
+    assert page(catalog.names, "git distributed", 0).count == 1
+}
