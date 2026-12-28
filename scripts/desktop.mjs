@@ -17,6 +17,10 @@ function fail() {
 }
 
 app.connect("activate", () => {
+  // Without a font DPI, WebKitGTK scales the page by the physical size of the
+  // monitor. WSLg reports 0 mm, so the page shrank to nothing on a second monitor.
+  const settings = Gtk.Settings.get_default();
+  if (settings.gtk_xft_dpi <= 0) settings.gtk_xft_dpi = 96 * 1024;
   const view = new WebKit.WebView({ network_session: WebKit.NetworkSession.new_ephemeral() });
   if (themeFile) {
     const manager = view.get_user_content_manager();

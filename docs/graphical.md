@@ -31,6 +31,8 @@ nix develop -c bash scripts/desktop.sh tests/fixtures/v2 --allow-plan
 
 The launcher opens a standalone GTK 4 window with an ephemeral WebKit view. The window is restricted to the local workspace address and has no browser tabs or address bar. The first launch downloads GTK, WebKit and their GJS bindings from the locked flake.
 
+WebKitGTK scales a page by the physical size of its monitor when GTK has no font DPI. WSLg reports a size of 0 mm for some monitors, which made the page disappear when the window moved. The host sets 96 DPI in that case and keeps any value that the desktop provides.
+
 ## Browser
 
 ```bash
