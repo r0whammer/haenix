@@ -1,0 +1,21 @@
+namespace haenix.transport
+
+test "browser host messages need explicit scope and exact session headers" {
+    let .Some(manual) = permissions([]) else { assert false; return }
+    let .Some(hosted) = permissions(["--browser-host"]) else { assert false; return }
+    assert !manual.browser_host && hosted.browser_host
+    assert !hosted.plan && !hosted.writable && !hosted.trusted && !hosted.admin && !hosted.build
+    let host = "127.0.0.1:8080"
+    let line = "POST /api/host HTTP/1.1\r\nHost: $host\r\n"
+    let origin = "Origin: http://$host\r\n"
+    let auth = "Authorization: Bearer dummy\r\n"
+    for value in ["open", "close", "light", "dark", "system"] {
+        let header = "X-Haenix-Host: $value\r\n"
+        assert route("$line$origin$auth$header\r\n", host, "dummy") == "host:$value"
+        assert route("$line$auth$header\r\n", host, "dummy") == ""
+        assert route("$line$origin$header\r\n", host, "dummy") == ""
+        assert route("$line$origin$auth$header\r\n", host, "wrong") == ""
+        assert route("$line$origin$auth$header$header\r\n", host, "dummy") == ""
+    }
+    assert route("$line$origin${auth}X-Haenix-Host: ../other\r\n\r\n", host, "dummy") == ""
+}

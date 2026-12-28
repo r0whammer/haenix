@@ -8,6 +8,22 @@ assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
 const authorization = "Bearer " + readFileSync(tmp + "/session", "utf8");
 const api = "/api/machines";
 const headers = { origin, authorization };
+const json = { "Content-Type": "application/json" };
+for (const invalid of [
+  { origin, ...json }, { authorization, ...json }, headers,
+  { ...headers, ...json, origin: "null" },
+  { ...headers, ...json, "X-Haenix-Review": "{}" },
+]) {
+  const denied = await fetch(origin + "/api/options", { method: "POST", headers: invalid, body: "{}" });
+  assert.equal(denied.status, 403);
+}
+// The options body can cross several socket reads and include literal UTF-8.
+const source = JSON.stringify("café ".repeat(6000));
+const converted = await fetch(origin + "/api/options", {
+  method: "POST", headers: { ...headers, ...json }, body: JSON.stringify({ action: "expression", source }),
+});
+assert.equal(converted.status, 200);
+assert.ok((await converted.json()).value === source);
 for (const name of ["compute", "switch", "recovery"]) {
   const field = { ["X-Haenix-" + name]: "{}" };
   for (const requestHeaders of [

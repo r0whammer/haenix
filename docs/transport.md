@@ -1,7 +1,8 @@
 # Local workspace transport
 
 Use a trusted build of the workspace and a trusted local project. Start the
-launcher as your ordinary user. Open the exact printed loopback URL and paste
+launcher as your ordinary user. [Graphical launchers](graphical.md) sign in
+automatically. For manual access open the exact printed loopback URL and paste
 the contents of the session file into the password field. Keep the file private.
 Stop the launcher to revoke access. Restart to load changed project data.
 
@@ -51,14 +52,25 @@ is false. No target state or approved workflow is inferred.
 
 The adapter accepts one HTTP/1.1 request per connection with at most 8192
 header bytes. It rejects duplicate authority, origin, authorization or length
-fields, transfer encoding, nonzero lengths and unknown routes. Denials return
+fields, transfer encoding, bodies on routes other than `/api/options` and unknown routes. Denials return
 403 or close the connection. Responses disable caching, cross-origin resource
 sharing, framing and referrers. CSP restricts scripts, Wasm and connections to
 the serving origin. No CORS permissions are granted.
 
+`POST /api/options` accepts a UTF-8 JSON body with one `Content-Type: application/json`
+and one decimal `Content-Length` between 2 and 2,097,152 bytes. It requires the
+same exact host, origin and session and rejects payload headers. The server
+loads the public catalog from the trusted bundle on first search. The files
+are outside the static asset allowlist. The [options panel](options.md) can
+search, list a machine's definitions and logins, or check an expression.
+Review requires `--allow-plan`. Saving or resuming also requires `--allow-write`,
+`--allow-options`, the current definitions revision and the exact reviewed
+approval. This grant permits arbitrary Nix, including privileged configuration.
+
 The following bodyless POSTs require the same origin and session checks. Each accepts only its own payload header, limited to 4096 ASCII bytes. A session grants access to anyone holding its key on the trusted local host.
 
 - `/api/preview` accepts `X-Haenix-Preview` with the selected machine and up to 32 unique edits. The [editor](editor.md) renders proposed changes in memory. Only `--trust-evaluation` allows native Nix evaluation of saved values. Offline Nix is not a sandbox.
+- `/api/host` requires the internal `--browser-host` grant. The only accepted `X-Haenix-Host` values are `open`, `close`, `light`, `dark` and `system`. The server relays these fixed messages to the Windows launcher on its private stdout pipe. This grants no project operations.
 - `/api/plan` takes no payload. Without `--allow-plan` it returns a denial. Otherwise it returns the [project plan](mcp.md) at snapshot time.
 - `/api/review` accepts `X-Haenix-Review` containing an action, typed edit request and approval. Review requires plan scope and returns full before and after content of changed files. Saving or resuming requires `--allow-plan --allow-write` and a matching digest. Account creation and role changes also require `--allow-admin`. A source preview digest cannot authorize file changes.
 - `/api/setup` accepts `X-Haenix-Setup` for [initial project setup](setup.md). The native planner verifies the selected directory and rechecks the accepted proposal before writing.

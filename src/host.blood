@@ -1,0 +1,9 @@
+namespace haenix.transport
+
+// Only fixed messages reach the system browser launcher on the private stdout pipe.
+priv fn host_action(value: str) -> str {
+    match value {
+        "open" | "close" | "light" | "dark" | "system" => "host:$value",
+        _ => "",
+    }
+}

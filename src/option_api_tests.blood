@@ -1,0 +1,105 @@
+namespace haenix.transport
+
+test "option bodies require one bounded length, JSON, origin and authorization" {
+    let host = "127.0.0.1:8080"
+    let head = "POST /api/options HTTP/1.1\r\nHost: $host\r\n"
+    let origin = "Origin: http://$host\r\n"
+    let auth = "Authorization: Bearer dummy\r\n"
+    let mime = "Content-Type: application/json\r\n"
+    let size = "Content-Length: 2\r\n"
+    let prefix = "$head$origin$auth$mime"
+    assert route("$prefix$size\r\n", host, "dummy") == "options:2"
+    assert route("$prefix$size\r\n", host, "wrong") == ""
+    for bad in [
+        "$head$auth$mime$size", "$head$origin$mime$size", "$head$origin$auth$size",
+        "$prefix", "$prefix$size$size", "$prefix$mime$size",
+        "$prefix${size}Transfer-Encoding: chunked\r\n",
+        "$prefix${size}X-Haenix-Review: {}\r\n",
+        "${prefix}Content-Length: 2097153\r\n",
+    ] {
+        assert route("$bad\r\n", host, "dummy") == ""
+    }
+}
+
+test "option edits require an explicit grant even for guided administrators" {
+    assert permissions(["--allow-options"]) is .None
+    assert permissions(["--allow-options", "--allow-plan"]) is .None
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let initial = haenix.project.plan_initial(root, input, .Create)?
+        haenix.project.create_project(root, input, .Create, initial.approval)?
+        let state = Browser { root: root.clone(), scope: Permissions {} }
+        refresh(mut state)?
+        let request = OptionRequest { action: "list", machine: "atlas", options: [], revision: "", approval: "" }
+        let opening = std.json.decode<OptionView>(options_request(mut state, std.json.encode(request)))?
+        assert !opening.plan && !opening.writable && opening.view.users == ["mira", "owen"]
+        assert opening.view.options.len() == 0 && opening.revision != ""
+        request.revision = opening.revision.clone()
+        request.action = "review"
+        request.options = [haenix.options.Entry { user: "", path: "services.openssh.enable", value: "true" }]
+        assert options_request(mut state, std.json.encode(request)) == "{\"code\":\"denied\"}"
+
+        let .Some(admin) = permissions(["--allow-plan", "--allow-write", "--allow-admin"]) else { assert false; return }
+        state.scope = admin
+        let plan = std.json.decode<Files>(options_request(mut state, std.json.encode(request)))?
+        assert plan.code == "ok" && !plan.writable && plan.approval != ""
+        request.approval = plan.approval.clone()
+        for action in ["save", "resume"] {
+            request.action = action.clone()
+            assert options_request(mut state, std.json.encode(request)) == "{\"code\":\"denied\"}"
+        }
+        let guided = FileRequest { action: "save", approval: plan.approval.clone(),
+            request: "{\"machine\":\"atlas\",\"changes\":[{\"path\":\"options.0.value\",\"value\":\"true\"}]}" }
+        assert files(mut state, std.json.encode(guided)) == "{\"code\":\"invalid\"}"
+        assert std.sys.Fs.read_text("$root/haenix.json")? == input && current(state)
+    }
+}
+
+test "option approval binds exact draft and rejects a stale revision after save and reopen" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let initial = haenix.project.plan_initial(root, input, .Create)?
+        haenix.project.create_project(root, input, .Create, initial.approval)?
+        let .Some(scope) = permissions(["--allow-plan", "--allow-write", "--allow-options"]) else { assert false; return }
+        let state = Browser { root: root.clone(), scope }
+        refresh(mut state)?
+        let list = std.json.encode(OptionRequest { action: "list", machine: "atlas", options: [], revision: "", approval: "" })
+        let opening = std.json.decode<OptionView>(options_request(mut state, list))?
+        assert opening.plan && opening.writable
+        let request = OptionRequest { action: "review", machine: "atlas", revision: opening.revision.clone(),
+            approval: "", options: [
+                haenix.options.Entry { user: "", path: "services.openssh.enable", value: "true" },
+                haenix.options.Entry { user: "mira", path: "", value: "{ home.sessionVariables.DEMO = \"test\"; }" },
+            ] }
+        let review = std.json.encode(request)
+        let plan = std.json.decode<Files>(options_request(mut state, review))?
+        assert plan.code == "ok" && plan.writable && plan.changes.len() == 3
+        request.action = "save"
+        request.approval = "incorrect"
+        assert options_request(mut state, std.json.encode(request)) == "{\"code\":\"stale\"}"
+        request.approval = plan.approval.clone()
+        let altered = std.text.replace(std.json.encode(request), "\"true\"", "\"false\"")
+        assert options_request(mut state, altered) == "{\"code\":\"stale\"}"
+        assert std.sys.Fs.read_text("$root/haenix.json")? == input
+        let checked = std.json.decode<Files>(options_request(mut state, review))?
+        assert checked.approval == plan.approval
+        assert options_request(mut state, std.json.encode(request)) == "{\"code\":\"ok\"}"
+        assert state.reviewed == "" && current(state)
+        let saved = std.sys.Fs.read_text("$root/haenix.json")?
+        assert state.input == saved && saved != input
+        let reopened = Browser { root: root.clone(), scope }
+        refresh(mut reopened)?
+        let now = std.json.decode<OptionView>(options_request(mut reopened, list))?
+        assert now.revision != opening.revision && now.view.options == request.options
+        request.action = "review"
+        request.options.clear()
+        assert options_request(mut reopened, std.json.encode(request)) == "{\"code\":\"stale\"}"
+        assert std.sys.Fs.read_text("$root/haenix.json")? == saved
+    }
+}

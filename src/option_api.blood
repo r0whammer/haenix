@@ -1,0 +1,42 @@
+namespace haenix.transport
+
+@derive(std.Json)
+priv struct Action { action: str }
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct OptionRequest {
+    action: str, machine: str,
+    options: Vec<haenix.options.Entry>, revision: str, approval: str,
+}
+@derive(std.Json)
+priv struct OptionView {
+    view: haenix.options.View, revision: str, plan: bool, writable: bool,
+    palette: Vec<haenix.syntax.Template>,
+}
+
+priv fn options_request(mut state: Browser, raw: str) -> str needs { std.sys.Fs } {
+    let invalid = "{\"code\":\"invalid\"}"
+    let req = try { std.json.decode<Action>(raw)? } catch { _ => return invalid }
+    if req.action == "search" {
+        if state.catalog is .None { state.catalog = .Some(haenix.catalog.load(state.assets)) }
+        if state.catalog is .Some(index) { return haenix.catalog.search(index, raw) }
+        return invalid
+    }
+    if req.action == "expression" { return haenix.syntax.edit(raw) }
+    let q = try { std.json.decode<OptionRequest>(raw)? } catch { _ => return invalid }
+    let .Some(view) = haenix.options.list(state.input, q.machine) else { return invalid }
+    let writable = state.scope.options && state.scope.writable
+    // Unrelated, previously reviewed settings can be saved between visits.
+    // Never replace a newer set of definitions with an older in-memory draft.
+    let revision = std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(std.json.encode(view)).view_of()))
+    if q.action == "list" {
+        return std.json.encode(OptionView { view, revision, plan: state.scope.plan, writable, palette: haenix.syntax.palette() })
+    }
+    if revision != q.revision { return "{\"code\":\"stale\"}" }
+    let proposed = match haenix.options.propose(state.input, q.machine, q.options) {
+        .Ok(source) => source,
+        .Err(message) => return "{\"code\":\"invalid\",\"message\":${std.json.encode(message)}}",
+    }
+    let file = FileRequest { action: q.action.clone(), request: "", approval: q.approval.clone() }
+    file_action(mut state, file, proposed, [], writable)
+}

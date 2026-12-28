@@ -4,6 +4,8 @@ priv enum Invalid { Input }
 
 @derive(Copy)
 priv struct Permissions {
+    browser_host: bool = false,
+    options: bool = false,
     build: bool = false,
     plan: bool = false, writable: bool = false, trusted: bool = false, admin: bool = false,
 }
@@ -12,7 +14,9 @@ priv fn permissions(flags: Vec<str>) -> Option<Permissions> {
     let p = Permissions {}
     for flag in flags {
         match flag {
+            "--browser-host" => p.browser_host = true,
             "--allow-plan" => p.plan = true,
+            "--allow-options" => p.options = true,
             "--allow-write" => p.writable = true,
             "--trust-evaluation" => p.trusted = true,
             "--allow-build" => p.build = true,
@@ -20,7 +24,7 @@ priv fn permissions(flags: Vec<str>) -> Option<Permissions> {
             _ => return .None,
         }
     }
-    if (p.writable && !p.plan) || (p.admin && !p.writable) || (p.build && !p.trusted) { return .None }
+    if (p.writable && !p.plan) || ((p.admin || p.options) && !p.writable) || (p.build && !p.trusted) { return .None }
     .Some(p)
 }
 
@@ -101,12 +105,12 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.s
     let path = std.sys.Env.arg(2) ?? ""
     let port = std.num.parse_u16(std.sys.Env.arg(3) ?? "0") ?? 1
     let flags: Vec<str> = []
-    for index in 4..9 {
+    for index in 4..11 {
         if std.sys.Env.arg(index) is .Some(flag) { flags.push(flag.clone()) }
     }
     let .Some(scope) = permissions(flags) else { fail .Input }
-    if (port > 0 && port < 1024) || std.sys.Env.arg(9) is .Some { .. } { fail .Input }
-    let state = Browser { root: root.clone(), scope }
+    if (port > 0 && port < 1024) || std.sys.Env.arg(11) is .Some { .. } { fail .Input }
+    let state = Browser { root: root.clone(), scope, assets: assets.clone() }
     refresh(mut state)?
     let pages = load_assets(assets)?
     let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(port), std.sys.ListenOptions { backlog: 16 })?
@@ -140,7 +144,8 @@ priv fn load_assets(dir: str) -> Vec<Asset> needs { std.sys.Fs } fails { std.sys
     pages
 }
 
-// Accept one bodyless HTTP/1.1 request. Never normalize paths or reuse a connection.
+// Authenticate the header before reading beyond 8 KiB. Only /api/options
+// accepts a body, with a single unambiguous length. Never reuse a connection.
 priv fn route(raw: str, host: str, token: str) -> str {
     if !raw.ends_with("\r\n\r\n") { return "" }
     let head = std.text.split_once(raw, "\r\n\r\n") ?? return ""
@@ -149,7 +154,8 @@ priv fn route(raw: str, host: str, token: str) -> str {
     let seen_host = false
     let origin = false
     let auth = false
-    let length = false
+    let length = ""
+    let json = false
     let payload = ""
     let selector = ""
     for line in head.before.split("\r\n") {
@@ -183,13 +189,26 @@ priv fn route(raw: str, host: str, token: str) -> str {
             if auth || !std.crypto.ct_eq(value, "Bearer $token") { return "" }
             auth = true
         } else if key == "content-length" {
-            if length || value != "0" { return "" }
-            length = true
+            if length != "" || value == "" { return "" }
+            length = value.clone()
+        } else if key == "content-type" && request == "POST /api/options HTTP/1.1" {
+            if json || value != "application/json" { return "" }
+            json = true
         } else if key == "transfer-encoding" || key == "expect" { return "" }
     }
     if !seen_host { return "" }
+    if request == "POST /api/options HTTP/1.1" {
+        if !auth || !origin || !json || payload != "" { return "" }
+        let count = std.num.parse_u64(length) ?? return ""
+        if count < 2 || count > 2097152 || "$count" != length { return "" }
+        return "options:$length"
+    }
+    if length != "" && length != "0" { return "" }
     if payload != "" {
         if !origin || !auth { return "" }
+        if selector == "x-haenix-host" && request == "POST /api/host HTTP/1.1" {
+            return host_action(payload)
+        }
         if selector == "x-haenix-machine" && request == "POST /api/operations HTTP/1.1" &&
             haenix.render.valid_name(payload) { return "operations:$payload" }
         if !payload.starts_with("{") { return "" }
@@ -207,20 +226,36 @@ priv fn route(raw: str, host: str, token: str) -> str {
     ""
 }
 
-priv fn respond(fd: std.os.Fd, status: str, mime: str, body: [u8]) needs { std.sys.Net } fails { std.sys.IoError } {
+priv fn respond(fd: std.os.Fd, status: str, mime: str, body: [u8]) needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
     let headers = "HTTP/1.1 $status\r\nConnection: close\r\nContent-Type: $mime\r\nContent-Length: ${body.len}\r\nCache-Control: no-store\r\n"
     headers.push("X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin\r\n")
     headers.push("Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'\r\n\r\n")
     std.sys.Net.send(fd, headers)?
-    std.sys.Net.send(fd, body)?
+    if body.len <= 65536 { return std.sys.Net.send(fd, body)? }
+    let tx = std.bytes.Bytes.new()
+    tx.push_bytes(body)
+    let sent: u64 = 0
+    for _ in 0..500 {
+        let n = try { std.sys.Net.send_from(fd, tx, sent)? } catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => {
+                std.sys.Clock.sleep(std.time.nanos(4000000))
+                continue
+            },
+            other => fail other,
+        }
+        sent += n
+        if n == 0 || sent == body.len { return }
+    }
 }
 
 priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state: Browser)
-    needs { std.sys.Net, std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    needs { std.sys.Net, std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Net.set_nonblocking(fd, true)?
     let rx = std.bytes.Bytes.new()
+    let start: u64 = 0
+    let limit: u64 = 8192
     for _ in 0..250 {
-        let count = try { std.sys.Net.recv_upto(fd, mut rx, 8192 - rx.len())? } catch {
+        let count = try { std.sys.Net.recv_upto(fd, mut rx, limit - rx.len())? } catch {
             std.sys.IoError { kind: .WouldBlock, .. } => {
                 std.sys.Clock.sleep(std.time.nanos(4000000))
                 continue
@@ -228,9 +263,24 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
             other => fail other,
         }
         if count == 0 { return }
-        let raw = rx.to_str_ascii() ?? return
-        if std.text.contains(raw, "\r\n\r\n") {
+        if start == 0 {
+            let end = header_end(rx.view_of())
+            if end == 0 {
+                if rx.len() == limit { return }
+                continue
+            }
+            let raw = std.text.from_utf8_slice(rx.view_of()[0..end]) ?? return
             let action = route(raw, host, token)
+            if action.starts_with("options:") {
+                start = end
+                limit = start + (std.num.parse_u64(action[8..]) ?? return)
+                if rx.len() > limit { return respond(fd, "403 Forbidden", "text/plain", b"Forbidden")? }
+                if rx.len() < limit { continue }
+            } else if rx.len() != end { return respond(fd, "403 Forbidden", "text/plain", b"Forbidden")? }
+            if action.starts_with("host:") && state.scope.browser_host {
+                std.sys.Stdio.write_out("$action\n")?
+                return respond(fd, "200 OK", "text/plain", b"OK")?
+            }
             if action.starts_with("{") {
                 if !current(state) { return respond(fd, "409 Conflict", "text/plain", b"Stale")? }
                 let .Some(draft) = haenix.editor.prepare(state.input, action, state.scope.admin) else {
@@ -285,8 +335,20 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
             for page in pages {
                 if action == page.request { return respond(fd, "200 OK", page.mime, page.body.view_of())? }
             }
-            return respond(fd, "403 Forbidden", "text/plain", b"Forbidden")?
+            if start == 0 { return respond(fd, "403 Forbidden", "text/plain", b"Forbidden")? }
         }
-        if rx.len() >= 8192 { return }
+        if rx.len() == limit {
+            let body = std.text.from_utf8_slice(rx.view_of()[start..limit]) ?? return
+            let reply = options_request(mut state, body)
+            return respond(fd, "200 OK", "application/json", reply)?
+        }
     }
+}
+
+priv fn header_end(bytes: [u8]) -> u64 {
+    if bytes.len < 4 { return 0 }
+    for i in 3..bytes.len {
+        if bytes[i] == 10 && bytes[i - 1] == 13 && bytes[i - 2] == 10 && bytes[i - 3] == 13 { return i + 1 }
+    }
+    0
 }

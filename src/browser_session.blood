@@ -2,6 +2,7 @@ namespace haenix.transport
 
 priv struct Browser {
     root: str, scope: Permissions,
+    assets: str = "", catalog: Option<haenix.catalog.Index> = .None,
     runtime: haenix.operation.Runtime = haenix.operation.Runtime {},
     compute: haenix.compute.Runtime = haenix.compute.Runtime {},
     switches: haenix.switching.Session = haenix.switching.Session {},
@@ -74,28 +75,33 @@ priv fn files(mut state: Browser, raw: str) -> str needs { std.sys.Fs } {
     let .Some(draft) = haenix.editor.prepare(state.input, req.request, state.scope.admin) else {
         return "{\"code\":\"invalid\"}"
     }
+    file_action(mut state, req, draft.proposed, haenix.editor.effects(req.request, draft), state.scope.writable)
+}
+
+priv fn file_action(mut state: Browser, req: FileRequest, proposed: str, effects: Vec<haenix.editor.Effect>, writable: bool) -> str needs { std.sys.Fs } {
+    if !state.scope.plan { return "{\"code\":\"denied\"}" }
     if req.action == "review" {
         state.reviewed = ""
         if state.pending != "" { return "{\"code\":\"pending\"}" }
         if !current(state) { return "{\"code\":\"stale\"}" }
-        let plan = try { haenix.project.review_edit(state.root, state.input, draft.proposed)? } catch {
+        let plan = try { haenix.project.review_edit(state.root, state.input, proposed)? } catch {
             _ => return "{\"code\":\"conflict\"}"
         }
         state.reviewed = plan.approval.clone()
         let diffs: Vec<str> = []
         for change in plan.changes { diffs.push(haenix.project.file_diff(change)) }
-        return std.json.encode(Files { code: "ok", writable: state.scope.writable,
-            effects: haenix.editor.effects(req.request, draft), diffs,
+        return std.json.encode(Files { code: "ok", writable,
+            effects: effects.clone(), diffs,
             approval: plan.approval.clone(), manual: plan.manual_flake is .Some { .. }, changes: plan.changes.clone() })
     }
-    if !state.scope.writable || req.approval == "" { return "{\"code\":\"denied\"}" }
+    if !writable || !state.scope.writable || req.approval == "" { return "{\"code\":\"denied\"}" }
     try {
         if req.action == "save" {
             if state.reviewed != req.approval || !current(state) { return "{\"code\":\"stale\"}" }
             state.reviewed = ""
-            haenix.project.save_edit(state.root, state.input, draft.proposed, req.approval, state.scope.writable)?
+            haenix.project.save_edit(state.root, state.input, proposed, req.approval, writable)?
         } else if req.action == "resume" && state.pending == req.approval {
-            haenix.project.resume_edit(state.root, state.input, draft.proposed, req.approval, state.scope.writable)?
+            haenix.project.resume_edit(state.root, state.input, proposed, req.approval, writable)?
         } else { return "{\"code\":\"denied\"}" }
     } catch {
         haenix.project.Conflict.Stale => return "{\"code\":\"stale\"}",
