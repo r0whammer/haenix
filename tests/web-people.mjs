@@ -13,12 +13,38 @@ export async function checkPeople(page, root) {
   const before = saved();
   await page.getByText("No saved snapshot is ready to validate.").waitFor();
   await page.locator("#compute").getByRole("button", { name: "Refresh checks" }).waitFor();
+  // Resize the same connected Atlas window, including a short landscape view.
+  for (const [width, height] of [[1280, 850], [960, 640], [680, 360], [320, 480], [1200, 800]]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(await page.locator("#name").evaluate(name => {
+      const box = name.getBoundingClientRect();
+      const style = getComputedStyle(name);
+      const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      return name.matches(":focus-visible") && parseFloat(style.outlineWidth) >= 2 &&
+        box.left >= ring && box.right + ring <= innerWidth &&
+        box.top >= ring && box.bottom + ring <= innerHeight &&
+        document.documentElement.scrollWidth <= innerWidth && scrollY === 0;
+    }), "Atlas focus must fit at " + width + "×" + height);
+    if (width >= 960) {
+      assert.ok(await page.locator("#overview").evaluate(el => el.getBoundingClientRect().bottom <= innerHeight),
+        "Atlas overview should fit at " + width + "×" + height);
+    }
+  }
+  await page.locator("#toggle").click();
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  await page.keyboard.press("Escape");
   await page.locator(".rail [data-edit=people]").press("Enter");
   const account = page.getByRole("combobox", { name: "Account", exact: true });
   await account.waitFor();
   const focused = locator => locator.evaluate(el => el === document.activeElement);
   const press = key => page.keyboard.press(key);
   assert.ok(await focused(account));
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  await page.locator("#home").click();
+  assert.ok(await focused(page.locator("#name")));
+  await page.locator(".rail [data-edit=people]").click();
+  assert.ok(await focused(account));
+  assert.equal(await page.evaluate(() => scrollY), 0);
   assert.equal(await account.inputValue(), "mira");
   const mira = page.getByRole("region", { name: "mira", exact: true });
   const original = await mira.innerText();

@@ -148,7 +148,7 @@
         leave(false);
         select(index);
         showOverview();
-        overview.focus();
+        focusOverview();
         return;
       }
       if (step === 1 && !machine.reportValidity()) return;
@@ -180,7 +180,7 @@
           if (index < 0) { status.textContent = "Saved. Restart Haenix to reopen the machine."; return; }
           select(index);
           showOverview();
-          overview.focus();
+          focusOverview();
           status.textContent = "Saved " + result.machine + ". " + instructions;
           status.append(receipt);
           return;

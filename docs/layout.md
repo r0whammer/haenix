@@ -17,11 +17,24 @@ pixels of route width, then the route stacks at 500. Subtitles stay on a
 separate line in every arrangement. On screens wider than 680 and at least
 320 pixels high, the rail buttons stay visible during long reviews.
 
+Opening a machine or returning to Overview puts keyboard focus on the machine
+name. The outline follows the heading as it wraps. The overview uses tighter
+spacing in short windows. Its three configuration shortcuts share a row when
+the panel has at least 660 CSS pixels of content width. The editor moves
+controls below their labels when its own content width drops to 720 pixels or
+less, including when View Nix takes up part of the window. Smaller windows
+and long reviews scroll vertically.
+
+Choosing System, Services or People & homes brings that group to the top
+of the settings form. Focus moves to the selected control, scrolling only
+as far as needed to show it. Other settings and draft values stay available.
+
 ## Automated checks
 
 The Playwright driver uses the locked Chromium headless shell. Each layout
-pass covers 320, 390, 900, 960, 1000, 1099, 1100 and 1280 CSS pixels in both
-color schemes. It checks document and control bounds, route text rectangles
+pass covers 14 widths from 320 to 1280 CSS pixels in both color schemes,
+including both sides of the rail and inspector transitions. It checks document,
+machine heading and control bounds, route text rectangles
 and navigation collapse. At 390 and 1280 it checks control names in Chromium's
 accessibility tree. The hub also runs at 200% pinch zoom through Chromium's
 page scale control. Pinch zoom preserves the layout viewport.
@@ -39,6 +52,11 @@ It checks the current navigation marker, scrolls to recovery, checks rail
 visibility and uses Escape to return to Recovery and then Deployment.
 The checks use keyboard input for actions. Only the private session key is
 assigned directly to avoid logging it.
+
+Run `nix develop -c bash tests/web.sh` to resize an open Atlas workspace
+through desktop, landscape and narrow portrait sizes. The test checks the
+whole focus outline, the overview at desktop sizes and the scroll position
+when opening View Nix and switching between Overview and People & homes.
 
 ## Manual reproduction
 
@@ -64,8 +82,10 @@ assigned directly to avoid logging it.
 ## Results
 
 The expanded Chromium 159.0.8154.6 checks passed with keyboard theme
-selection, deployment navigation, Escape and the eight-width matrix on
-Ubuntu x86-64. The browser and transport checks also passed.
+selection, deployment navigation, Escape and the 14-width matrix on
+Ubuntu x86-64. The browser and transport checks also passed. On a private
+X11 display, the Atlas heading and outline stayed visible as the same
+GTK/WebKit window resized from 1280×850 down to 320×320 and back to 1280×720.
 
 Ubuntu x86-64, locked Chromium 159.0.8154.6. The standalone bundle passed
 the layout, keyboard, accessibility tree, stale review and offline checks.

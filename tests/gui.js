@@ -9,6 +9,8 @@
     throw new Error("Workspace check timed out");
   }
   if (find("#machines").value !== "homelab") return false;
+  const name = find("#name");
+  if (name !== document.activeElement || name.getBoundingClientRect().bottom > innerHeight) return false;
   const theme = find("#theme");
   if (theme.getBoundingClientRect().top < 0) return false;
   const browser = typeof window.haenixSetTheme === "function";

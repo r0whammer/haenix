@@ -235,6 +235,12 @@ function showOverview() {
   markNavigation(byId("home"));
 }
 
+function focusOverview() {
+  const heading = byId("name");
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({ block: "nearest" });
+}
+
 function validSummary(data) {
   if ([data.writable, data.trusted, data.admin].some(flag => flag !== undefined && typeof flag !== "boolean")) return false;
   if (data.details === undefined) return true; // Original names-only v1 snapshot.
@@ -298,7 +304,7 @@ async function read() {
     byId("workspace").hidden = byId("disconnect").hidden = false;
     status.textContent = opening ? "" : "Snapshot refreshed.";
     if (opening) {
-      byId("overview").focus({ preventScroll: true });
+      byId("name").focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }
     window.setupConnected?.(data);
@@ -319,17 +325,20 @@ machines.onchange = () => {
   showOverview();
   select(machines.selectedIndex);
 };
-byId("home").onclick = () => { showOverview(); overview.focus(); };
+byId("home").onclick = () => { showOverview(); focusOverview(); };
 for (const button of editButtons) button.onclick = () => openEditor(button.dataset.edit);
 function openEditor(section) {
   const detail = { machine: machines.value, section };
+  // The editor focuses its destination synchronously. Remove the old page
+  // from layout first so the browser sees the final position of that field.
+  overview.hidden = true;
   window.dispatchEvent(new CustomEvent("haenix-edit", { detail }));
   // The optional editor owns its contents and unhides itself when ready.
   if (editor.hidden) {
+    overview.hidden = false;
     status.textContent = "Editor unavailable in this session.";
     return;
   }
-  overview.hidden = true;
   const current = ["jellyfin", "caddy"].includes(section) ? "services" : section;
   const active = [...document.querySelectorAll(".rail [data-edit]")].find(button => button.dataset.edit === current);
   if (active) markNavigation(active);
@@ -348,7 +357,9 @@ function navigate(open) {
 action.onclick = () => navigate(review.hidden);
 byId("deployment").onclick = () => {
   showOverview();
-  byId("deployment-links").focus();
+  const links = byId("deployment-links");
+  links.focus({ preventScroll: true });
+  links.scrollIntoView({ block: "nearest" });
 };
 const deploymentPanels = "#deployment-links, #compute, #switch-panel, #operations, #recovery-panel";
 byId("workspace").addEventListener("focusin", event => {

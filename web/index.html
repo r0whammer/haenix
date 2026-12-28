@@ -66,11 +66,15 @@
   <p role="status" id="status"></p>
   <section id="workspace" hidden aria-label="Machine workspace">
     <div class="bar">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg> <bdi id="project"></bdi> <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
-      <select id="machines" aria-label="Machine"></select>
-      <button id="start-setup" hidden>Project setup</button>
-      <button id="refresh">Refresh</button>
-      <button id="toggle" aria-controls="inspector" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg> View Nix</button>
+      <div class="selection">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg> <bdi id="project"></bdi> <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
+        <select id="machines" aria-label="Machine"></select>
+      </div>
+      <div class="tools">
+        <button id="start-setup" hidden>Project setup</button>
+        <button id="refresh">Refresh</button>
+        <button id="toggle" aria-controls="inspector" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg> View Nix</button>
+      </div>
     </div>
     <nav class="rail" aria-label="Machine navigation">
       <div class="rail-actions">
@@ -83,7 +87,7 @@
     </nav>
     <div class="desk">
       <div class="meta"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-branch"/></svg> <bdi id="branch"></bdi> · <b id="scope"></b> <span>Last read <time id="time"></time></span></div>
-      <div id="overview" tabindex="-1">
+      <div id="overview">
         <div class="hero">
           <svg viewBox="0 0 64 64" class="rack" aria-hidden="true">
               <path fill="var(--soft)" stroke="none" d="m1 44 32 15 30-15-30-15z"/>
@@ -100,7 +104,7 @@
                </g>
                <path stroke-width="2" d="m24 17 10 5M30 14l10 5M28 19l7-3.5"/>
               </svg>
-          <div><h1 id="name" dir="auto"></h1><p id="system"></p></div>
+          <div><h1 id="name" dir="auto" tabindex="-1"></h1><p id="system"></p></div>
           <div class="live"><small>Active generation</small><b id="generation"></b></div>
         </div>
         <div id="feature">

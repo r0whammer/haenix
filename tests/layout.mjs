@@ -46,12 +46,18 @@ async function activate(target) {
 async function matrix(stage) {
   for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme });
-    for (const width of [320, 390, 900, 960, 1000, 1099, 1100, 1280]) {
+    for (const width of [320, 390, 680, 681, 900, 960, 1000, 1040, 1041, 1099, 1100, 1120, 1121, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       const errors = await page.evaluate(() => {
         const errors = [];
         const visible = selector => [...document.querySelectorAll(selector)].filter(el => el.getClientRects().length);
         if (document.documentElement.scrollWidth > innerWidth) errors.push("document overflow");
+        for (const title of visible("#name")) {
+          const box = title.getBoundingClientRect();
+          const hero = title.closest(".hero").getBoundingClientRect();
+          if (box.left < hero.left || box.right > hero.right || title.scrollWidth > title.clientWidth + 1)
+            errors.push("machine heading overflow");
+        }
         for (const el of visible("button, input, select, summary, pre, [role=tab]")) {
           const box = el.getBoundingClientRect();
           if (box.left < 0 || box.right > innerWidth ||

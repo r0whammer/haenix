@@ -1,4 +1,5 @@
 #editor {
+  container: editor / inline-size;
   min-width: 0;
   padding: clamp(16px, 3vw, 32px);
   overflow-wrap: anywhere;
@@ -49,7 +50,7 @@
 #editor .edit-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 }
 #editor .edit-actions button:first-child { color: var(--paper); background: var(--accent) }
 #editor button:disabled { cursor: default }
-@media (max-width: 900px) {
+@container editor (max-width: 720px) {
   #editor .edit-row { grid-template-columns: minmax(0, 1fr) auto }
   #editor .edit-row > div { grid-column: 1 / -1 }
   #editor input[type="checkbox"] { justify-self: start }

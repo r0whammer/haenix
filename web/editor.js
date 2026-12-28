@@ -32,6 +32,7 @@
     const notice = node("p", "Loading settings…");
     notice.setAttribute("role", "status");
     const list = node("div");
+    const groups = new Map();
     const actions = node("div");
     actions.className = "edit-actions";
     const result = node("div");
@@ -49,12 +50,12 @@
       for (const [key, profile] of profiles) profile.hidden = key !== login;
     };
 
-    function profileFor(key) {
+    function profileFor(group, key) {
       if (!profiles.size) {
         const header = node("div");
         header.className = "people-heading";
         header.append(node("h3", "People & homes"), account);
-        list.append(header, node("p", "Role and groups affect the system account. The shell also configures Home Manager. Removing a home program leaves personal data in place."),
+        group.append(header, node("p", "Role and groups affect the system account. The shell also configures Home Manager. Removing a home program leaves personal data in place."),
           node("p", "Effective values include handwritten settings in the saved project. Review covers all edited accounts."));
       }
       if (!profiles.has(key)) {
@@ -63,7 +64,7 @@
         profile.setAttribute("aria-label", name);
         profiles.set(key, profile);
         account.add(new Option(name, key));
-        list.append(profile);
+        group.append(profile);
       }
       return profiles.get(key);
     }
@@ -276,7 +277,14 @@
         };
         row.append(toggle, inspector);
       }
-      const container = path.startsWith("users.") ? profileFor(path.split(".")[1]) : list;
+      const [prefix, key] = path.split(".");
+      if (!groups.has(prefix)) {
+        const group = node("div");
+        groups.set(prefix, group);
+        list.append(group);
+      }
+      const group = groups.get(prefix);
+      const container = prefix === "users" ? profileFor(group, key) : group;
       container.append(row);
     }
 
@@ -284,6 +292,7 @@
       request?.abort();
       changes.clear();
       fields.clear();
+      groups.clear();
       list.replaceChildren();
       actions.hidden = true;
       state = 0;
@@ -314,10 +323,11 @@
         transition(0);
         if (actions.hidden) notice.textContent = "No settings available for this machine.";
         diagnostics(data, list);
-        if (document.activeElement === title) focusSection();
+        showSection(document.activeElement === title);
       } catch {
         if (current.signal.aborted) return;
         list.replaceChildren();
+        groups.clear();
         fields.clear();
         actions.hidden = true;
         notice.textContent = "Couldn’t read settings for this machine.";
@@ -325,19 +335,30 @@
       }
     }
 
-    function focusSection() {
-      const prefix = { services: "services.", homes: "users.", people: "users.", system: "time." }[section];
-      if (prefix === "users." && profiles.size) {
+    function focusControl(control) {
+      control.focus({ preventScroll: true });
+      control.scrollIntoView({ block: "nearest" });
+    }
+
+    function showSection(focus = true) {
+      const prefix = { services: "services", caddy: "services", jellyfin: "services",
+        homes: "users", people: "users", system: "time" }[section];
+      // Keep the selected controls first in both reading and tab order.
+      // All remaining groups retain their original order and draft values.
+      const first = groups.get(prefix);
+      if (first) list.prepend(first, ...[...groups.values()].filter(group => group !== first));
+      if (!focus) return;
+      if (prefix === "users" && profiles.size) {
         const target = fields.get(targetPath);
-        if (target && targetPath.startsWith(prefix)) {
+        if (target && targetPath.startsWith("users.")) {
           account.value = targetPath.split(".")[1];
           account.onchange();
-          if (target.kind && !target.control.disabled) return target.control.focus();
+          if (target.kind && !target.control.disabled) return focusControl(target.control);
         }
-        if (!account.hidden) return account.focus();
+        if (!account.hidden) return focusControl(account);
       }
-      const match = [...fields].find(([path, field]) => field.kind && !field.control.disabled && path.startsWith(prefix));
-      (match?.[1].control ?? title).focus();
+      const match = [...fields].find(([path, field]) => field.kind && !field.control.disabled && path.startsWith(prefix + "."));
+      focusControl(match?.[1].control ?? title);
     }
 
     load();
@@ -347,7 +368,7 @@
         targetPath = path;
         root.replaceChildren(panel);
         root.hidden = false;
-        focusSection();
+        showSection();
       },
       close() { request?.abort(); },
       emit() { publish(machine, changes, digest); },
