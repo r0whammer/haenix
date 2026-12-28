@@ -46,10 +46,10 @@ priv fn service_fields(mut m: haenix.managed.Machine, edits: Vec<Edit>, mut fiel
     }
     if count > 0 {
         if enabled {
-            // Use both the v2 input contract and the endpoint graph before committing.
+            // Keep custom options intact while checking the input and endpoint graph.
             let candidate = m.clone()
             candidate.services = [draft.clone()]
-            let project = haenix.managed.Project { version: 2, machines: [candidate] }
+            let project = haenix.managed.Project { version: 3, machines: [candidate] }
             if haenix.managed.decode(std.json.encode(project)) is .Err(_) ||
                 haenix.services.render(project.machines[0].services) is .Err(_) { return .None }
             m.services = [draft.clone()]

@@ -34,16 +34,35 @@ priv fn quoted(value: str) -> str {
     "\"$tabs\""
 }
 
+// The decoder has already checked each path and whole expression. Keep the
+// original bytes between delimiters. Re-indenting embedded strings can change
+// their value, and a final line comment must end before our closing parenthesis.
+priv fn option_module(mut text: str, entry: haenix.options.Entry) {
+    let home = entry.user != ""
+    if home { text.push("    { home-manager.users.\"${entry.user}\".imports = [\n") }
+    text.push("    (")
+    if entry.path != "" {
+        let extra = if home { "osConfig" } else { "modulesPath" }
+        text.push("args@{ config, lib, pkgs, options, specialArgs, $extra, ... }: {\n")
+        text.push("      config.${entry.path} = (")
+    }
+    text.push(entry.value)
+    if entry.value.contains("#") || entry.value.contains("\n") { text.push("\n    ") }
+    if entry.path != "" { text.push(");\n    }") }
+    text.push(")\n")
+    if home { text.push("    ]; }\n") }
+}
+
 // Inline module expressions stay inside the one owned file per machine.
-// Only native renderers supply these expressions. They are never JSON fields.
 priv fn module_source(machine: haenix.managed.Machine, imports: Vec<str>) -> str {
     let text = "{ lib, ... }:\n{\n"
-    if imports.len() > 0 {
+    if imports.len() > 0 || machine.options.len() > 0 {
         text.push("  imports = [\n")
         for source in imports {
             let body = std.text.replace(source.trim(), "\n", "\n    ")
             text.push("    ($body)\n")
         }
+        for entry in machine.options { option_module(mut text, entry) }
         text.push("  ];\n\n")
     }
     text.push("  networking.hostName = ${quoted(machine.name)};\n")

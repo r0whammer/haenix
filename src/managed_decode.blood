@@ -1,7 +1,15 @@
 namespace haenix.managed
 
+// Distinguish a missing field from an explicitly empty array. Even an empty
+// options field belongs to v3, so old project contracts stay strict.
 @derive(std.Json)
-priv struct Header { version: u32 }
+priv struct MachineHeader {
+    @std.Json(raw)
+    options: str = "",
+}
+
+@derive(std.Json)
+priv struct Header { version: u32, machines: Vec<MachineHeader> = [] }
 
 @derive(std.Json)
 @std.Json(deny_unknown_fields: true)
@@ -20,6 +28,9 @@ pub struct Legacy { version: u32, machines: Vec<LegacyMachine> }
 priv fn parse(input: str) -> Project fails { Failure } {
     let header = try { std.json.decode<Header>(input)? } catch { _ => fail .InvalidInput }
     if header.version == 2 {
+        for machine in header.machines { if machine.options != "" { fail .InvalidInput } }
+    }
+    if header.version == 2 || header.version == 3 {
         return try { std.json.decode<Project>(input)? } catch { _ => fail .InvalidInput }
     }
     if header.version != 1 { fail .UnsupportedVersion }
@@ -99,6 +110,7 @@ priv fn validate(mut m: Machine) fails { Failure } {
             if p != "git" && p != "neovim" && p != "direnv" && p != "htop" { fail .InvalidUser }
         }
     }
+    if m.options.len() > 0 && haenix.options.check(m.options, m.users) != "" { fail .InvalidInput }
 }
 
 priv fn checked(input: str) -> Project fails { Failure } {

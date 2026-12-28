@@ -1,0 +1,140 @@
+namespace haenix.syntax
+
+@derive(std.Json)
+pub struct Template { label: str, node: Node }
+
+// The block picker and existing source use exactly the same node shapes.
+pub fn palette() -> Vec<Template> {
+    let result: Vec<Template> = []
+    for (label, source) in [
+        ("Text", "\"text\""), ("Multiline text", "''text''"), ("On or off", "true"),
+        ("Whole number", "0"), ("Decimal", "0.0"), ("No value", "null"),
+        ("List", "[ ]"), ("Attribute set", "{ }"), ("Recursive set", "rec { }"),
+        ("Package or reference", "pkgs.git"), ("Name", "config"), ("Path", "./file"),
+        ("Search path", "<nixpkgs>"), ("Condition", "if true then 1 else 0"),
+        ("Apply a function", "lib.mkDefault true"), ("Function", "x: x"),
+        ("Named arguments", "{ pkgs, ... }: pkgs.git"), ("Local bindings", "let x = 1; in x"),
+        ("Use a scope", "with pkgs; [ git ]"), ("Assertion", "assert true; null"),
+        ("Operator", "1 + 2"), ("Has attribute", "config ? services"),
+        ("Negate number", "-x"), ("Logical not", "!true"),
+    ] {
+        let node = try { parse(source)? } catch { _ => continue }
+        result.push(Template { label: label.clone(), node })
+    }
+    result.push(Template { label: "Nix expression", node: leaf("raw", "") })
+    result
+}
+
+// A visual field may contain a complete subexpression. Read it with the
+// same parser as the source tab before composing the surrounding tree.
+priv fn expand(mut node: Node) fails { Bad } {
+    if node.k == "raw" {
+        let value = parse(node.v)?
+        node = value
+        return
+    }
+    for i in 0..node.c.len() { expand(mut node.c[i])? }
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct Part { name: str, item: bool = false }
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct Edit {
+    action: str, source: str = "", block: Option<Node> = .None, path: str = "",
+    parts: Vec<Part> = [], modifier: str = "", user: str = "", module: bool = false,
+    check: bool = false,
+}
+@derive(std.Json)
+priv struct Edited { value: str, path: str, tree: Option<Node> }
+@derive(std.Json)
+priv struct Message { code: str, message: str, at: u64 }
+
+priv fn compose(move edit: Edit) -> Edited fails { Bad } {
+    let source = edit.source
+    if edit.block is .Some(block) {
+        let node = block.clone()
+        expand(mut node)?
+        if height(node) > MAX_HEIGHT { refuse(0, "This expression is too deep for blocks. Edit it as Nix.")? }
+        let error = problem(node)
+        if error != "" { refuse(0, error)? }
+        source = print(node)
+    }
+    let path = edit.path.trim()
+    if edit.parts.len() > 64 { refuse(0, "Enter the option path directly.")? }
+    let wrapped = edit.modifier != ""
+    let size: u64 = 0
+    for part in edit.parts {
+        size += part.name.len
+        if part.item { wrapped = true }
+    }
+    if size > 4096 { refuse(0, "Shorten the names in this path.")? }
+    // Validate the leaf separately. Otherwise an unmatched parenthesis could
+    // escape its list item or add a second argument to the selected modifier.
+    if wrapped { parse(source)? }
+    // '*' in the manual marks the element of a list. Build singleton lists
+    // inside out. A real attribute called '*' is still just a quoted name.
+    if edit.parts.len() > 0 {
+        let suffix: Vec<str> = []
+        let i = edit.parts.len()
+        while i > 0 {
+            i -= 1
+            let part = edit.parts[i]
+            if part.item {
+                if suffix.len() > 0 {
+                    source = "{ ${std.text.join(suffix, ".")} = (\n$source\n); }"
+                    suffix.clear()
+                }
+                source = "[ (\n$source\n) ]"
+            } else {
+                if part.name == "" { refuse(0, "Fill in each name in the option path.")? }
+                let w = Writer {}
+                name(mut w, leaf("name", part.name), 0)
+                let next: Vec<str> = [w.text]
+                for word in suffix { next.push(word.clone()) }
+                suffix = next
+            }
+        }
+        path = std.text.join(suffix, ".")
+    }
+    if edit.modifier != "" {
+        match edit.modifier {
+            "mkDefault" | "mkForce" | "mkBefore" | "mkAfter" => source = "lib.${edit.modifier} (\n$source\n)",
+            _ => refuse(0, "Choose a supported merge rule.")?,
+        }
+    }
+    let tree = parse(source)?
+    if wrapped { source = print(tree) }
+    if edit.check {
+        if !edit.module && path == "" { refuse(0, "Enter an option path or choose a complete module.")? }
+        if edit.module && path != "" { refuse(0, "A whole module has no option path.")? }
+        let msg = haenix.options.problem(haenix.options.Entry { user: edit.user, path: path.clone(), value: source.clone() })
+        if msg != "" { refuse(0, msg)? }
+    }
+    let blocks: Option<Node> = if height(tree) <= MAX_HEIGHT { .Some(tree) } else { .None }
+    Edited { value: source, path, tree: blocks }
+}
+
+pub fn edit(raw: str) -> str {
+    let e = try { std.json.decode<Edit>(raw)? } catch { _ => return "{\"code\":\"invalid\"}" }
+    let result = try { compose(move e)? } catch {
+        Bad { at, message } => return std.json.encode(Message { code: "invalid", message, at }),
+    }
+    std.json.encode(result)
+}
+
+test "visual fields escape names, text and list suboptions without interpreting them" {
+    let block = tree("str", [leaf("text", "$${notAnExpression}")])
+    let value = compose(Edit { action: "expression", check: true, block: .Some(block),
+        parts: [Part { name: "services" }, Part { name: "if" }, Part { name: "a.b" }] })?
+    assert value.path == "services.\"if\".\"a.b\""
+    assert value.value == "\"\\$${notAnExpression}\""
+    let list = compose(Edit { action: "expression", check: true, source: "true",
+        parts: [Part { name: "example" }, Part { name: "", item: true }, Part { name: "flag" }] })?
+    assert list.path == "example" && list.value == "[ { flag = true; } ]"
+    let bad = edit("{\"action\":\"expression\",\"block\":{\"k\":\"raw\",\"v\":\"1; x = 2\"}}")
+    assert bad.contains("\"code\":\"invalid\"")
+    assert edit("{\"action\":\"expression\",\"source\":\"1) (2\",\"modifier\":\"mkDefault\"}").contains("\"code\":\"invalid\"")
+    assert edit("{\"action\":\"expression\",\"source\":\"1) (2\",\"parts\":[{\"name\":\"*\",\"item\":true}]}").contains("\"code\":\"invalid\"")
+}

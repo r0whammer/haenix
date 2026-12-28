@@ -32,6 +32,8 @@ pub struct Machine {
     stateVersion: str,
     services: Vec<Service>,
     users: Vec<User>,
+    @std.Json(omit_empty)
+    options: Vec<haenix.options.Entry> = [],
 }
 
 @derive(std.Json, std.Eq)

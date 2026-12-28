@@ -2,6 +2,8 @@
 
 [Issue #25](https://github.com/r0whammer/haenix/issues/25) extends [decision 0002](0002-managed-input.md). The [example](../../tests/fixtures/v2/haenix.json) is evaluation data. Native expressions, unsupported settings and overrides stay in user-owned modules.
 
+[Version 3](managed-v3.md) adds an optional list of NixOS and Home Manager definitions. The first reviewed option edit proposes the migration.
+
 ## Wire contract
 
 The root still requires an integer version and a nonempty machines array. Version 1 keeps exactly its original five machine strings and validation rules. Version 2 adds required services and users arrays to each machine. Every field below is required. Empty arrays select no managed entries. Unknown fields, repeated keys, unknown versions and duplicate identities are errors.

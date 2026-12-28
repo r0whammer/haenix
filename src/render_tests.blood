@@ -52,7 +52,7 @@ test "invalid identities and ambiguous input never yield partial output" {
     }
     assert render(input([machine("one", "UTC"), machine("one", "GMT")])) is .Err(.DuplicateIdentity)
     assert render(input([machine("one", "a\x00b")])) is .Err(.InvalidString)
-    assert render("{\"version\":3,\"machines\":[]}") is .Err(.UnsupportedVersion)
+    assert render("{\"version\":4,\"machines\":[]}") is .Err(.UnsupportedVersion)
     assert render("{\"version\":1,\"machines\":[]}") is .Err(.InvalidInput)
     assert render("broken") is .Err(.InvalidInput)
 }

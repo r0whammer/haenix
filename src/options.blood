@@ -1,0 +1,98 @@
+namespace haenix.options
+
+// Empty user selects NixOS. Empty path supplies a whole module rather than
+// an option assignment. Keep source and definition order, including comments.
+@derive(std.Json, std.Eq)
+@std.Json(deny_unknown_fields: true)
+pub struct Entry { user: str, path: str, value: str }
+
+@derive(std.Json)
+pub struct View { users: Vec<str>, options: Vec<Entry> }
+
+pub fn list(input: str, machine: str) -> Option<View> {
+    let .Ok(project) = haenix.managed.decode(input) else { return .None }
+    for m in project.machines {
+        if m.name != machine { continue }
+        let users: Vec<str> = []
+        for user in m.users { users.push(user.name.clone()) }
+        return .Some(View { users, options: m.options.clone() })
+    }
+    .None
+}
+
+// A safeguard against common accidental disclosures, not a secret scanner.
+// File references, enable switches and public keys do not contain a secret.
+priv fn credential(path: haenix.syntax.Node) -> bool {
+    let .Some(name) = haenix.syntax.fixed_name(path.c[path.c.len() - 1]) else { return false }
+    let key = std.text.ascii_lower_str(std.text.replace(std.text.replace(name, "_", ""), "-", ""))
+    for suffix in ["password", "passwd", "secret", "token", "privatekey", "apikey", "accesskey", "passphrase", "psk"] {
+        if key.ends_with(suffix) { return true }
+    }
+    false
+}
+
+priv fn literal(node: haenix.syntax.Node) -> bool {
+    if node.k == "str" || node.k == "ind" {
+        for child in node.c { if child.k == "text" && child.v != "" { return true } }
+    }
+    if node.k == "if" { return literal(node.c[1]) || literal(node.c[2]) }
+    if node.k == "let" || node.k == "with" || node.k == "assert" || node.k == "call" {
+        return literal(node.c[node.c.len() - 1])
+    }
+    false
+}
+
+priv fn contains_credential(node: haenix.syntax.Node) -> bool {
+    if node.k == "bind" && credential(node.c[0]) && literal(node.c[1]) { return true }
+    for child in node.c { if contains_credential(child) { return true } }
+    false
+}
+
+pub fn problem(entry: Entry) -> str {
+    if entry.user != "" && !haenix.managed.valid_login(entry.user) {
+        return "Choose a Home Manager account on this machine."
+    }
+    let value = try { haenix.syntax.parse(entry.value)? } catch {
+        haenix.syntax.Bad { at, .. } => return "Enter one complete Nix expression. Check byte $at."
+    }
+    if entry.path != "" {
+        for i in 0..entry.path.len { if entry.path.byte(i) == 0 { return "Remove the zero byte from the option path." } }
+        let path = try { haenix.syntax.parse_path(entry.path)? } catch {
+            haenix.syntax.Bad { at, .. } => return "Enter a Nix option path. Check byte $at."
+        }
+        if credential(path) && literal(value) { return "Use a runtime credential file instead of a literal secret." }
+    }
+    if contains_credential(value) { return "Use a runtime credential file instead of a literal secret." }
+    ""
+}
+
+pub fn check(options: Vec<Entry>, users: Vec<haenix.managed.User>) -> str {
+    let accounts = Set.new<str>()
+    for user in users { accounts.insert(user.name.clone()) }
+    for entry in options {
+        if entry.user != "" && !accounts.contains(entry.user) {
+            return "Choose a Home Manager account on this machine."
+        }
+        let reason = problem(entry)
+        if reason != "" { return reason }
+    }
+    ""
+}
+
+// Construct only the proposed haenix.json bytes. The caller still has to
+// review the plan and obtain separate permission to write arbitrary Nix.
+pub fn propose(input: str, machine: str, options: Vec<Entry>) -> Result<str, str> {
+    let .Ok(project) = haenix.managed.decode(input) else { return .Err("Invalid project input.") }
+    for i in 0..project.machines.len() {
+        if project.machines[i].name != machine { continue }
+        if project.machines[i].options == options { return .Ok(input.clone()) }
+        let reason = check(options, project.machines[i].users)
+        if reason != "" { return .Err(reason) }
+        project.version = 3
+        project.machines[i].options = options.clone()
+        let next = std.json.encode(project)
+        if next.len >= 1048576 { return .Err("Keep the project input within 1 MiB.") }
+        return .Ok("$next\n")
+    }
+    .Err("Select a machine in this project.")
+}

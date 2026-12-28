@@ -14,7 +14,7 @@ pub fn login_error(input: str, request: str, admin: bool) -> Option<str> {
     }
     if !creating { return .None }
     let .Ok(project) = haenix.managed.decode(input) else { return .None }
-    if project.version != 2 { return .None }
+    if project.version == 1 { return .None }
     for machine in project.machines {
         if machine.name != req.machine { continue }
         if login == "" { return .Some("Enter a login for the new account.") }
@@ -110,7 +110,7 @@ priv fn people_fields(mut m: haenix.managed.Machine, edits: Vec<Edit>, mut field
         // Use the managed schema for reserved names, duplicate identities and canonical ordering.
         let candidate = m.clone()
         candidate.users = users
-        let project = haenix.managed.Project { version: 2, machines: [candidate] }
+        let project = haenix.managed.Project { version: 3, machines: [candidate] }
         let .Ok(valid) = haenix.managed.decode(std.json.encode(project)) else { return .None }
         m.users = valid.machines[0].users.clone()
     }

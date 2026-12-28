@@ -1,0 +1,117 @@
+namespace haenix.options
+
+test "legacy layouts are untouched until the first option is reviewed" {
+    provide { std.sys.SystemFs } {
+        let entry = Entry { user: "", path: "services.openssh.enable", value: "true" }
+        for (file, machine) in [("homelab", "homelab"), ("combined", "atlas")] {
+            let input = std.sys.Fs.read_text("tests/fixtures/$file.json")?
+            let .Ok(unchanged) = propose(input, machine, []) else { assert false; return }
+            assert unchanged == input
+            let .Ok(next) = propose(input, machine, [entry.clone()]) else { assert false; return }
+            let .Ok(project) = haenix.managed.decode(next) else { assert false; return }
+            assert project.version == 3
+            assert project.machines[0].options[0] == entry
+            project.version = 2
+            assert haenix.managed.decode(std.json.encode(project)) is .Err(.InvalidInput)
+            let .Ok(before) = haenix.render.render(input) else { assert false; return }
+            let .Ok(clear) = propose(next, machine, []) else { assert false; return }
+            let .Ok(restored) = haenix.render.render(clear) else { assert false; return }
+            assert before == restored
+        }
+    }
+}
+
+test "one expression per option and a valid user on this machine" {
+    provide { std.sys.SystemFs } {
+        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let mixed = std.text.replace(input, "\"services\":", "\"options\":[],\"services\":")
+        assert haenix.managed.decode(mixed) is .Err(.InvalidInput)
+        let flag = Entry { user: "mira", path: "programs.starship.enable", value: "true" }
+        assert list(input, "unknown") is .None
+        assert propose(input, "unknown", [flag.clone()]) is .Err(_)
+        let .Some(view) = list(input, "atlas") else { assert false; return }
+        assert view.users == ["mira", "owen"] && view.options.len() == 0
+        for user in ["let", "absent", "root", "mira\".imports = []"] {
+            flag.user = user.clone()
+            assert propose(input, "atlas", [flag.clone()]) is .Err(_)
+        }
+        flag.user = ""
+        for path in ["x = true; y", "a..b", "a # comment", "a\n}", "\"a\x00b\""] {
+            flag.path = path.clone()
+            assert propose(input, "atlas", [flag.clone()]) is .Err(_)
+        }
+        for path in ["", "services.openssh.enable"] {
+            flag.path = path.clone()
+            for value in ["", "1; y = 2", "true); }; (x", "0\x00", "let a = 1;"] {
+                flag.value = value.clone()
+                assert propose(input, "atlas", [flag.clone()]) is .Err(_)
+            }
+        }
+        assert problem(Entry { user: "", path: "users.users.mira.password", value: "lib.mkForce \"HAENIX_TEST_MARKER\"" }) != ""
+        assert problem(Entry { user: "", path: "", value: "{ services.x = { api_key = \"HAENIX_TEST_MARKER\"; }; }" }) != ""
+        assert problem(Entry { user: "", path: "services.x.passwordFile", value: "\"/run/credentials/x\"" }) == ""
+        assert problem(Entry { user: "", path: "services.openssh.settings.PasswordAuthentication", value: "false" }) == ""
+    }
+}
+
+test "ordinary typed edits preserve module source and cannot supply new expressions" {
+    provide { std.sys.SystemFs } {
+        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let entries: Vec<Entry> = [Entry { user: "", path: "", value: "# comment\n{ services.openssh.enable = true; }" }]
+        let .Ok(next) = propose(input, "atlas", entries) else { assert false; return }
+        let edits = "{\"machine\":\"atlas\",\"changes\":[{\"path\":\"time.timeZone\",\"value\":\"Europe/Berlin\"},"
+        edits.push("{\"path\":\"services.media.exposure\",\"value\":\"local\"},")
+        edits.push("{\"path\":\"users.owen.programs.git\",\"value\":\"false\"}]}")
+        let .Some(draft) = haenix.editor.prepare(next, edits, false) else { assert false; return }
+        let .Some(saved) = list(draft.proposed, "atlas") else { assert false; return }
+        assert saved.options == entries && draft.proposed != next
+        for path in ["options", "options.0.value", "services.openssh.enable", "users.mira.role"] {
+            let req = "{\"machine\":\"atlas\",\"changes\":[{\"path\":\"$path\",\"value\":\"true\"}]}"
+            assert haenix.editor.prepare(next, req, false) is .None
+        }
+        let add = "{\"machine\":\"atlas\",\"changes\":[{\"path\":\"users._new.name\",\"value\":\"evan\"}]}"
+        assert haenix.editor.prepare(next, add, false) is .None
+        let .Some(admin) = haenix.editor.prepare(next, add, true) else { assert false; return }
+        let .Some(added) = list(admin.proposed, "atlas") else { assert false; return }
+        assert added.users == ["evan", "mira", "owen"] && added.options == entries
+    }
+}
+
+@timeout(ms: 240000)
+test "review, save and evaluate custom definitions in NixOS and Home Manager" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let initial = haenix.project.plan_initial(root, input, .Create)?
+        haenix.project.create_project(root, input, .Create, initial.approval)?
+        let local = "$root/machines/atlas/local.nix"
+        let hand = "{ time.timeZone = \"Europe/London\"; }\n"
+        std.sys.write_text(local, hand)?
+        let entries: Vec<Entry> = [
+            Entry { user: "", path: "", value: "{ lib, ... }: { options.lab.text = lib.mkOption { type = lib.types.str; }; }" },
+            Entry { user: "", path: "", value: "{ services.openssh.enable = true; } # second module" },
+            Entry { user: "", path: "lab.\"text\"", value: "\"first\nsecond\"" },
+            Entry { user: "", path: "environment.variables.DEMO", value: "let n = config.networking.hostName; in lib.toUpper n # name" },
+            Entry { user: "mira", path: "", value: "{ pkgs, ... }: { home.packages = [ pkgs.hello ]; }" },
+            Entry { user: "mira", path: "home.sessionVariables.DEMO", value: "osConfig.networking.hostName" },
+            Entry { user: "owen", path: "home.sessionVariables.DEMO", value: "lib.toUpper config.home.username" },
+        ]
+        let .Ok(next) = propose(input, "atlas", entries) else { assert false; return }
+        let review = haenix.project.review_edit(root, input, next)?
+        assert review.changes.len() == 3 && review.manual_flake is .None
+        assert std.sys.Fs.read_text("$root/haenix.json")? == input
+        haenix.project.save_edit(root, input, next, review.approval, true)?
+        assert std.sys.Fs.read_text(local)? == hand && haenix.project.preview(root)?.changes.len() == 0
+        let .Some(saved) = list(std.sys.Fs.read_text("$root/haenix.json")?, "atlas") else { assert false; return }
+        assert saved.options == entries
+        let projection = "m: let c = m.config; h = c.home-manager.users; in "
+        projection.push("c.time.timeZone == \"Europe/London\" && c.lab.text == \"first\\nsecond\" && c.services.openssh.enable && ")
+        projection.push("c.environment.variables.DEMO == \"ATLAS\" && h.mira.home.sessionVariables.DEMO == \"atlas\" && ")
+        projection.push("h.owen.home.sessionVariables.DEMO == \"OWEN\" && builtins.elem m.pkgs.hello h.mira.home.packages")
+        let result = haenix.nix.eval_json<bool>(root, [".#nixosConfigurations.atlas", "--apply", projection],
+            haenix.nix.Limits { timeout_ns: 120000000000 })
+        assert result is .Ok(true)
+    }
+}

@@ -127,10 +127,12 @@ test "only one whole expression is accepted" {
     assert again(deep).contains("nested too deeply")
 }
 
-test "option paths keep dots inside quoted names" {
+test "option paths keep literal punctuation but reject comments including an empty trailing hash" {
     let path = parse_path("services.nginx.virtualHosts.\"example.com\".root")?
     assert path.c.len() == 5 && fixed_name(path.c[3]) == .Some("example.com")
-    for wrong in ["a..b", "a = 1", "a # b", "", "1"] {
+    assert fixed_name(parse_path("a.\"#\"")?.c[1]) == .Some("#")
+    assert parse("true #")?.v == "true"
+    for wrong in ["a..b", "a = 1", "a # b", "a#", "a #   ", "a\n#", "a/**/.b", "", "1"] {
         let refused = try { parse_path(wrong)?.k == "" } catch { _ => true }
         assert refused
     }

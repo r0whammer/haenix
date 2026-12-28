@@ -52,6 +52,7 @@ priv struct Parser {
     note: str = "",
     trail: str = "",
     fresh: bool = true,
+    path_only: bool = false,
 }
 
 pub fn leaf(kind: str, value: str) -> Node { Node { k: kind.clone(), v: value.clone() } }
@@ -126,6 +127,9 @@ priv fn skip(mut p: Parser) fails { Bad } {
         }
         let end = comment_end(p.text, p.at)?
         if end == p.at { return }
+        // Even a bare # would comment out the generated assignment. Check
+        // before empty comment text disappears from the block annotations.
+        if p.path_only { refuse(p.at, "Remove the comment from the option path.")? }
         let comment = if c == '#' { p.text[p.at + 1..end].clone() } else { p.text[p.at + 2..end - 2].clone() }
         p.at = end
         for line in comment.split("\n") {
@@ -320,11 +324,10 @@ pub fn parse(text: str) -> Node fails { Bad } {
 // Read an attribute path such as services.nginx.virtualHosts."example.com".
 pub fn parse_path(text: str) -> Node fails { Bad } {
     if text.len() > 2048 { refuse(0, "This option path is too long.")? }
-    let p = Parser { text: text.clone() }
+    let p = Parser { text: text.clone(), path_only: true }
     let node = attribute_path(mut p)?
     let t = peek(mut p)?
     if t.kind != .End { refuse(t.start, "Separate names with a dot and quote names that contain ${describe(p, t)}.")? }
-    if p.note != "" || p.trail != "" { refuse(0, "Remove the comment from the option path.")? }
     node
 }
 
