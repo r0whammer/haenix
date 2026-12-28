@@ -1,0 +1,154 @@
+namespace haenix.syntax
+
+priv fn again(text: str) -> str { try { print(parse(text)?) } catch { Bad { at, message } => "$at: $message" } }
+
+// Each pair is what someone typed and what Haenix writes.
+priv fn writes(typed: str, written: str) -> bool {
+    let first = again(typed)
+    if first != written { return false }
+    // Written text never changes when it is read again.
+    again(first) == first
+}
+
+test "values keep their meaning with the fewest parentheses" {
+    assert writes("true", "true")
+    assert writes("-5", "-5")
+    assert writes("f (-5)", "f (-5)")
+    assert writes("1.5e3", "1.5e3")
+    assert writes("[ 1 (-2) (a b) c.d ]", "[ 1 (-2) (a b) c.d ]")
+    assert writes("((a.b))", "a.b")
+    assert writes("(f x) y", "f x y")
+    assert writes("f (g x)", "f (g x)")
+    assert writes("a.b.\"c d\".$${e} or f", "a.b.\"c d\".$${e} or f")
+    assert writes("a?b.c", "a ? b.c")
+    assert writes("!a ? b", "!a ? b")
+    assert writes("!(a == b)", "!(a == b)")
+    assert writes("(a + b) * c", "(a + b) * c")
+    assert writes("a + (b * c)", "a + b * c")
+    assert writes("(a ++ b) ++ c", "(a ++ b) ++ c")
+    assert writes("a ++ (b ++ c)", "a ++ b ++ c")
+    assert writes("(a // b) // c", "(a // b) // c")
+    assert writes("a - (b - c)", "a - (b - c)")
+    assert writes("a && b || c -> d", "a && b || c -> d")
+    assert writes("(a |> b) |> c", "a |> b |> c")
+    assert writes("a <| b <| c", "a <| b <| c")
+    assert writes("-(f x)", "-(f x)")
+    assert writes("(./a).b", "(./a).b")
+    assert writes("(if a then b else c) d", "(if a then b else c) d")
+    assert writes("[ (x: x) ]", "[ (x: x) ]")
+    assert writes("map or [ ]", "map or [ ]")
+}
+
+test "sets functions and conditions use the usual Nix layout" {
+    assert writes("{}", "{ }")
+    assert writes("[]", "[ ]")
+    assert writes("{a=1;}", "{ a = 1; }")
+    assert writes("rec{a=1;b=a;}", "rec {\n  a = 1;\n  b = a;\n}")
+    assert writes("{ a.b.\"c d\" = 1; inherit x; inherit (y) z \"w v\"; }",
+        "{\n  a.b.\"c d\" = 1;\n  inherit x;\n  inherit (y) z \"w v\";\n}")
+    assert writes("{pkgs,lib?1,...}@args: args", "{ pkgs, lib ? 1, ... }@args: args")
+    assert writes("args@{pkgs}: args", "{ pkgs }@args: args")
+    assert writes("x: y: x", "x: y: x")
+    assert writes("let a = 1; in a", "let a = 1; in a")
+    assert writes("let a = 1; b = 2; in a", "let\n  a = 1;\n  b = 2;\nin\na")
+    assert writes("with pkgs; [ git ]", "with pkgs; [ git ]")
+    assert writes("assert a; b", "assert a; b")
+    assert writes("let { body = 1; }", "rec { body = 1; }.body")
+    assert writes("lib.mkIf config.services.nginx.enable { a = 1; b = 2; }",
+        "lib.mkIf config.services.nginx.enable {\n  a = 1;\n  b = 2;\n}")
+    assert writes("{ a = if b then { c = 1; d = 2; } else e; }",
+        "{\n  a =\n    if b then\n      {\n        c = 1;\n        d = 2;\n      }\n    else\n      e;\n}")
+}
+
+test "paths numbers and URLs follow the longest match" {
+    assert writes("./a/b.nix", "./a/b.nix")
+    assert writes("a/b", "a/b")
+    assert writes("a / b", "a / b")
+    assert writes("~/x", "~/x")
+    assert writes("./$${name}/x", "./$${name}/x")
+    assert writes("<nixpkgs/lib>", "<nixpkgs/lib>")
+    assert writes("https://example.com/?q=1", "\"https://example.com/?q=1\"")
+    assert writes("x:y", "\"x:y\"")
+    assert writes(".5", ".5")
+    assert again("./a/") == "3: Remove the slash at the end of this path."
+    assert again("9223372036854775808") == "0: This whole number is too large for Nix."
+}
+
+test "quoted text keeps every character" {
+    assert writes("\"a\\n\\t\\\"\\\\ \\$${b} $${d}\"", "\"a\\n\\t\\\"\\\\ \\$${b} $${d}\"")
+    let made = Node { k: "str", c: [leaf("text", "cost: $$"), leaf("var", "price"), leaf("text", " é \"x\"\n")] }
+    assert print(made) == "\"cost: \\$$$${price} é \\\"x\\\"\\n\""
+    assert parse(print(made))? == made
+}
+
+test "indented text keeps its lines quotes and leading spaces" {
+    assert writes("''\n    a\n      b\n  ''", "''\n  a\n    b\n''")
+    assert writes("''one line''", "''one line''")
+    let samples: Vec<str> = ["", "a", " a", "  ", "\n", "a\n", "\na", "a\n  b\n", "  a\n b\n", "  a\n\n   b", "a\n  ",
+        "it's ''quoted''", "'", "''", "'''", "$$", "$${x}", "$$$${x}", "\tx\n", "a\r\nb", "é\n  ü\n", "'$${", "a'\n", "$$'"]
+    for text in samples {
+        let part = leaf("text", text)
+        let made = Node { k: "ind", c: if text == "" { [] } else { [part.clone()] } }
+        assert parse(print(made))? == made
+        if text == "" { continue }
+        // Inserted values can touch the text on both sides.
+        let mixed = Node { k: "ind", c: [leaf("var", "a"), part.clone(), leaf("var", "b")] }
+        assert parse(print(mixed))? == mixed
+        let edges = Node { k: "ind", c: [part.clone(), leaf("var", "a"), part.clone()] }
+        assert parse(print(edges))? == edges
+        assert parse(print_at(edges, 6))? == edges
+    }
+}
+
+test "comments stay with the value that they describe" {
+    assert writes("[\n  # first\n  a # same line\n  b\n  # last\n]", "[\n  # first\n  # same line\n  a\n  b\n  # last\n]")
+    assert writes("{ /* why */ a = 1; }", "{\n  # why\n  a = 1;\n}")
+    assert writes("# note\n1", "# note\n1")
+    assert writes("1 # note", "# note\n1")
+    assert writes("[\n  # why\n  (a // { b = 1; c = 2; })\n]", "[\n  # why\n  (a // {\n    b = 1;\n    c = 2;\n  })\n]")
+}
+
+test "only one whole expression is accepted" {
+    assert again("1; evil = 2") == "1: Remove “;” or connect it to the expression before it."
+    assert again("}") == "0: Expected a value, found “}”."
+    assert again("") == "0: Enter a value."
+    assert again("\"open") == "0: This text is never closed. Add a quotation mark."
+    assert again("[ 1") == "0: This list is never closed. Add “]”."
+    assert again("a == b == c") == "7: Add parentheses. “==” cannot be repeated in a row."
+    assert again("{ a = 1 }") == "8: Expected “;” after the value, found “}”."
+    assert again("if a then b") == "11: Expected “else” because every condition needs both results, found the end."
+    assert again("[ -1 ]") == "2: Wrap “-” in parentheses to use it inside a list."
+    assert again("{ a = 1; a = 2; }") == "9: “a” already has a value in this set."
+    assert again("{ a.b = 1; a = 2; }") == "11: “a” already has a value in this set."
+    assert writes("{ a.b = 1; a.c = 2; }", "{\n  a.b = 1;\n  a.c = 2;\n}")
+    assert again("{ a }@a: 1") == "6: The argument “a” is listed twice."
+    let deep = ""
+    for _ in 0..400 { deep.push("[") }
+    assert again(deep).contains("nested too deeply")
+}
+
+test "option paths keep dots inside quoted names" {
+    let path = parse_path("services.nginx.virtualHosts.\"example.com\".root")?
+    assert path.c.len() == 5 && fixed_name(path.c[3]) == .Some("example.com")
+    for wrong in ["a..b", "a = 1", "a # b", "", "1"] {
+        let refused = try { parse_path(wrong)?.k == "" } catch { _ => true }
+        assert refused
+    }
+}
+
+test "blocks explain what is missing before they are written" {
+    assert problem(leaf("var", "")) == "Choose a value."
+    assert problem(leaf("var", "a b")) == "“a b” is not a name that Nix can look up."
+    assert problem(leaf("int", "1.5")) == "Enter a whole number."
+    assert problem(leaf("int", "-3")) == ""
+    assert problem(tree("if", [leaf("var", "a"), leaf("var", "b")])) == "A condition needs both results."
+    assert problem(tree("path", [leaf("text", "my file")])) != ""
+    assert problem(tree("path", [leaf("text", "./my-file")])) == ""
+    assert problem(Node { k: "op", v: "%", c: [leaf("int", "1"), leaf("int", "2")] }) == "Choose an operator."
+    assert problem(tree("evil", [])) == "Choose a value."
+    // Names are quoted when Nix needs it, so any key can be entered as plain text.
+    let made = tree("set", [tree("bind", [tree("attrs", [leaf("name", "my key")]), leaf("int", "1")])])
+    assert problem(made) == "" && print(made) == "{ \"my key\" = 1; }"
+    let text = std.json.encode(made)
+    assert std.json.decode<Node>(text)? == made
+}

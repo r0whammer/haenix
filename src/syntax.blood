@@ -1,0 +1,826 @@
+namespace haenix.syntax
+
+// A complete reader for Nix expressions. The server uses it to accept only whole
+// expressions, and the page uses the same code to turn text into editable blocks.
+//
+// Every construct is one uniform node: a kind, optional text and children.
+//   int float var spath      v = the literal text
+//   str ind path             c = text nodes and interpolated expressions
+//   list                     c = elements
+//   set                      v = "" or "rec", c = bindings
+//   bind                     c = [attrs, value]
+//   inherit                  c = names, or v = "from" and c = [source, names...]
+//   attrs                    c = name (v), str or dyn (c = [expression])
+//   select has               c = [value, attrs, fallback?]
+//   call                     c = [function, arguments...]
+//   fn                       v = argument name, c = [body] or [formals, body]
+//   formals                  v = "" or "...", c = formal (v = name, c = [default?])
+//   let                      c = [binds, body]
+//   if with assert           c = their parts in source order
+//   op                       v = operator, c = [left, right]
+//   not neg                  c = [value]
+//   note                     v = a comment with nothing after it
+// The n field holds comment lines placed before a node.
+@derive(std.Json, std.Eq)
+@std.Json(deny_unknown_fields: true)
+pub struct Node {
+    k: str,
+    @std.Json(omit_empty)
+    v: str = "",
+    @std.Json(omit_empty)
+    c: Vec<Node> = [],
+    @std.Json(omit_empty)
+    n: str = "",
+}
+
+@derive(std.Json, std.Eq)
+pub struct Bad { at: u64, message: str }
+
+pub const MAX_TEXT: u64 = 65536
+priv const MAX_DEPTH: u64 = 160
+
+@derive(std.Eq, Copy)
+priv enum Kind { End, Id, Int, Float, Path, PathStart, Search, Uri, Quote, Block, Symbol }
+
+@derive(Copy)
+priv struct Token { kind: Kind, start: u64, end: u64 }
+
+priv struct Parser {
+    text: str,
+    at: u64 = 0,
+    depth: u64 = 0,
+    note: str = "",
+    trail: str = "",
+    fresh: bool = true,
+}
+
+pub fn leaf(kind: str, value: str) -> Node { Node { k: kind.clone(), v: value.clone() } }
+
+pub fn tree(kind: str, move children: Vec<Node>) -> Node { Node { k: kind.clone(), c: children } }
+
+pub fn is_keyword(word: str) -> bool {
+    for keyword in ["if", "then", "else", "assert", "with", "let", "in", "rec", "inherit", "or"] {
+        if word == keyword { return true }
+    }
+    false
+}
+
+priv fn letter(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
+
+priv fn digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+priv fn id_part(c: u8) -> bool { letter(c) || digit(c) || c == '_' || c == '\'' || c == '-' }
+
+priv fn path_char(c: u8) -> bool { letter(c) || digit(c) || c == '.' || c == '_' || c == '-' || c == '+' }
+
+// The set of bytes allowed after the colon of an unquoted URL.
+priv fn uri_char(c: u8) -> bool {
+    match c {
+        '%' | '/' | '?' | ':' | '@' | '&' | '=' | '+' | '$' | ',' | '-' | '_' | '.' | '!' | '~' | '*' | '\'' => true,
+        _ => letter(c) || digit(c),
+    }
+}
+
+pub fn is_name(word: str) -> bool {
+    if word == "" || is_keyword(word) || !(letter(word.byte(0)) || word.byte(0) == '_') { return false }
+    for i in 0..word.len() { if !id_part(word.byte(i)) { return false } }
+    true
+}
+
+priv fn byte_at(text: str, at: u64) -> u8 {
+    if at < text.len() { text.byte(at) } else { 0 }
+}
+
+priv fn refuse(at: u64, message: str) fails { Bad } { fail Bad { at, message: message.clone() } }
+
+priv fn add_line(mut lines: str, line: str) {
+    if lines != "" { lines.push("\n") }
+    lines.push(line.trim())
+}
+
+// End of the comment that starts at this byte, or the same byte when none does.
+priv fn comment_end(text: str, at: u64) -> u64 fails { Bad } {
+    let c = byte_at(text, at)
+    if c == '#' {
+        let end = at
+        while end < text.len() && text.byte(end) != '\n' && text.byte(end) != '\r' { end += 1 }
+        return end
+    }
+    if c != '/' || byte_at(text, at + 1) != '*' { return at }
+    let close = text.find_from("*/", at + 2) ?? text.len()
+    if close == text.len() { refuse(at, "This comment is never closed.")? }
+    close + 2
+}
+
+priv fn space(c: u8) -> bool { c == ' ' || c == '\t' || c == '\r' || c == '\n' }
+
+// Skip space and comments. A comment on the line of the previous token describes
+// what came before it. Any other comment describes what comes next.
+priv fn skip(mut p: Parser) fails { Bad } {
+    while p.at < p.text.len() {
+        let c = p.text.byte(p.at)
+        if c == '\n' { p.fresh = true }
+        if space(c) {
+            p.at += 1
+            continue
+        }
+        let end = comment_end(p.text, p.at)?
+        if end == p.at { return }
+        let comment = if c == '#' { p.text[p.at + 1..end].clone() } else { p.text[p.at + 2..end - 2].clone() }
+        p.at = end
+        for line in comment.split("\n") {
+            let clean = line.trim()
+            if c != '#' && clean.starts_with("*") { clean = clean[1..].trim() }
+            if clean == "" { continue }
+            if p.fresh { add_line(mut p.note, clean) } else { add_line(mut p.trail, clean) }
+        }
+    }
+}
+
+// The token after this byte. Looking ahead records no comments.
+priv fn after(text: str, from: u64) -> Token fails { Bad } {
+    let at = from
+    while at < text.len() {
+        if space(text.byte(at)) {
+            at += 1
+            continue
+        }
+        let end = comment_end(text, at)?
+        if end == at { break }
+        at = end
+    }
+    scan(text, at)
+}
+
+priv fn run_of_path(text: str, from: u64) -> u64 {
+    let end = from
+    while end < text.len() && path_char(text.byte(end)) { end += 1 }
+    end
+}
+
+// Longest path literal at this byte, or the same offset when there is none.
+priv fn path_end(text: str, from: u64) -> u64 {
+    let end = run_of_path(text, from)
+    let found = from
+    while byte_at(text, end) == '/' {
+        let next = run_of_path(text, end + 1)
+        if next == end + 1 {
+            if found > from { found = end + 1 }
+            return found
+        }
+        end = next
+        found = end
+    }
+    found
+}
+
+priv fn digits(text: str, from: u64) -> u64 {
+    let end = from
+    while digit(byte_at(text, end)) { end += 1 }
+    end
+}
+
+priv fn float_end(text: str, from: u64) -> u64 {
+    let whole = digits(text, from)
+    if byte_at(text, whole) != '.' { return from }
+    let end = digits(text, whole + 1)
+    let zero = whole == from || (whole == from + 1 && text.byte(from) == '0')
+    if zero && end == whole + 1 { return from }
+    if !zero && text.byte(from) == '0' { return from }
+    let mark = byte_at(text, end)
+    if mark == 'e' || mark == 'E' {
+        let sign = byte_at(text, end + 1)
+        let start = if sign == '+' || sign == '-' { end + 2 } else { end + 1 }
+        let exponent = digits(text, start)
+        if exponent > start { end = exponent }
+    }
+    end
+}
+
+priv fn uri_end(text: str, from: u64) -> u64 {
+    if !letter(byte_at(text, from)) { return from }
+    let colon = from + 1
+    while colon < text.len() {
+        let c = text.byte(colon)
+        if !letter(c) && !digit(c) && c != '+' && c != '-' && c != '.' { break }
+        colon += 1
+    }
+    if byte_at(text, colon) != ':' { return from }
+    let end = colon + 1
+    while end < text.len() && uri_char(text.byte(end)) { end += 1 }
+    if end == colon + 1 { return from }
+    end
+}
+
+// Nix picks the longest match, then the earliest rule. Paths win over operators
+// here for the same reason that a/b is a path but a / b divides.
+priv fn scan(text: str, at: u64) -> Token {
+    if at >= text.len() { return Token { kind: .End, start: at, end: at } }
+    let c = text.byte(at)
+    let best = Token { kind: .Symbol, start: at, end: at + 1 }
+    for symbol in ["...", "==", "!=", "<=", ">=", "&&", "||", "->", "//", "++", "<|", "|>", "$${"] {
+        if text[at..].starts_with(symbol) { best.end = at + symbol.len(); break }
+    }
+    if c == '"' { return Token { kind: .Quote, start: at, end: at + 1 } }
+    if c == '\'' && byte_at(text, at + 1) == '\'' { return Token { kind: .Block, start: at, end: at + 2 } }
+    if letter(c) || c == '_' {
+        let end = at + 1
+        while end < text.len() && id_part(text.byte(end)) { end += 1 }
+        best = Token { kind: .Id, start: at, end }
+    }
+    if digit(c) { best = Token { kind: .Int, start: at, end: digits(text, at) } }
+    if digit(c) || c == '.' {
+        let end = float_end(text, at)
+        if end > best.end { best = Token { kind: .Float, start: at, end } }
+    }
+    let home = c == '~' && byte_at(text, at + 1) == '/'
+    let base = if home { at + 1 } else { at }
+    let segment = run_of_path(text, base)
+    if byte_at(text, segment) == '/' && byte_at(text, segment + 1) == '$' && byte_at(text, segment + 2) == '{' &&
+        (!home || segment == base) {
+        return Token { kind: .PathStart, start: at, end: segment + 1 }
+    }
+    let path = path_end(text, base)
+    if path > base && path > best.end { best = Token { kind: .Path, start: at, end: path } }
+    if c == '<' {
+        let end = run_of_path(text, at + 1)
+        while end > at + 1 && byte_at(text, end) == '/' && run_of_path(text, end + 1) > end + 1 {
+            end = run_of_path(text, end + 1)
+        }
+        if end > at + 1 && byte_at(text, end) == '>' { best = Token { kind: .Search, start: at, end: end + 1 } }
+    }
+    let uri = uri_end(text, at)
+    if uri > best.end { best = Token { kind: .Uri, start: at, end: uri } }
+    best
+}
+
+priv fn peek(mut p: Parser) -> Token fails { Bad } {
+    skip(mut p)?
+    scan(p.text, p.at)
+}
+
+priv fn word(p: Parser, t: Token) -> str { p.text[t.start..t.end].clone() }
+
+priv fn accept(mut p: Parser, t: Token) {
+    p.at = t.end
+    p.fresh = false
+}
+
+priv fn is_symbol(p: Parser, t: Token, symbol: str) -> bool {
+    t.kind == .Symbol && p.text[t.start..t.end] == symbol
+}
+
+priv fn is_word(p: Parser, t: Token, keyword: str) -> bool {
+    t.kind == .Id && p.text[t.start..t.end] == keyword
+}
+
+priv fn describe(p: Parser, t: Token) -> str {
+    if t.kind == .End { return "the end" }
+    if t.kind == .Quote || t.kind == .Block { return "a string" }
+    "“${word(p, t)}”"
+}
+
+priv fn expect(mut p: Parser, symbol: str, context: str) fails { Bad } {
+    let t = peek(mut p)?
+    if !is_symbol(p, t, symbol) {
+        refuse(t.start, "Expected “$symbol” $context, found ${describe(p, t)}.")?
+    }
+    accept(mut p, t)
+}
+
+priv fn expect_word(mut p: Parser, keyword: str, context: str) fails { Bad } {
+    let t = peek(mut p)?
+    if !is_word(p, t, keyword) {
+        refuse(t.start, "Expected “$keyword” $context, found ${describe(p, t)}.")?
+    }
+    accept(mut p, t)
+}
+
+// Read one whole expression. Trailing text is an error, so a value can never
+// close the attribute set that Haenix places it in.
+pub fn parse(text: str) -> Node fails { Bad } {
+    if text.len() > MAX_TEXT { refuse(0, "This expression is too long. Keep it under 64 KiB.")? }
+    for i in 0..text.len() { if text.byte(i) == 0 { refuse(i, "Nix text cannot contain a zero byte.")? } }
+    let p = Parser { text: text.clone() }
+    skip(mut p)?
+    let lead = std.mem.take(mut p.note)
+    if peek(mut p)?.kind == .End { refuse(p.at, "Enter a value.")? }
+    let node = expression(mut p)?
+    let t = peek(mut p)?
+    if t.kind != .End { refuse(t.start, "Remove ${describe(p, t)} or connect it to the expression before it.")? }
+    if p.trail != "" { add_line(mut lead, p.trail) }
+    if p.note != "" { add_line(mut lead, p.note) }
+    if lead != "" {
+        if node.n != "" { add_line(mut lead, node.n) }
+        node.n = lead
+    }
+    node
+}
+
+// Read an attribute path such as services.nginx.virtualHosts."example.com".
+pub fn parse_path(text: str) -> Node fails { Bad } {
+    if text.len() > 2048 { refuse(0, "This option path is too long.")? }
+    let p = Parser { text: text.clone() }
+    let node = attribute_path(mut p)?
+    let t = peek(mut p)?
+    if t.kind != .End { refuse(t.start, "Separate names with a dot and quote names that contain ${describe(p, t)}.")? }
+    if p.note != "" || p.trail != "" { refuse(0, "Remove the comment from the option path.")? }
+    node
+}
+
+priv fn deeper(mut p: Parser) fails { Bad } {
+    if p.depth >= MAX_DEPTH { refuse(p.at, "This expression is nested too deeply.")? }
+    p.depth += 1
+}
+
+priv fn expression(mut p: Parser) -> Node fails { Bad } {
+    deeper(mut p)?
+    let node = function(mut p)?
+    p.depth -= 1
+    node
+}
+
+priv fn function(mut p: Parser) -> Node fails { Bad } {
+    let t = peek(mut p)?
+    if is_word(p, t, "assert") || is_word(p, t, "with") {
+        let kind = word(p, t)
+        accept(mut p, t)
+        let first = expression(mut p)?
+        expect(mut p, ";", "after the $kind value")?
+        return tree(kind, [first, expression(mut p)?])
+    }
+    if is_word(p, t, "if") {
+        accept(mut p, t)
+        let condition = expression(mut p)?
+        expect_word(mut p, "then", "after the condition")?
+        let yes = expression(mut p)?
+        expect_word(mut p, "else", "because every condition needs both results")?
+        return tree("if", [condition, yes, expression(mut p)?])
+    }
+    if is_word(p, t, "let") {
+        if !is_symbol(p, after(p.text, t.end)?, "{") {
+            accept(mut p, t)
+            let binds = bindings(mut p, "in")?
+            expect_word(mut p, "in", "after the named values")?
+            return tree("let", [binds, expression(mut p)?])
+        }
+    }
+    if t.kind == .Id && !is_keyword(word(p, t)) {
+        let next = after(p.text, t.end)?
+        if is_symbol(p, next, ":") {
+            accept(mut p, next)
+            return Node { k: "fn", v: word(p, t), c: [expression(mut p)?] }
+        }
+        if is_symbol(p, next, "@") {
+            accept(mut p, next)
+            let formals = arguments(mut p)?
+            expect(mut p, ":", "before the function body")?
+            distinct(formals, word(p, t), t.start)?
+            return Node { k: "fn", v: word(p, t), c: [formals, expression(mut p)?] }
+        }
+    }
+    if is_symbol(p, t, "{") && opens_function(p, t)? {
+        let formals = arguments(mut p)?
+        let name = ""
+        let next = peek(mut p)?
+        if is_symbol(p, next, "@") {
+            accept(mut p, next)
+            let id = peek(mut p)?
+            if id.kind != .Id || is_keyword(word(p, id)) { refuse(id.start, "Name the whole argument after “@”.")? }
+            name = word(p, id)
+            distinct(formals, name, id.start)?
+            accept(mut p, id)
+        }
+        expect(mut p, ":", "before the function body")?
+        return Node { k: "fn", v: name, c: [formals, expression(mut p)?] }
+    }
+    pipeline(mut p)?
+}
+
+// { a, b ? 1, ... }: starts like an attribute set. Look ahead without consuming.
+priv fn opens_function(p: Parser, open: Token) -> bool fails { Bad } {
+    let first = after(p.text, open.end)?
+    if is_symbol(p, first, "...") { return true }
+    let next = after(p.text, first.end)?
+    if is_symbol(p, first, "}") { return is_symbol(p, next, ":") || is_symbol(p, next, "@") }
+    if first.kind != .Id || is_keyword(word(p, first)) { return false }
+    is_symbol(p, next, ",") || is_symbol(p, next, "?") || is_symbol(p, next, "}")
+}
+
+priv fn distinct(formals: Node, name: str, at: u64) fails { Bad } {
+    for formal in formals.c { if formal.v == name { refuse(at, "The argument “$name” is listed twice.")? } }
+}
+
+priv fn arguments(mut p: Parser) -> Node fails { Bad } {
+    expect(mut p, "{", "to list the named arguments")?
+    let formals = Node { k: "formals" }
+    while true {
+        let t = peek(mut p)?
+        if is_symbol(p, t, "}") {
+            accept(mut p, t)
+            break
+        }
+        if is_symbol(p, t, "...") {
+            formals.v = "..."
+            accept(mut p, t)
+            let last = peek(mut p)?
+            if is_symbol(p, last, ",") { accept(mut p, last) }
+            expect(mut p, "}", "after “...”")?
+            break
+        }
+        if t.kind != .Id || is_keyword(word(p, t)) { refuse(t.start, "Expected an argument name, found ${describe(p, t)}.")? }
+        let name = word(p, t)
+        distinct(formals, name, t.start)?
+        let formal = Node { k: "formal", v: name }
+        accept(mut p, t)
+        let next = peek(mut p)?
+        if is_symbol(p, next, "?") {
+            accept(mut p, next)
+            formal.c = [expression(mut p)?]
+            next = peek(mut p)?
+        }
+        formals.c.push(formal)
+        if is_symbol(p, next, ",") {
+            accept(mut p, next)
+        } else if !is_symbol(p, next, "}") {
+            refuse(next.start, "Expected “,” or “}” after the argument, found ${describe(p, next)}.")?
+        }
+    }
+    formals
+}
+
+// Both pipes sit below every other operator and cannot be mixed.
+priv fn pipeline(mut p: Parser) -> Node fails { Bad } {
+    let node = binary(mut p, 2)?
+    let t = peek(mut p)?
+    if is_symbol(p, t, "|>") {
+        let links: u64 = 0
+        while is_symbol(p, t, "|>") {
+            links += 1
+            if links > MAX_DEPTH { refuse(t.start, "Split this long chain of functions.")? }
+            accept(mut p, t)
+            node = Node { k: "op", v: "|>", c: [node, binary(mut p, 2)?] }
+            t = peek(mut p)?
+        }
+        if is_symbol(p, t, "<|") { refuse(t.start, "Add parentheses before mixing “|>” and “<|”.")? }
+        return node
+    }
+    if is_symbol(p, t, "<|") {
+        accept(mut p, t)
+        deeper(mut p)?
+        let right = pipeline(mut p)?
+        p.depth -= 1
+        if right.k == "op" && right.v == "|>" { refuse(t.start, "Add parentheses before mixing “|>” and “<|”.")? }
+        return Node { k: "op", v: "<|", c: [node, right] }
+    }
+    node
+}
+
+// Precedence from Nix's grammar. Zero means the token is not a binary operator.
+pub fn strength(operator: str) -> u64 {
+    match operator {
+        "|>" | "<|" => 1,
+        "->" => 2,
+        "||" => 3,
+        "&&" => 4,
+        "==" | "!=" => 5,
+        "<" | ">" | "<=" | ">=" => 6,
+        "//" => 7,
+        "+" | "-" => 9,
+        "*" | "/" => 10,
+        "++" => 11,
+        "?" => 12,
+        _ => 0,
+    }
+}
+
+// -1 groups to the left, 1 to the right, 0 refuses to chain.
+pub fn grouping(operator: str) -> i64 {
+    match operator {
+        "->" | "//" | "++" | "<|" => 1,
+        "==" | "!=" | "<" | ">" | "<=" | ">=" | "?" => 0,
+        _ => -1,
+    }
+}
+
+priv fn binary(mut p: Parser, least: u64) -> Node fails { Bad } {
+    let node = prefix(mut p)?
+    let chained: u64 = 0
+    let links: u64 = 0
+    while true {
+        let t = peek(mut p)?
+        if t.kind != .Symbol { break }
+        let operator = word(p, t)
+        let level = strength(operator)
+        if level < least || level < 2 { break }
+        if level == chained { refuse(t.start, "Add parentheses. “$operator” cannot be repeated in a row.")? }
+        links += 1
+        if links > MAX_DEPTH { refuse(t.start, "Split this long chain of operators.")? }
+        accept(mut p, t)
+        chained = if grouping(operator) == 0 { level } else { 0 }
+        if operator == "?" {
+            node = tree("has", [node, attribute_path(mut p)?])
+            continue
+        }
+        let right = nested(mut p, if grouping(operator) == 1 { level } else { level + 1 })?
+        node = Node { k: "op", v: operator, c: [node, right] }
+    }
+    node
+}
+
+priv fn nested(mut p: Parser, least: u64) -> Node fails { Bad } {
+    deeper(mut p)?
+    let node = binary(mut p, least)?
+    p.depth -= 1
+    node
+}
+
+priv fn prefix(mut p: Parser) -> Node fails { Bad } {
+    let t = peek(mut p)?
+    if is_symbol(p, t, "!") {
+        accept(mut p, t)
+        return tree("not", [nested(mut p, 8)?])
+    }
+    if is_symbol(p, t, "-") {
+        accept(mut p, t)
+        let value = nested(mut p, 13)?
+        // Keep a negative literal as one number in the editor.
+        if (value.k == "int" || value.k == "float") && !value.v.starts_with("-") {
+            return leaf(value.k, "-${value.v}")
+        }
+        return tree("neg", [value])
+    }
+    application(mut p)?
+}
+
+// Nix integers are signed 64-bit numbers.
+priv fn fits(number: str) -> bool {
+    try { std.num.parse_i64(number)? >= 0 } catch { _ => false }
+}
+
+priv fn starts_value(p: Parser, t: Token) -> bool fails { Bad } {
+    match t.kind {
+        .End => false,
+        .Symbol => is_symbol(p, t, "(") || is_symbol(p, t, "[") || is_symbol(p, t, "{"),
+        .Id => {
+            if is_word(p, t, "rec") || is_word(p, t, "let") {
+                return is_symbol(p, after(p.text, t.end)?, "{")
+            }
+            !is_keyword(word(p, t))
+        },
+        _ => true,
+    }
+}
+
+priv fn application(mut p: Parser) -> Node fails { Bad } {
+    let head = selection(mut p)?
+    let parts: Vec<Node> = []
+    while true {
+        let t = peek(mut p)?
+        if !starts_value(p, t)? { break }
+        parts.push(selection(mut p)?)
+    }
+    if parts.len() == 0 { return head }
+    // Read (f a) b and f a b as the same call.
+    let call = if head.k == "call" { head } else { tree("call", [head]) }
+    for part in move parts { call.c.push(part) }
+    call
+}
+
+priv fn selection(mut p: Parser) -> Node fails { Bad } {
+    let node = simple(mut p)?
+    let t = peek(mut p)?
+    if is_word(p, t, "or") {
+        // Old Nix treats “or” here as an ordinary argument.
+        accept(mut p, t)
+        return tree("call", [node, leaf("var", "or")])
+    }
+    if !is_symbol(p, t, ".") { return node }
+    accept(mut p, t)
+    let path = attribute_path(mut p)?
+    let next = peek(mut p)?
+    if is_word(p, next, "or") {
+        accept(mut p, next)
+        deeper(mut p)?
+        let fallback = selection(mut p)?
+        p.depth -= 1
+        return tree("select", [node, path, fallback])
+    }
+    tree("select", [node, path])
+}
+
+priv fn attribute(mut p: Parser) -> Node fails { Bad } {
+    let t = peek(mut p)?
+    if t.kind == .Quote {
+        accept(mut p, t)
+        return quoted_text(mut p, t.start)?
+    }
+    if is_symbol(p, t, "$${") {
+        accept(mut p, t)
+        let value = expression(mut p)?
+        expect(mut p, "}", "after the computed name")?
+        return tree("dyn", [value])
+    }
+    if t.kind == .Id && (!is_keyword(word(p, t)) || is_word(p, t, "or")) {
+        accept(mut p, t)
+        return leaf("name", word(p, t))
+    }
+    refuse(t.start, "Expected a name, found ${describe(p, t)}. Quote names that contain spaces, dots or symbols.")?
+    Node { k: "name" }
+}
+
+priv fn attribute_path(mut p: Parser) -> Node fails { Bad } {
+    let path = tree("attrs", [attribute(mut p)?])
+    while true {
+        let t = peek(mut p)?
+        if !is_symbol(p, t, ".") { break }
+        accept(mut p, t)
+        path.c.push(attribute(mut p)?)
+    }
+    path
+}
+
+priv fn simple(mut p: Parser) -> Node fails { Bad } {
+    let t = peek(mut p)?
+    let text = word(p, t)
+    if t.kind == .Quote {
+        accept(mut p, t)
+        return quoted_text(mut p, t.start)?
+    }
+    if t.kind == .Block {
+        accept(mut p, t)
+        return block_text(mut p, t.start)?
+    }
+    if t.kind == .Path || t.kind == .PathStart {
+        accept(mut p, t)
+        return path_text(mut p, text)?
+    }
+    if t.kind == .Int {
+        if !fits(text) { refuse(t.start, "This whole number is too large for Nix.")? }
+        accept(mut p, t)
+        return leaf("int", text)
+    }
+    if t.kind == .Float {
+        accept(mut p, t)
+        return leaf("float", text)
+    }
+    if t.kind == .Search {
+        accept(mut p, t)
+        return leaf("spath", text[1..text.len() - 1].clone())
+    }
+    if t.kind == .Uri {
+        accept(mut p, t)
+        return tree("str", [leaf("text", text)])
+    }
+    if t.kind == .Id && !is_keyword(text) {
+        accept(mut p, t)
+        return leaf("var", text)
+    }
+    if is_word(p, t, "rec") || is_word(p, t, "let") {
+        accept(mut p, t)
+        expect(mut p, "{", "after “$text”")?
+        let set = bindings(mut p, "}")?
+        expect(mut p, "}", "to close the set")?
+        set.k = "set"
+        set.v = "rec"
+        if text == "rec" { return set }
+        // let { body = x; } is an old spelling of (rec { body = x; }).body.
+        return tree("select", [set, tree("attrs", [leaf("name", "body")])])
+    }
+    if is_symbol(p, t, "{") {
+        accept(mut p, t)
+        let set = bindings(mut p, "}")?
+        expect(mut p, "}", "to close the set")?
+        set.k = "set"
+        return set
+    }
+    if is_symbol(p, t, "(") {
+        accept(mut p, t)
+        let node = expression(mut p)?
+        expect(mut p, ")", "to close the parentheses")?
+        return node
+    }
+    if is_symbol(p, t, "[") {
+        accept(mut p, t)
+        return elements(mut p, t.start)?
+    }
+    refuse(t.start, "Expected a value, found ${describe(p, t)}.")?
+    Node { k: "var" }
+}
+
+priv fn attach_trail(mut p: Parser, mut nodes: Vec<Node>) fails { Bad } {
+    skip(mut p)?
+    if p.trail == "" { return }
+    let text = std.mem.take(mut p.trail)
+    let count = nodes.len()
+    if count > 0 { add_line(mut nodes[count - 1].n, text) } else { add_line(mut p.note, text) }
+}
+
+priv fn elements(mut p: Parser, start: u64) -> Node fails { Bad } {
+    let list = Node { k: "list" }
+    attach_trail(mut p, mut list.c)?
+    while true {
+        let t = peek(mut p)?
+        let note = std.mem.take(mut p.note)
+        if is_symbol(p, t, "]") {
+            if note != "" { list.c.push(leaf("note", note)) }
+            accept(mut p, t)
+            return list
+        }
+        if t.kind == .End { refuse(start, "This list is never closed. Add “]”.")? }
+        if !starts_value(p, t)? {
+            refuse(t.start, "Wrap ${describe(p, t)} in parentheses to use it inside a list.")?
+        }
+        deeper(mut p)?
+        let item = selection(mut p)?
+        p.depth -= 1
+        if note != "" { item.n = note }
+        list.c.push(item)
+        attach_trail(mut p, mut list.c)?
+    }
+    list
+}
+
+// The text of a name that is known without evaluation.
+pub fn fixed_name(node: Node) -> Option<str> {
+    if node.k == "name" { return .Some(node.v.clone()) }
+    if node.k != "str" || node.c.len() > 1 { return .None }
+    if node.c.len() == 0 { return .Some("") }
+    if node.c[0].k == "text" { .Some(node.c[0].v.clone()) } else { .None }
+}
+
+// Nix merges a.b = 1 with a.c = 2 and with a = { }, but no name can have two values.
+priv struct Taken { values: std.Set<str>, sets: std.Set<str> }
+
+priv fn take(mut taken: Taken, path: Vec<Node>, merges: bool, at: u64) fails { Bad } {
+    let key = ""
+    let shown = ""
+    for i in 0..path.len() {
+        let .Some(name) = fixed_name(path[i]) else { return }
+        key.push("${name.len()}:$name.")
+        if i > 0 { shown.push(".") }
+        shown.push(name)
+        let value = i + 1 == path.len() && !merges
+        if taken.values.contains(key) || (value && taken.sets.contains(key)) {
+            refuse(at, "“$shown” already has a value in this set.")?
+        }
+        if value { taken.values.insert(key.clone()) } else { taken.sets.insert(key.clone()) }
+    }
+}
+
+priv fn bindings(mut p: Parser, close: str) -> Node fails { Bad } {
+    let set = Node { k: "binds" }
+    let taken = Taken { values: std.Set.new<str>(), sets: std.Set.new<str>() }
+    attach_trail(mut p, mut set.c)?
+    while true {
+        let t = peek(mut p)?
+        let note = std.mem.take(mut p.note)
+        if is_symbol(p, t, close) || is_word(p, t, close) {
+            if note != "" { set.c.push(leaf("note", note)) }
+            return set
+        }
+        if t.kind == .End { refuse(t.start, "Expected “$close” after the last named value.")? }
+        let item = if is_word(p, t, "inherit") { inherited(mut p, t)? } else {
+            let path = attribute_path(mut p)?
+            expect(mut p, "=", "after the name")?
+            let value = expression(mut p)?
+            expect(mut p, ";", "after the value")?
+            tree("bind", [path, value])
+        }
+        if item.k == "bind" {
+            take(mut taken, item.c[0].c, item.c[1].k == "set", t.start)?
+        } else {
+            let first: u64 = if item.v == "from" { 1 } else { 0 }
+            for i in first..item.c.len() { take(mut taken, [item.c[i].clone()], false, t.start)? }
+        }
+        if note != "" { item.n = note }
+        set.c.push(item)
+        attach_trail(mut p, mut set.c)?
+    }
+    set
+}
+
+priv fn inherited(mut p: Parser, keyword: Token) -> Node fails { Bad } {
+    accept(mut p, keyword)
+    let node = Node { k: "inherit" }
+    let t = peek(mut p)?
+    if is_symbol(p, t, "(") {
+        accept(mut p, t)
+        node.v = "from"
+        node.c.push(expression(mut p)?)
+        expect(mut p, ")", "after the source")?
+    }
+    while true {
+        let next = peek(mut p)?
+        if is_symbol(p, next, ";") {
+            accept(mut p, next)
+            return node
+        }
+        let name = attribute(mut p)?
+        if name.k == "dyn" || (name.k == "str" && !(name.c.len() == 0 || (name.c.len() == 1 && name.c[0].k == "text"))) {
+            refuse(next.start, "Inherited names cannot be computed.")?
+        }
+        node.c.push(name)
+    }
+    node
+}

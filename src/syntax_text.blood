@@ -1,0 +1,245 @@
+namespace haenix.syntax
+
+// Strings and paths follow Nix's lexer byte by byte, including its rules for
+// “$$”, escaped interpolation and stripped indentation.
+
+priv fn push_text(mut parts: Vec<Node>, text: str) {
+    if text == "" { return }
+    let count = parts.len()
+    if count > 0 && parts[count - 1].k == "text" {
+        parts[count - 1].v.push(text)
+    } else {
+        parts.push(leaf("text", text))
+    }
+}
+
+priv fn escape_value(c: u8) -> str {
+    match c {
+        'n' => "\n",
+        'r' => "\r",
+        't' => "\t",
+        _ => "",
+    }
+}
+
+priv fn interpolation(mut p: Parser) -> Node fails { Bad } {
+    // Comments inside an interpolation stay out of the surrounding notes.
+    let note = std.mem.take(mut p.note)
+    let trail = std.mem.take(mut p.trail)
+    let start = p.at
+    p.at += 2
+    let value = expression(mut p)?
+    let t = peek(mut p)?
+    if !is_symbol(p, t, "}") { refuse(start, "This inserted value is never closed. Add “}”.")? }
+    p.at = t.end
+    p.note = note
+    p.trail = trail
+    value
+}
+
+// Read a multi-byte character as one unit so slices keep valid boundaries.
+priv fn char_end(text: str, at: u64) -> u64 {
+    let end = at + 1
+    while end < text.len() && !text.is_char_boundary(end) { end += 1 }
+    end
+}
+
+priv fn quoted_text(mut p: Parser, start: u64) -> Node fails { Bad } {
+    let node = Node { k: "str" }
+    let text = ""
+    while p.at < p.text.len() {
+        let c = p.text.byte(p.at)
+        if c == '"' {
+            push_text(mut node.c, text)
+            p.at += 1
+            p.fresh = false
+            return node
+        }
+        if c == '\\' && p.at + 1 < p.text.len() {
+            let end = char_end(p.text, p.at + 1)
+            let special = escape_value(p.text.byte(p.at + 1))
+            if special == "" { text.push(p.text[p.at + 1..end]) } else { text.push(special) }
+            p.at = end
+            continue
+        }
+        if c == '$' {
+            let next = byte_at(p.text, p.at + 1)
+            if next == '{' {
+                push_text(mut node.c, text)
+                text = ""
+                node.c.push(interpolation(mut p)?)
+                continue
+            }
+            text.push("$$")
+            p.at += 1
+            // “$$” is two plain dollars, so a brace after it starts nothing.
+            if next == '$' {
+                text.push("$$")
+                p.at += 1
+            }
+            continue
+        }
+        if c == '\r' {
+            text.push("\n")
+            p.at += if byte_at(p.text, p.at + 1) == '\n' { 2 } else { 1 }
+            continue
+        }
+        let end = char_end(p.text, p.at)
+        text.push(p.text[p.at..end])
+        p.at = end
+    }
+    refuse(start, "This text is never closed. Add a quotation mark.")?
+    node
+}
+
+// Only literal runs count toward indentation. Escapes and inserted values end it.
+priv struct Piece { text: str = "", raw: bool = false, code: Vec<Node> = [] }
+
+priv fn flush(mut pieces: Vec<Piece>, mut text: str) {
+    if text == "" { return }
+    pieces.push(Piece { text: std.mem.take(mut text), raw: true })
+}
+
+priv fn block_text(mut p: Parser, start: u64) -> Node fails { Bad } {
+    let from = p.at
+    while byte_at(p.text, from) == ' ' { from += 1 }
+    if byte_at(p.text, from) == '\n' { p.at = from + 1 }
+    let pieces: Vec<Piece> = []
+    let text = ""
+    while p.at < p.text.len() {
+        let c = p.text.byte(p.at)
+        let next = byte_at(p.text, p.at + 1)
+        if c == '$' && next == '{' {
+            flush(mut pieces, mut text)
+            pieces.push(Piece { code: [interpolation(mut p)?] })
+            continue
+        }
+        if c == '$' {
+            text.push("$$")
+            p.at += 1
+            if next == '$' {
+                text.push("$$")
+                p.at += 1
+            }
+            continue
+        }
+        if c == '\'' && next == '\'' {
+            let third = byte_at(p.text, p.at + 2)
+            if third == '$' || third == '\'' {
+                flush(mut pieces, mut text)
+                pieces.push(Piece { text: if third == '$' { "$$" } else { "''" } })
+                p.at += 3
+                continue
+            }
+            if third == '\\' && p.at + 3 < p.text.len() {
+                let end = char_end(p.text, p.at + 3)
+                let special = escape_value(p.text.byte(p.at + 3))
+                flush(mut pieces, mut text)
+                pieces.push(Piece { text: if special == "" { p.text[p.at + 3..end].clone() } else { special } })
+                p.at = end
+                continue
+            }
+            flush(mut pieces, mut text)
+            p.at += 2
+            p.fresh = false
+            return stripped(pieces)
+        }
+        let end = char_end(p.text, p.at)
+        text.push(p.text[p.at..end])
+        p.at = end
+    }
+    refuse(start, "This multi-line text is never closed. Add two single quotes.")?
+    Node { k: "ind" }
+}
+
+priv fn stripped(pieces: Vec<Piece>) -> Node {
+    let line_start = true
+    let least: u64 = 1000000
+    let current: u64 = 0
+    for piece in pieces {
+        if !piece.raw {
+            if line_start {
+                line_start = false
+                if current < least { least = current }
+            }
+            continue
+        }
+        for i in 0..piece.text.len() {
+            let c = piece.text.byte(i)
+            if line_start {
+                if c == ' ' {
+                    current += 1
+                } else if c == '\n' {
+                    current = 0
+                } else {
+                    line_start = false
+                    if current < least { least = current }
+                }
+            } else if c == '\n' {
+                line_start = true
+                current = 0
+            }
+        }
+    }
+
+    let node = Node { k: "ind" }
+    line_start = true
+    let dropped: u64 = 0
+    for index in 0..pieces.len() {
+        let piece = pieces[index]
+        if piece.code.len() == 1 {
+            line_start = false
+            dropped = 0
+            node.c.push(piece.code[0].clone())
+            continue
+        }
+        let text = ""
+        let at: u64 = 0
+        while at < piece.text.len() {
+            let c = piece.text.byte(at)
+            let end = char_end(piece.text, at)
+            if line_start && c == ' ' {
+                if dropped >= least { text.push(" ") }
+                dropped += 1
+            } else {
+                if line_start && c != '\n' { line_start = false }
+                if c == '\n' { line_start = true }
+                if line_start || c != ' ' { dropped = 0 }
+                text.push(piece.text[at..end])
+            }
+            at = end
+        }
+        if index + 1 == pieces.len() {
+            // A final line of only spaces holds the closing quotes, not content.
+            let cut = text.len()
+            while cut > 0 && text.byte(cut - 1) == ' ' { cut -= 1 }
+            if cut > 0 && cut < text.len() && text.byte(cut - 1) == '\n' { text = text[0..cut].clone() }
+        }
+        push_text(mut node.c, text)
+    }
+    node
+}
+
+priv fn path_text(mut p: Parser, first: str) -> Node fails { Bad } {
+    let node = Node { k: "path" }
+    let text = first.clone()
+    while p.at < p.text.len() {
+        let c = p.text.byte(p.at)
+        if path_char(c) || c == '/' {
+            text.push(p.text[p.at..p.at + 1])
+            p.at += 1
+            continue
+        }
+        if c == '$' && byte_at(p.text, p.at + 1) == '{' {
+            push_text(mut node.c, text)
+            text = ""
+            node.c.push(interpolation(mut p)?)
+            continue
+        }
+        break
+    }
+    if text.ends_with("/") { refuse(p.at - 1, "Remove the slash at the end of this path.")? }
+    push_text(mut node.c, text)
+    p.fresh = false
+    node
+}

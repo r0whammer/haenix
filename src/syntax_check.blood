@@ -1,0 +1,186 @@
+namespace haenix.syntax
+
+// Check a tree that was built block by block before writing it. The message names
+// the block that still needs something. An empty message means that it is complete.
+
+// The page and the server exchange trees as JSON, which has its own nesting limit.
+pub const MAX_HEIGHT: u64 = 60
+
+pub fn problem(node: Node) -> str { value_problem(node, 0) }
+
+pub fn height(node: Node) -> u64 {
+    let tallest: u64 = 0
+    for child in node.c {
+        let own = height(child)
+        if own > tallest { tallest = own }
+    }
+    tallest + 1
+}
+
+priv fn each_value(nodes: Vec<Node>, from: u64, depth: u64) -> str {
+    for i in from..nodes.len() {
+        let error = value_problem(nodes[i], depth)
+        if error != "" { return error }
+    }
+    ""
+}
+
+priv fn clean(text: str) -> bool {
+    for i in 0..text.len() { if text.byte(i) == 0 { return false } }
+    true
+}
+
+priv fn number(text: str, whole: bool) -> bool {
+    let digits = if text.starts_with("-") { text[1..] } else { text }
+    if digits == "" { return false }
+    let t = scan(digits, 0)
+    t.end == digits.len() && if whole { t.kind == .Int && fits(digits) } else { t.kind == .Float }
+}
+
+priv fn value_problem(node: Node, depth: u64) -> str {
+    if depth > MAX_HEIGHT { return "This value is nested too deeply for the visual editor. Edit it as Nix." }
+    if !clean(node.v) || !clean(node.n) { return "Nix text cannot contain a zero byte." }
+    let count = node.c.len()
+    let next = depth + 1
+    match node.k {
+        "int" => if number(node.v, true) { "" } else { "Enter a whole number." },
+        "float" => if number(node.v, false) { "" } else { "Enter a decimal number such as 1.5." },
+        "var" => {
+            if is_name(node.v) || node.v == "or" { return "" }
+            if node.v == "" { "Choose a value." } else { "“${node.v}” is not a name that Nix can look up." }
+        },
+        "spath" => {
+            let t = scan("<${node.v}>", 0)
+            if t.kind == .Search && t.end == node.v.len() + 2 { "" } else { "Enter a search path such as nixpkgs." }
+        },
+        "str" | "ind" => text_problem(node, next),
+        "path" => path_problem(node, next),
+        "list" => {
+            for item in node.c {
+                if item.k == "note" { continue }
+                let error = value_problem(item, next)
+                if error != "" { return error }
+            }
+            ""
+        },
+        "set" => if node.v == "" || node.v == "rec" { bindings_problem(node.c, next) } else { "This set has an unknown form." },
+        "select" => {
+            if count < 2 || count > 3 { return "Choose what to look up." }
+            let error = names_problem(node.c[1], next)
+            if error != "" { return error }
+            let error = value_problem(node.c[0], next)
+            if error != "" || count == 2 { return error }
+            value_problem(node.c[2], next)
+        },
+        "has" => {
+            if count != 2 { return "Choose which name to look for." }
+            let error = value_problem(node.c[0], next)
+            if error != "" { error } else { names_problem(node.c[1], next) }
+        },
+        "call" => if count < 2 { "Give this function at least one input." } else { each_value(node.c, 0, next) },
+        "fn" => function_problem(node, next),
+        "let" => {
+            if count != 2 || node.c[0].k != "binds" { return "Add the result of the named values." }
+            let error = bindings_problem(node.c[0].c, next)
+            if error != "" { error } else { value_problem(node.c[1], next) }
+        },
+        "if" => if count == 3 { each_value(node.c, 0, next) } else { "A condition needs both results." },
+        "with" | "assert" => if count == 2 { each_value(node.c, 0, next) } else { "This block needs two values." },
+        "op" => {
+            if strength(node.v) == 0 || node.v == "?" { return "Choose an operator." }
+            if count == 2 { each_value(node.c, 0, next) } else { "An operator needs two values." }
+        },
+        "not" | "neg" => if count == 1 { each_value(node.c, 0, next) } else { "This block needs one value." },
+        _ => "Choose a value.",
+    }
+}
+
+priv fn text_problem(node: Node, depth: u64) -> str {
+    for part in node.c {
+        let error = if part.k != "text" { value_problem(part, depth) } else if clean(part.v) { "" } else {
+            "Nix text cannot contain a zero byte."
+        }
+        if error != "" { return error }
+    }
+    ""
+}
+
+priv fn path_problem(node: Node, depth: u64) -> str {
+    let example = "Start a path with ./, ../, ~/ or / and use letters, numbers, dots, dashes, plus signs or underscores."
+    if node.c.len() == 0 || node.c[0].k != "text" { return example }
+    let error = text_problem(node, depth)
+    if error != "" { return error }
+    let start = node.c[0].v
+    let rest = if start.starts_with("~/") { start[1..] } else { start }
+    if !rest.contains("/") { return example }
+    for i in 0..node.c.len() {
+        if node.c[i].k != "text" { continue }
+        let text = if i == 0 { rest } else { node.c[i].v }
+        for j in 0..text.len() { if !path_char(text.byte(j)) && text.byte(j) != '/' { return example } }
+        if text.contains("//") { return "Remove the empty part of this path." }
+    }
+    let end = node.c[node.c.len() - 1]
+    if end.k == "text" && end.v.ends_with("/") { return "Remove the slash at the end of this path." }
+    ""
+}
+
+priv fn names_problem(path: Node, depth: u64) -> str {
+    if path.k != "attrs" || path.c.len() == 0 { return "Enter a name." }
+    for part in path.c {
+        let error = match part.k {
+            "name" => if part.v == "" { "Enter a name." } else if clean(part.v) { "" } else { "Nix text cannot contain a zero byte." },
+            "str" => text_problem(part, depth),
+            "dyn" => if part.c.len() == 1 { value_problem(part.c[0], depth) } else { "Choose how to compute this name." },
+            _ => "Enter a name.",
+        }
+        if error != "" { return error }
+    }
+    ""
+}
+
+priv fn bindings_problem(items: Vec<Node>, depth: u64) -> str {
+    for item in items {
+        let error = match item.k {
+            "note" => "",
+            "bind" => {
+                if item.c.len() != 2 { return "Give every name a value." }
+                let error = names_problem(item.c[0], depth)
+                if error != "" { error } else { value_problem(item.c[1], depth) }
+            },
+            "inherit" => {
+                let first: u64 = if item.v == "from" { 1 } else { 0 }
+                if item.c.len() < first { return "Choose where to copy names from." }
+                if first == 1 && value_problem(item.c[0], depth) != "" { return value_problem(item.c[0], depth) }
+                for i in first..item.c.len() {
+                    let part = item.c[i]
+                    let fixed = part.k == "name" || (part.k == "str" &&
+                        (part.c.len() == 0 || (part.c.len() == 1 && part.c[0].k == "text")))
+                    if !fixed || (part.k == "name" && part.v == "") { return "Copied names cannot be empty or computed." }
+                }
+                ""
+            },
+            _ => "Give every name a value.",
+        }
+        if error != "" { return error }
+    }
+    ""
+}
+
+priv fn function_problem(node: Node, depth: u64) -> str {
+    let count = node.c.len()
+    if node.v != "" && !is_name(node.v) { return "“${node.v}” cannot be used as an input name." }
+    if count == 1 {
+        if node.v == "" { return "Name the input of this function." }
+        return value_problem(node.c[0], depth)
+    }
+    if count != 2 || node.c[0].k != "formals" { return "Add the result of this function." }
+    for i in 0..node.c[0].c.len() {
+        let formal = node.c[0].c[i]
+        if formal.k != "formal" || !is_name(formal.v) { return "“${formal.v}” cannot be used as an input name." }
+        if formal.v == node.v { return "The input “${formal.v}” is listed twice." }
+        for j in 0..i { if node.c[0].c[j].v == formal.v { return "The input “${formal.v}” is listed twice." } }
+        let error = each_value(formal.c, 0, depth)
+        if error != "" { return error }
+    }
+    value_problem(node.c[1], depth)
+}

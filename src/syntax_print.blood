@@ -1,0 +1,584 @@
+namespace haenix.syntax
+
+// Write a tree back as Nix. The text reads back as the same tree, uses only the
+// parentheses it needs and breaks long values the way Nix formatters do.
+
+priv const WIDTH: u64 = 96
+
+// In line mode a value must fit on one line. Otherwise the attempt fails and the
+// caller uses the layout with several lines.
+priv struct Writer { text: str = "", line: bool = false, limit: u64 = 0, failed: bool = false }
+
+pub fn print(node: Node) -> str { print_at(node, 0) }
+
+pub fn print_at(node: Node, indent: u64) -> str {
+    let w = Writer {}
+    notes(mut w, node.n, indent)
+    bare(mut w, node, 0, indent)
+    w.text
+}
+
+// How tightly a node binds. A lower number than its place requires adds parentheses.
+priv fn level(node: Node) -> u64 {
+    match node.k {
+        "fn" | "let" | "if" | "with" | "assert" => 0,
+        "op" => strength(node.v),
+        "not" => 8,
+        "has" => 12,
+        "neg" => 13,
+        "int" | "float" => if node.v.starts_with("-") { 13 } else { 16 },
+        "call" => 14,
+        "select" => 15,
+        _ => 16,
+    }
+}
+
+priv const CALL: u64 = 14
+priv const ITEM: u64 = 15
+priv const SIMPLE: u64 = 16
+priv const WRAPPED: u64 = 17
+
+priv fn put(mut w: Writer, text: str) {
+    w.text.push(text)
+    if w.line && w.text.len() > w.limit { w.failed = true }
+}
+
+priv fn newline(mut w: Writer, indent: u64) {
+    if w.line { w.failed = true }
+    w.text.push("\n")
+    for _ in 0..indent { w.text.push(" ") }
+}
+
+priv fn notes(mut w: Writer, text: str, indent: u64) {
+    if text == "" { return }
+    for line in text.split("\n") {
+        w.text.push(if line == "" { "#" } else { "# " })
+        w.text.push(line)
+        newline(mut w, indent)
+    }
+}
+
+priv fn column(text: str) -> u64 {
+    let at = text.len()
+    while at > 0 && text.byte(at - 1) != '\n' { at -= 1 }
+    text.len() - at
+}
+
+// The value on one line, or nothing when it needs more room.
+priv fn one_line(w: Writer, node: Node, least: u64) -> Option<str> {
+    let used = column(w.text)
+    let trial = Writer { line: true, limit: if used < WIDTH { WIDTH - used } else { 0 } }
+    bare(mut trial, node, least, 0)
+    if trial.failed { .None } else { .Some(trial.text) }
+}
+
+priv fn write(mut w: Writer, node: Node, least: u64, indent: u64) {
+    // A comment needs its own line.
+    if w.line && node.n != "" { w.failed = true }
+    if !w.failed { bare(mut w, node, least, indent) }
+}
+
+priv fn bare(mut w: Writer, node: Node, least: u64, indent: u64) {
+    if !w.line {
+        if one_line(w, node, least) is .Some(text) {
+            put(mut w, text)
+            return
+        }
+    }
+    if level(node) >= least {
+        layout(mut w, node, indent)
+        return
+    }
+    put(mut w, "(")
+    if w.line || compact(node) {
+        layout(mut w, node, indent)
+    } else {
+        newline(mut w, indent + 2)
+        layout(mut w, node, indent + 2)
+        newline(mut w, indent)
+    }
+    put(mut w, ")")
+}
+
+// Values that open and close with a bracket can start beside the text before them.
+priv fn compact(node: Node) -> bool {
+    match node.k {
+        "let" | "if" | "assert" => false,
+        "op" => {
+            // Only a short left side can share its line with a bracket.
+            let trial = Writer { line: true, limit: 50 }
+            if node.c[1].k == "set" || node.c[1].k == "list" { write(mut trial, node.c[0], CALL, 0) } else { trial.failed = true }
+            !trial.failed
+        },
+        "fn" | "with" | "call" => compact(node.c[node.c.len() - 1]),
+        "select" | "has" | "not" | "neg" => compact(node.c[0]),
+        _ => true,
+    }
+}
+
+// Place a value after its name or keyword, on the next line when it cannot start here.
+priv fn beside(mut w: Writer, node: Node, indent: u64, next: u64) {
+    if w.line || compact(node) {
+        put(mut w, " ")
+        write(mut w, node, 0, indent)
+        return
+    }
+    w.text.push(" ")
+    if one_line(w, node, 0) is .Some(text) {
+        put(mut w, text)
+        return
+    }
+    w.text = w.text[0..w.text.len() - 1].clone()
+    newline(mut w, next)
+    write(mut w, node, 0, next)
+}
+
+priv fn layout(mut w: Writer, node: Node, indent: u64) {
+    match node.k {
+        "int" | "float" | "var" => put(mut w, node.v),
+        "spath" => put(mut w, "<${node.v}>"),
+        "str" => {
+            put(mut w, "\"")
+            quoted_parts(mut w, node.c, indent)
+            put(mut w, "\"")
+        },
+        "ind" => block(mut w, node, indent),
+        "path" => for part in node.c {
+            if part.k == "text" { put(mut w, part.v) } else { insert(mut w, part, indent) }
+        },
+        "list" => list(mut w, node, indent),
+        "set" => {
+            if node.v == "rec" { put(mut w, "rec ") }
+            named(mut w, node, indent)
+        },
+        "select" => {
+            // 1.x and ./a.x would read as a number and a path.
+            let head = node.c[0].k
+            let glued = head == "int" || head == "float" || head == "path"
+            write(mut w, node.c[0], if glued { WRAPPED } else { SIMPLE }, indent)
+            put(mut w, ".")
+            names(mut w, node.c[1], indent)
+            if node.c.len() > 2 {
+                put(mut w, " or ")
+                write(mut w, node.c[2], ITEM, indent)
+            }
+        },
+        "has" => {
+            write(mut w, node.c[0], 13, indent)
+            put(mut w, " ? ")
+            names(mut w, node.c[1], indent)
+        },
+        "call" => call(mut w, node, indent),
+        "fn" => {
+            if node.c.len() == 2 {
+                formals(mut w, node.c[0], indent)
+                if node.v != "" { put(mut w, "@") }
+            }
+            put(mut w, node.v)
+            put(mut w, ":")
+            beside(mut w, node.c[node.c.len() - 1], indent, indent)
+        },
+        "let" => {
+            if w.line && node.c[0].c.len() > 1 { w.failed = true }
+            put(mut w, "let")
+            bindings_text(mut w, node.c[0].c, indent)
+            put(mut w, "in")
+            if w.line { put(mut w, " ") } else { newline(mut w, indent) }
+            write(mut w, node.c[1], 0, indent)
+        },
+        "if" => condition(mut w, node, indent),
+        "with" => {
+            put(mut w, "with ")
+            write(mut w, node.c[0], 0, indent)
+            put(mut w, ";")
+            beside(mut w, node.c[1], indent, indent)
+        },
+        "assert" => {
+            put(mut w, "assert ")
+            write(mut w, node.c[0], 0, indent)
+            put(mut w, ";")
+            if w.line { put(mut w, " ") } else { newline(mut w, indent) }
+            write(mut w, node.c[1], 0, indent)
+        },
+        "op" => operator(mut w, node, indent),
+        "not" => {
+            put(mut w, "!")
+            write(mut w, node.c[0], 8, indent)
+        },
+        "neg" => {
+            // -./a would read as one path, so anything unusual is wrapped.
+            let plain = match node.c[0].k {
+                "int" | "float" | "var" | "select" | "str" | "neg" => true,
+                _ => false,
+            }
+            put(mut w, "-")
+            write(mut w, node.c[0], if plain { 13 } else { WRAPPED }, indent)
+        },
+        _ => {},
+    }
+}
+
+priv fn insert(mut w: Writer, node: Node, indent: u64) {
+    put(mut w, "$${")
+    write(mut w, node, 0, indent)
+    put(mut w, "}")
+}
+
+priv fn names(mut w: Writer, path: Node, indent: u64) {
+    for i in 0..path.c.len() {
+        if i > 0 { put(mut w, ".") }
+        name(mut w, path.c[i], indent)
+    }
+}
+
+priv fn name(mut w: Writer, node: Node, indent: u64) {
+    if node.k == "dyn" {
+        insert(mut w, node.c[0], indent)
+    } else if node.k == "str" {
+        layout(mut w, node, indent)
+    } else if is_name(node.v) || node.v == "or" {
+        put(mut w, node.v)
+    } else {
+        put(mut w, "\"")
+        quoted_run(mut w, node.v, false)
+        put(mut w, "\"")
+    }
+}
+
+priv fn list(mut w: Writer, node: Node, indent: u64) {
+    put(mut w, "[")
+    for item in node.c {
+        if w.line { put(mut w, " ") } else {
+            newline(mut w, indent + 2)
+            notes(mut w, item.n, indent + 2)
+        }
+        if item.k == "note" { comment(mut w, item.v, indent + 2) } else if w.line {
+            write(mut w, item, ITEM, indent)
+        } else { bare(mut w, item, ITEM, indent + 2) }
+    }
+    if w.line || node.c.len() == 0 { put(mut w, " ") } else { newline(mut w, indent) }
+    put(mut w, "]")
+}
+
+// The last comment in a list or set, without a line break after it.
+priv fn comment(mut w: Writer, text: str, indent: u64) {
+    if w.line { w.failed = true }
+    let first = true
+    for line in text.split("\n") {
+        if !first { newline(mut w, indent) }
+        first = false
+        w.text.push(if line == "" { "#" } else { "# " })
+        w.text.push(line)
+    }
+}
+
+priv fn named(mut w: Writer, node: Node, indent: u64) {
+    if w.line && node.c.len() > 1 { w.failed = true }
+    put(mut w, "{")
+    if node.c.len() == 0 { put(mut w, " ") } else { bindings_text(mut w, node.c, indent) }
+    put(mut w, "}")
+}
+
+priv fn bindings_text(mut w: Writer, items: Vec<Node>, indent: u64) {
+    for item in items {
+        if w.line {
+            if item.n != "" { w.failed = true }
+            put(mut w, " ")
+        } else {
+            newline(mut w, indent + 2)
+            notes(mut w, item.n, indent + 2)
+        }
+        match item.k {
+            "note" => comment(mut w, item.v, indent + 2),
+            "inherit" => inherited_text(mut w, item, indent + 2),
+            _ => {
+                names(mut w, item.c[0], indent + 2)
+                put(mut w, " =")
+                beside(mut w, item.c[1], indent + 2, indent + 4)
+                put(mut w, ";")
+            },
+        }
+    }
+    if w.line { put(mut w, " ") } else { newline(mut w, indent) }
+}
+
+priv fn inherited_text(mut w: Writer, node: Node, indent: u64) {
+    put(mut w, "inherit")
+    let first: u64 = if node.v == "from" { 1 } else { 0 }
+    if first == 1 {
+        put(mut w, " (")
+        write(mut w, node.c[0], 0, indent)
+        put(mut w, ")")
+    }
+    let trial = Writer { line: true, limit: if column(w.text) < WIDTH { WIDTH - column(w.text) } else { 0 } }
+    for i in first..node.c.len() {
+        put(mut trial, " ")
+        name(mut trial, node.c[i], indent)
+    }
+    if w.line || !trial.failed {
+        put(mut w, trial.text)
+    } else {
+        for i in first..node.c.len() {
+            newline(mut w, indent + 2)
+            name(mut w, node.c[i], indent + 2)
+        }
+        newline(mut w, indent + 2)
+    }
+    put(mut w, ";")
+}
+
+priv fn formals(mut w: Writer, node: Node, indent: u64) {
+    if !w.line {
+        let trial = Writer { line: true, limit: WIDTH }
+        formals(mut trial, node, 0)
+        if !trial.failed {
+            put(mut w, trial.text)
+            return
+        }
+    }
+    put(mut w, "{")
+    let count = node.c.len()
+    for i in 0..count {
+        if w.line { put(mut w, " ") } else { newline(mut w, indent + 2) }
+        put(mut w, node.c[i].v)
+        if node.c[i].c.len() == 1 {
+            put(mut w, " ? ")
+            write(mut w, node.c[i].c[0], 0, indent + 2)
+        }
+        if i + 1 < count || node.v == "..." || !w.line { put(mut w, ",") }
+    }
+    if node.v == "..." {
+        if w.line { put(mut w, " ") } else { newline(mut w, indent + 2) }
+        put(mut w, "...")
+    }
+    if w.line { put(mut w, " ") } else { newline(mut w, indent) }
+    put(mut w, "}")
+}
+
+priv fn condition(mut w: Writer, node: Node, indent: u64) {
+    put(mut w, "if ")
+    write(mut w, node.c[0], 0, indent)
+    put(mut w, " then")
+    if w.line { put(mut w, " ") } else { newline(mut w, indent + 2) }
+    write(mut w, node.c[1], 0, indent + 2)
+    if w.line { put(mut w, " ") } else { newline(mut w, indent) }
+    put(mut w, "else")
+    if w.line || node.c[2].k == "if" {
+        put(mut w, " ")
+        write(mut w, node.c[2], 0, indent)
+    } else {
+        newline(mut w, indent + 2)
+        write(mut w, node.c[2], 0, indent + 2)
+    }
+}
+
+priv fn legacy_or(node: Node) -> bool { node.k == "var" && node.v == "or" }
+
+priv fn call(mut w: Writer, node: Node, indent: u64) {
+    // “or” as an argument only follows one simple value.
+    for i in 2..node.c.len() {
+        if !legacy_or(node.c[i]) { continue }
+        let inner = Node { k: "call" }
+        for j in 0..i { inner.c.push(node.c[j].clone()) }
+        let outer = Node { k: "call", c: [inner] }
+        for j in i..node.c.len() { outer.c.push(node.c[j].clone()) }
+        call(mut w, outer, indent)
+        return
+    }
+    let head = if legacy_or(node.c[1]) { SIMPLE } else { CALL }
+    let last = node.c.len() - 1
+    if w.line {
+        write(mut w, node.c[0], head, indent)
+        for i in 1..last + 1 {
+            put(mut w, " ")
+            write(mut w, node.c[i], ITEM, indent)
+        }
+        return
+    }
+    // Keep “mkIf condition {” together when only the last argument needs lines.
+    let used = column(w.text)
+    let trial = Writer { line: true, limit: if used < WIDTH { WIDTH - used } else { 0 } }
+    write(mut trial, node.c[0], head, indent)
+    for i in 1..last {
+        put(mut trial, " ")
+        write(mut trial, node.c[i], ITEM, indent)
+    }
+    if !trial.failed {
+        put(mut w, trial.text)
+        put(mut w, " ")
+        write(mut w, node.c[last], ITEM, indent)
+        return
+    }
+    write(mut w, node.c[0], head, indent)
+    for i in 1..last + 1 {
+        newline(mut w, indent + 2)
+        write(mut w, node.c[i], ITEM, indent + 2)
+    }
+}
+
+// The binding strength that each side of an operator needs.
+priv fn need(node: Node, side: u64) -> u64 {
+    let own = strength(node.v)
+    let child = node.c[side]
+    // The two pipes never mix without parentheses.
+    if own == 1 && child.k == "op" && child.v != node.v { return 2 }
+    let groups = if side == 0 { grouping(node.v) == -1 } else { grouping(node.v) == 1 }
+    if groups { own } else { own + 1 }
+}
+
+priv fn operator(mut w: Writer, node: Node, indent: u64) {
+    if w.line {
+        write(mut w, node.c[0], need(node, 0), indent)
+        put(mut w, " ${node.v} ")
+        write(mut w, node.c[1], need(node, 1), indent)
+        return
+    }
+    if compact(node) {
+        write(mut w, node.c[0], need(node, 0), indent)
+        put(mut w, " ${node.v} ")
+        write(mut w, node.c[1], need(node, 1), indent)
+        return
+    }
+    chain(mut w, node, indent)
+}
+
+// Repeated operators read best with one operand per line.
+priv fn chain(mut w: Writer, node: Node, indent: u64) {
+    operand(mut w, node, 0, indent)
+    newline(mut w, indent)
+    put(mut w, "${node.v} ")
+    operand(mut w, node, 1, indent)
+}
+
+priv fn operand(mut w: Writer, node: Node, side: u64, indent: u64) {
+    let child = node.c[side]
+    let same = strength(node.v)
+    if child.k == "op" && strength(child.v) == same && need(node, side) == same {
+        chain(mut w, child, indent)
+    } else { write(mut w, child, need(node, side), indent) }
+}
+
+// Strings
+
+priv fn quoted_parts(mut w: Writer, parts: Vec<Node>, indent: u64) {
+    for i in 0..parts.len() {
+        if parts[i].k == "text" {
+            quoted_run(mut w, parts[i].v, i + 1 < parts.len())
+        } else { insert(mut w, parts[i], indent) }
+    }
+}
+
+priv fn quoted_run(mut w: Writer, text: str, inserts: bool) {
+    let at: u64 = 0
+    while at < text.len() {
+        let end = char_end(text, at)
+        match text.byte(at) {
+            '"' => put(mut w, "\\\""),
+            '\\' => put(mut w, "\\\\"),
+            '\n' => put(mut w, "\\n"),
+            '\r' => put(mut w, "\\r"),
+            '\t' => put(mut w, "\\t"),
+            '$' => put(mut w, if opens(text, end, inserts) { "\\$$" } else { "$$" }),
+            _ => put(mut w, text[at..end]),
+        }
+        at = end
+    }
+}
+
+// True when a dollar before this byte would start an inserted value.
+priv fn opens(text: str, next: u64, inserts: bool) -> bool {
+    byte_at(text, next) == '{' || (next == text.len() && inserts)
+}
+
+priv fn indentation(line: Vec<Node>) -> u64 {
+    if line.len() == 0 || line[0].k != "text" { return 0 }
+    let count: u64 = 0
+    while byte_at(line[0].v, count) == ' ' { count += 1 }
+    count
+}
+
+priv fn blank(line: Vec<Node>) -> bool {
+    line.len() == 0 || (line.len() == 1 && line[0].k == "text" && indentation(line) == line[0].v.len())
+}
+
+// Nix removes the indentation that all lines share. Text that really starts with
+// spaces marks one line with an escaped space, so nothing is lost.
+priv fn block(mut w: Writer, node: Node, indent: u64) {
+    let lines: Vec<Vec<Node>> = [[]]
+    for part in node.c {
+        if part.k != "text" {
+            lines[lines.len() - 1].push(part.clone())
+            continue
+        }
+        let first = true
+        for text in part.v.split("\n") {
+            if !first { lines.push([]) }
+            first = false
+            let at = lines.len() - 1
+            push_text(mut lines[at], text)
+        }
+    }
+    let count = lines.len()
+    if w.line && count > 1 {
+        w.failed = true
+        return
+    }
+
+    let least: u64 = MAX_TEXT
+    let marked = count
+    for i in 0..count {
+        if !blank(lines[i]) && indentation(lines[i]) < least {
+            least = indentation(lines[i])
+            marked = i
+        }
+    }
+    if marked == count {
+        for i in 0..count { if marked == count && lines[i].len() > 0 { marked = i } }
+    } else if least == 0 { marked = count }
+
+    put(mut w, "''")
+    for i in 0..count {
+        if count > 1 {
+            w.text.push("\n")
+            if lines[i].len() > 0 { for _ in 0..indent + 2 { w.text.push(" ") } }
+        }
+        let last = i + 1 == count
+        let mark = i == marked || (last && lines[i].len() > 0 && blank(lines[i]))
+        for j in 0..lines[i].len() {
+            let part = lines[i][j]
+            let final = j + 1 == lines[i].len()
+            if part.k != "text" {
+                insert(mut w, part, indent + 2)
+            } else if j == 0 && mark {
+                put(mut w, "''\\ ")
+                block_run(mut w, part.v[1..], !final, final && last)
+            } else { block_run(mut w, part.v, !final, final && last) }
+        }
+        if last && count > 1 && lines[i].len() == 0 { for _ in 0..indent { w.text.push(" ") } }
+    }
+    put(mut w, "''")
+}
+
+priv fn block_run(mut w: Writer, text: str, inserts: bool, closes: bool) {
+    let at: u64 = 0
+    while at < text.len() {
+        let c = text.byte(at)
+        let end = char_end(text, at)
+        let next = byte_at(text, end)
+        if c == '\'' && next == '\'' {
+            put(mut w, "'''")
+            at += 2
+            continue
+        }
+        if c == '\'' {
+            // A single quote must not join the quotes that follow it.
+            let joins = (next == '$' && opens(text, end + 1, inserts)) || next == '\r' || (end == text.len() && closes)
+            put(mut w, if joins { "''\\'" } else { "'" })
+        } else if c == '$' && opens(text, end, inserts) {
+            put(mut w, "''$$")
+        } else if c == '\r' {
+            put(mut w, "''\\r")
+        } else { put(mut w, text[at..end]) }
+        at = end
+    }
+}
