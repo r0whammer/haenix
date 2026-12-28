@@ -221,7 +221,9 @@ priv fn uri_end(text: str, from: u64) -> u64 {
 priv fn scan(text: str, at: u64) -> Token {
     if at >= text.len() { return Token { kind: .End, start: at, end: at } }
     let c = text.byte(at)
-    let best = Token { kind: .Symbol, start: at, end: at + 1 }
+    // Unknown input (for example, smart quotes copied into a field) still
+    // needs a complete UTF-8 character for the diagnostic.
+    let best = Token { kind: .Symbol, start: at, end: char_end(text, at) }
     for symbol in ["...", "==", "!=", "<=", ">=", "&&", "||", "->", "//", "++", "<|", "|>", "$${"] {
         if text[at..].starts_with(symbol) { best.end = at + symbol.len(); break }
     }

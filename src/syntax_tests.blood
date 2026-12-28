@@ -109,6 +109,9 @@ test "comments stay with the value that they describe" {
 }
 
 test "only one whole expression is accepted" {
+    assert again("“hello”").contains("““”")
+    assert again("1 + ☃").contains("☃")
+    assert try { parse_path("services.café")?; false } catch { _ => true }
     assert again("1; evil = 2") == "1: Remove “;” or connect it to the expression before it."
     assert again("}") == "0: Expected a value, found “}”."
     assert again("") == "0: Enter a value."
