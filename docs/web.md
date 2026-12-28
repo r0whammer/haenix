@@ -1,8 +1,10 @@
 # Local machine workspace
 
+For automatic sign-in, use the [graphical launchers](graphical.md#browser). The manual launcher below is for choosing your own tab or port. A session is a temporary connection to one local project. The session key grants this tab the permissions selected in the terminal. No account is required.
+
 On Ubuntu x86-64 with flake-enabled Nix, start from the Haenix checkout root.
 Use a Linux checkout under WSL. Select an empty directory, a standalone flake for [adoption](setup.md), or a trusted project containing
-a [v1](decisions/0002-managed-input.md) or [v2](decisions/0025-managed-v2.md) `haenix.json` file.
+a [v1](decisions/0002-managed-input.md), [v2](decisions/0025-managed-v2.md) or [v3](decisions/managed-v3.md) `haenix.json` file.
 
 ```bash
 nix develop -c bash scripts/web.sh /absolute/path/to/project
@@ -23,6 +25,8 @@ nix develop -c bash scripts/web.sh "$project" 0 --allow-plan --allow-write
 
 On an empty directory, open **New project**. Select the evaluation machine and review the initial files before accepting. Subsequent edits use **Review files** and **Accept and save**. Saving changes only the approved project files. Changes to account roles or new accounts also require `--allow-admin`. A handwritten flake may need explicit imports. Review these manually.
 
+The [All options editor](options.md) supports search, guided fields, blocks and complete Nix modules. Saving these definitions requires `--allow-options` in addition to planning and writing. Only give this grant to someone trusted to author arbitrary Nix, including privileged settings.
+
 Use `--trust-evaluation` separately to [inspect saved Nix values](editor-evaluation.md) on a trusted, store-safe project. Nix can copy source files into its store. Keep secrets outside the project. This switch does not grant permission to write.
 
 For [saved validation](compute.md), `--trust-evaluation` enables **Evaluate**.
@@ -34,7 +38,7 @@ The ordinary launcher starts without one.
 
 The locked development shell builds the native transport and a freestanding
 Blood/Wasm module. The first run downloads tools. The launcher packages just
-the server, runner and five local web assets in a private temporary directory.
+the server, runner, five local web assets and server-side catalog in a private temporary directory.
 It does not need a CDN, the wireframes or a browser extension.
 
 1. Wait for the loopback address. Open that exact `http://127.0.0.1:PORT/`

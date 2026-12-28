@@ -4,7 +4,9 @@ Preferred design direction for M5. M2 is still underway.
 
 ## Decision
 
-Use [one workspace in two hosts](../graphical.md). GTK embeds WebKit on the desktop and Chromium runs the browser session. Both use the same HTML, CSS, host bindings, Blood/Wasm controls and authenticated native Blood server. This replaces the separate Zenity menu so new editor features reach both hosts together. The tradeoff is a web engine and loopback listener for desktop sessions. Keep authorization in the native core.
+Use [one workspace in two hosts](../graphical.md). GTK embeds WebKit on the desktop. WSL opens the registered Windows browser to use the familiar window and pointer. Isolated Chromium remains available for automation, separate profiles and Ubuntu desktops. Both hosts use the same HTML, CSS, host bindings, Blood/Wasm controls and authenticated native Blood server. This replaces the separate Zenity menu so new editor features reach both hosts together. The tradeoff is a web engine and loopback listener for desktop sessions. Keep authorization in the native core.
+
+The ordinary Windows browser cannot receive a key through a Playwright binding. Use a temporary file in the current user's local application data to send it once via `postMessage` to the exact tab and server origin. Delete the file on authenticated connection, on timeout or at normal shutdown. The host accepts a fixed set of authenticated lifecycle and theme notifications. Never embed the credential in a URL, cookie or persistent browser storage. As with manual sign-in, use a trusted local profile.
 
 Use the [hybrid wireframes](../wireframes/README.md) as the starting point for the desktop web interface. Keep the machine, project and draft in view. Guide setup and deployment in steps. Let users open a read-only Nix inspector beside the current setting and close it without losing their place.
 

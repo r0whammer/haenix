@@ -19,7 +19,7 @@ The first launch creates a sample in `$XDG_STATE_HOME/haenix/manual-review/atlas
 3. Choose **Review changes**, then **Review files**. Check the generated module and the managed input. Cancel to keep editing or choose **Accept and save** to update the sample.
 4. Reopen in the other host and check the saved setting. Try the setup shortcut to create your own evaluation machine.
 
-The shortcuts grant planning and reviewed file writes. They withhold administrator grants, Nix evaluation, builds and activation. To test with a fresh state directory without losing existing work, run `XDG_STATE_HOME=$(mktemp -d) bash scripts/review.sh desktop`. For the automated validation and disposable guest path, see the [workflow lab](workflow.md).
+The shortcuts grant planning, reviewed file writes and custom Nix edits (`--allow-plan --allow-write --allow-options`). Review unfamiliar expressions carefully before saving. The shortcuts withhold administrator grants, Nix evaluation, builds and activation. To test with a fresh state directory without losing existing work, run `XDG_STATE_HOME=$(mktemp -d) bash scripts/review.sh desktop`. For the automated validation and disposable guest path, see the [workflow lab](workflow.md).
 
 Run `bash tests/manual-review.sh` in a graphical Ubuntu session to check both hosts with isolated state. It seeds Atlas once, adds a handwritten override in that disposable copy, verifies the override survives reopening, then opens the empty setup guide in each host.
 
@@ -39,7 +39,15 @@ WebKitGTK scales a page by the physical size of its monitor when GTK has no font
 nix develop -c bash scripts/browser.sh tests/fixtures/v2 --allow-plan
 ```
 
-The first launch downloads Chromium and the Playwright driver from the locked flake. Each session opens an isolated Chromium context.
+On WSL this opens your default Windows browser with your usual profile and pointer. A temporary launch page opens the project in a new tab. If your browser blocks the tab, select **Open workspace** within 90 seconds. You can close the launch page once your project opens.
+
+Windows PowerShell interop, a registered HTTP browser and Windows access to WSL localhost are required. Use a trusted browser profile. To keep the project separate from your regular extensions, or if Windows cannot reach Ubuntu, run `HAENIX_BROWSER=isolated bash scripts/review.sh browser`. This is also the default outside WSL. The isolated launcher uses Chromium, Playwright and a cursor theme from the locked flake.
+
+## What a session means
+
+One launch gives a window or tab temporary access to one local project. It needs no online account. The header shows whether you can save. The launcher supplies a new private key automatically. The saved project remains on disk after the key expires. Unsaved edits live only in the current tab.
+
+Keep the launching terminal open. Use **Refresh** inside the workspace to read the current snapshot. After a browser reload or **Disconnect**, relaunch Haenix to reconnect. Closing the desktop window or isolated browser tab stops the server. The Windows tab asks the launcher to stop when you close it or disconnect. If the browser crashes or the terminal stays open, press Ctrl+C there to revoke access.
 
 ## Shared workspace
 
@@ -48,8 +56,10 @@ Both launchers [remember the same preference](hub.md#appearance) across projects
 
 Both commands build the same native Blood server and the same Blood/Wasm module. Wasm runs the control logic. HTML and CSS define the layout, and JavaScript connects controls to the DOM. Font metrics and built-in controls can differ between engines.
 
-The launcher starts the server on an available loopback port. Each host reads the private key through standard input and signs in once at the original address. Keep the terminal open. Close the desktop window or browser tab to stop the server and remove temporary files. After disconnect or reload, relaunch for a fresh session.
+The server listens on an available loopback port. The desktop and isolated browser launchers pass the key through standard input. The Windows launcher creates a private temporary page under your Windows account’s local application data. It passes the key directly to the new tab at the exact loopback origin, then removes the file on connection, timeout or normal exit. Never share a launch page. The key stays out of URLs and command arguments.
 
 Pass [server permissions](web.md) after the directory. The default is read-only. For another browser or a manually chosen port, use [the manual launcher](web.md).
 
 With a display available, run `nix develop -c bash tests/gui.sh`. Both hosts open a disposable v2 project, inspect module paths, review the file list, select Bob and preview enabling Git. The test checks the resulting diff and verifies that the project stays unchanged.
+
+Run `nix develop -c bash tests/web.sh` to check the temporary page in headless Chromium. It exercises automatic and blocked launches, permissions, theme changes, refresh, disconnect and tab closure. It substitutes a disposable browser for the Windows shell association.

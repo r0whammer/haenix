@@ -21,7 +21,7 @@ try {
     } catch { console.error("Could not save the color theme."); }
   });
   await page.goto(url, { waitUntil: "domcontentloaded" });
-  await page.locator("#key:enabled").waitFor();
+  await page.locator("#key:enabled").waitFor({ state: "attached" });
   if (page.url() !== url) throw new Error();
   await page.evaluate(({ url, key }) => {
     if (location.href !== url || !/^[0-9a-f]{64}$/.test(key)) throw new Error();

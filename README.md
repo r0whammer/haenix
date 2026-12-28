@@ -50,6 +50,8 @@ The full suite also generates `edge-7` in a temporary project. It checks that a 
 
 For a [writable manual review](docs/graphical.md#manual-review), run `bash scripts/review.sh desktop` or `bash scripts/review.sh browser` in Ubuntu. Both open the same private Atlas sample. Use `bash scripts/review.sh desktop setup` to try the new-project guide in a separate directory. The review shortcuts never switch a system.
 
+Open [**All options**](docs/options.md) to search NixOS and Home Manager settings, build values with guided fields or blocks, and review custom paths and whole Nix modules. Saving custom Nix to another trusted project requires `--allow-plan --allow-write --allow-options`.
+
 On graphical Ubuntu or WSLg, run either command from the checkout root.
 
 ```bash
@@ -57,7 +59,7 @@ nix develop -c bash scripts/desktop.sh tests/fixtures/v2 --allow-plan
 nix develop -c bash scripts/browser.sh tests/fixtures/v2 --allow-plan
 ```
 
-The [desktop and browser launchers](docs/graphical.md) open the same Blood/Wasm workspace in a GTK window with embedded WebKit or a fresh Chromium window. Both sign in automatically and run the same native Blood server. Close the window or workspace tab to end the session. Both examples leave the fixture unchanged.
+The [desktop and browser launchers](docs/graphical.md) run the same local Blood server. On WSL, **Run web GUI** opens your default Windows browser. Choose **Open workspace** if it blocks the new tab. The desktop app uses GTK and WebKit. Both connect automatically without an account. Keep the terminal open while you work and press Ctrl+C there to stop Haenix. Both examples leave the fixture unchanged.
 
 ## Try the terminal workspace
 

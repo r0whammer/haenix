@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Haenix</title>
+<style>
+  body { background: #000; color: #deedcb; font: 16px/1.6 Consolas, monospace; max-width: 33rem; margin: 15vh auto; padding: 1rem }
+  h1 { font-size: 1.2rem; letter-spacing: .12em; color: #b3d59a }
+  button { background: #b3d59a; color: #000; border: 0; font: inherit; padding: .6rem 1rem; cursor: pointer }
+</style>
+<h1>HAENIX</h1>
+<p id="message">Open your local project in a new tab. No account or password required.</p>
+<button type="button">Open workspace</button>
+<script>
+  // This private file is deleted on connection. The key never enters a URL.
+  document.currentScript.remove();
+  (() => {
+    const origin = "@ORIGIN@";
+    let key = "@KEY@";
+    let tab;
+    const button = document.querySelector("button");
+    const message = document.getElementById("message");
+    function openProject() {
+      if (!tab || tab.closed) tab = window.open(origin + "/", "_blank");
+      else tab.focus();
+    }
+    button.onclick = openProject;
+    window.addEventListener("message", event => {
+      if (!tab || event.source !== tab || event.origin !== origin) return;
+      if (event.data === "haenix-ready" && key) {
+        tab.postMessage({ haenixKey: key }, origin);
+        key = "";
+        button.remove();
+        message.textContent = "Opening your project…";
+      } else if (event.data === "haenix-connected") {
+        message.textContent = "Your workspace is open. You can close this tab.";
+        window.close();
+      }
+    });
+    setTimeout(() => {
+      key = "";
+      button.remove();
+      message.textContent = "This launch has expired. Run Haenix again to reopen your project.";
+    }, 90000);
+    openProject();
+  })();
+</script>
+</html>

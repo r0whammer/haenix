@@ -17,19 +17,37 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
+system_browser=false
 case $frontend in
   desktop)
     host=$(nix build --no-link --print-out-paths .#desktop)
     launch=("$host/bin/haenix-window" scripts/desktop.mjs)
     ;;
   browser)
-    browser=$(nix build --no-link --print-out-paths .#browser)
-    driver=$(nix build --no-link --print-out-paths .#playwright)
-    launch=(env -u DEBUG -u PWDEBUG node scripts/browser.mjs "$driver/index.mjs" "$browser/bin/chromium")
+    # A WSLg Chromium window has its own browser profile and cursor theme.
+    # Keep it for automation and as an explicit alternative on WSL.
+    if [[ -z ${HAENIX_BROWSER_SMOKE:-} && ${HAENIX_BROWSER:-} != isolated ]] &&
+        grep -qi microsoft /proc/sys/kernel/osrelease; then
+      system_browser=true
+      set -- "$@" --browser-host
+      launch=(node scripts/windows-browser.mjs)
+    else
+      browser=$(nix build --no-link --print-out-paths .#browser)
+      driver=$(nix build --no-link --print-out-paths .#playwright)
+      cursors=$(nix build --no-link --print-out-paths .#cursors)
+      launch=(env -u DEBUG -u PWDEBUG XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}"
+        XCURSOR_PATH="${XCURSOR_PATH:-$HOME/.icons:/usr/share/icons}:${cursors}/share/icons"
+        node scripts/browser.mjs "$driver/index.mjs" "$browser/bin/chromium")
+    fi
     ;;
   *) exit 2 ;;
 esac
 bash scripts/web-build.sh "$tmp"
+# The private launcher supplies access. Only the manual web server asks
+# someone to find their session file.
+mode=$frontend
+if $system_browser; then mode=windows; fi
+sed -i "s/<body>/<body data-launch=\"$mode\">/; s/<section id=\"login\"/<section hidden id=\"login\"/" "$tmp/assets/index.html"
 # Restore the preference before first paint, outside the project and browser profile.
 themeDir=${XDG_CONFIG_HOME:-$HOME/.config}/haenix
 themeFile=
@@ -42,13 +60,15 @@ if mkdir -p -- "$themeDir"; then
     esac
   fi
 fi
-touch "$tmp/session" "$tmp/address"
-"$tmp/server" "$project" "$tmp/assets" "$tmp/session" 0 "$@" >"$tmp/address" &
-pid=$!
-for ((i=0; i<600; i++)); do
-  kill -0 "$pid" 2>/dev/null || { echo "Unable to start Haenix." >&2; exit 1; }
-  if read -r url <"$tmp/address"; then break; fi
-  sleep .05
-done
+touch "$tmp/session"
+# The first line is the address. An authenticated Windows tab can then
+# signal that it connected, changed its theme or closed over the same pipe.
+coproc native { exec "$tmp/server" "$project" "$tmp/assets" "$tmp/session" 0 "$@"; }
+pid=$native_PID
+read -r -t 30 url <&"${native[0]}" || { echo "Unable to start Haenix." >&2; exit 1; }
 [[ ${url:-} =~ ^http://127\.0\.0\.1:[0-9]+/$ ]] || { echo "No local address." >&2; exit 1; }
-"${launch[@]}" "$url" "$themeFile" <"$tmp/session"
+if $system_browser; then
+  "${launch[@]}" "$url" "$themeFile" "$tmp/session" <&"${native[0]}"
+else
+  "${launch[@]}" "$url" "$themeFile" <"$tmp/session"
+fi
