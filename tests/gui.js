@@ -27,6 +27,14 @@
   find("#close").click();
   find("#action").click();
   await until(() => !find("#review").hidden && document.querySelectorAll("#changes li").length === 4);
+  find("#all-options").click();
+  await until(() => find("#options input[type=search]"));
+  const search = find("#options input[type=search]");
+  search.value = "services.openssh.enable";
+  search.dispatchEvent(new Event("input"));
+  await until(() => find(".opt-results code")?.textContent === search.value);
+  find(".opt-results button").click();
+  if (!find(".opt-detail .opt-field select")) return false;
   find(".rail [data-edit=people]").click();
   await until(() => find('#editor select[aria-label="Account"] option[value=bob]'));
   const account = find('#editor select[aria-label="Account"]');

@@ -1,7 +1,10 @@
 const byId = id => document.getElementById(id);
+const automatic = document.body.dataset.launch;
+const browserHost = automatic === "windows";
 // CSS handles the live palette, including OS changes while System is selected.
 byId("theme").addEventListener("change", ({ target }) => {
-  if (window.haenixSetTheme) window.haenixSetTheme(target.value);
+  if (browserHost && session) signalHost(target.value);
+  else if (window.haenixSetTheme) window.haenixSetTheme(target.value);
   else window.webkit?.messageHandlers?.haenixTheme?.postMessage(target.value);
 });
 const form = byId("auth");
@@ -9,6 +12,7 @@ const input = byId("key");
 const machines = byId("machines");
 const refresh = byId("refresh");
 const status = byId("status");
+if (automatic) status.textContent = "Opening your local project…";
 const encoder = new TextEncoder();
 let hub, session, request, snapshot;
 const drafts = new Map();
@@ -25,6 +29,39 @@ const panelButtons = document.querySelectorAll("#deployment-links button");
 const projectFiles = byId("deployment-links").querySelector("[aria-controls=review]");
 let reviewOpener;
 
+// Only a system-browser launch has a lifecycle pipe to the owning terminal.
+async function signalHost(event) {
+  try {
+    const response = await fetch("/api/host", {
+      method: "POST", mode: "same-origin", redirect: "error", credentials: "omit",
+      cache: "no-store", keepalive: true, signal: AbortSignal.timeout(10000),
+      headers: { Authorization: "Bearer " + session, "X-Haenix-Host": event },
+    });
+    return response.ok;
+  } catch { return false; }
+}
+
+function connectBrowser() {
+  const launcher = window.opener;
+  if (!launcher) {
+    status.textContent = "Open this project again with Run web GUI to reconnect.";
+    return;
+  }
+  async function receive(event) {
+    if (event.source !== launcher || !["null", "file://"].includes(event.origin) ||
+        typeof event.data?.haenixKey !== "string" || !/^[0-9a-f]{64}$/.test(event.data.haenixKey)) return;
+    window.removeEventListener("message", receive);
+    session = event.data.haenixKey;
+    if (!await signalHost("open")) return disconnect("Could not connect. Restart Haenix.");
+    launcher.postMessage("haenix-connected", "*");
+    window.opener = null;
+    read();
+  }
+  window.addEventListener("message", receive);
+  // Only non-sensitive notifications go to the file's opaque origin.
+  launcher.postMessage("haenix-ready", "*");
+}
+
 function label(text) {
   if (typeof text !== "string" || !text.isWellFormed()) return false;
   let state = 0;
@@ -37,6 +74,7 @@ function label(text) {
 
 function disconnect(message) {
   request?.abort();
+  if (browserHost && session) signalHost("close");
   session = snapshot = null;
   drafts.clear();
   settings.clear();
@@ -55,9 +93,9 @@ function disconnect(message) {
   for (const field of ["project", "name", "time", "branch", "system", "reason", "changes",
     "draft", "scope", "progress", "generation", "upstream", "domain", "services", "people", "generated", "local", "pending", "empty", "exposure", "ownership", "overrides", "override-detail"]) byId(field).textContent = "";
   byId("workspace").hidden = byId("disconnect").hidden = true;
-  byId("login").hidden = false;
+  byId("login").hidden = !!automatic;
   status.textContent = message;
-  input.focus();
+  if (!automatic) input.focus();
 }
 
 const errors = [
@@ -81,6 +119,7 @@ function select(index) {
   byId("generated").textContent = detail?.generated ?? "Unavailable";
   byId("local").textContent = detail?.local ?? "Unavailable";
   for (const button of editButtons) button.disabled = !machines.value;
+  byId("all-options").disabled = byId("browse-options").disabled = !machines.value;
   toggle.disabled = !machines.value;
   if (!machines.value) inspect(false);
   renderSelection();
@@ -96,7 +135,7 @@ function renderOverrides() {
   byId("overrides").textContent = saved?.summary ?? "Overrides unknown";
   byId("override-detail").textContent = saved?.description ??
     (snapshot.trusted ? "Saved time zone unknown. Open System to check the saved settings."
-      : "Saved overrides unknown. Trusted evaluation is unavailable in this session.");
+      : "Saved overrides unknown. Trusted evaluation is disabled for this project.");
 }
 
 window.addEventListener("haenix-settings", ({ detail }) => {
@@ -230,6 +269,7 @@ function markNavigation(button) {
 }
 
 function showOverview() {
+  byId("options").hidden = true;
   editor.hidden = true;
   overview.hidden = false;
   markNavigation(byId("home"));
@@ -272,7 +312,7 @@ function renderProject(data) {
 }
 
 async function read() {
-  const opening = !byId("login").hidden;
+  const opening = !snapshot;
   refresh.disabled = form.querySelector("button").disabled = true;
   status.textContent = "Reading project…";
   request?.abort();
@@ -328,6 +368,7 @@ machines.onchange = () => {
 byId("home").onclick = () => { showOverview(); focusOverview(); };
 for (const button of editButtons) button.onclick = () => openEditor(button.dataset.edit);
 function openEditor(section) {
+  byId("options").hidden = true;
   const detail = { machine: machines.value, section };
   // The editor focuses its destination synchronously. Remove the old page
   // from layout first so the browser sees the final position of that field.
@@ -336,7 +377,7 @@ function openEditor(section) {
   // The optional editor owns its contents and unhides itself when ready.
   if (editor.hidden) {
     overview.hidden = false;
-    status.textContent = "Editor unavailable in this session.";
+    status.textContent = "Editor unavailable for this project.";
     return;
   }
   const current = ["jellyfin", "caddy"].includes(section) ? "services" : section;
@@ -386,7 +427,9 @@ window.addEventListener("keydown", event => {
   else if (!review.hidden) { showReview(false); reviewOpener.focus(); }
 });
 refresh.onclick = read;
-byId("disconnect").onclick = () => disconnect("Disconnected. Stop Haenix in the terminal to expire the key.");
+byId("disconnect").onclick = () => disconnect(automatic
+  ? "Disconnected. Close this window or tab and relaunch Haenix to reopen the project."
+  : "Disconnected. Stop Haenix in the terminal to expire the key.");
 window.addEventListener("pagehide", () => disconnect(""));
 
 try {
@@ -395,6 +438,8 @@ try {
   if (!hub.view || !hub.label_byte || !hub.selection || !hub.route_view || !hub.next_action || !hub.workflow_step || !hub.override_view) throw new Error();
   byId("fallback").hidden = true;
   input.disabled = form.querySelector("button").disabled = false;
+  if (browserHost) connectBrowser();
 } catch {
   byId("fallback").textContent = "WebAssembly unavailable. Restart Haenix to rebuild the assets and use a current browser.";
+  if (automatic) status.textContent = byId("fallback").textContent;
 }

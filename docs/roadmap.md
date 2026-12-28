@@ -18,7 +18,7 @@
 
 Start with the [writable review sample](graphical.md#manual-review). The [workflow lab](workflow.md) records browser and disposable guest acceptance. The [catalog assessment](research/catalog.md) covers Immich, Nextcloud and Tailscale.
 
-The [GTK desktop and browser launchers](graphical.md) share the machine hub, editor and review workflow. The graphical parity test exercises both WebKit and Chromium.
+The [GTK desktop and browser launchers](graphical.md) share the machine hub, editor and review workflow. [All options](options.md) combines a catalog of the locked inputs with guided fields, expression blocks, custom paths and whole modules. The graphical parity test exercises both WebKit and Chromium.
 
 [Opening and scaffolding](project-opening.md), [service rendering](services.md) and [Home Manager profiles](homes.md) are implemented in the native core. The [Atlas fixture](combined.md) builds with ordinary Nix. [Schema measurements](research/schema.md) cover SSH options in both module systems.
 

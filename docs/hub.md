@@ -17,6 +17,13 @@ Refresh reads the server snapshot. Restart to pick up external changes.
 
 Choose **Light**, **Dark** or **System** from **Theme** in the header.
 System is the default and follows the color scheme reported by the host.
+The dark palette follows [r0whammer.dev](https://r0whammer.dev/) with
+pale green text on black, fine rules and corner marks around the preview.
+Light uses dark green on white. Both use the first available local
+monospace font and the host's own pointer. No font or artwork is fetched
+from the site. Keyboard focus has a visible outline, and the active
+navigation button has a vertical bar.
+
 The desktop and browser launchers share the preference in
 `$XDG_CONFIG_HOME/haenix/theme` (normally `~/.config/haenix/theme`).
 The current window changes immediately. Other windows pick up the saved

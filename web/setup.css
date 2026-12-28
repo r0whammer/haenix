@@ -4,10 +4,8 @@
   overflow-wrap: anywhere;
   background: var(--paper);
   border: 1px solid var(--edge);
-  border-radius: 16px;
-  box-shadow: 0 10px 36px #24226208;
 }
-#setup small { color: var(--accent); font-weight: 650 }
+#setup small { color: var(--accent); font-weight: 700 }
 #setup h2, #setup label, #setup details { margin-top: 20px }
 #setup input, #setup select { margin-top: 6px }
 #setup input[type=checkbox] {
@@ -16,11 +14,9 @@
   width: 18px;
   height: 18px;
   vertical-align: middle;
-  accent-color: var(--accent);
 }
-#setup ul { background: var(--canvas); padding: 16px 16px 16px 36px; border-radius: 10px }
-#setup li { font: 14px/1.7 monospace }
-#setup summary { cursor: pointer }
+#setup ul { background: var(--canvas); padding: 16px 16px 16px 36px }
+#setup li { font: 14px/1.7 var(--mono) }
 #setup [role=alert]:not(:empty), #setup-import:not(:empty) {
   padding: 12px;
   border-left: 3px solid var(--accent);
@@ -38,4 +34,3 @@
 }
 #setup-cancel { margin-right: auto }
 #setup .primary { width: auto; margin: 0 }
-#setup button:disabled { cursor: default }

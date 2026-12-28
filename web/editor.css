@@ -14,7 +14,7 @@
   padding: 18px 0;
   border-top: 1px solid var(--edge);
 }
-#editor code { display: block; font-size: .87rem; margin: 4px 0 }
+#editor code { display: block; font-size: .87rem; margin: 4px 0; color: var(--accent) }
 #editor .edit-row:has([data-pending]) label::after {
   content: " · Edited";
   color: var(--accent);
@@ -36,7 +36,6 @@
   min-height: 0;
   margin: 0;
   justify-self: center;
-  accent-color: var(--accent);
 }
 #editor pre {
   grid-column: 1 / -1;
@@ -45,11 +44,9 @@
   white-space: pre-wrap;
   background: var(--canvas);
   border: 1px solid var(--edge);
-  border-radius: 8px;
 }
 #editor .edit-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 }
 #editor .edit-actions button:first-child { color: var(--paper); background: var(--accent) }
-#editor button:disabled { cursor: default }
 @container editor (max-width: 720px) {
   #editor .edit-row { grid-template-columns: minmax(0, 1fr) auto }
   #editor .edit-row > div { grid-column: 1 / -1 }

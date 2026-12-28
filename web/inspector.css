@@ -3,7 +3,6 @@
   min-width: 0;
   padding: 12px;
   border: 1px solid var(--edge);
-  border-radius: 10px;
 }
 #editor .system-inspector > div { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px }
 #editor .system-inspector button[aria-pressed=true] {

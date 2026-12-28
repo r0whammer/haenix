@@ -4,18 +4,17 @@
   min-width: 0;
 }
 #edit-review details { border-top: 1px solid var(--edge); padding: 12px 0 }
-#edit-review summary { cursor: pointer; font-family: monospace; font-weight: 600 }
+#edit-review summary { font-weight: 600 }
 #edit-review summary small { display: block; color: var(--muted); margin-left: 1.3em }
 #edit-review li { margin-block: 16px }
 #edit-review li button { font-size: .875rem; overflow-wrap: anywhere; max-width: 100% }
-#edit-review strong { display: block; margin-block: 8px; border-left: 3px solid #b5791e; padding-left: 12px }
+#edit-review strong { display: block; margin-block: 8px; border-left: 3px solid var(--warning); padding-left: 12px }
 #edit-review pre {
   white-space: pre-wrap;
   max-height: 24rem;
   overflow: auto;
   padding: 12px;
-  border-radius: 8px;
-  background: var(--canvas);
+  background: var(--paper);
   border-left: 3px solid var(--accent);
 }
 #edit-review button { margin: 4px 8px 4px 0; white-space: normal }
