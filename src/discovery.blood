@@ -1,0 +1,120 @@
+namespace haenix.discovery
+
+// Keep the exact input separate from the normalized block editor rendering.
+pub struct Document { original: str, tree: haenix.syntax.Node }
+
+pub fn parse_source(text: str) -> Document fails { haenix.syntax.Bad } {
+    Document { original: text.clone(), tree: haenix.syntax.parse(text)? }
+}
+
+@derive(std.Json)
+pub struct Edge { from: str, kind: str, target: str = "" }
+@derive(std.Json)
+pub struct File { path: str, status: str }
+@derive(std.Json)
+pub struct Graph {
+    evidence: str = "possible",
+    files: Vec<File> = [],
+    edges: Vec<Edge> = [],
+    limited: bool = false,
+}
+
+priv const MAX_FILES: u64 = 32
+priv const MAX_EDGES: u64 = 256
+
+// No evaluator, search path expansion or implicit traversal above the entry directory.
+priv fn reference(mut graph: Graph, from: str, value: haenix.syntax.Node) {
+    if graph.edges.len() >= MAX_EDGES { graph.limited = true; return }
+    let edge = Edge { from: from.clone(), kind: "dynamic" }
+    if value.k == "spath" { edge.kind = "search" }
+    if value.k == "path" && value.c.len() == 1 && value.c[0].k == "text" {
+        edge.kind = "outside-or-unsupported"
+        let raw = value.c[0].v.clone()
+        if raw.starts_with("./") && raw.ends_with(".nix") {
+            let safe = true
+            let relative = raw[2..raw.len()].clone()
+            for part in relative.split("/") {
+                if part == "" || part == "." || part == ".." { safe = false }
+            }
+            if safe {
+                let parent = std.path.parent(from) ?? ""
+                edge.target = raw[2..raw.len()].clone()
+                if parent != "" && parent != "." { edge.target = "$parent/${edge.target}" }
+                edge.kind = "local"
+                let known = false
+                for file in graph.files { if file.path == edge.target { known = true } }
+                if !known {
+                    if graph.files.len() >= MAX_FILES { graph.limited = true }
+                    else { graph.files.push(File { path: edge.target.clone(), status: "pending" }) }
+                }
+            }
+        }
+    }
+    graph.edges.push(edge)
+}
+
+priv fn walk(mut graph: Graph, from: str, node: haenix.syntax.Node) {
+    if graph.edges.len() >= MAX_EDGES { graph.limited = true; return }
+    if node.k == "call" && node.c.len() >= 2 && node.c[0].k == "var" && node.c[0].v == "import" {
+        reference(mut graph, from, node.c[1])
+    }
+    if node.k == "bind" && node.c[0].c.len() > 0 {
+        let name = haenix.syntax.fixed_name(node.c[0].c[node.c[0].c.len() - 1]) ?? ""
+        if name == "imports" || name == "modules" {
+            if node.c[1].k == "list" {
+                for item in node.c[1].c {
+                    if item.k != "note" { reference(mut graph, from, item) }
+                }
+            } else { reference(mut graph, from, node.c[1]) }
+        }
+    }
+    for child in node.c { walk(mut graph, from, child) }
+}
+
+priv fn read_source(path: str) -> Option<str> needs { std.sys.Fs } {
+    try {
+        let info = std.sys.Fs.lstat(path)?
+        if !(info.kind is .File) || info.len > haenix.syntax.MAX_TEXT ||
+            std.sys.Fs.resolve(path)? != path { return .None }
+        .Some(std.sys.Fs.read_text(path)?)
+    } catch { _ => .None }
+}
+
+pub fn discover(entry: str) -> Option<Graph> needs { std.sys.Fs } {
+    if !entry.starts_with("/") || entry == "/" { return .None }
+    let source = try {
+        let info = std.sys.Fs.lstat(entry)?
+        if std.sys.Fs.resolve(entry)? != entry { return .None }
+        if info.kind is .Dir { "$entry/flake.nix" } else { entry.clone() }
+    } catch { _ => return .None }
+    if !source.ends_with(".nix") { return .None }
+    let root = std.path.parent(source) ?? "/"
+    if root == "/" { return .None }
+    let graph = Graph {}
+    graph.files.push(File { path: source[root.len() + 1..source.len()].clone(), status: "pending" })
+    let i: u64 = 0
+    while i < graph.files.len() {
+        let path = graph.files[i].path.clone()
+        if read_source("$root/$path") is .Some(text) {
+            try {
+                let doc = parse_source(text)?
+                graph.files[i].status = "parsed"
+                walk(mut graph, path, doc.tree)
+            } catch { _ => { graph.files[i].status = "unparsed" } }
+        } else {
+            if i == 0 { return .None }
+            graph.files[i].status = "unavailable"
+        }
+        i += 1
+    }
+    .Some(graph)
+}
+
+test "source keeps exact comments, unicode, interpolation and spacing" {
+    let text = "# café\r\n{  x = /* inline */ \"$${1}\"; }  \n"
+    try {
+        let doc = parse_source(text)?
+        assert doc.original == text
+        assert doc.tree.k == "set"
+    } catch { _ => assert false }
+}

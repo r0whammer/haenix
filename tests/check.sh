@@ -17,6 +17,7 @@ cat "$out/blood.log"
 if (( status != 0 )); then exit "$status"; fi
 blood build -o "$out/haenix"
 bash tests/mcp.sh "$out/haenix"
+bash tests/sources.sh "$out/haenix"
 
 cli() {
   "$out/haenix" "$@" >"$out/stdout" 2>"$out/stderr"

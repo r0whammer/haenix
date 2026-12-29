@@ -1,9 +1,18 @@
 namespace haenix
 
-pub const HELP: str = "Haenix — manage NixOS and Home Manager configurations\n\nUsage: haenix [OPTION]\n       haenix open ROOT\n       haenix plan ROOT [--read-only | --draft JSON]\n       haenix mcp ROOT [--read-only]\n       haenix inspect MACHINE\n\n  open ROOT        Read project metadata without evaluation (canonical absolute root)\n  plan ROOT        Preview changed paths and digest without writing\n  mcp ROOT         Serve read and plan over stdio (--read-only denies plan)\n  inspect MACHINE  Trust and evaluate the current flake for effective settings\n  -h, --help       Show this help\n  -V, --version    Show the version\n"
+pub const HELP: str = "Haenix — manage NixOS and Home Manager configurations\n\nUsage: haenix [OPTION]\n       haenix open ROOT\n       haenix sources ENTRY\n       haenix plan ROOT [--read-only | --draft JSON]\n       haenix mcp ROOT [--read-only]\n       haenix inspect MACHINE\n\n  sources ENTRY    List possible dependencies without evaluation (absolute .nix file or flake directory)\n  open ROOT        Read project metadata without evaluation (canonical absolute root)\n  plan ROOT        Preview changed paths and digest without writing\n  mcp ROOT         Serve read and plan over stdio (--read-only denies plan)\n  inspect MACHINE  Trust and evaluate the current flake for effective settings\n  -h, --help       Show this help\n  -V, --version    Show the version\n"
 
 pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let arg = std.sys.Env.arg(0) ?? "--help"
+    if arg == "sources" && std.sys.Env.arg(2) is .None && std.sys.Env.arg(1) is .Some(entry) {
+        if haenix.discovery.discover(entry) is .Some(graph) {
+            std.sys.Stdio.write_out("${std.json.encode(graph)}\n")?
+        } else {
+            std.sys.Stdio.write_err_bytes("Select a readable canonical Nix entry point up to 64 KiB.\n")?
+            std.sys.Process.exit(1)
+        }
+        return
+    }
     if arg == "plan" && std.sys.Env.arg(2) == .Some("--draft") && std.sys.Env.arg(4) is .None {
         let root = std.sys.Env.arg(1) ?? ""
         if root != "" && std.sys.Env.arg(3) is .Some(draft) {

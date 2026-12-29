@@ -1,0 +1,66 @@
+# From source to a build
+
+## Read a project today
+
+Run `haenix sources "$PWD"` for a flake or pass a canonical absolute
+`.nix` filename. The command reads the on-disk tree, including untracked
+files. Use a stable, trusted snapshot. A concurrent writer could change a
+path between metadata checks and the read. This is not a filesystem sandbox.
+
+The JSON is an **over-approximation of some syntactic forms**. A call to
+a shadowed `import` can be a false positive. A computed path can hide a
+dependency. A repeated target produces another edge but is read only once,
+so a cycle terminates. No store access, network, build or evaluation is needed.
+
+| Report | Interpretation |
+| --- | --- |
+| `local` | Literal `./…nix` in a direct import or a literal imports/modules list. Relative to the containing file. |
+| `dynamic`, `search`, `outside-or-unsupported` | Unresolved expression, search path or unsupported literal. No attempt to follow it. |
+| `unavailable` | Missing, unsafe, unreadable or oversized child. |
+| `unparsed` | The Blood reader rejected this file. No edges were inferred from it. |
+| `limited` | Traversal hit a limit. Even a report without this flag is incomplete by design. |
+
+The limits are 64 KiB per file, 32 files and 256 edges. The report contains
+relative filenames. Treat those as potentially sensitive. An invalid root
+or unreadable entry fails the command. There is no fallback to evaluation.
+Directory imports, parent paths, flake inputs, function arguments and
+observed dependencies are follow-up work.
+
+## Preserve edits
+
+The Blood reader already produces a normalized tree for block editing.
+The new document pairs that tree with the unmodified input for exact
+no-op reads. Reprinting the tree can change comments or formatting.
+Do not use the printer for whole-file rewrites of user modules.
+
+[Rowan](https://docs.rs/rowan/latest/rowan/) models immutable nodes and
+tokens. [rnix](https://docs.rs/rnix/latest/rnix/) exposes Nix syntax, text
+ranges and parse errors. For Blood, retain trivia and UTF-8 byte ranges in
+a separate token layer so the public editor JSON stays stable. Require a
+matching snapshot digest and non-overlapping ranges, splice edits from
+the end, reparse and compare untouched byte spans. Preserve unsupported
+input as read-only text. Test malformed input, nested interpolation,
+indented strings, CRLF and multi-byte text before enabling writes.
+
+## Separate evaluation and store access
+
+1. Run the same fixed parser corpus through Blood and the selected reference
+   CLI. Classify differences by language version, experimental features and
+   static checks. Parsing alone cannot certify that a module builds.
+2. Introduce pure Blood evaluation behind a separate capability. Nix uses
+   [call by need](https://nix.dev/manual/nix/development/language/evaluation).
+   Test unused failures, recursive bindings and argument defaults before
+   adding imports. Compare values, errors and string contexts, then record
+   observed file reads against the immutable snapshot and target.
+3. Keep builds on the selected CLI while comparing derivations and store
+   paths. The [local daemon store](https://nix.dev/manual/nix/development/store/types/local-daemon-store.html)
+   uses a Unix socket. Grant access only to the authorized build worker.
+   Keep parsing and untrusted previews outside that boundary. Test daemon
+   compatibility and substitution separately before replacing the CLI.
+4. Reuse the same locked inputs, target system and sandbox policy in each
+   comparison. Invalidate plans when any of these or the backend changes.
+   Report missing capabilities explicitly. Never substitute another backend
+   after approval.
+
+These are design references. No upstream parser or store implementation
+is incorporated.
