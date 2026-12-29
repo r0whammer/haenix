@@ -32,16 +32,18 @@ as far as needed to show it. Other settings and draft values stay available.
 ## Automated checks
 
 The Playwright driver uses the locked Chromium headless shell. Each layout
-pass covers 14 widths from 320 to 1280 CSS pixels in both color schemes,
+pass covers 15 widths from 320 to 1920 CSS pixels in both color schemes,
 including both sides of the rail and inspector transitions. It checks document,
 machine heading and control bounds, route text rectangles
-and navigation collapse. At 390 and 1280 it checks control names in Chromium's
+and navigation collapse. Visible labels and ARIA name and description
+references must each resolve to a unique target. At 320, 390, 1280 and
+1920 it checks control names in Chromium's
 accessibility tree. The hub also runs at 200% pinch zoom through Chromium's
 page scale control. Pinch zoom preserves the layout viewport.
 The keyboard checks switch from the system theme to light and dark, change
 the operating system preference, then return to the system theme.
 
-The driver tabs through setup, enters an invalid name and then a 63-character
+The driver checks Tab and Shift+Tab on the machine field, enters an invalid name and then a 63-character
 name, selects local HTTPS, checks the trust gate and saves. It opens the
 inspector, checks Tab and Escape, edits the time zone and opens a replacement
 diff. It stops before accepting the edit. Intercepted responses hold a read

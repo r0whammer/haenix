@@ -46,12 +46,22 @@ async function activate(target) {
 async function matrix(stage) {
   for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme });
-    for (const width of [320, 390, 680, 681, 900, 960, 1000, 1040, 1041, 1099, 1100, 1120, 1121, 1280]) {
+    for (const width of [320, 390, 680, 681, 900, 960, 1000, 1040, 1041, 1099, 1100, 1120, 1121, 1280, 1920]) {
       await page.setViewportSize({ width, height: 800 });
       const errors = await page.evaluate(() => {
         const errors = [];
         const visible = selector => [...document.querySelectorAll(selector)].filter(el => el.getClientRects().length);
         if (document.documentElement.scrollWidth > innerWidth) errors.push("document overflow");
+        for (const el of visible("[aria-labelledby], [aria-describedby], label[for]")) {
+          for (const attr of ["aria-labelledby", "aria-describedby", "for"]) {
+            const ids = el.getAttribute(attr);
+            if (!ids) continue;
+            for (const id of ids.trim().split(/\s+/)) {
+              if (document.querySelectorAll("#" + CSS.escape(id)).length !== 1)
+                errors.push("missing or ambiguous " + attr + " target " + id);
+            }
+          }
+        }
         for (const title of visible("#name")) {
           const box = title.getBoundingClientRect();
           const hero = title.closest(".hero").getBoundingClientRect();
@@ -83,7 +93,7 @@ async function matrix(stage) {
         return errors;
       });
       assert.deepEqual(errors, [], stage + " " + colorScheme + " " + width + ": " + errors.join(", "));
-      if (width === 390 || width === 1280) {
+      if ([320, 390, 1280, 1920].includes(width)) {
         const { nodes } = await ax.send("Accessibility.getFullAXTree");
         for (const node of nodes) {
           if (!node.ignored && ["button", "textbox", "combobox", "checkbox", "tab"].includes(node.role.value))
@@ -129,6 +139,10 @@ try {
   await activate(loc("#start-setup"));
   await activate(button("New project"));
   await tabTo(loc("#setup-machine"));
+  await press("Tab");
+  assert.ok(!await focused(loc("#setup-machine")));
+  await press("Shift+Tab");
+  assert.ok(await focused(loc("#setup-machine")), "reverse navigation must return to the machine field");
   await page.keyboard.type("Bad name");
   await activate(button("Choose services"));
   assert.ok(await focused(loc("#setup-machine:invalid")));
