@@ -12,9 +12,9 @@ prepare_batch() {
     mkdir "$tmp/$1"
     cat > "$tmp/$1/batch.json" <<EOF
 {"repository":"r0whammer/haenix","expires":$(($(date +%s)+600)),
- "remaining_seconds":20,"open_prs":0,"grants":[
- {"issue":48,"maintainer":"r0whammer","ready":true,"low_risk":true,"blockers":0,"scope":"isolation-probe","seconds":10},
- {"issue":49,"maintainer":"r0whammer","ready":true,"low_risk":true,"blockers":0,"scope":"isolation-probe","seconds":10}]}
+ "remaining_seconds":20,"remaining_cents":0,"open_prs":0,"grants":[
+ {"issue":48,"maintainer":"r0whammer","ready":true,"low_risk":true,"blockers":0,"scope":"isolation-probe","seconds":10,"max_cost_cents":0},
+ {"issue":49,"maintainer":"r0whammer","ready":true,"low_risk":true,"blockers":0,"scope":"isolation-probe","seconds":10,"max_cost_cents":0}]}
 EOF
 }
 refuse() {
@@ -23,6 +23,10 @@ refuse() {
         exit 1
     fi
 }
+prepare_batch unknown
+sed -i 's/"remaining_cents":0,//' "$tmp/unknown/batch.json"
+refuse unknown 48
+[[ ! -e $tmp/unknown/claim-48 ]]
 prepare_batch race
 refuse race 50
 [[ ! -e $tmp/race/claim-50 ]]
@@ -35,10 +39,15 @@ if wait "$first"; then winners=$((winners+1)); fi
 if wait "$second"; then winners=$((winners+1)); fi
 [[ $winners == 1 && -f $tmp/race/claim-48/done ]]
 refuse race 48
+mv "$tmp/race/pinned" "$tmp/race/held-pin"
+refuse race 49
+[[ ! -e $tmp/race/pinned && ! -e $tmp/race/claim-49 ]]
+mv "$tmp/race/held-pin" "$tmp/race/pinned"
 echo >> "$tmp/race/batch.json"
 refuse race 49
 
 prepare_batch stale
+(cd "$tmp/stale" && sha256sum batch.json > pinned)
 mkdir "$tmp/stale/claim-48"
 refuse stale 49
 [[ ! -e $tmp/stale/claim-49 ]]
@@ -63,6 +72,18 @@ if wait "$pid"; then exit 1; fi
 refuse stop 49
 echo "Pilot isolation, competing claims, restart, timeout and cancellation passed."
 
+# Reproduce a delayed sync without changing the system clock.
+prepare_batch delayed
+mkdir "$tmp/delayed-bin"
+cat > "$tmp/delayed-bin/sync" <<'EOF'
+#!/bin/bash
+sleep 3
+EOF
+chmod 700 "$tmp/delayed-bin/sync"
+sed -i "s/\"expires\":[0-9]*/\"expires\":$(($(date +%s)+13))/" "$tmp/delayed/batch.json"
+PATH="$tmp/delayed-bin:$PATH" refuse delayed 48
+[[ -f $tmp/delayed/claim-48/supervisor && ! -e $tmp/delayed/claim-48/result ]]
+
 # Exercise the default adapter offline. Only the API process is substituted.
 prepare_batch github
 sed -i 's/{"repository"/{"main_sha":"0123456789012345678901234567890123456789","repository"/;s/"issue":48/"issue":48,"ready_event":"event-48","updated_at":"revision-1"/' "$tmp/github/batch.json"
@@ -71,6 +92,10 @@ cat > "$tmp/gh" <<'EOF'
 #!/usr/bin/env bash
 set -eu
 [[ "$*" == "api --hostname github.com graphql -F number=48 -F query=@"*"/pilot.graphql --jq .data.repository" ]]
+if [[ -f pause ]]; then
+    touch queried
+    while [[ -f pause ]]; do sleep 0.05; done
+fi
 cat "$(dirname "$0")/response"
 exit "${API_STATUS:-0}"
 EOF
@@ -84,6 +109,21 @@ EOF
 export PATH="$tmp:$PATH"
 if API_STATUS=1 bash scripts/pilot.sh "$tmp/gate" "$tmp/github" 48; then exit 1; fi
 [[ ! -e $tmp/github/claim-48 && ! -e $tmp/github/pinned ]]
+cp -r "$tmp/github" "$tmp/interrupted"
+(cd "$tmp/interrupted" && sha256sum batch.json > pinned && mkdir claim-49 && touch pause)
+exec 7<"$tmp/interrupted/claim-49"
+flock -xn 7
+bash scripts/pilot.sh "$tmp/gate" "$tmp/interrupted" 48 7<&- &
+request=$!
+for _ in {1..100}; do
+    [[ -e $tmp/interrupted/queried ]] && break
+    sleep 0.05
+done
+[[ -e $tmp/interrupted/queried ]]
+exec 7<&-
+rm "$tmp/interrupted/pause"
+if wait "$request"; then exit 1; fi
+[[ ! -e $tmp/interrupted/claim-48 ]]
 bash scripts/pilot.sh "$tmp/gate" "$tmp/github" 48
 [[ -f $tmp/github/claim-48/done ]]
 echo "GitHub admission and failure handling passed."
