@@ -46,15 +46,34 @@ action upgrades against upstream tags and full commit IDs. See GitHub's
 
 ## Review decisions
 
-Human acceptance remains the default. Automatic merging is **off**. Classify
-the actual diff and affected capabilities using the highest applicable risk.
+### Solo maintainer acceptance
 
-| Risk | Examples | Future minimum decision |
+For a routine PR, check the current diff, confirm required checks pass and
+resolve review conversations. If you accept the result, **merge it yourself
+on GitHub**. The manual merge records your decision. No second reviewer,
+approval comment, label or separate sign-off is needed. AI feedback is
+advisory. You can merge an eligible change without waiting for it.
+
+Classify the whole change against its target branch, including new files.
+Use the highest risk present. Recheck when the base or head changes. A
+routine PR into a stack does not clear the parent changes for main.
+
+| Risk | Examples | Decision |
 | --- | --- | --- |
-| Low | Explanatory text, additive isolated tests | Passing gates and fresh independent review |
-| Moderate | Ordinary UI or CLI changes | Explicit eligibility, independent review and behavioral E2E evidence |
+| Low | Explanatory text, additive isolated tests | Solo maintainer acceptance |
+| Moderate | Ordinary UI or CLI behavior within existing permissions | Solo maintainer acceptance after checking relevant behavior |
 | Elevated | Core contracts, dependencies, evaluator | Multiple reviews and human approval |
-| Critical | Authorization, secrets, destructive actions, CI or review policy | Human security review and explicit approval |
+| Critical | Authorization, secrets, destructive actions, CI or review policy | Independent human security review and explicit approval |
+
+For example, a button style change qualifies. A button that grants new
+write access requires security review. Split mixed PRs to land routine
+changes sooner. If scope is unclear or a security finding remains open,
+hold the merge for review. This policy itself requires critical review.
+
+These are maintainer decisions. GitHub checks enforce only the configured
+branch rules. Automatic merging stays **off**. Agents cannot infer consent
+from a label, a comment or access to the maintainer account. Acceptance
+covers integration only and never authorizes worker launches or deployment.
 
 Changes to assertions, fixtures or test selection that weaken a gate inherit
 the risk of the protected behavior. Reviewers inspect the exact candidate and
