@@ -13,13 +13,17 @@ Use [engineering checks](docs/engineering/README.md) and the [T3 Code guide](doc
 The implementing agent automatically runs the [review loop](docs/engineering/README.md#issue-review-loop)
 in the issue session. Do not wait for a webhook or create new T3 threads.
 
-1. Commit the candidate. Spawn two independent native read-only subagents
+1. Run local checks and commit locally. Spawn two independent native read-only subagents
    with fresh context for the same base and head. One reviews correctness
    and acceptance, the other tests, security and authorization.
 2. Wait for both. Fix findings yourself, add regression coverage and rerun
    checks. Send each revised candidate to two fresh reviewers with the
    outstanding findings to verify. Repeat until both pass the same revision.
-3. Require green applicable CI before PR handoff. Report the exact commits,
+3. Only after both pass, push the reviewed commit and open a draft PR or
+   update the existing PR within the issue's authorization. Wait for CI
+   on that exact revision. For a CI failure, fix it locally and return to
+   step 1. Both reviewers must pass the fix before every new push.
+4. Repeat until all applicable CI passes. Report the exact commits,
    evidence, risks and skipped checks. If the review loop is blocked, record
    why and withhold handoff. Never substitute self-review.
 

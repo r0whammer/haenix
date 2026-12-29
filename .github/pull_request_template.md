@@ -7,7 +7,8 @@ What changed for the user? Give a short way to try it with synthetic data.
 
 ## Risk and review
 
-The implementing agent runs both reviews and fixes findings before handoff.
+The implementing agent gets both reviews before opening the PR and before
+each push. After a CI failure, review the local fix again before pushing.
 For routine changes, the maintainer can optionally test and merge after both
 reviews and CI pass.
 See `docs/engineering/README.md` for higher-risk decisions.

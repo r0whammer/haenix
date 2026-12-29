@@ -56,8 +56,9 @@ acceptance. No approval comment or label is needed.
 
 ### Issue review loop
 
-1. The implementing agent records the issue, target base SHA and committed
-   head SHA. Start two fresh native subagents without inherited conversation
+1. The implementing agent runs local checks, commits locally and records
+   the issue, target base SHA and candidate head SHA. Before any push or PR
+   creation, start two fresh native subagents without inherited conversation
    or separate T3 threads. Give each the acceptance criteria, full diff
    including new files, relevant source, tests and available check evidence.
    Both review independently, read-only, without publishing or delegating.
@@ -76,12 +77,22 @@ acceptance. No approval comment or label is needed.
    ownership conflicts, unresolved disagreement or two unsuccessful repairs
    of the same failure across sessions. Record attempts and what is needed
    to resume. Never hand off a blocked change as ready.
-5. For a PR require successful quality, core, parity and all other applicable
-   CI jobs, including browser where configured. Missing, pending, skipped
-   or cancelled checks cannot pass. Repair failures through the same loop.
-   Record both outcomes, fixes, exact revisions, checks and risks in the
-   issue handoff. Recheck both SHAs before any authorized PR update.
-   Mark a passing draft ready only if mergeable,
+5. Only after two passes, verify the target base, local head, remote branch
+   ownership and expected remote tip. Restart on drift. Within the task's
+   authorization, push only the reviewed commit to the issue branch and
+   open a draft PR, or fast-forward the existing PR branch. Link the PR.
+   Never force-push. For local-only tasks record that hosted CI is unverified.
+6. Verify the live PR base and head. Watch the PR for checks in the same
+   issue session and resume on completion. Require successful quality, core,
+   parity and all other applicable jobs, including browser where configured.
+   Missing, stale, pending, skipped or cancelled checks cannot pass.
+7. Diagnose failed checks. Rerun only confirmed transient failures. For a
+   code failure, fix the cause locally, add regression coverage and return
+   to step 1. Both reviewers must pass the new commit before pushing it.
+   Watch the new run and repeat until green or blocked under step 4.
+8. Recheck the live pair and CI before handoff. Restart on drift. Record both
+   outcomes, fixes, exact revisions, checks and risks. Mark a passing draft
+   ready only when authorized, mergeable,
    without unresolved discussions or change requests, and with auto-merge
    disabled. Already-open PRs may still be under review. Check the latest
    results before merging. GitHub branch rules are separate from this checklist.
@@ -89,8 +100,9 @@ acceptance. No approval comment or label is needed.
 For a handoff check, give the issue agent a synthetic help-text change
 with one missing acceptance case. Verify that a FIX keeps the writer
 working, the writer corrects the omission and both reviewers recheck the
-new commit. A prior PASS must expire on either SHA change. Confirm a
-failed check withholds handoff. No outcome should merge the PR.
+new commit before the first push. Simulate a CI failure and verify a local
+repair, two new passes before the next push and a wait for fresh green CI.
+A prior PASS must expire on either SHA change. No outcome should merge the PR.
 
 Classify the whole change against its target branch, including new files.
 Use the highest risk present. Recheck when the base or head changes. A
