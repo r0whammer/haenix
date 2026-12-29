@@ -30,6 +30,7 @@
       };
     in {
       packages.${system} = {
+        lix = pkgs.lix;
         desktop = pkgs.stdenvNoCC.mkDerivation {
           name = "haenix-window";
           dontUnpack = true;

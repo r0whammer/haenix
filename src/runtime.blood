@@ -1,0 +1,65 @@
+namespace haenix.nix
+
+@derive(std.Json)
+pub struct Capabilities {
+    backend: str,
+    version: str,
+    offline_json_eval: bool,
+    flake_builtin: bool,
+}
+
+@derive(std.Json)
+priv struct Features { answer: u32, flakes: bool }
+
+priv fn version_line(expected: str, banner: str) -> Option<str> {
+    let prefix = match expected {
+        "nix" => "nix (Nix) ",
+        "lix" => "nix (Lix, like Nix) ",
+        _ => return .None,
+    }
+    if !banner.starts_with(prefix) { return .None }
+    let end = prefix.len()
+    while end < banner.len() && banner.byte(end) != '\n' {
+        let c = banner.byte(end)
+        if end - prefix.len() >= 64 || !((c >= '0' && c <= '9') ||
+            (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            c == '.' || c == '-' || c == '+') { return .None }
+        end += 1
+    }
+    if end == prefix.len() { return .None }
+    .Some(banner[prefix.len()..end].clone())
+}
+
+// Both implementations ship a command named nix. The trusted launcher
+// selects PATH, the caller selects an expected identity, never a program.
+pub fn probe_runtime(expected: str) -> Option<Capabilities> needs { std.sys.Process } {
+    if expected != "nix" && expected != "lix" { return .None }
+    let cmd = std.sys.command("nix")
+    std.sys.in_dir(mut cmd, "/")
+    std.sys.arg(mut cmd, "--version")
+    cmd.timeout_ns = 5000000000
+    let out = std.sys.run_bytes(cmd, 8192) ?? return .None
+    if out.timed_out || out.truncated { return .None }
+    let .Code { code } = out.status else { return .None }
+    if code != 0 { return .None }
+    let banner = std.text.from_utf8_slice(out.stdout.view_of()) ?? return .None
+    let .Some(version) = version_line(expected, banner) else { return .None }
+    let caps = Capabilities { backend: expected.clone(), version, offline_json_eval: false, flake_builtin: false }
+    let limits = Limits { timeout_ns: 5000000000, stream_bytes: 8192 }
+    if eval_json<Features>("/", ["--expr", "{ answer = 6 * 7; flakes = builtins ? getFlake; }"], limits) is .Ok(features) {
+        if features.answer == 42 {
+            caps.offline_json_eval = true
+            caps.flake_builtin = features.flakes
+        }
+    }
+    .Some(caps)
+}
+
+test "runtime selection rejects substitution and discards configuration details" {
+    assert version_line("nix", "nix (Nix) 2.35.6+1\n") == .Some("2.35.6+1")
+    assert version_line("lix", "nix (Lix, like Nix) 2.95.4\nprivate") == .Some("2.95.4")
+    assert version_line("nix", "nix (Lix, like Nix) 2.95.4") is .None
+    assert version_line("lix", "nix (Nix) 2.35.6") is .None
+    assert version_line("nix", "nix (Nix) 2.35.6 /private") is .None
+    assert version_line("other", "") is .None
+}

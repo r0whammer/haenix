@@ -18,6 +18,9 @@ if (( status != 0 )); then exit "$status"; fi
 blood build -o "$out/haenix"
 bash tests/mcp.sh "$out/haenix"
 bash tests/sources.sh "$out/haenix"
+"$out/haenix" runtime nix | jq -e '.backend == "nix" and .offline_json_eval' >/dev/null
+if "$out/haenix" runtime lix >"$out/probe-result" 2>/dev/null; then exit 1; fi
+test ! -s "$out/probe-result"
 
 cli() {
   "$out/haenix" "$@" >"$out/stdout" 2>"$out/stderr"
