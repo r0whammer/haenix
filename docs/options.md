@@ -70,6 +70,12 @@ The first launch generates and caches this public metadata under
 
 For a separate trusted project, pass `--allow-plan --allow-write --allow-options`
 to a [graphical launcher](graphical.md) to permit reviewed option writes.
+A guided save also needs this grant if it would regenerate an out-of-sync
+module containing custom definitions. Once the files are in sync, guided
+edits can preserve those definitions with ordinary write access. Saving
+options leaves hidden settings unloaded until you reopen them, when
+trusted evaluation may run.
+
 Arbitrary Nix can grant administrator privileges. Treat this grant as full
 trust to author configuration. Keep credentials out of expressions, examples,
 comments and paths. Use runtime credential files. The input limits are

@@ -9,7 +9,7 @@ const [, , driver, executablePath, tmp] = process.argv;
 const root = tmp + "/atlas";
 const { chromium } = await import(driver);
 const browser = await chromium.launch({ executablePath });
-const child = spawn("bash", [tmp + "/bundle/run", root, "0", "--allow-plan", "--allow-write", "--allow-options"]);
+const child = spawn("bash", [tmp + "/bundle/run", root, "0", "--allow-plan", "--allow-write", "--allow-options", "--trust-evaluation"]);
 const stopped = once(child, "exit");
 let log = "";
 for (const stream of [child.stdout, child.stderr]) stream.on("data", chunk => log += chunk);
@@ -44,6 +44,15 @@ try {
   const local = () => readFileSync(root + "/machines/atlas/local.nix", "utf8");
   const before = local();
   await connect();
+  let previews = 0;
+  page.on("request", request => { if (request.url() === origin + "api/preview") previews++; });
+  const openSystem = async () => {
+    await page.locator(".rail [data-edit=system]").click();
+    await page.locator("#editor .edit-row").first().waitFor({ timeout: 180000 });
+  };
+  await openSystem();
+  assert.equal(previews, 1);
+  await page.locator("#all-options").click();
   await select("console.font");
   await panel.locator(".opt-field .opt-field select").selectOption("1");
   await label("Value · Nix").fill("./font.psf");
@@ -110,6 +119,9 @@ try {
   assert.equal(project().version, 2);
   await button("Accept and save").click();
   await panel.getByText(/Saved\. Check the project/).waitFor();
+  assert.equal(previews, 1, "Saving options must not request a hidden trusted preview");
+  await openSystem();
+  assert.equal(previews, 2, "Reopening settings loads the new snapshot");
   assert.equal(project().version, 3);
   const definitions = project().machines[0].options;
   assert.equal(definitions.length, 7);

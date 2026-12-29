@@ -409,7 +409,16 @@
     }
   });
   window.addEventListener("haenix-saved", ({ detail }) => {
-    panels.get(detail.machine)?.saved(detail.digest);
+    const panel = panels.get(detail.machine);
+    if (!panel) return;
+    // A fresh preview can evaluate the project. Recreate a hidden, clean
+    // editor on the next explicit visit instead of evaluating on save.
+    if (!panel.pending() && (root.hidden || selected !== detail.machine)) {
+      panel.close();
+      panels.delete(detail.machine);
+      return;
+    }
+    panel.saved(detail.digest);
   });
   window.addEventListener("haenix-disconnect", () => {
     selected = undefined;
