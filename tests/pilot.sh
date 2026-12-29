@@ -72,6 +72,32 @@ if wait "$pid"; then exit 1; fi
 refuse stop 49
 echo "Pilot isolation, competing claims, restart, timeout and cancellation passed."
 
+# Freeze one watchdog tick, then crash only this synthetic supervisor. Its
+# sleeper must not keep the claim looking live while a new request arrives.
+prepare_batch crash
+mkdir "$tmp/crash-bin"
+cat > "$tmp/crash-bin/sleep" <<'EOF'
+#!/bin/bash
+if [[ $1 == 0.1 ]]; then
+    touch watchdog
+    exec /bin/sleep 3
+fi
+exec /bin/sleep "$@"
+EOF
+chmod 700 "$tmp/crash-bin/sleep"
+PATH="$tmp/crash-bin:$PATH" bash scripts/pilot.sh "$tmp/gate" "$tmp/crash" 48 --rehearse &
+supervisor=$!
+for _ in {1..100}; do
+    [[ -f $tmp/crash/watchdog && -s $tmp/crash/claim-48/result ]] && break
+    sleep 0.05
+done
+[[ -f $tmp/crash/watchdog && -s $tmp/crash/claim-48/result ]]
+kill -KILL "$supervisor"
+wait "$supervisor" 2>/dev/null || [[ $? == 137 ]]
+flock -n "$tmp/crash/claim-48" true
+refuse crash 49
+[[ ! -e $tmp/crash/claim-49 ]]
+
 # Reproduce a delayed sync without changing the system clock.
 prepare_batch delayed
 mkdir "$tmp/delayed-bin"

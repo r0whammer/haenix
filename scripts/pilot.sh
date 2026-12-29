@@ -89,12 +89,12 @@ env -i PATH=/usr/bin:/bin /usr/bin/timeout -s KILL "$seconds" \
         echo isolated
         read -r signal
         test "$signal" = finish
-    ' 8<&- 9<&- < <(sleep 2; echo finish 2>/dev/null || true) > "$claim/result" &
+    ' 8<&- 9<&- < <(exec 8<&- 9<&-; sleep 2; echo finish 2>/dev/null || true) > "$claim/result" &
 worker=$!
 trap 'kill -TERM "$worker" 2>/dev/null || true; wait "$worker" || true' EXIT
 while kill -0 "$worker" 2>/dev/null; do
     [[ ! -e STOP && ! -L STOP && $EPOCHSECONDS -lt $expires ]] || exit 1
-    sleep 0.1
+    sleep 0.1 8<&- 9<&-
 done
 trap - EXIT
 wait "$worker"
