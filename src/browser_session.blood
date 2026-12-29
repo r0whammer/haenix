@@ -15,6 +15,13 @@ priv struct Browser {
 // snapshot as current(), even when the pending definitions belong to a
 // different machine or were supplied by an external edit to haenix.json.
 priv fn pending_options(input: str, plan: haenix.project.Plan) -> bool {
+    // The ownership manifest stores hashes, not the previous definitions.
+    // An external edit can remove the last option or even restore a v2 input.
+    // Any pre-existing generated replacement must therefore be treated as
+    // potentially removing custom Nix. Fresh modules have no prior contents.
+    for change in plan.changes {
+        if change.prior_hash != "" && change.path.ends_with("/generated.nix") { return true }
+    }
     if plan.changes.len() == 0 { return false }
     let .Ok(project) = haenix.managed.decode(input) else { return true }
     for machine in project.machines {

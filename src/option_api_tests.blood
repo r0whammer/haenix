@@ -148,5 +148,21 @@ test "guided saves cannot publish pending Nix without option scope" {
         assert files(mut state, std.json.encode(request)) == "{\"code\":\"ok\"}"
         let .Some(view) = haenix.options.list(state.input, "atlas") else { assert false; return }
         assert view.options == [entry]
+
+        // The last entry can disappear from the input while the generated
+        // module still enforces it. Also test restoring the pre-v3 input.
+        let .Ok(cleared) = haenix.options.propose(state.input, "atlas", []) else { assert false; return }
+        for removed in [cleared, original] {
+            std.sys.write_text("$root/haenix.json", removed)?
+            refresh(mut state)?
+            request.action = "review"
+            request.request = std.text.replace(request.request, "UTC", "Europe/Berlin")
+            let removal = std.json.decode<Files>(files(mut state, std.json.encode(request)))?
+            assert removal.code == "ok" && !removal.writable
+            request.approval = removal.approval.clone()
+            request.action = "save"
+            assert files(mut state, std.json.encode(request)).contains("denied")
+            assert std.sys.Fs.read_text(generated)?.contains("config.services.openssh.enable")
+        }
     }
 }
