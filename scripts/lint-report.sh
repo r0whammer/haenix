@@ -22,5 +22,5 @@ report nixfmt --check "${nix[@]}"
 awk '/: not formatted$/ {n++} END {print "Nix files needing formatting:",n+0}' "$tmp/error" "$tmp/report"
 report biome lint --reporter=json --max-diagnostics=none "${js[@]}"
 jq -er '.summary | "Biome errors: \(.errors), warnings: \(.warnings), info: \(.infos)"' "$tmp/report"
-report zizmor --offline --format json .github/workflows
+zizmor --offline --no-exit-codes --format json .github/workflows > "$tmp/report"
 jq -er '"Offline workflow findings: \(length)"' "$tmp/report"

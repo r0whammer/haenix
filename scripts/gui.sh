@@ -50,6 +50,9 @@ if $system_browser; then mode=windows; fi
 sed -i "s/<body>/<body data-launch=\"$mode\">/; s/<section id=\"login\"/<section hidden id=\"login\"/" "$tmp/assets/index.html"
 # Restore the preference before first paint, outside the project and browser profile.
 themeDir=${XDG_CONFIG_HOME:-$HOME/.config}/haenix
+if [[ ${HAENIX_DISPOSABLE_PREVIEW:-} == 1 ]]; then
+  themeDir=${XDG_STATE_HOME:?Missing disposable preview state}/config/haenix
+fi
 themeFile=
 if mkdir -p -- "$themeDir"; then
   themeFile=$themeDir/theme

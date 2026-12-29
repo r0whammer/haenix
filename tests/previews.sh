@@ -13,14 +13,17 @@ cleanup() {
     for dir in "${dirs[@]}"; do
         [[ ! -d $dir/config/haenix ]] || touch "$dir/config/haenix/theme.release"
     done
-    for pid in "${pids[@]}"; do wait "$pid" || true; done
+    for pid in "${pids[@]}"; do
+        kill -TERM "$pid" 2>/dev/null || true
+        wait "$pid" || true
+    done
     rm -rf -- "$tmp"
 }
 trap cleanup EXIT
 start=$SECONDS
 for i in 0 1; do
     # review.sh creates a fresh build tree for each session.
-    bash scripts/preview.sh >"$tmp/$i.log" 2>&1 &
+    timeout --kill-after=5s 300s bash scripts/preview.sh >"$tmp/$i.log" 2>&1 &
     pids+=("$!")
 done
 for i in 0 1; do
