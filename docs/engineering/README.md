@@ -48,32 +48,49 @@ action upgrades against upstream tags and full commit IDs. See GitHub's
 
 ### Solo maintainer acceptance
 
-Open a draft and push changes as usual. The maintainer's T3 webhook
-includes drafts on same-repository PRs authored by r0whammer. No manual
-ready step is needed. For a routine PR that passes the checks below, try
-the preview if you want, then **merge it yourself on GitHub** when you
-choose. The merge records acceptance. No approval comment or label is needed.
+The agent implementing an issue runs the review loop in its own session.
+Opening or updating a draft alone does not start a review. For a routine
+PR that passes the checks below, try the preview if you want, then
+**merge it yourself on GitHub** when you choose. The merge records
+acceptance. No approval comment or label is needed.
 
-### Automated preparation
+### Issue review loop
 
-1. Two fresh, independent read-only agents inspect the same base and head.
-   One checks correctness and regressions. The other checks safeguards
-   and test coverage. Both must pass. Prior single reviews do not count.
-2. Require successful quality, core, parity and all other applicable CI
-   jobs, including browser where configured. Pending or missing evidence
-   cannot pass. Fix actionable findings and failed checks on the PR branch.
-   Restart both reviews and CI after each change. Stop and report blockers
-   after two unsuccessful repair attempts, or sooner for unsafe changes.
-3. Verify the current revisions and look for a matching Haenix AI review
-   v2 with `Result: PASS`. Mark a passing draft ready only if mergeable,
+1. The implementing agent records the issue, target base SHA and committed
+   head SHA. Start two fresh native subagents without inherited conversation
+   or separate T3 threads. Give each the acceptance criteria, full diff
+   including new files, relevant source, tests and available check evidence.
+   Both review independently, read-only, without publishing or delegating.
+2. One reviewer checks correctness, regressions and acceptance. The other
+   checks test coverage, security and authorization, including isolation,
+   budget, ownership and recovery where applicable. Wait for both reports.
+   Require PASS with evidence and limits, FIX with actionable locations or
+   BLOCKED with the missing evidence.
+3. The implementing agent keeps working after feedback. Verify findings
+   against source, fix them in scope, add regression coverage, rerun checks
+   and commit. Repeat from step 1 after any base or head change. Give both
+   reviewers the open findings as regression cases. Track each through
+   verification. Never discard dissent by requesting another opinion on
+   unchanged code. Continue until both pass the same current pair.
+4. Resolve missing evidence where possible. Stop as blocked for unsafe work,
+   ownership conflicts, unresolved disagreement or two unsuccessful repairs
+   of the same failure across sessions. Record attempts and what is needed
+   to resume. Never hand off a blocked change as ready.
+5. For a PR require successful quality, core, parity and all other applicable
+   CI jobs, including browser where configured. Missing, pending, skipped
+   or cancelled checks cannot pass. Repair failures through the same loop.
+   Record both outcomes, fixes, exact revisions, checks and risks in the
+   issue handoff. Recheck both SHAs before any authorized PR update.
+   Mark a passing draft ready only if mergeable,
    without unresolved discussions or change requests, and with auto-merge
    disabled. Already-open PRs may still be under review. Check the latest
-   results before merging. T3 automation is external to GitHub branch rules.
+   results before merging. GitHub branch rules are separate from this checklist.
 
-For a handoff check, open a draft changing only help text. Confirm two
-review outcomes and green CI precede promotion. Push a follow-up edit and
-confirm the previous pass no longer counts. A failed check must withhold
-handoff until repaired. Neither outcome should merge the PR.
+For a handoff check, give the issue agent a synthetic help-text change
+with one missing acceptance case. Verify that a FIX keeps the writer
+working, the writer corrects the omission and both reviewers recheck the
+new commit. A prior PASS must expire on either SHA change. Confirm a
+failed check withholds handoff. No outcome should merge the PR.
 
 Classify the whole change against its target branch, including new files.
 Use the highest risk present. Recheck when the base or head changes. A

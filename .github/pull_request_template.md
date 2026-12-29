@@ -7,12 +7,14 @@ What changed for the user? Give a short way to try it with synthetic data.
 
 ## Risk and review
 
-Drafts enter review automatically. For routine changes, wait for both AI
-reviews and CI to pass. The maintainer can then test optionally and merge.
+The implementing agent runs both reviews and fixes findings before handoff.
+For routine changes, the maintainer can optionally test and merge after both
+reviews and CI pass.
 See `docs/engineering/README.md` for higher-risk decisions.
 
 - Risk level and affected interfaces, permissions, dependencies or data
-- Independent findings, fixes and outstanding decisions
+- Base and head SHAs reviewed, correctness and acceptance verdict
+- Test coverage and security verdict, fixes, rechecks and outstanding decisions
 - Recovery or revert plan for stateful changes
 
 ## Evidence
