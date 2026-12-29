@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [quality, core, parity]
+        suite: [quality, core, parity, browser]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,8 +32,12 @@ jobs:
           enable_kvm: false
           set_as_trusted_user: false
       - if: matrix.suite == 'quality'
-        run: nix develop --no-update-lock-file .#quality -c bash scripts/quality.sh
+        run: |
+          nix develop --no-update-lock-file .#quality -c bash scripts/quality.sh
+          nix develop --no-update-lock-file .#quality -c bash tests/quality.sh
       - if: matrix.suite == 'core'
         run: nix develop --no-update-lock-file -c bash tests/check.sh
       - if: matrix.suite == 'parity'
         run: nix develop --no-update-lock-file -c bash tests/parity/check.sh
+      - if: matrix.suite == 'browser'
+        run: nix develop --no-update-lock-file -c bash tests/workflow/ci.sh

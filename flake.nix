@@ -51,7 +51,9 @@
       catalog = import ./nix/options.nix { inherit pkgs nixpkgs home-manager; };
       devShells.${system} = {
         quality = pkgs.mkShellNoCC {
-          packages = [ pkgs.actionlint pkgs.shellcheck pkgs.gitleaks ];
+          packages = with pkgs; [
+            actionlint shellcheck gitleaks statix deadnix nixfmt biome zizmor jq
+          ];
         };
         default = pkgs.mkShellNoCC {
           packages = [ blood pkgs.clang pkgs.lld pkgs.nodejs pkgs.nix ];
