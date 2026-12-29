@@ -47,6 +47,11 @@ and [first performance measurements](engineering/README.md#first-performance-mea
 | [E6 · Performance](https://github.com/r0whammer/haenix/milestone/14) | Repeat the [CLI and build baseline](https://github.com/r0whammer/haenix/issues/55) across a laptop, homelab and synthetic fleets. Gate reproducible regressions. |
 | E7 · Delivery | Verify signed artifacts, SBOM and provenance, isolated release credentials, staged distribution and recovery drills. |
 
+The proposed [Android review pilot](engineering/android-review.md) extends
+E3 under [#76](https://github.com/r0whammer/haenix/issues/76). On both a
+phone and a tablet, prompt the T3 host, test the real desktop remotely and
+install the same PR's UI locally. Record the three outcomes separately.
+
 ## Expanded delivery plan
 
 Keep the numbered milestones above as the original tracking baseline. The
