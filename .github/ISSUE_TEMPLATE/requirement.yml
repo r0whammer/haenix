@@ -1,0 +1,30 @@
+name: Requirement or engineering task
+description: Define one outcome that can be accepted independently.
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: Who benefits, what should change and why? Keep private data out of this public issue.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Include a synthetic starting state, an observable result and a failure case where relevant.
+      placeholder: |
+        - [ ] Given ... when ... then ...
+        - [ ] Refuse ... without changing ...
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and dependencies
+      description: Identify affected interfaces, exclusions, related issues, blockers and the proposed M or E milestone.
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Verification and risk
+      description: Specify tests, a short acceptance path and any changes to permissions or persistent state.

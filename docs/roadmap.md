@@ -14,6 +14,13 @@
 | [M5 · visual editing](wireframes/README.md) | Blood/Wasm controls, local HTTP adapter and Blood TUI | Edit a boolean, enum and nested option in a browser. Show source and Nix diagnostics. Preserve unsupported expressions. Verify keyboard use, authorization and identical CLI, MCP and UI plan digests. |
 | M6 · infrastructure | Provisioning, multi-host services and recovery | In an isolated lab add Forgejo, Vaultwarden, PostgreSQL, certificates, nightly backups and restore drills. Test interrupted rollouts and refused disk changes. Evaluate Immich, Nextcloud and Tailscale separately. |
 
+## Tracking requirements
+
+Use [GitHub issues](https://github.com/r0whammer/haenix/issues) for scope,
+ownership, dependencies and acceptance evidence. See the [tracking workflow](engineering/github.md)
+for triage, T3 handoff and milestone completion. Keep the exit checks here
+and use GitHub for live progress.
+
 ## Engineering track
 
 E0 and E1 run alongside M2. These are engineering goals independent of the

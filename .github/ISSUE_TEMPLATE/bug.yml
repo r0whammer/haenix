@@ -1,0 +1,27 @@
+name: Bug report
+description: Report a reproducible product or tooling failure using synthetic data.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: This is public. Omit secrets, session URLs, raw logs, private machine details and sensitive vulnerability reports.
+  - type: input
+    id: environment
+    attributes:
+      label: Version or commit, platform and interface
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Minimal reproduction
+      description: Use a synthetic project. Include the smallest sequence that triggers the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+      description: Describe the observable difference and whether any files or system state changed.
+    validations:
+      required: true

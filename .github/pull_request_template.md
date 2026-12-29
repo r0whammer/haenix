@@ -1,6 +1,9 @@
 ## Outcome
 
-What changed for the user? Link the task and give a short way to try it with synthetic data.
+Link the GitHub issue. Use `Refs #123` for partial work or `Closes #123`
+when merging into main completes all criteria. Replace the example number.
+
+What changed for the user? Give a short way to try it with synthetic data.
 
 ## Risk and review
 
