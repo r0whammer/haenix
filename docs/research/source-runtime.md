@@ -42,6 +42,25 @@ the end, reparse and compare untouched byte spans. Preserve unsupported
 input as read-only text. Test malformed input, nested interpolation,
 indented strings, CRLF and multi-byte text before enabling writes.
 
+## Probe a runtime
+
+Both implementations install a command called `nix`. Select one with a
+trusted PATH and require the matching identity. After building the CLI,
+run these commands in the locked development shell.
+
+```sh
+./haenix runtime nix
+lix=$(nix build --no-link --print-out-paths '.#lix^out')
+PATH="$lix/bin:$PATH" ./haenix runtime lix
+```
+
+The probe checks the first line of the [version banner](https://lix.systems/install/)
+and evaluates a fixed arithmetic expression with the existing offline JSON
+adapter. A mismatch is an error. An identified backend with a failed probe
+reports both flags false. The flake flag only indicates the presence of
+`builtins.getFlake`. It does not establish build support or authenticate a
+binary. The command neither persists a selection nor changes other commands.
+
 ## Separate evaluation and store access
 
 1. Run the same fixed parser corpus through Blood and the selected reference
