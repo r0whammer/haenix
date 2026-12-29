@@ -126,7 +126,8 @@
       body.append(node("p", "Existing local modules, flake, lock and unrelated files stay untouched. Effective draft values are unverified. Check local overrides before relying on a change. No evaluation, build, Git commit or activation."));
       body.append(node("h2", "Files and Nix diff"), ...files.values());
       notice.textContent = !files.size ? "No changes to save." : plan.writable
-        ? "Review each full replacement below. − marks old lines and + marks new lines." : "Read-only session.";
+        ? "Review each full replacement below. − marks old lines and + marks new lines."
+        : snapshot?.writable ? "Regenerating an out-of-sync module may change custom Nix and requires --allow-options." : "Read-only session.";
       actions.replaceChildren(cancel);
       if (files.size && plan.writable) {
         actions.append(button("Accept and save", () => run("save", plan.approval)));

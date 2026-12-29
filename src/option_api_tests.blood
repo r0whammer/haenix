@@ -103,3 +103,66 @@ test "option approval binds exact draft and rejects a stale revision after save 
         assert std.sys.Fs.read_text("$root/haenix.json")? == saved
     }
 }
+
+test "guided saves cannot publish pending Nix without option scope" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let original = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let initial = haenix.project.plan_initial(root, original, .Create)?
+        haenix.project.create_project(root, original, .Create, initial.approval)?
+        let generated = "$root/machines/atlas/generated.nix"
+        let before = std.sys.Fs.read_text(generated)?
+        let entry = haenix.options.Entry { user: "", path: "services.openssh.enable", value: "true" }
+        let .Ok(pending) = haenix.options.propose(original, "atlas", [entry.clone()]) else { assert false; return }
+        std.sys.write_text("$root/haenix.json", pending)?
+        let state = Browser { root: root.clone(), scope: Permissions { plan: true, writable: true, admin: true } }
+        refresh(mut state)?
+        let request = FileRequest { action: "review", approval: "",
+            request: "{\"machine\":\"atlas\",\"changes\":[{\"path\":\"time.timeZone\",\"value\":\"Europe/Berlin\"}]}" }
+        let plan = std.json.decode<Files>(files(mut state, std.json.encode(request)))?
+        assert plan.code == "ok" && !plan.writable
+        request.approval = plan.approval.clone()
+        for action in ["save", "resume"] {
+            request.action = action.clone()
+            assert files(mut state, std.json.encode(request)) == "{\"code\":\"denied\"}"
+        }
+        assert std.sys.Fs.read_text(generated)? == before
+        assert std.sys.Fs.read_text("$root/haenix.json")? == pending
+        state.scope.options = true
+        request.action = "review"
+        let allowed = std.json.decode<Files>(files(mut state, std.json.encode(request)))?
+        assert allowed.writable && allowed.approval == plan.approval
+        request.action = "save"
+        assert files(mut state, std.json.encode(request)) == "{\"code\":\"ok\"}"
+        assert std.sys.Fs.read_text(generated)?.contains("config.services.openssh.enable")
+        // Once in sync, guided edits preserve the existing options under ordinary write scope.
+        state.scope.options = false
+        request.action = "review"
+        request.request = std.text.replace(request.request, "Europe/Berlin", "UTC")
+        let synced = std.json.decode<Files>(files(mut state, std.json.encode(request)))?
+        assert synced.writable
+        request.action = "save"
+        request.approval = synced.approval.clone()
+        assert files(mut state, std.json.encode(request)) == "{\"code\":\"ok\"}"
+        let .Some(view) = haenix.options.list(state.input, "atlas") else { assert false; return }
+        assert view.options == [entry]
+
+        // The last entry can disappear from the input while the generated
+        // module still enforces it. Also test restoring the pre-v3 input.
+        let .Ok(cleared) = haenix.options.propose(state.input, "atlas", []) else { assert false; return }
+        for removed in [cleared, original] {
+            std.sys.write_text("$root/haenix.json", removed)?
+            refresh(mut state)?
+            request.action = "review"
+            request.request = std.text.replace(request.request, "UTC", "Europe/Berlin")
+            let removal = std.json.decode<Files>(files(mut state, std.json.encode(request)))?
+            assert removal.code == "ok" && !removal.writable
+            request.approval = removal.approval.clone()
+            request.action = "save"
+            assert files(mut state, std.json.encode(request)).contains("denied")
+            assert std.sys.Fs.read_text(generated)?.contains("config.services.openssh.enable")
+        }
+    }
+}

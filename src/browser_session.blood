@@ -8,7 +8,28 @@ priv struct Browser {
     switches: haenix.switching.Session = haenix.switching.Session {},
     recovery: haenix.recovery.Runtime = haenix.recovery.Runtime {},
     input: str = "", json: str = "", plan: str = "", baseline: str = "",
-    reviewed: str = "", pending: str = "",
+    reviewed: str = "", pending: str = "", pending_options: bool = false,
+}
+
+// A guided edit regenerates all machines. Bind the extra grant to the same
+// snapshot as current(), even when the pending definitions belong to a
+// different machine or were supplied by an external edit to haenix.json.
+priv fn pending_options(input: str, plan: haenix.project.Plan) -> bool {
+    // The ownership manifest stores hashes, not the previous definitions.
+    // An external edit can remove the last option or even restore a v2 input.
+    // Any pre-existing generated replacement must therefore be treated as
+    // potentially removing custom Nix. Fresh modules have no prior contents.
+    for change in plan.changes {
+        if change.prior_hash != "" && change.path.ends_with("/generated.nix") { return true }
+    }
+    if plan.changes.len() == 0 { return false }
+    let .Ok(project) = haenix.managed.decode(input) else { return true }
+    for machine in project.machines {
+        if machine.options.len() == 0 { continue }
+        let path = "machines/${machine.name}/generated.nix"
+        for change in plan.changes { if change.path == path { return true } }
+    }
+    false
 }
 
 priv fn refresh(mut state: Browser) needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
@@ -36,7 +57,9 @@ priv fn refresh(mut state: Browser) needs { std.sys.Fs } fails { Invalid, std.sy
         })
     } else {
         json = snapshot(root, result, scope)?
-        baseline = try { haenix.project.preview(root)?.approval } catch { _ => fail .Input }
+        let preview = try { haenix.project.preview(root)? } catch { _ => fail .Input }
+        state.pending_options = pending_options(input, preview)
+        baseline = preview.approval
     }
     let workspace = try { std.json.decode<Workspace>(json)? } catch { _ => fail .Input }
     // Setup can introduce targets. Subsequent typed edits preserve the inventory
@@ -75,7 +98,8 @@ priv fn files(mut state: Browser, raw: str) -> str needs { std.sys.Fs } {
     let .Some(draft) = haenix.editor.prepare(state.input, req.request, state.scope.admin) else {
         return "{\"code\":\"invalid\"}"
     }
-    file_action(mut state, req, draft.proposed, haenix.editor.effects(req.request, draft), state.scope.writable)
+    let writable = state.scope.writable && (!state.pending_options || state.scope.options)
+    file_action(mut state, req, draft.proposed, haenix.editor.effects(req.request, draft), writable)
 }
 
 priv fn file_action(mut state: Browser, req: FileRequest, proposed: str, effects: Vec<haenix.editor.Effect>, writable: bool) -> str needs { std.sys.Fs } {

@@ -384,6 +384,7 @@
         updateInspector?.({}, true);
         transition(4);
       },
+      canRelease(plan) { return !changes.size || (digest && digest === plan); },
       pending() { return changes.size; }
     };
   }
@@ -409,7 +410,21 @@
     }
   });
   window.addEventListener("haenix-saved", ({ detail }) => {
-    panels.get(detail.machine)?.saved(detail.digest);
+    const panel = panels.get(detail.machine);
+    if (!panel) return;
+    // Never trigger a trusted preview just because a save succeeded. Keep
+    // unrelated drafts intact and load the saved settings on explicit open.
+    const visible = !root.hidden && selected === detail.machine;
+    if (panel.canRelease(detail.digest) && (!visible || snapshot?.trusted)) {
+      panel.close();
+      panels.delete(detail.machine);
+      if (visible) {
+        showOverview();
+        focusOverview();
+      }
+      return;
+    }
+    panel.saved(detail.digest);
   });
   window.addEventListener("haenix-disconnect", () => {
     selected = undefined;
