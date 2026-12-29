@@ -16,10 +16,10 @@ report shellcheck --shell=bash --severity=warning -f json "${shell[@]}"
 jq -er '"ShellCheck warnings or errors: \(length)"' "$tmp/report"
 report statix check -o json .
 jq -sr '"Statix findings: \([.[].report[]] | length)"' "$tmp/report"
-report deadnix -o json .
+report deadnix -o json "${nix[@]}"
 jq -sr '"Deadnix findings: \([.[].results[]] | length)"' "$tmp/report"
 report nixfmt --check "${nix[@]}"
-awk '/: not formatted$/ {n++} END {print "Nix files needing formatting:",n+0}' "$tmp/error"
+awk '/: not formatted$/ {n++} END {print "Nix files needing formatting:",n+0}' "$tmp/error" "$tmp/report"
 report biome lint --reporter=json --max-diagnostics=none "${js[@]}"
 jq -er '.summary | "Biome errors: \(.errors), warnings: \(.warnings), info: \(.infos)"' "$tmp/report"
 report zizmor --offline --format json .github/workflows

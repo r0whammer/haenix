@@ -32,6 +32,9 @@ The [single-host rehearsal](engineering/unattended.md#single-host-rehearsal)
 exercises batch admission and isolated probes before any coding worker trial.
 [GitHub admission](engineering/unattended.md#github-admission-for-the-fixed-probe)
 checks owner approval and blockers for the probe. Live coding stays supervised.
+See the [browser and lint checks](engineering/README.md#run-locally),
+[four-task trial preparation](engineering/unattended.md#trial-preparation)
+and [first performance measurements](engineering/README.md#first-performance-measurements).
 
 | Track | Exit check |
 | --- | --- |
@@ -41,7 +44,7 @@ checks owner approval and blockers for the probe. Live coding stays supervised.
 | [E3 · Acceptance](https://github.com/r0whammer/haenix/milestone/11) | Verify [twice-daily briefings and previews](https://github.com/r0whammer/haenix/issues/50) against the exact commit. Demonstrate synthetic acceptance, cleanup and time to first usable preview. |
 | E4 · AI verification | Calibrate independent reviewers and behavioral evaluators against known regressions and human judgments. Track missed defects and false alarms. |
 | E5 · Integration | Enforce risk policy outside the candidate branch. Test merge groups against current main, invalidate stale reviews and pilot automatic merging on low-risk work. |
-| E6 · Performance | Track cold and warm builds, latency, memory and scaling across a laptop, homelab and synthetic fleets. Gate reproducible regressions. |
+| [E6 · Performance](https://github.com/r0whammer/haenix/milestone/14) | Repeat the [CLI and build baseline](https://github.com/r0whammer/haenix/issues/55) across a laptop, homelab and synthetic fleets. Gate reproducible regressions. |
 | E7 · Delivery | Verify signed artifacts, SBOM and provenance, isolated release credentials, staged distribution and recovery drills. |
 
 ## Expanded delivery plan

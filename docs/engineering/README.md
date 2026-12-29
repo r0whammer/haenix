@@ -72,7 +72,7 @@ through review. Treat state recovery as a separate operation.
 The locked quality shell's `scripts/lint-report.sh` measures legacy findings
 without printing source. The first Linux baseline included 13 ShellCheck
 warnings, 13 Statix findings, no Deadnix findings, 25 Nix files needing
-formatting and 12 errors, 15 warnings and 173 informational diagnostics
+formatting and 12 errors, 15 warnings and 175 informational diagnostics
 across tracked JS and MJS files. The offline workflow scan found no issues.
 These totals change as the tree changes. Track remediation under
 [#46](https://github.com/r0whammer/haenix/issues/46). The repository maintainer
@@ -83,6 +83,22 @@ The lock file pins developer tools and actions use commit hashes. Neither
 provides a dependency vulnerability inventory. Offline zizmor omits online
 audits. History scanning, upstream advisory monitoring and verification
 before Nix copies tracked content remain separate tasks.
+
+### First performance measurements
+
+Use `nix develop --no-update-lock-file .#bench -c bash scripts/bench.sh`
+from a trusted committed checkout. The harness exports the tracked sources,
+builds twice, and measures the CLI against a fresh Atlas input. It uses no
+production configuration. Three warmups precede 25 measured runs per command.
+The first run of this harness measures a fresh source tree with a populated
+Nix store. It does not simulate a fresh machine or drop filesystem caches.
+
+On a Linux copy of the `84ac130` tree under Ubuntu WSL x86-64 with eight
+available CPUs, the initial and repeat builds took 6.30 and 2.31 seconds
+with peak RSS of 469,828 and 142,652 KiB. Startup, open and plan had median
+wall times of 0.908, 1.339 and 1.463 ms and standard deviations of 0.112,
+0.077 and 0.098 ms. These are advisory observations. Repeat on a quiet host
+and larger fixtures before setting thresholds under [#55](https://github.com/r0whammer/haenix/issues/55).
 
 - Ratchet the advisory lint baselines and add dependency and history scans.
   Keep exceptions narrow and document the owner, reason and removal condition.

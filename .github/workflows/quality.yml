@@ -35,6 +35,7 @@ jobs:
         run: |
           nix develop --no-update-lock-file .#quality -c bash scripts/quality.sh
           nix develop --no-update-lock-file .#quality -c bash tests/quality.sh
+          nix develop --no-update-lock-file .#quality -c bash scripts/lint-report.sh
       - if: matrix.suite == 'core'
         run: nix develop --no-update-lock-file -c bash tests/check.sh
       - if: matrix.suite == 'parity'
