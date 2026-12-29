@@ -48,11 +48,32 @@ action upgrades against upstream tags and full commit IDs. See GitHub's
 
 ### Solo maintainer acceptance
 
-For a routine PR, check the current diff, confirm required checks pass and
-resolve review conversations. If you accept the result, **merge it yourself
-on GitHub**. The manual merge records your decision. No second reviewer,
-approval comment, label or separate sign-off is needed. AI feedback is
-advisory. You can merge an eligible change without waiting for it.
+Open a draft and push changes as usual. The maintainer's T3 webhook
+includes drafts on same-repository PRs authored by r0whammer. No manual
+ready step is needed. For a routine PR that passes the checks below, try
+the preview if you want, then **merge it yourself on GitHub** when you
+choose. The merge records acceptance. No approval comment or label is needed.
+
+### Automated preparation
+
+1. Two fresh, independent read-only agents inspect the same base and head.
+   One checks correctness and regressions. The other checks safeguards
+   and test coverage. Both must pass. Prior single reviews do not count.
+2. Require successful quality, core, parity and all other applicable CI
+   jobs, including browser where configured. Pending or missing evidence
+   cannot pass. Fix actionable findings and failed checks on the PR branch.
+   Restart both reviews and CI after each change. Stop and report blockers
+   after two unsuccessful repair attempts, or sooner for unsafe changes.
+3. Verify the current revisions and look for a matching Haenix AI review
+   v2 with `Result: PASS`. Mark a passing draft ready only if mergeable,
+   without unresolved discussions or change requests, and with auto-merge
+   disabled. Already-open PRs may still be under review. Check the latest
+   results before merging. T3 automation is external to GitHub branch rules.
+
+For a handoff check, open a draft changing only help text. Confirm two
+review outcomes and green CI precede promotion. Push a follow-up edit and
+confirm the previous pass no longer counts. A failed check must withhold
+handoff until repaired. Neither outcome should merge the PR.
 
 Classify the whole change against its target branch, including new files.
 Use the highest risk present. Recheck when the base or head changes. A
@@ -61,7 +82,7 @@ routine PR into a stack does not clear the parent changes for main.
 | Risk | Examples | Decision |
 | --- | --- | --- |
 | Low | Explanatory text, additive isolated tests | Solo maintainer acceptance |
-| Moderate | Ordinary UI or CLI behavior within existing permissions | Solo maintainer acceptance after checking relevant behavior |
+| Moderate | Ordinary UI or CLI behavior within existing permissions | Solo maintainer acceptance, optional manual testing |
 | Elevated | Core contracts, dependencies, evaluator | Multiple reviews and human approval |
 | Critical | Authorization, secrets, destructive actions, CI or review policy | Independent human security review and explicit approval |
 

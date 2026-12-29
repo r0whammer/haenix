@@ -7,9 +7,9 @@ What changed for the user? Give a short way to try it with synthetic data.
 
 ## Risk and review
 
-Choose the highest risk in the diff. For routine changes the maintainer's
-manual merge records acceptance. See “Review decisions” in
-`docs/engineering/README.md` for exceptions.
+Drafts enter review automatically. For routine changes, wait for both AI
+reviews and CI to pass. The maintainer can then test optionally and merge.
+See `docs/engineering/README.md` for higher-risk decisions.
 
 - Risk level and affected interfaces, permissions, dependencies or data
 - Independent findings, fixes and outstanding decisions
