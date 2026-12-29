@@ -5,12 +5,14 @@ namespace haenix.pilot
 priv struct Grant {
     issue: u64, maintainer: str, ready: bool, blockers: u64, low_risk: bool,
     scope: str, seconds: u64,
+    ready_event: str = "", updated_at: str = "",
 }
 
 @derive(std.Json)
 priv struct Batch {
     repository: str, expires: u64, remaining_seconds: u64,
     open_prs: u64, grants: Vec<Grant>,
+    main_sha: str = "",
 }
 
 // Reserve the whole batch up front so simultaneous claims cannot overspend.
@@ -34,17 +36,32 @@ priv fn allowance(batch: Batch, issue: str, now: u64) -> u64 {
     approved
 }
 
-priv fn authorize(issue: str, now: str) -> u64 needs { std.sys.Fs } {
+priv fn authorize(issue: str, now: str, evidence: str) -> u64 needs { std.sys.Fs } {
     let timestamp = std.num.parse_u64(now) ?? return 0
     let raw = try {
         std.sys.Fs.read_regular_bounded_nofollow("batch.json", 8192)?.to_str()?
     } catch { _ => return 0 }
     let batch = try { std.json.decode<Batch>(raw)? } catch { _ => return 0 }
-    allowance(batch, issue, timestamp)
+    let seconds = allowance(batch, issue, timestamp)
+    if seconds == 0 { return 0 }
+    for g in batch.grants {
+        if issue != "${g.issue}" { continue }
+        if evidence == "--rehearse" {
+            if batch.main_sha != "" || g.ready_event != "" || g.updated_at != "" { return 0 }
+            return seconds
+        }
+        let snapshot = try {
+            std.sys.Fs.read_regular_bounded_nofollow(evidence, 32768)?.to_str()?
+        } catch { _ => return 0 }
+        let repo = try { std.json.decode<Repository>(snapshot)? } catch { _ => return 0 }
+        if !verified(repo, batch, g) { return 0 }
+        return seconds
+    }
+    0
 }
 
 pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
-    let seconds = authorize(std.sys.Env.arg(0) ?? "", std.sys.Env.arg(1) ?? "")
+    let seconds = authorize(std.sys.Env.arg(0) ?? "", std.sys.Env.arg(1) ?? "", std.sys.Env.arg(2) ?? "")
     if seconds == 0 { std.sys.Process.exit(1) }
     std.sys.Stdio.write_out("$seconds\n")?
 }

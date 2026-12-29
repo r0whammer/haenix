@@ -58,11 +58,12 @@ or model credentials, T3 session, application checkout or live issue is
 needed inside the worker. A host that cannot isolate the probe must fail.
 
 The [host adapter](../../scripts/pilot.sh) takes the absolute gate path,
-canonical private batch directory and canonical decimal issue number. Use
-the synthetic [test batch](../../tests/pilot.sh) for this rehearsal. Its
-mode-0600 manifest in a mode-0700 directory represents a trusted maintainer's
-snapshot. The maintainer field is an assertion, not identity verification.
-The snapshot must never come from an issue body, a worker or a PR checkout.
+canonical private batch directory and canonical decimal issue number.
+It reads an operator-owned mode-0600 `batch.json` in a mode-0700 directory.
+Never take the manifest, gate, query or adapter from an issue body, worker
+or untrusted PR checkout. The optional fourth argument `--rehearse` is for
+synthetic grants only. It rejects a pinned batch. The [process tests](../../tests/pilot.sh)
+use synthetic grants and a substitute GitHub response, so they need no login.
 
 - Reserve time for every grant up front, including concurrent starts. Reject
   duplicate grants, unknown issues, unresolved dependencies, excess PRs,
@@ -78,9 +79,42 @@ The snapshot must never come from an issue body, a worker or a PR checkout.
   failed claims for review. Never clear a claim or start another directory
   to bypass a denial.
 
-This proves local process behavior only. Independent directories do not
-coordinate. Live maintainer and dependency checks, durable cross-host claims,
-provider budgets and isolation of an actual coding agent are still open in
+## GitHub admission for the fixed probe
+
+Without `--rehearse`, the trusted supervisor uses an authenticated GitHub CLI
+and the fixed [metadata query](../../scripts/pilot.graphql). Give the
+supervisor read access to repository metadata, contents, issues and PRs only.
+The query does not request issue bodies, comments or titles. Inspect the
+snapshot before approving an issue, for example with this read-only command.
+
+```bash
+gh api --hostname github.com graphql -F number=48 \
+  -F query=@scripts/pilot.graphql --jq .data.repository
+```
+
+1. Review scope, all dependencies and existing work, including PRs that
+   mention the issue without closing it. Set a priority before the repository
+   owner applies `agent:ready` as the last label change. Only that label and
+   P0, P1 or P2 are allowed. Do not apply a label just to test the adapter.
+2. Use the batch structure in the process tests. Pin `main_sha` to
+   `main.target.oid` and set `open_prs` to the observed repository-wide count.
+   For each grant pin `ready_event` to `issue.events.nodes[0].id` and
+   `updated_at` to `issue.updatedAt`. Retain the operator's own low-risk,
+   scope and time checks. Store approvals outside the checkout.
+3. Build with `nix develop -c blood build haenix.pilot.main -o "$gate"` using
+   an absolute private output path. Run `bash scripts/pilot.sh "$gate" "$batch" 48`
+   only for an approved issue, replacing 48 with its number.
+
+The supervisor reads GitHub again under the directory lock before reserving
+the issue. [Blood](../../src/pilot_github.blood) checks stable repository and
+owner IDs, current open state, the owner's label event, unchanged revision,
+complete label and dependency pages, no open blockers, no closing PR and no
+increase in PR count. Missing metadata, more than 32 labels or dependencies,
+an API failure or a changed pin denies admission. Reconcile changes manually.
+The snapshot is a point-in-time check. GitHub can change after the read.
+
+Independent directories do not coordinate. Cross-host claims, narrowly scoped
+worker credentials, provider budgets and isolation of a coding agent remain open in
 [#48](https://github.com/r0whammer/haenix/issues/48). Do not wire the rehearsal
 to a writer schedule.
 

@@ -2,22 +2,17 @@
 # Ubuntu host adapter for the fixed isolation probe. No worker command input.
 set -euo pipefail
 umask 077
-[[ $# == 3 && $1 == /* && -x $1 && $2 == /* && $3 =~ ^[1-9][0-9]*$ ]] || exit 2
+[[ $# == 3 || ( $# == 4 && $4 == --rehearse ) ]] || exit 2
+[[ $1 == /* && -x $1 && $2 == /* && $3 =~ ^[1-9][0-9]*$ ]] || exit 2
 gate=$1
 issue=$3
+query=$(realpath -e "$(dirname "$0")/pilot.graphql")
 cd -P -- "$2"
 [[ $PWD == "$2" && -O . && $(stat -c %a .) == 700 ]] || exit 1
 [[ -f batch.json && ! -L batch.json && -O batch.json && $(stat -c %a batch.json) == 600 ]] || exit 1
 exec 9<.
 flock -x 9
 [[ ! -e STOP && ! -L STOP ]] || exit 1
-digest=$(sha256sum batch.json)
-seconds=$("$gate" "$issue" "$(date +%s)")
-[[ $seconds =~ ^[1-9][0-9]*$ && $(sha256sum batch.json) == "$digest" ]] || exit 1
-if [[ ! -e pinned ]]; then
-    (set -C; echo "$digest" > pinned)
-fi
-[[ $(cat pinned) == "$digest" ]] || exit 1
 
 # An unlocked, incomplete reservation is evidence of an interrupted supervisor.
 # Keep the reservation even after failure. Never infer permission to retry.
@@ -33,6 +28,25 @@ for prior in claim-*; do
 done
 claim=claim-$issue
 [[ ! -e $claim && ! -L $claim ]] || exit 1
+digest=$(sha256sum batch.json)
+if [[ $# == 4 ]]; then
+    seconds=$("$gate" "$issue" "$(date +%s)" --rehearse)
+else
+    # Query inside the admission lock. Worker processes never receive the response.
+    evidence=$(mktemp /tmp/haenix-admission.XXXXXXXX)
+    trap 'rm -f "$evidence"' EXIT
+    GH_PROMPT_DISABLED=1 timeout -k 1 15 gh api --hostname github.com graphql \
+        -F number="$issue" -F query="@$query" --jq .data.repository > "$evidence"
+    seconds=$("$gate" "$issue" "$(date +%s)" "$evidence")
+    rm -f "$evidence"
+    trap - EXIT
+fi
+[[ $seconds =~ ^[1-9][0-9]*$ && $(sha256sum batch.json) == "$digest" ]] || exit 1
+[[ ! -e STOP && ! -L STOP ]] || exit 1
+if [[ ! -e pinned ]]; then
+    (set -C; echo "$digest" > pinned)
+fi
+[[ $(cat pinned) == "$digest" ]] || exit 1
 mkdir -- "$claim"
 exec 8<"$claim"
 flock -xn 8
