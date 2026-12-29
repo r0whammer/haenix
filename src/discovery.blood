@@ -8,9 +8,16 @@ pub fn parse_source(text: str) -> Document fails { haenix.syntax.Bad } {
 }
 
 @derive(std.Json)
-pub struct Edge { from: str, kind: str, target: str = "" }
+pub struct Edge { from: str, kind: str, target: str = "", cycle: bool = false }
 @derive(std.Json)
-pub struct File { path: str, status: str }
+pub struct File {
+    path: str, status: str,
+    error_byte: Option<u64> = .None,
+    argument: str = "",
+    required: Vec<str> = [],
+    optional: Vec<str> = [],
+    accepts_extra: bool = false,
+}
 @derive(std.Json)
 pub struct Graph {
     evidence: str = "possible",
@@ -67,9 +74,16 @@ priv fn reference(mut graph: Graph, from: str, value: haenix.syntax.Node) {
     graph.edges.push(edge)
 }
 
+priv fn importer(node: haenix.syntax.Node) -> bool {
+    if node.k == "var" { return node.v == "import" }
+    node.k == "select" && node.c.len() == 2 && node.c[0].k == "var" &&
+        node.c[0].v == "builtins" && node.c[1].c.len() == 1 &&
+        haenix.syntax.fixed_name(node.c[1].c[0]) == .Some("import")
+}
+
 priv fn walk(mut graph: Graph, from: str, node: haenix.syntax.Node) {
-    if graph.edges.len() >= MAX_EDGES { graph.limited = true; return }
-    if node.k == "call" && node.c.len() >= 2 && node.c[0].k == "var" && node.c[0].v == "import" {
+    if graph.limited && graph.edges.len() >= MAX_EDGES { return }
+    if node.k == "call" && node.c.len() >= 2 && importer(node.c[0]) {
         reference(mut graph, from, node.c[1])
     }
     if node.k == "bind" && node.c[0].c.len() > 0 {
@@ -85,6 +99,52 @@ priv fn walk(mut graph: Graph, from: str, node: haenix.syntax.Node) {
     for child in node.c { walk(mut graph, from, child) }
 }
 
+// Compute reachability once for the bounded graph. A repeated dependency
+// is cyclic only when its target can reach its source.
+priv fn mark_cycles(mut graph: Graph) {
+    let bits: Vec<u64> = []
+    let reach: Vec<u64> = []
+    let bit = 1u64
+    for _ in 0..graph.files.len() {
+        bits.push(bit)
+        reach.push(0)
+        bit *= 2
+    }
+    let sources: Vec<u64> = []
+    let targets: Vec<u64> = []
+    for edge in graph.edges {
+        let source = graph.files.len()
+        let target = graph.files.len()
+        for i in 0..graph.files.len() {
+            if graph.files[i].path == edge.from { source = i }
+            if graph.files[i].path == edge.target { target = i }
+        }
+        sources.push(source)
+        targets.push(target)
+        if target < graph.files.len() { reach[source] = reach[source] | bits[target] }
+    }
+    for k in 0..reach.len() {
+        for i in 0..reach.len() {
+            if reach[i] & bits[k] != 0 { reach[i] = reach[i] | reach[k] }
+        }
+    }
+    for i in 0..graph.edges.len() {
+        if targets[i] < reach.len() {
+            graph.edges[i].cycle = reach[targets[i]] & bits[sources[i]] != 0
+        }
+    }
+}
+
+priv fn signature(mut file: File, node: haenix.syntax.Node) {
+    if node.k != "fn" { return }
+    if node.c.len() == 1 { file.argument = node.v.clone(); return }
+    file.accepts_extra = node.c[0].v == "..."
+    for formal in node.c[0].c {
+        if formal.c.len() == 0 { file.required.push(formal.v.clone()) }
+        else { file.optional.push(formal.v.clone()) }
+    }
+}
+
 priv fn read_source(path: str) -> Option<str> needs { std.sys.Fs } {
     try {
         if std.sys.Fs.resolve(path)? != path { return .None }
@@ -97,7 +157,15 @@ pub fn discover(entry: str) -> Option<Graph> needs { std.sys.Fs } {
     let source = try {
         let info = std.sys.Fs.lstat(entry)?
         if std.sys.Fs.resolve(entry)? != entry { return .None }
-        if info.kind is .Dir { "$entry/flake.nix" } else { entry.clone() }
+        if info.kind is .Dir {
+            try {
+                let _ = std.sys.Fs.lstat("$entry/flake.nix")?
+                "$entry/flake.nix"
+            } catch {
+                std.sys.IoError { kind: .NotFound, .. } => "$entry/default.nix",
+                _ => return .None,
+            }
+        } else { entry.clone() }
     } catch { _ => return .None }
     if !source.ends_with(".nix") { return .None }
     let root = std.path.parent(source) ?? "/"
@@ -111,15 +179,37 @@ pub fn discover(entry: str) -> Option<Graph> needs { std.sys.Fs } {
             try {
                 let doc = parse_source(text)?
                 graph.files[i].status = "parsed"
+                signature(mut graph.files[i], doc.tree)
                 walk(mut graph, path, doc.tree)
-            } catch { _ => { graph.files[i].status = "unparsed" } }
+            } catch { haenix.syntax.Bad { at, .. } => {
+                graph.files[i].status = "unparsed"
+                graph.files[i].error_byte = .Some(at)
+            } }
         } else {
             if i == 0 { return .None }
             graph.files[i].status = "unavailable"
         }
         i += 1
     }
+    mark_cycles(mut graph)
     .Some(graph)
+}
+
+test "cycles include the full loop and exclude a shared leaf and incoming edges" {
+    let graph = Graph {}
+    for path in ["root", "a", "b", "c", "leaf"] {
+        graph.files.push(File { path: path.clone(), status: "parsed" })
+    }
+    graph.edges = [
+        Edge { from: "root", kind: "local", target: "a" },
+        Edge { from: "a", kind: "local", target: "b" },
+        Edge { from: "b", kind: "local", target: "c" },
+        Edge { from: "c", kind: "local", target: "a" },
+        Edge { from: "a", kind: "local", target: "leaf" },
+        Edge { from: "b", kind: "local", target: "leaf" },
+    ]
+    mark_cycles(mut graph)
+    for i in 0..graph.edges.len() { assert graph.edges[i].cycle == (i >= 1 && i <= 3) }
 }
 
 test "source keeps exact comments, unicode, interpolation and spacing" {

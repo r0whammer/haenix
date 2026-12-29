@@ -25,6 +25,7 @@ done
 "$cli" sources "$root" >"$dir/report"
 "$cli" sources "$root/flake.nix" | cmp - "$dir/report"
 jq -e '.evidence == "possible" and (.limited | not) and
+    ([.edges[] | select(.cycle) | .from] == ["sub/module.nix","sub/child.nix"]) and
     ([.files[] | select(.status == "parsed") | .path] == ["flake.nix","sub/module.nix","sub/child.nix"]) and
     ([.files[] | select(.status == "unavailable") | .path] == ["link.nix","missing.nix"]) and
     ([.edges[].kind] | sort == ["dynamic","local","local","local","local","local","local","outside-or-unsupported","search"])' "$dir/report" >/dev/null
@@ -34,7 +35,7 @@ for entry in "$root/link.nix" "$root/../outside.nix" "$root/missing.nix"; do
 done
 echo '{ broken = ; }' >"$root/bad.nix"
 if nix-instantiate --parse "$root/bad.nix" 2>/dev/null; then exit 1; fi
-"$cli" sources "$root/bad.nix" | jq -e '.files[0].status == "unparsed"' >/dev/null
+"$cli" sources "$root/bad.nix" | jq -e '.files[0] | .status == "unparsed" and .error_byte == 11' >/dev/null
 {
     echo '{ imports = ['
     for i in {1..35}; do echo "./file$i.nix"; done
@@ -51,3 +52,26 @@ ln -s ../outside.nix "$root/indirect.nix"
     [.files[] | select(.status == "parsed") | .path] == ["configuration.nix","service/default.nix","common.nix"] and
     [.files[] | select(.status == "unavailable") | .path] == ["oversize.nix","indirect.nix"] and
     (.edges[2].kind == "outside-or-unsupported")' >/dev/null
+
+mkdir "$root/legacy"
+cat >"$root/legacy/default.nix" <<'EOF'
+args@{ pkgs, mode ? throw "do not print defaults", ... }:
+{ a = builtins.import ./module.nix; b = unrelated.import ./other.nix; }
+EOF
+echo 'x: import ./module.nix' >"$root/legacy/module.nix"
+"$cli" sources "$root/legacy" >"$dir/legacy"
+jq -e '(.files | length == 2) and
+    (.files[0] | .path == "default.nix" and .required == ["pkgs"] and .optional == ["mode"] and .accepts_extra) and
+    (.files[1].argument == "x") and ([.edges[].cycle] == [false,true])' "$dir/legacy" >/dev/null
+if grep -q 'do not print defaults' "$dir/legacy"; then exit 1; fi
+ln -s ../flake.nix "$root/legacy/flake.nix"
+if "$cli" sources "$root/legacy" >/dev/null 2>&1; then exit 1; fi
+for count in 256 257; do
+    {
+        echo '{ imports = ['
+        for ((i=0; i<count; i++)); do echo './common.nix'; done
+        echo ']; }'
+    } >"$root/fanout.nix"
+    "$cli" sources "$root/fanout.nix" | jq -e --argjson count "$count" '
+        .limited == ($count > 256) and (.edges | length == 256) and all(.edges[]; .cycle == false)' >/dev/null
+done

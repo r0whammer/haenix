@@ -2,8 +2,9 @@
 
 ## Read a project today
 
-Run `haenix sources "$PWD"` for a flake or pass a canonical absolute
-`.nix` filename. The command reads the on-disk tree, including untracked
+Run `haenix sources "$PWD"` for a directory or pass a canonical absolute
+`.nix` filename. A directory selects `flake.nix`, falling back to
+`default.nix` only when the flake is absent. The command reads the on-disk tree, including untracked
 files. Use a stable, trusted snapshot. A concurrent writer could change a
 path between metadata checks and the read. This is not a filesystem sandbox.
 
@@ -14,17 +15,21 @@ so a cycle terminates. No store access, network, build or evaluation is needed.
 
 | Report | Interpretation |
 | --- | --- |
-| `local` | Relative literal in a direct import or a literal imports/modules list. Leading parent steps must stay under the entry directory. A path without a `.nix` suffix is tried as a directory with `default.nix`. |
+| `local` | Relative literal in an `import` or `builtins.import` call or a literal imports/modules list. Leading parent steps must stay under the entry directory. A path without a `.nix` suffix is tried as a directory with `default.nix`. |
+| `cycle` | The edge belongs to a cycle in the discovered graph. A shared dependency alone does not form a cycle. |
 | `dynamic`, `search`, `outside-or-unsupported` | Unresolved expression, search path or unsupported literal. No attempt to follow it. |
 | `unavailable` | Missing, unsafe, unreadable or oversized child. |
-| `unparsed` | The Blood reader rejected this file. No edges were inferred from it. |
+| `unparsed` | The Blood reader rejected this file at zero-based `error_byte`. No edges were inferred from it. |
 | `limited` | Traversal hit a limit. Even a report without this flag is incomplete by design. |
 
 The limits are 64 KiB per file, 32 files and 256 edges. The report contains
-relative filenames. Treat those as potentially sensitive. An invalid root
+relative filenames and parameter names. Treat those as potentially sensitive. An invalid root
 or unreadable entry fails the command. There is no fallback to evaluation.
-Computed imports, flake inputs, function arguments and
-observed dependencies are follow-up work.
+For a top-level function, `argument` names a positional parameter. Attribute
+patterns expose `required`, `optional` and `accepts_extra`. The names describe
+the function signature. Module systems may supply these arguments automatically.
+Default expressions are never printed or evaluated. Computed imports, flake
+inputs and observed dependencies are follow-up work.
 
 ## Preserve edits
 
