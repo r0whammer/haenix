@@ -49,7 +49,9 @@ pub fn decide() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
     }
     let digest = std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(raw).view_of()))
     let op = std.sys.Env.arg(0) ?? ""
+    let now = std.num.parse_u64(std.sys.Env.arg(4) ?? "") ?? return .None
     if op == "init" {
+        if batch.grants.len() == 0 || allowance(batch, "${batch.grants[0].issue}", now) == 0 { return .None }
         return .Some(std.json.encode(Register { batch_digest: digest, claims: [] }))
     }
     if op != "claim" && op != "lookup" { return .None }
@@ -64,7 +66,6 @@ pub fn decide() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
         owner: std.num.parse_u64(std.sys.Env.arg(2) ?? "") ?? return .None,
         attempt: std.num.parse_u64(std.sys.Env.arg(3) ?? "") ?? return .None,
     }
-    let now = std.num.parse_u64(std.sys.Env.arg(4) ?? "") ?? return .None
     let index = claim_index(register, batch, request, op == "lookup")
     if index == 0 { return .None }
     if op == "lookup" { return .Some("$index") }

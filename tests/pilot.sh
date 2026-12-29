@@ -32,6 +32,17 @@ coordinator() {
 deny() {
     if coordinator "$@" >/dev/null 2>&1; then exit 1; fi
 }
+cp "$tmp/central/batch.json" "$tmp/original"
+touch "$tmp/central/STOP"
+deny init
+rm "$tmp/central/STOP"
+for violation in 's/"ready":true/"ready":false/' 's/"remaining_seconds":20/"remaining_seconds":0/' \
+    's/"expires":[0-9]*/"expires":1/' 's/"issue":49/"issue":48/'; do
+    sed "$violation" "$tmp/original" >"$tmp/central/batch.json"
+    deny init
+    [[ ! -e $tmp/central/initialized && ! -e $tmp/central/pending && ! -e $tmp/central/register.json ]]
+done
+cp "$tmp/original" "$tmp/central/batch.json"
 coordinator init
 deny init
 coordinator claim 48 1 101 >"$tmp/one" &
@@ -69,6 +80,20 @@ rm "$tmp/central/register.json"
 deny init
 deny claim 49 3 103
 echo "Single-authority reservation race and restart checks passed."
+
+# Simulate replacement of the approval during the durable write.
+prepare_batch changed
+bash scripts/pilot-authority.sh "$tmp/authority" "$tmp/changed" init
+cat >"$tmp/change-input" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+"$(dirname "$0")/authority" "$@"
+if [[ $1 == claim && ! -e pending ]]; then echo >>batch.json; fi
+EOF
+chmod 700 "$tmp/change-input"
+if bash scripts/pilot-authority.sh "$tmp/change-input" "$tmp/changed" claim 48 1 101 >"$tmp/receipt"; then exit 1; fi
+[[ -f $tmp/changed/pending && ! -s $tmp/receipt ]]
+grep -Fq '"claims":[]' "$tmp/changed/register.json"
 
 prepare_batch unknown
 sed -i 's/"remaining_cents":0,//' "$tmp/unknown/batch.json"

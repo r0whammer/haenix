@@ -166,13 +166,19 @@ The snapshot is a point-in-time check. GitHub can change after the read.
 Run `nix develop -c bash tests/pilot.sh` to race two independent local
 clients for one synthetic issue. The test includes duplicate and conflicting
 attempts, stopped admissions, a lost reply, changed batch bytes, an interrupted
-write and a lost register. It runs no remote commands.
+write and a lost register. It also checks refused initialization and approval
+changes during a write. It runs no remote commands.
 
 `scripts/pilot-authority.sh` models the coordinator side only. A trusted
 operator supplies the executable and a private local directory. Initialization
-pins a synthetic batch by digest and creates a one-time marker. Each claim
+checks the synthetic batch before creating a one-time marker and pinning
+its digest. A stopped or invalid request leaves an unused directory available
+for a corrected initialization. Lock acquisition times out after ten seconds.
+Each claim
 replays the zero-cost pilot policy and reserves one issue under a directory
-lock. The adapter flushes the new register before replacement and flushes
+lock. The adapter flushes the proposed register, repeats the admission check
+with the current time and requires the same decision before replacement.
+After replacement it flushes
 the filesystem again before responding. Treat an interrupted write or
 missing state as a reason to stop and investigate. Never reinitialize to
 resolve an uncertain response.
