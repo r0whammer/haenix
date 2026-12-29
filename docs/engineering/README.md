@@ -56,6 +56,42 @@ acceptance. No approval comment or label is needed.
 
 ### Issue review loop
 
+The implementing agent owns this loop in the issue session. At any step,
+restart local checks if the base or head changes. Stop and record a blocker
+if work is unsafe, ownership conflicts, reviewers cannot reconcile a finding,
+or two repairs of the same failure have failed. Never hand off a blocked PR.
+
+```mermaid
+flowchart TD
+    A["Implement locally and run checks"] --> B{"Local checks pass?"}
+    B -->|No| F["Fix locally and add regression coverage"]
+    F --> A
+    B -->|Yes| C["Commit locally and record base and head SHAs"]
+    C --> D["Fresh reviewer 1: correctness and acceptance"]
+    C --> E["Fresh reviewer 2: tests, security and authorization"]
+    D --> G{"Both pass the same revision?"}
+    E --> G
+    G -->|Fix needed| F
+    G -->|Blocked| X["Record blocker and withhold handoff"]
+    G -->|Yes| H{"Push authorized and refs verified?"}
+    H -->|Local only| L["Record local results and unverified hosted CI"]
+    H -->|Conflict| X
+    H -->|Yes| I["Push reviewed commit and open or update draft PR"]
+    I --> J["Watch CI for this revision"]
+    J --> K{"All applicable checks pass?"}
+    K -->|Pending| J
+    K -->|Confirmed transient failure| R["Rerun affected check"]
+    R --> J
+    K -->|Code failure| F
+    K -->|Unresolved or missing evidence| X
+    K -->|Yes| M{"Base and head still match?"}
+    M -->|No| A
+    M -->|Yes| N["Report evidence and mark ready only if authorized and eligible"]
+    N --> O["Maintainer applies risk policy, optionally tests and decides whether to merge"]
+```
+
+#### Step-by-step checklist
+
 1. The implementing agent runs local checks, commits locally and records
    the issue, target base SHA and candidate head SHA. Before any push or PR
    creation, start two fresh native subagents without inherited conversation
