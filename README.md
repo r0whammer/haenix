@@ -82,6 +82,8 @@ The [review guide](docs/review.md) shows how to compare a draft across the brows
 
 ## Project guide
 
+- [Engineering checks and review policy](docs/engineering/README.md) and [T3 Code actions and task briefs](docs/engineering/t3.md)
+
 - [Architecture](docs/architecture.md) and [foundation decision](docs/decisions/0001-foundation.md)
 - [Roadmap and next tasks](docs/roadmap.md)
 - [Interactive GUI prototype](docs/wireframes/hybrid-interactive.html) · [Wireframes and Blood implementation guide](docs/wireframes/README.md)
