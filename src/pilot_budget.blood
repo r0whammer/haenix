@@ -1,0 +1,105 @@
+namespace haenix.pilot
+
+// Replay an operator-owned snapshot. One attempt per issue per window.
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct BudgetEvent { kind: str, issue: u64, cents: u64 }
+
+priv struct Hold { issue: u64, ceiling: u64, settled: bool }
+priv struct Ledger { available: u64, holds: Vec<Hold> }
+
+priv fn reserve(mut ledger: Ledger, issue: u64, ceiling: u64) -> bool {
+    if issue == 0 || ceiling > ledger.available { return false }
+    for hold in ledger.holds { if hold.issue == issue { return false } }
+    ledger.available -= ceiling
+    ledger.holds.push(Hold { issue: issue, ceiling: ceiling, settled: false })
+    true
+}
+
+priv fn settle(mut ledger: Ledger, issue: u64, actual: u64) -> bool {
+    let i = 0u64
+    while i < ledger.holds.len() {
+        if ledger.holds[i].issue == issue {
+            let ceiling = ledger.holds[i].ceiling
+            if ledger.holds[i].settled || actual > ceiling { return false }
+            // Only return an unused portion previously subtracted, exactly once.
+            ledger.available += ceiling - actual
+            ledger.holds[i].settled = true
+            return true
+        }
+        i += 1
+    }
+    false
+}
+
+priv fn within_budget(batch: Batch) -> bool {
+    let ledger = Ledger { available: batch.cap_cents, holds: [] }
+    for event in batch.budget_events {
+        if event.kind == "reserve" {
+            if !reserve(mut ledger, event.issue, event.cents) { return false }
+        } else if event.kind == "settle" {
+            if !settle(mut ledger, event.issue, event.cents) { return false }
+        } else { return false }
+    }
+    if ledger.available != batch.remaining_cents { return false }
+    for grant in batch.grants {
+        if !reserve(mut ledger, grant.issue, grant.max_cost_cents) { return false }
+    }
+    true
+}
+
+test "pilot holds unresolved costs across replay and releases only confirmed savings" {
+    let b = sample()
+    b.cap_cents = 10
+    b.budget_events = [BudgetEvent { kind: "reserve", issue: 1, cents: 8 }]
+    b.remaining_cents = 2
+    assert allowance(b, "48", 100) == 30
+    b.grants[0].max_cost_cents = 3
+    assert !within_budget(b)
+    b.budget_events.push(BudgetEvent { kind: "settle", issue: 1, cents: 7 })
+    assert !within_budget(b)
+    b.remaining_cents = 3
+    assert within_budget(b)
+    assert within_budget(b)
+    assert allowance(b, "48", 100) == 0
+    b.grants[0].issue = 1
+    assert !within_budget(b)
+}
+
+test "pilot denies invalid history even when the reported balance fits" {
+    let b = sample()
+    let hold = BudgetEvent { kind: "reserve", issue: 1, cents: 0 }
+    let final_cost = BudgetEvent { kind: "settle", issue: 1, cents: 0 }
+    b.budget_events = [final_cost.clone()]
+    assert !within_budget(b)
+    b.budget_events = [hold.clone(), hold.clone()]
+    assert !within_budget(b)
+    b.budget_events = [hold.clone(), final_cost.clone(), final_cost.clone()]
+    assert !within_budget(b)
+    b.budget_events = [hold.clone(), final_cost.clone(), hold.clone()]
+    assert !within_budget(b)
+    b.budget_events = [hold.clone(), final_cost.clone()]
+    assert within_budget(b)
+    b.budget_events[1].cents = 1
+    assert !within_budget(b)
+    b.budget_events[1].cents = 0
+    b.budget_events[0].cents = 1
+    assert !within_budget(b)
+    b.budget_events = [BudgetEvent { kind: "refund", issue: 1, cents: 0 }]
+    assert !within_budget(b)
+}
+
+test "pilot accounts for interleaved reservations at the unsigned limit" {
+    let b = sample()
+    b.cap_cents = 18446744073709551615u64
+    b.budget_events = [
+        BudgetEvent { kind: "reserve", issue: 1, cents: 18446744073709551614u64 },
+        BudgetEvent { kind: "reserve", issue: 2, cents: 1 },
+        BudgetEvent { kind: "settle", issue: 2, cents: 1 },
+        BudgetEvent { kind: "settle", issue: 1, cents: 0 },
+    ]
+    b.remaining_cents = 18446744073709551614u64
+    assert within_budget(b)
+    b.budget_events[1].cents = 2
+    assert !within_budget(b)
+}

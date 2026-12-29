@@ -68,11 +68,8 @@ use synthetic grants and a substitute GitHub response, so they need no login.
 - Reserve time for every grant up front, including concurrent starts. Reject
   duplicate grants, unknown issues, unresolved dependencies, excess PRs,
   expired windows and any scope other than the fixed probe. The budget is
-  wall-clock seconds for the batch. Supply integer USD `remaining_cents`
-  and a per-grant `max_cost_cents`. Missing caps and unknown fields are
-  rejected. The sum of worst-case costs must fit. This offline probe only
-  accepts zero-cost grants and has no provider access. This check does not
-  impose limits on the supervising T3 account or coordinate daily spend.
+  wall-clock seconds for the batch. Supply the [budget snapshot](#budget-snapshot)
+  and a per-grant `max_cost_cents`. Only zero-cost probes can run.
 - After lookup and again after persisting a claim, reconcile unfinished
   claims. A missing original pin stops the batch. Check that the complete
   runtime and a teardown margin still fit before launch. Kill the process
@@ -89,6 +86,46 @@ use synthetic grants and a substitute GitHub response, so they need no login.
   Inspect the supervisor record and actual processes before recovery. Keep
   failed claims for review. Never clear a claim or start another directory
   to bypass a denial.
+
+The probe starts at `/` with an empty temporary mount, a pipe for the fixed
+finish message, a result file and discarded stderr. Close inherited file
+descriptors before launching Bubblewrap. An already open file can bypass
+mount isolation. The harness supplies synthetic GitHub variables, SSH and
+cloud configuration paths, and open files on descriptors 7 and 42. The
+probe rejects extra descriptors, credential variables, visible host files
+and non-loopback interfaces. These checks exercise a fixed command only.
+They do not qualify an arbitrary coding process or test server-side branch
+permissions. Never give a worker the supervisor's login.
+
+## Budget snapshot
+
+The [Blood ledger](../../src/pilot_budget.blood) checks one operator-supplied
+accounting window for this repository. All amounts are integer USD cents.
+Older manifests without `cap_cents` and `budget_events` fail closed. For a
+fresh zero-cost rehearsal set both balances to zero and use an empty array.
+For example, these fields describe a synthetic window with 30 cents spent,
+20 still held and 50 available before reserving the current grants.
+
+```json
+{
+  "cap_cents": 100,
+  "budget_events": [
+    {"kind": "reserve", "issue": 1, "cents": 60},
+    {"kind": "reserve", "issue": 2, "cents": 20},
+    {"kind": "settle", "issue": 1, "cents": 30}
+  ],
+  "remaining_cents": 50
+}
+```
+
+Replay prior events in order. Reserve the enforceable maximum before work.
+Settle once with the final confirmed total, including fees. Keep the full
+hold on timeout, cancellation or missing usage. Reject overdraw at any step,
+unknown events, unmatched or excessive charges, duplicate attempts (including
+settled issues) and a balance that disagrees with replay. Reserve all current
+grants together in memory. Do not repeat those grants in the prior events.
+The pinned manifest stays immutable. This arithmetic cannot verify history
+completeness, persist new provider charges or enforce a T3 account limit.
 
 ## GitHub admission for the fixed probe
 
@@ -124,8 +161,31 @@ increase in PR count. Missing metadata, more than 32 labels or dependencies,
 an API failure or a changed pin denies admission. Reconcile changes manually.
 The snapshot is a point-in-time check. GitHub can change after the read.
 
-Independent directories do not coordinate. Cross-host claims, narrowly scoped
-worker credentials, provider budgets and isolation of a coding agent remain open in
+## Cross-host protocol required before dispatch
+
+Independent directories do not coordinate. Neither copying a pinned manifest
+nor putting the directory on a network share provides distributed admission.
+Keep one local rehearsal directory. The following protocol is a requirement
+for future workers and is **not implemented** by this adapter.
+
+1. Use one durable, strongly consistent authority across hosts. In one
+   transaction check the stop flag, approval revision, current budget window
+   and remaining shared capacity. Acquire a unique repository-ID and issue
+   claim, record owner, attempt ID, base SHA, branch and increasing fencing
+   token, and reserve the full cost against the shared account. On an
+   uncertain commit, look up the same attempt before doing anything else.
+2. Require the current token at launch and at every privileged service.
+   Deduplicate starts by attempt ID. Require an independently enforced
+   provider ceiling and short-lived permissions limited to that attempt.
+   Deny dispatch if any check, service or usage record is unavailable.
+3. On stop, partition, restart or ownership doubt, halt admissions, fence
+   stale owners and revoke grants. Reconcile actual processes, branch, PR
+   and provider receipts. Keep unresolved holds across window rollover.
+   Settle atomically once by attempt ID after confirming termination and
+   final charges. Never treat lease expiry alone as proof of termination.
+
+Cross-host claims, narrowly scoped worker credentials, provider enforcement
+and isolation of a coding agent remain open in
 [#48](https://github.com/r0whammer/haenix/issues/48). Do not wire the rehearsal
 to a writer schedule.
 
