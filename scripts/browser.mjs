@@ -1,14 +1,15 @@
 // One isolated browser context per native server. Never print driver errors
 // here, as they can contain form inputs.
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 
 const [, , driver, executablePath, url, themeFile] = process.argv;
 const { chromium } = await import(driver);
 let browser;
 try {
+  const preview = process.env.HAENIX_BROWSER_SMOKE === "preview";
   browser = await chromium.launch({
-    executablePath, headless: false, chromiumSandbox: true,
+    executablePath, headless: preview, chromiumSandbox: true,
     handleSIGINT: true, handleSIGTERM: true,
   });
   const page = await browser.newPage({ viewport: null });
@@ -31,7 +32,19 @@ try {
   }, { url, key: readFileSync(0, "utf8") });
   await page.locator("#workspace:visible, #setup:visible").waitFor();
   console.log("Haenix connected. Close the workspace tab to stop the server.");
-  if (process.env.HAENIX_BROWSER_SMOKE === "parity") {
+  if (preview) {
+    await page.locator("#theme").selectOption("dark");
+    await page.waitForFunction(() => document.querySelector("#theme").value === "dark");
+    await page.locator("#config [data-edit=system]").click();
+    await page.locator("#editor .edit-row").first().waitFor();
+    if (readFileSync(themeFile, "utf8") !== "dark") throw new Error();
+    console.log("Preview interaction passed.");
+    // Keep both sessions open until the process harness verifies their state.
+    for (let i = 0; i < 1200 && !existsSync(themeFile + ".release"); i++) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    if (!existsSync(themeFile + ".release")) throw new Error();
+  } else if (process.env.HAENIX_BROWSER_SMOKE === "parity") {
     if (!await page.evaluate(readFileSync("tests/gui.js", "utf8"))) throw new Error();
   } else if (process.env.HAENIX_BROWSER_SMOKE !== "1") await once(page, "close");
 } catch {
