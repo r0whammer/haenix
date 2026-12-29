@@ -46,11 +46,14 @@ priv fn verified(repo: Repository, batch: Batch, grant: Grant) -> bool {
         if dependency.state != "CLOSED" { return false }
     }
     let ready = false
+    let priority = false
     for label in task.labels.nodes {
-        if label.name == "agent:ready" { ready = true }
-        else if label.name != "P0" && label.name != "P1" && label.name != "P2" { return false }
+        if label.name == "agent:ready" && !ready { ready = true }
+        else if !priority && (label.name == "P0" || label.name == "P1" || label.name == "P2") {
+            priority = true
+        } else { return false }
     }
     let event = task.events.nodes[0]
-    ready && event.kind == "LabeledEvent" && event.label.name == "agent:ready" &&
+    ready && priority && event.kind == "LabeledEvent" && event.label.name == "agent:ready" &&
         event.actor.id == repo.owner.id && grant.ready_event != "" && event.id == grant.ready_event
 }

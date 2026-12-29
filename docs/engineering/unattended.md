@@ -142,8 +142,9 @@ gh api --hostname github.com graphql -F number=48 \
 
 1. Review scope, all dependencies and existing work, including PRs that
    mention the issue without closing it. Set a priority before the repository
-   owner applies `agent:ready` as the last label change. Only that label and
-   P0, P1 or P2 are allowed. Do not apply a label just to test the adapter.
+   owner applies `agent:ready` as the last label change. Admission requires
+   exactly that label and one of P0, P1 or P2. Missing, duplicate or conflicting
+   priorities are rejected. Do not apply a label just to test the adapter.
 2. Use the batch structure in the process tests. Pin `main_sha` to
    `main.target.oid` and set `open_prs` to the observed repository-wide count.
    For each grant pin `ready_event` to `issue.events.nodes[0].id` and
