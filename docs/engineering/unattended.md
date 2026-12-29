@@ -48,6 +48,42 @@ or a documented reason for dropping it. Exclude `risk:critical` from unattended
 work. Reserve `merge:auto` for E5. Neither labels nor issue comments grant
 repository privileges. Labels alone cannot prevent duplicate claims.
 
+## Single-host rehearsal
+
+Run `nix develop -c bash tests/pilot.sh` from a trusted Ubuntu x86-64
+checkout with Bubblewrap, util-linux and unprivileged user namespaces.
+The harness builds a separate [Blood gate](../../src/pilot.blood) in a
+temporary directory and runs a fixed two-second isolation probe. No GitHub
+or model credentials, T3 session, application checkout or live issue is
+needed inside the worker. A host that cannot isolate the probe must fail.
+
+The [host adapter](../../scripts/pilot.sh) takes the absolute gate path,
+canonical private batch directory and canonical decimal issue number. Use
+the synthetic [test batch](../../tests/pilot.sh) for this rehearsal. Its
+mode-0600 manifest in a mode-0700 directory represents a trusted maintainer's
+snapshot. The maintainer field is an assertion, not identity verification.
+The snapshot must never come from an issue body, a worker or a PR checkout.
+
+- Reserve time for every grant up front, including concurrent starts. Reject
+  duplicate grants, unknown issues, unresolved dependencies, excess PRs,
+  expired windows and any scope other than the fixed probe. The budget is
+  wall-clock seconds for the batch, not a provider spending limit.
+- All coordinators must share one operator-owned directory on local Linux
+  storage. Directory locks serialize admission. The first admission pins
+  the batch contents. Each issue consumes a permanent claim before launch.
+  There are zero automatic retries. A completed claim cannot run again.
+  An interrupted claim without a live lock stops further admissions.
+- Create `STOP` in that directory to cancel running probes and deny new ones.
+  Inspect the supervisor record and actual processes before recovery. Keep
+  failed claims for review. Never clear a claim or start another directory
+  to bypass a denial.
+
+This proves local process behavior only. Independent directories do not
+coordinate. Live maintainer and dependency checks, durable cross-host claims,
+provider budgets and isolation of an actual coding agent are still open in
+[#48](https://github.com/r0whammer/haenix/issues/48). Do not wire the rehearsal
+to a writer schedule.
+
 ## Supervised trial and overnight gate
 
 1. Verify hosted checks on a real PR under [#44](https://github.com/r0whammer/haenix/issues/44).
