@@ -21,6 +21,9 @@ private_file() {
     [[ -f $1 && ! -L $1 && -O $1 && $(stat -c %a "$1") == 600 ]]
 }
 private_file batch.json
+# This marker survives the rename that consumes pending. Until the new
+# register is durable, even a lookup could acknowledge an uncertain claim.
+[[ ! -e committing && ! -L committing ]] || exit 1
 if [[ $op == init ]]; then
     [[ ! -e register.json && ! -L register.json ]] || exit 1
     [[ ! -e initialized && ! -L initialized ]] || exit 1
@@ -43,6 +46,7 @@ if [[ $op == init ]]; then
     sync -f .
 fi
 (set -C; printf '%s\n' "$next" >pending)
+mkdir committing
 sync -f .
 # Re-evaluate after the potentially slow flush. On expiry or changed
 # inputs retain pending for reconciliation and do not issue a receipt.
@@ -53,6 +57,7 @@ confirmed=$("$gate" "$op" "${4:-}" "${5:-}" "${6:-}" "$EPOCHSECONDS")
 [[ ! -e STOP && ! -L STOP ]] || exit 1
 mv -T pending register.json
 sync -f .
+rmdir committing
 if [[ $op == claim ]]; then
     "$gate" lookup "$4" "$5" "$6" "$EPOCHSECONDS"
 fi

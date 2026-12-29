@@ -178,10 +178,12 @@ Each claim
 replays the zero-cost pilot policy and reserves one issue under a directory
 lock. The adapter flushes the proposed register, repeats the admission check
 with the current time and requires the same decision before replacement.
-After replacement it flushes
-the filesystem again before responding. Treat an interrupted write or
-missing state as a reason to stop and investigate. Never reinitialize to
-resolve an uncertain response.
+The first flush also persists a separate `committing` directory. It survives
+replacement of the register and blocks lookups and new claims until the
+post-replacement flush succeeds and the adapter removes the directory.
+If either flush fails or a crash leaves the marker behind, stop and reconcile
+the register against the batch and attempt records. Never clear the marker
+or reinitialize merely to retry an uncertain request.
 
 The same issue, owner and attempt can look up the original sequence number
 after a lost reply, even during STOP. That number is local to one batch and

@@ -95,6 +95,35 @@ if bash scripts/pilot-authority.sh "$tmp/change-input" "$tmp/changed" claim 48 1
 [[ -f $tmp/changed/pending && ! -s $tmp/receipt ]]
 grep -Fq '"claims":[]' "$tmp/changed/register.json"
 
+# Interrupt immediately after replacement or fail the final filesystem flush.
+mkdir "$tmp/fault-bin"
+cat >"$tmp/fault-bin/mv" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+"$real_mv" "$@"
+if [[ $fault == rename ]]; then kill -KILL "$PPID"; fi
+EOF
+cat >"$tmp/fault-bin/sync" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+if [[ $fault == flush && ! -e pending ]]; then exit 1; fi
+exec "$real_sync" "$@"
+EOF
+chmod 700 "$tmp/fault-bin/"*
+export real_mv real_sync
+real_mv=$(command -v mv)
+real_sync=$(command -v sync)
+for fault in rename flush; do
+    prepare_batch "$fault"
+    adapter=(bash scripts/pilot-authority.sh "$tmp/authority" "$tmp/$fault")
+    "${adapter[@]}" init
+    if PATH="$tmp/fault-bin:$PATH" fault="$fault" "${adapter[@]}" claim 48 1 101 >"$tmp/receipt"; then exit 1; fi
+    [[ ! -s $tmp/receipt && ! -e $tmp/$fault/pending && -d $tmp/$fault/committing ]]
+    if "${adapter[@]}" lookup 48 1 101 >"$tmp/receipt"; then exit 1; fi
+    [[ ! -s $tmp/receipt ]]
+    if "${adapter[@]}" claim 49 2 102; then exit 1; fi
+done
+
 prepare_batch unknown
 sed -i 's/"remaining_cents":0,//' "$tmp/unknown/batch.json"
 refuse unknown 48
