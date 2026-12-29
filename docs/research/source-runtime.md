@@ -14,7 +14,7 @@ so a cycle terminates. No store access, network, build or evaluation is needed.
 
 | Report | Interpretation |
 | --- | --- |
-| `local` | Literal `./…nix` in a direct import or a literal imports/modules list. Relative to the containing file. |
+| `local` | Relative literal in a direct import or a literal imports/modules list. Leading parent steps must stay under the entry directory. A path without a `.nix` suffix is tried as a directory with `default.nix`. |
 | `dynamic`, `search`, `outside-or-unsupported` | Unresolved expression, search path or unsupported literal. No attempt to follow it. |
 | `unavailable` | Missing, unsafe, unreadable or oversized child. |
 | `unparsed` | The Blood reader rejected this file. No edges were inferred from it. |
@@ -23,7 +23,7 @@ so a cycle terminates. No store access, network, build or evaluation is needed.
 The limits are 64 KiB per file, 32 files and 256 edges. The report contains
 relative filenames. Treat those as potentially sensitive. An invalid root
 or unreadable entry fails the command. There is no fallback to evaluation.
-Directory imports, parent paths, flake inputs, function arguments and
+Computed imports, flake inputs, function arguments and
 observed dependencies are follow-up work.
 
 ## Preserve edits

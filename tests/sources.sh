@@ -41,3 +41,13 @@ if nix-instantiate --parse "$root/bad.nix" 2>/dev/null; then exit 1; fi
     echo ']; }'
 } >"$root/large.nix"
 "$cli" sources "$root/large.nix" | jq -e '.limited and (.files | length == 32)' >/dev/null
+mkdir "$root/service"
+echo 'import ./service' >"$root/configuration.nix"
+echo '{ imports = [ ../common.nix ../../outside.nix ../oversize.nix ../indirect.nix ]; }' >"$root/service/default.nix"
+echo '{}' >"$root/common.nix"
+truncate -s 65537 "$root/oversize.nix"
+ln -s ../outside.nix "$root/indirect.nix"
+"$cli" sources "$root/configuration.nix" | jq -e '
+    [.files[] | select(.status == "parsed") | .path] == ["configuration.nix","service/default.nix","common.nix"] and
+    [.files[] | select(.status == "unavailable") | .path] == ["oversize.nix","indirect.nix"] and
+    (.edges[2].kind == "outside-or-unsupported")' >/dev/null

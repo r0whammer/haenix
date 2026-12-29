@@ -23,30 +23,44 @@ priv const MAX_FILES: u64 = 32
 priv const MAX_EDGES: u64 = 256
 
 // No evaluator, search path expansion or implicit traversal above the entry directory.
+priv fn local_target(from: str, raw: str) -> Option<str> {
+    if raw.len() > 4096 || !(raw.starts_with("./") || raw.starts_with("../")) { return .None }
+    let dir = std.path.parent(from) ?? ""
+    if dir == "." { dir = "" }
+    let leading = true
+    for part in raw.split("/") {
+        if part == "" { return .None }
+        if part == "." { continue }
+        if part == ".." {
+            if !leading || dir == "" { return .None }
+            dir = std.path.parent(dir) ?? ""
+            if dir == "." { dir = "" }
+        } else {
+            leading = false
+            if dir != "" { dir.push("/") }
+            dir.push(part)
+        }
+    }
+    if leading { return .None }
+    if !dir.ends_with(".nix") { dir.push("/default.nix") }
+    if dir.len() > 4096 { return .None }
+    .Some(dir)
+}
+
 priv fn reference(mut graph: Graph, from: str, value: haenix.syntax.Node) {
     if graph.edges.len() >= MAX_EDGES { graph.limited = true; return }
     let edge = Edge { from: from.clone(), kind: "dynamic" }
     if value.k == "spath" { edge.kind = "search" }
     if value.k == "path" && value.c.len() == 1 && value.c[0].k == "text" {
         edge.kind = "outside-or-unsupported"
-        let raw = value.c[0].v.clone()
-        if raw.starts_with("./") && raw.ends_with(".nix") {
-            let safe = true
-            let relative = raw[2..raw.len()].clone()
-            for part in relative.split("/") {
-                if part == "" || part == "." || part == ".." { safe = false }
-            }
-            if safe {
-                let parent = std.path.parent(from) ?? ""
-                edge.target = raw[2..raw.len()].clone()
-                if parent != "" && parent != "." { edge.target = "$parent/${edge.target}" }
-                edge.kind = "local"
-                let known = false
-                for file in graph.files { if file.path == edge.target { known = true } }
-                if !known {
-                    if graph.files.len() >= MAX_FILES { graph.limited = true }
-                    else { graph.files.push(File { path: edge.target.clone(), status: "pending" }) }
-                }
+        if local_target(from, value.c[0].v) is .Some(target) {
+            edge.target = target.clone()
+            edge.kind = "local"
+            let known = false
+            for file in graph.files { if file.path == target { known = true } }
+            if !known {
+                if graph.files.len() >= MAX_FILES { graph.limited = true }
+                else { graph.files.push(File { path: target.clone(), status: "pending" }) }
             }
         }
     }
@@ -73,10 +87,8 @@ priv fn walk(mut graph: Graph, from: str, node: haenix.syntax.Node) {
 
 priv fn read_source(path: str) -> Option<str> needs { std.sys.Fs } {
     try {
-        let info = std.sys.Fs.lstat(path)?
-        if !(info.kind is .File) || info.len > haenix.syntax.MAX_TEXT ||
-            std.sys.Fs.resolve(path)? != path { return .None }
-        .Some(std.sys.Fs.read_text(path)?)
+        if std.sys.Fs.resolve(path)? != path { return .None }
+        .Some(std.sys.Fs.read_regular_bounded_nofollow(path, haenix.syntax.MAX_TEXT)?.to_str()?)
     } catch { _ => .None }
 }
 
