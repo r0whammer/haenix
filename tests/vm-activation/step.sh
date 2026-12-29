@@ -1,4 +1,5 @@
 set -eu
+: "${route:?missing test route}" "${output:?missing candidate output}"
 export HOME=/root
 profile=/nix/var/nix/profiles/system
 run() {

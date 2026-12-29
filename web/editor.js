@@ -145,7 +145,8 @@
     }
 
     async function inspectDraft() {
-      const current = request = new AbortController();
+      const current = new AbortController();
+      request = current;
       updateInspector(null, true);
       try {
         const data = await editorRequest(machine, Object.fromEntries(changes), current.signal);
@@ -159,7 +160,8 @@
 
     async function preview() {
       request?.abort();
-      const current = request = new AbortController();
+      const current = new AbortController();
+      request = current;
       result.replaceChildren();
       transition(1);
       updateInspector?.(null, true);
@@ -303,7 +305,8 @@
     }
 
     async function load() {
-      const current = request = new AbortController();
+      const current = new AbortController();
+      request = current;
       notice.textContent = "Loading settings…";
       result.replaceChildren();
       try {

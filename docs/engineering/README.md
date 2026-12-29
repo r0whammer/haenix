@@ -20,7 +20,7 @@ nix develop --no-update-lock-file -c bash tests/workflow/ci.sh
 
 | Job | What it verifies |
 | --- | --- |
-| quality | Redacted Gitleaks scan before source diagnostics, actionlint, ShellCheck errors, tracked Nix syntax, high-severity offline zizmor checks and a synthetic rejection test |
+| quality | Redacted Gitleaks scan before source diagnostics, actionlint, ShellCheck warnings and errors, Biome lint errors, tracked Nix syntax, high-severity offline zizmor checks and synthetic rejection tests |
 | core | Blood checks and tests, CLI and MCP behavior, portable Nix fixtures, Wasm probe and web unit tests |
 | parity | Same plan and authorization behavior across CLI, terminal, stdio MCP and the Chromium browser API |
 | browser | Disposable Chromium edits, rejection of stale plans, clean-clone evaluation and unchanged fixtures. The wrapper reports elapsed seconds and suppresses raw session logs. |

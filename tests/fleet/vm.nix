@@ -26,6 +26,6 @@ assert map (m: m.name) approved.members == [ "code" "safe" ];
 (pkgs.testers.runNixOSTest {
   name = "haenix-fleet";
   globalTimeout = 5400;
-  nodes = builtins.listToAttrs (map (m: { name = m.name; value = guest m; }) approved.members);
+  nodes = builtins.listToAttrs (map (m: { inherit (m) name; value = guest m; }) approved.members);
   testScript = builtins.readFile ./driver.py;
 }).driver

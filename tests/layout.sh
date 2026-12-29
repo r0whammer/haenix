@@ -17,7 +17,7 @@ driver=$(nix build --no-link --print-out-paths .#playwright)
 browser=$(nix build --no-link --print-out-paths .#chromium)
 bash "$tmp/bundle/run" "$tmp/project" 0 --allow-plan --allow-write >"$tmp/server.log" 2>&1 &
 server=$!
-for i in {1..100}; do
+for _ in {1..100}; do
   if grep -q 'http://127.0.0.1:' "$tmp/server.log"; then break; fi
   sleep 0.1
 done

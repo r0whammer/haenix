@@ -141,7 +141,8 @@
     }
 
     async function run(action, approval = "", acceptedDigest = digest) {
-      const current = request = new AbortController();
+      const current = new AbortController();
+      request = current;
       if (action === "save") interrupted = { machine, digest, changes, approval };
       notice.textContent = action === "review" ? "Reviewing files…" : "Publishing files…";
       actions.replaceChildren();

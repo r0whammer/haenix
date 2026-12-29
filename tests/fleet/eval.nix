@@ -2,7 +2,7 @@
 let
   nixpkgs = (builtins.getFlake root).inputs.nixpkgs;
   pkgs = nixpkgs.legacyPackages.x86_64-linux;
-  members = (builtins.fromJSON (builtins.readFile plan)).members;
+  inherit (builtins.fromJSON (builtins.readFile plan)) members;
   evaluate = member:
     (nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";

@@ -48,7 +48,8 @@
   window.haenixOperations = (machine, session) => {
     clear();
     if (!machine || !session) return;
-    const controller = current = new AbortController();
+    const controller = new AbortController();
+    current = controller;
     const { signal } = controller;
     let timer;
     signal.addEventListener("abort", () => clearTimeout(timer), { once: true });

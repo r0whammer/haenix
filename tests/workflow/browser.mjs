@@ -124,7 +124,7 @@ async function project() {
     await page.getByRole("heading", {name:"studio", exact:true}).waitFor();
   });
   const before = snapshot();
-  ["input","module","owner"].forEach((path,i) => write(path,before[i]));
+  ["input","module","owner"].forEach((path,i) => { write(path,before[i]); });
   await session("project", [], page => parity(page, false));
   const flags = ["--allow-plan","--allow-write"];
   const evaluate = ["--allow-plan","--trust-evaluation"];

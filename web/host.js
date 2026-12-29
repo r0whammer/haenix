@@ -316,7 +316,8 @@ async function read() {
   refresh.disabled = form.querySelector("button").disabled = true;
   status.textContent = "Reading project…";
   request?.abort();
-  const controller = request = new AbortController();
+  const controller = new AbortController();
+  request = controller;
   try {
     const response = await fetch("/api/machines", {
       method: "POST", mode: "same-origin", redirect: "error",

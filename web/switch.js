@@ -39,7 +39,8 @@
   window.haenixSwitch = (machine, session) => {
     clear();
     if (!machine || !session) return;
-    const controller = current = new AbortController();
+    const controller = new AbortController();
+    current = controller;
     const { signal } = controller;
     const status = element("p", "Reading switch permissions…");
     status.setAttribute("role", "status");
@@ -94,7 +95,8 @@
     async function run(digest = "") {
       if (submitting || signal.aborted) return;
       pending?.abort();
-      const request = pending = new AbortController();
+      const request = new AbortController();
+      pending = request;
       submitting = Boolean(digest);
       clearTimeout(timer);
       if (digest) {
