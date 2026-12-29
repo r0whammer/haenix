@@ -44,6 +44,11 @@ indented strings, CRLF and multi-byte text before enabling writes.
 
 ## Probe a runtime
 
+Run `nix develop -c bash tests/runtime.sh` on a trusted checkout to compare
+all tracked Nix files plus four malformed inputs across Blood, Nix and Lix.
+This optional check may fetch the pinned Lix package. It compares parser
+acceptance only and checks both runtime probes with a fixed expression.
+
 Both implementations install a command called `nix`. Select one with a
 trusted PATH and require the matching identity. After building the CLI,
 run these commands in the locked development shell.
