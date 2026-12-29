@@ -1,0 +1,38 @@
+namespace haenix.transport
+
+test "privileged routes require one matching host, origin, bearer and selector" {
+    let host = "127.0.0.1:8123"
+    let authority = "Host: $host\r\nOrigin: http://$host\r\n"
+    let auth = "Authorization: Bearer dummy\r\n"
+    for op in ["setup", "review", "compute", "switch", "recovery"] {
+        let request = "POST /api/$op HTTP/1.1\r\n"
+        let header = "X-Haenix-$op: {}\r\n"
+        assert route("$request$authority$auth$header\r\n", host, "dummy") == "$op:{}"
+        for fields in [
+            "$authority$header", "$auth$header", "$authority$auth",
+            "$authority$auth$auth$header", "$authority$auth$header$header",
+            "$authority$auth${header}hOsT: $host\r\n",
+            "$authority$auth${header}ORIGIN: http://$host\r\n",
+            "$authority$auth${header}X-Haenix-Machine: atlas\r\n",
+            "$authority${auth}X-Haenix-$op : {}\r\n",
+            "$authority$auth${header}Expect: 100-continue\r\n",
+            "$authority$auth${header}Content-Length: 1\r\n",
+            "$authority$auth${header}Transfer-Encoding: chunked\r\n",
+            "Host: $host\r\nOrigin: http://localhost:8123\r\n$auth$header",
+            "Host: localhost:8123\r\nOrigin: http://$host\r\n$auth$header",
+        ] {
+            assert route("$request$fields\r\n", host, "dummy") == ""
+        }
+        assert route("$request$authority$auth$header\r\n{}", host, "dummy") == ""
+        assert route("$request$authority$auth$header\r\n", host, "dummy2") == ""
+    }
+}
+
+test "options body lengths are canonical unsigned decimal and bounded" {
+    let host = "127.0.0.1:8123"
+    let prefix = "POST /api/options HTTP/1.1\r\nHost: $host\r\nOrigin: http://$host\r\nAuthorization: Bearer dummy\r\nContent-Type: application/json\r\nContent-Length: "
+    for value in ["", "0", "1", "02", "-2", "+2", "2, 2", "2.0", "2e0", "2097153", "18446744073709551616"] {
+        assert route("$prefix$value\r\n\r\n", host, "dummy") == ""
+    }
+    assert route("${prefix}2097152\r\n\r\n", host, "dummy") == "options:2097152"
+}
