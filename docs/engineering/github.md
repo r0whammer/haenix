@@ -8,6 +8,9 @@ the repository. Keep active status and ownership in GitHub.
 
 ## Start work
 
+The [pilot queue](unattended.md#queue) uses issue labels. Assignment to a
+milestone or a P0 priority alone does not authorize autonomous work.
+
 1. Search open and closed issues for the same outcome. Reuse an existing
    issue when it covers the requirement. File a separate regression if a
    previously accepted behavior breaks.

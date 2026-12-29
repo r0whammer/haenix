@@ -25,14 +25,16 @@ and use GitHub for live progress.
 
 E0 and E1 run alongside M2. These are engineering goals independent of the
 product milestone numbers. See [quality gates](engineering/README.md) and
-[T3 Code workflows](engineering/t3.md). Only E0 and E1 have started.
+[T3 Code workflows](engineering/t3.md). E0 and E1 are underway. The E2/E3
+[unattended pilot](engineering/unattended.md) begins with read-only reporting.
+Implementation remains supervised and merges require a human decision.
 
 | Track | Exit check |
 | --- | --- |
 | E0 · Foundation | Exercise task briefs, scoped ownership, independent review and acceptance evidence on a real change. |
 | E1 · Automated quality | Verify the quality, core and parity jobs on GitHub, prove failures block integration and require checks on the protected branch. Extend lint, security and browser coverage against measured baselines. |
-| E2 · Parallel development | Run four isolated writers, measure build contention and queue time, then test 8, 16 and higher concurrency. Bound builders, VM slots, cost and retries separately. |
-| E3 · Acceptance | Give each candidate a disposable synthetic preview tied to its commit, a short acceptance script and automatic cleanup. Measure time to first usable preview. |
+| [E2 · Parallel development](https://github.com/r0whammer/haenix/milestone/10) | Verify [claims, budgets and isolation](https://github.com/r0whammer/haenix/issues/48) and hosted CI before the [supervised four-writer trial](https://github.com/r0whammer/haenix/issues/49). Review one bounded overnight run before scaling to 8 or 16 writers. |
+| [E3 · Acceptance](https://github.com/r0whammer/haenix/milestone/11) | Verify [twice-daily briefings and previews](https://github.com/r0whammer/haenix/issues/50) against the exact commit. Demonstrate synthetic acceptance, cleanup and time to first usable preview. |
 | E4 · AI verification | Calibrate independent reviewers and behavioral evaluators against known regressions and human judgments. Track missed defects and false alarms. |
 | E5 · Integration | Enforce risk policy outside the candidate branch. Test merge groups against current main, invalidate stale reviews and pilot automatic merging on low-risk work. |
 | E6 · Performance | Track cold and warm builds, latency, memory and scaling across a laptop, homelab and synthetic fleets. Gate reproducible regressions. |
