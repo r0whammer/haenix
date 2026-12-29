@@ -43,13 +43,21 @@ page scale control. Pinch zoom preserves the layout viewport.
 The keyboard checks switch from the system theme to light and dark, change
 the operating system preference, then return to the system theme.
 
-The driver checks Tab and Shift+Tab on the machine field, enters an invalid name and then a 63-character
+The driver checks visible keyboard focus in Chromium's forced-colors mode
+and Tab and Shift+Tab on the machine field. It enters an invalid name and then a 63-character
 name, selects local HTTPS, checks the trust gate and saves. It opens the
 inspector, checks Tab and Escape, edits the time zone and opens a replacement
 diff. It stops before accepting the edit. Intercepted responses hold a read
 open and report a stale review. The browser goes offline for the last read.
 The deployment navigation check uses the untrusted session, substitutes a
 failed validation response and visits switch and recovery with no target.
+
+The browser CI job runs the layout driver before the clean-clone journey.
+It checks that Chromium exposes the rejection, loading, stale review,
+validation failure and offline messages as text under a polite status region.
+This checks accessibility tree semantics. Confirm spoken output separately
+with a screen reader. CI suppresses session diagnostics, so run the layout
+driver locally to isolate a failing stage.
 It checks the current navigation marker, scrolls to recovery, checks rail
 visibility and uses Escape to return to Recovery and then Deployment.
 The checks use keyboard input for actions. Only the private session key is

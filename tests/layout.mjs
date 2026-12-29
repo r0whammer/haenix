@@ -16,6 +16,19 @@ const button = name => page.getByRole("button", { name, exact: true });
 const press = key => page.keyboard.press(key);
 const ax = await page.context().newCDPSession(page);
 
+async function checkAnnouncement(message) {
+  const { nodes } = await ax.send("Accessibility.getFullAXTree");
+  const parents = new Map(nodes.map(node => [node.nodeId, node]));
+  for (const node of nodes) {
+    if (node.ignored || node.role.value !== "StaticText" || !message.test(node.name?.value ?? "")) continue;
+    for (let p = parents.get(node.parentId); p; p = parents.get(p.parentId)) {
+      if (p.ignored || p.role.value !== "status") continue;
+      if (p.properties.some(prop => prop.name === "live" && prop.value.value === "polite")) return;
+    }
+  }
+  assert.fail("Expected a polite status update for " + message);
+}
+
 async function focused(target) {
   return target.evaluateAll(nodes => nodes.includes(document.activeElement));
 }
@@ -117,6 +130,7 @@ try {
   await page.goto(origin);
   await connect("0".repeat(64));
   await loc("#status[role=status]").filter({ hasText: /Key rejected/ }).waitFor();
+  await checkAnnouncement(/Key rejected/);
   await matrix("denied");
   let resume;
   const gate = new Promise(resolve => { resume = resolve; });
@@ -126,6 +140,7 @@ try {
   }, { times: 1 });
   await connect(key);
   await loc("#status[role=status]").filter({ hasText: /Reading project/ }).waitFor();
+  await checkAnnouncement(/Reading project/);
   assert.ok(await loc("#auth button").isDisabled());
   // Release the request before the app's ten second network timeout.
   assert.ok(await loc("#status").isVisible());
@@ -136,6 +151,8 @@ try {
   assert.ok(await loc("#machines").isDisabled() && await loc("#toggle").isDisabled());
   await matrix("empty");
   await page.setViewportSize({ width: 390, height: 800 });
+  await page.emulateMedia({ forcedColors: "active" });
+  assert.ok(await page.evaluate(() => matchMedia("(forced-colors: active)").matches));
   await activate(loc("#start-setup"));
   await activate(button("New project"));
   await tabTo(loc("#setup-machine"));
@@ -143,6 +160,7 @@ try {
   assert.ok(!await focused(loc("#setup-machine")));
   await press("Shift+Tab");
   assert.ok(await focused(loc("#setup-machine")), "reverse navigation must return to the machine field");
+  await page.emulateMedia({ forcedColors: "none" });
   await page.keyboard.type("Bad name");
   await activate(button("Choose services"));
   assert.ok(await focused(loc("#setup-machine:invalid")));
@@ -214,6 +232,7 @@ try {
   await page.route("**/api/review", route => route.fulfill({ json: { code: "stale" } }), { times: 1 });
   await activate(button("Review files"));
   await loc("#editor [role=status]").filter({ hasText: /Snapshot changed/ }).waitFor();
+  await checkAnnouncement(/Snapshot changed/);
   assert.ok(await zone.isDisabled());
   await matrix("stale draft");
   await activate(loc("#home"));
@@ -238,6 +257,7 @@ try {
     }}), { times: 1 });
     await activate(loc("[data-compute=status]"));
     await loc("#compute [role=status][data-code=failed]").filter({ hasText: /Nix check failed/ }).waitFor();
+    await checkAnnouncement(/Nix check failed/);
     await openPanel("switch-panel");
     await loc("#switch-panel [role=status]").filter({ hasText: /Switch unavailable/ }).waitFor();
     await tabTo(button("Refresh review"));
@@ -256,6 +276,7 @@ try {
   await page.context().setOffline(true);
   await activate(loc("#refresh"));
   await loc("#status[role=status]").filter({ hasText: /Offline/ }).waitFor();
+  await checkAnnouncement(/Offline/);
   assert.ok(await focused(loc("#key")));
   await matrix("offline");
 } finally {
