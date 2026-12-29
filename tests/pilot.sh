@@ -23,6 +23,53 @@ refuse() {
         exit 1
     fi
 }
+# Independent client processes address the same private coordinator.
+blood build haenix.authority.main -o "$tmp/authority"
+prepare_batch central
+coordinator() {
+    bash scripts/pilot-authority.sh "$tmp/authority" "$tmp/central" "$@"
+}
+deny() {
+    if coordinator "$@" >/dev/null 2>&1; then exit 1; fi
+}
+coordinator init
+deny init
+coordinator claim 48 1 101 >"$tmp/one" &
+one=$!
+coordinator claim 48 2 102 >"$tmp/two" &
+two=$!
+if wait "$one"; then
+    if wait "$two"; then exit 1; fi
+    owner=1 attempt=101
+else
+    wait "$two"
+    owner=2 attempt=102
+fi
+[[ $(cat "$tmp/one" "$tmp/two") == 1 ]]
+deny claim 48 "$owner" "$attempt"
+deny claim 49 "$owner" "$attempt"
+deny lookup 49 "$owner" "$attempt"
+[[ $(coordinator lookup 48 "$owner" "$attempt") == 1 ]]
+touch "$tmp/central/STOP"
+deny claim 49 3 103
+[[ $(coordinator lookup 48 "$owner" "$attempt") == 1 ]]
+rm "$tmp/central/STOP"
+touch "$tmp/central/pending"
+deny claim 49 3 103
+rm "$tmp/central/pending"
+cp "$tmp/central/batch.json" "$tmp/saved"
+echo >>"$tmp/central/batch.json"
+deny claim 49 3 103
+cp "$tmp/saved" "$tmp/central/batch.json"
+coordinator claim 49 3 103 >/dev/null
+[[ $(coordinator lookup 49 3 103) == 2 ]]
+echo '{}' >"$tmp/central/register.json"
+deny lookup 49 3 103
+rm "$tmp/central/register.json"
+deny init
+deny claim 49 3 103
+echo "Single-authority reservation race and restart checks passed."
+
 prepare_batch unknown
 sed -i 's/"remaining_cents":0,//' "$tmp/unknown/batch.json"
 refuse unknown 48

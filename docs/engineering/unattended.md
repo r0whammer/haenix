@@ -161,6 +161,29 @@ increase in PR count. Missing metadata, more than 32 labels or dependencies,
 an API failure or a changed pin denies admission. Reconcile changes manually.
 The snapshot is a point-in-time check. GitHub can change after the read.
 
+## Single-authority rehearsal
+
+Run `nix develop -c bash tests/pilot.sh` to race two independent local
+clients for one synthetic issue. The test includes duplicate and conflicting
+attempts, stopped admissions, a lost reply, changed batch bytes, an interrupted
+write and a lost register. It runs no remote commands.
+
+`scripts/pilot-authority.sh` models the coordinator side only. A trusted
+operator supplies the executable and a private local directory. Initialization
+pins a synthetic batch by digest and creates a one-time marker. Each claim
+replays the zero-cost pilot policy and reserves one issue under a directory
+lock. The adapter flushes the new register before replacement and flushes
+the filesystem again before responding. Treat an interrupted write or
+missing state as a reason to stop and investigate. Never reinitialize to
+resolve an uncertain response.
+
+The same issue, owner and attempt can look up the original sequence number
+after a lost reply, even during STOP. That number is local to one batch and
+is **never permission to launch**. The test supplies synthetic numeric
+identities. There is no authenticated network transport, protection against
+rollback by the operator, cross-window fencing or connection to the probe
+launcher. Use this only with the disposable test harness.
+
 ## Cross-host protocol required before dispatch
 
 Independent directories do not coordinate. Neither copying a pinned manifest
