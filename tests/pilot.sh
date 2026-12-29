@@ -261,7 +261,7 @@ EOF
 chmod 700 "$tmp/gh"
 cat > "$tmp/response" <<'EOF'
 {"id":"R_kgDOWiM6Vw","owner":{"id":"U_kgDOBdsTrg"},"main":{"target":{"oid":"0123456789012345678901234567890123456789"}},"pullRequests":{"totalCount":0},
- "issue":{"number":48,"state":"OPEN","updatedAt":"revision-1","labels":{"totalCount":1,"nodes":[{"name":"agent:ready"}]},
+ "issue":{"number":48,"state":"OPEN","updatedAt":"revision-1","labels":{"totalCount":2,"nodes":[{"name":"agent:ready"},{"name":"P1"}]},
  "blockedBy":{"totalCount":0,"nodes":[]},"closing":{"totalCount":0},
  "events":{"nodes":[{"id":"event-48","actor":{"id":"U_kgDOBdsTrg"},"kind":"LabeledEvent","label":{"name":"agent:ready"}}]}}}
 EOF
