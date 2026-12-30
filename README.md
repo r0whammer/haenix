@@ -4,7 +4,7 @@ Haenix is an early-stage project for creating, understanding, and deploying NixO
 
 ## Try the CLI
 
-Run `haenix open /absolute/path/to/project` to [read project metadata](docs/project-opening.md) without evaluating Nix. `haenix inspect MACHINE` evaluates selected settings in a trusted flake. Use `haenix plan ROOT` to preview file changes and `haenix mcp ROOT --read-only` for [scoped stdio access](docs/mcp.md). These commands never activate a system.
+Run `haenix open /absolute/path/to/project` to [read native project declarations](docs/project-opening.md) without evaluating Nix. `haenix inspect MACHINE` evaluates selected settings in a trusted flake. Use `haenix plan ROOT` to preview file changes and `haenix mcp ROOT --read-only` for [scoped stdio access](docs/mcp.md). These commands never activate a system.
 
 Use Ubuntu x86-64 under WSL with Nix and the `nix-command` and `flakes` features enabled. Run these commands from the repository root in Bash. The first run downloads the locked tools. A checkout under your Linux home directory is faster than a Windows-mounted path.
 
@@ -34,17 +34,19 @@ Run `haenix inspect MACHINE` from a trusted flake directory. To try the example 
 
 The archive command primes the pinned inputs. Inspection evaluates offline and prints JSON for the hostname, time zone and NixOS state version. The example reports `America/New_York` from `machines/homelab/local.nix`, overriding the generated UTC default. An empty source list means no recognized project file was reported. Nix evaluation failures return status 1. Offline mode does not sandbox untrusted Nix code.
 
-## First configuration milestone
+## Native Nix projects
 
-The [v2 example](tests/fixtures/combined.json) combines [Caddy and Jellyfin](docs/services.md) with [two Home Manager profiles](docs/homes.md). The suite creates a disposable project, checks its pins and evaluates a clean clone with a handwritten override. See the [v2 input contract](docs/decisions/0025-managed-v2.md) for supported choices.
+The [Atlas example](tests/fixtures/combined/flake.nix) combines [Caddy and Jellyfin](docs/services.md) with [two Home Manager profiles](docs/homes.md). Its entire configuration lives in four ordinary files.
 
-The [Blood renderer](src/render.blood) accepts [versioned JSON](tests/fixtures/homelab.json) and produces a flake and managed machine modules in memory. Tests compare the output byte for byte with the [reference flake](tests/fixtures/homelab/flake.nix) and its managed module. The renderer leaves handwritten modules and lock files alone. There is no CLI command to write configurations yet.
+- `flake.nix` and `flake.lock` define the project and pin its inputs.
+- [generated.nix](tests/fixtures/combined/machines/atlas/generated.nix) is the editable machine module. Hand edits become the next baseline when you reopen.
+- [local.nix](tests/fixtures/combined/machines/atlas/local.nix) supplies a handwritten override. It selects London over the UTC default.
 
-The internal Blood API can [preview, apply and resume project writes](docs/decisions/0003-project-writes.md) in trusted local directories. Tests exercise these operations in disposable projects. The current target uses a synthetic root filesystem for evaluation only. Do not install or activate it. See the [input and ownership decision](docs/decisions/0002-managed-input.md) for supported settings and file boundaries.
+The [native reader](src/source.blood) opens the supported machine layout without evaluation. A reviewed time-zone change writes a single Nix module. Older JSON configuration and ownership files are ignored. See [supported edits and migration](docs/decisions/native-projects.md) and [review and recovery](docs/decisions/0003-project-writes.md). Existing flake files, pins and handwritten overrides stay untouched. The synthetic root is for evaluation only. Never install or activate it.
 
 Run `bash tests/reference.sh` with Bash, Git and flake-enabled Nix. It primes the locked Nixpkgs input, clones the fixture into a temporary directory and evaluates the hostname, time zone and system derivation path offline. Removing the handwritten override in that clone changes the time zone from America/New_York to UTC. The test never builds or switches a system.
 
-The full suite also generates `edge-7` in a temporary project. It checks that a second plan is empty and a handwritten edit survives regeneration. It then clones only the flake, lock and native modules and evaluates them with Nix alone.
+The full suite also generates `edge-7` in a temporary project. It checks that a second plan is empty and a handwritten edit survives a reviewed edit. It then clones only the flake, lock and native modules and evaluates them with Nix alone.
 
 ## Open a graphical workspace
 

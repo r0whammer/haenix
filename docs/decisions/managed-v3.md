@@ -1,5 +1,7 @@
 # Managed input v3 for Nix expressions
 
+This is an in-memory schema. [Native project storage](native-projects.md) defines the saved format.
+
 The [v2 fields](0025-managed-v2.md) cover guided settings. A machine in a
 version 3 project can also carry an ordered `options` array. The array is
 optional and omitted when empty. Each entry has three required strings.
@@ -21,17 +23,16 @@ session variable for Mira using her machine's host name.
 ]
 ```
 
-The first option change proposes a version 3 document. For version 1 this
-includes adding the empty service and user arrays. Opening a project and
-discarding a draft leave its version and bytes alone. Removing the last
-entry leaves the project at version 3. Existing guided settings preserve
-option entries and cannot write new expressions. The [proposal API](../../src/options.blood)
+Opening a native machine projects supported declarations into version 3
+in memory. Removing the last entry leaves an empty option list.
+Guided settings preserve option entries and cannot write new expressions.
+The [proposal API](../../src/options.blood)
 only replaces the selected machine's array. It retains the source text and
 order of entries, including multiple modules for the same profile.
 
 ## Rendering
 
-Each assignment becomes an imported module in the existing owned
+Each assignment becomes an imported module in the existing
 `machines/<machine>/generated.nix`. Option values can use `config`, `lib`,
 `pkgs`, `options`, `specialArgs` and `args` (the module arguments), plus
 `modulesPath` for NixOS or `osConfig` for a Home Manager profile. A complete

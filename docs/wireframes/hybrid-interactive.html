@@ -278,7 +278,7 @@ Object.assign(icons,{
  start:'M4 4h16v16H4zM12 8v8M8 12h8', spark:'M11 3l2.5 6 6 2.5-6 2.5-2.5 6-2.5-6-6-2.5L8.5 9zM19 2v5M16.5 4.5h5'
 })
 const brand=`<div class="brand"><svg viewBox="0 0 26 26" aria-hidden="true" style="stroke-width:3.6"><path d="M5 4v17m16-16v17M5 16 21 9M13 4v4m0 10v4"/></svg><span class="hideCompact">Haenix</span></div>`
-const files=['generated.nix','local.nix','flake.nix','haenix.json']
+const files=['generated.nix','local.nix','flake.nix']
 const initial=()=>({nix:false,guide:0,verified:false,view:'home',file:0,jelly:true,proxy:true,zone:'UTC',profile:0,git:false,phase:0,consent:false,entry:0,save:false,recover:false,failed:false,fixed:false,tab:'summary'})
 let s=initial()
 const action=(act,label,cls='btn',extra='')=>`<button type="button" class="${cls}" data-act="${act}" ${extra}>${label}</button>`
@@ -486,7 +486,6 @@ function inspector(){
  [['','{ lib, ... }:\n{'],...data,['','  # Other settings omitted\n}']],
  [['','{'],['time','  time.timeZone = "America/New_York";'],['','}']],
  [['',`# Project excerpt\nnixosConfigurations.atlas =\n  nixpkgs.lib.nixosSystem {\n    system = "x86_64-linux";\n    modules = [`],['imports',`      ./machines/atlas/generated.nix\n      ./machines/atlas/local.nix`],['','    ];\n  };']],
- [['',`{\n  "machines": [\n    {\n      "name": "atlas",`],['time',`      "timeZone": "${s.zone}",`],['jelly',`      "jellyfin": ${s.jelly},`],['proxy',`      "mediaRoute": ${hasRoute()},`],['user',`      "owenPackages": ${s.git?'["mpv", "git"]':'["mpv"]'}`],['','    }\n  ]\n}']]
  ]
  let idx=0
  const code=samples[f].map(([key,source])=>source.split('\n').map(line=>{
@@ -504,7 +503,7 @@ function inspector(){
  host:'Each machine has its own generated file and a separate handwritten module.'
  }
  const desc=[explanations[part],s.failed?'This assignment conflicts with the generated value.':'This handwritten value overrides the generated default. Haenix preserves this file.',
- 'This excerpt imports both modules. Nix priorities determine the effective values.','An illustration of future input fields. The current renderer supports only machine settings.'][f]
+ 'This excerpt imports both modules. Nix priorities determine the effective values.'][f]
  const short=[['host','Machine name'],['time','Time zone'],['user','Home packages'],['proxy','Reverse proxy'],['jelly','Media service']].find(([k])=>k===part)[1]
  return `<aside class="nixPanel" id="nixPanel" aria-label="Nix inspector">
  <div class="nixHead"><div class="spread"><h2 class="flex">${i('code')}Nix inspector</h2>${action('nix',i('x'),'xbtn','aria-label="Close Nix inspector"')}</div>
@@ -512,7 +511,7 @@ function inspector(){
  <div class="spread micro"><span class="flex">${i(f?'lock':'file')}${f?'User owned':'Haenix managed'}</span><span>Read-only excerpt</span></div></div>
  <div class="editor" tabindex="0" aria-label="${filePath(f)}"><div class="code">${code}</div></div>
  <div class="nixNotes stack compact">
- <h3>${[short,'Handwritten override','Machine imports','Example input'][f]}</h3><p>${desc}</p>
+ <h3>${[short,'Handwritten override','Machine imports'][f]}</h3><p>${desc}</p>
  <div class="flex">${f!==0?link('file:0','Generated Nix','code'):part==='time'?link('file:1','Inspect local.nix','file'):part==='jelly'&&v!=='jelly'?link('go:jelly','Jellyfin settings','sliders'):part==='proxy'||part==='jelly'?link('go:proxy','Caddy settings','router'):link('file:1','Inspect local.nix','file')}</div></div></aside>`
 }
 
@@ -521,7 +520,6 @@ function review(){
  if(s.failed)return heading('File review','Separate example · Existing project',badge())+
   note('No file changes yet','A check on this sample project found conflicting settings. Inspect the source or review the suggested correction.','warn')+
   foot(link('file:0','Inspect generated Nix','code'),btn('go:validate','See failed check','next',true))
- const filesChanged=s.fixed&&n===1?2:3
  if(!n)return heading('Review changes','Home lab / atlas')+note('No edits to review','Enable Jellyfin, add Git for Owen or choose another time zone.')+foot(backConfig(),btn('go:jelly','Set up Jellyfin','next',true))
  const message=s.phase?'Reviewed changes':'Review changes'
  const tz=s.zone!=='UTC'
@@ -537,14 +535,14 @@ function review(){
  ${s.fixed?row('go:system','clock','Restore the time zone default','Keep the handwritten value by using lib.mkDefault.'): ''}
  ${tz?row('go:system','clock','Change the default time zone',`UTC → ${s.zone}. New York still takes precedence.`,tag('Override','amber')):''}
  </div>`
- const what=`<div class="block">${filesChanged===3?staticRow('file','haenix.json','Save your selected settings explicitly.'):''}${staticRow('code','machines/atlas/generated.nix','Regenerate the managed module.')}${staticRow('review','.haenix/ownership.json','Record the new hash for the generated file.')}</div>`
+ const what=`<div class="block">${staticRow('code','machines/atlas/generated.nix','Update the machine module.')}</div>`
  const nix=`<div class="block"><div class="line"><code>machines/atlas/generated.nix</code>${tag('Excerpt')}</div><pre class="code snippet">${escapeCode(diff).split('\n').map(line=>`<span class="${line[0]==='+'?'plus':'minus'}">${line}</span>`).join('\n')}</pre></div>`
- return heading(message,`atlas · ${n} ${n===1?'change':'changes'} across ${filesChanged} files`,badge())+
+ return heading(message,`atlas · ${n} ${n===1?'change':'changes'} in 1 file`,badge())+
  `<div class="stack">
- <div class="tabs">${[['summary','Summary'],['files','Files · '+filesChanged],['diff','Nix diff']].map(([id,name])=>tab('tab:'+id,name,s.tab===id)).join('')}</div>
+ <div class="tabs">${[['summary','Summary'],['files','Files · 1'],['diff','Nix diff']].map(([id,name])=>tab('tab:'+id,name,s.tab===id)).join('')}</div>
  ${{summary:human,files:what,diff:nix}[s.tab]}
  ${s.phase?note('Project files saved in this demo','The write step leaves the running system alone. Evaluation, building and switching each have separate controls.','ok'):
- note('Only project files would change',(filesChanged===3?'Save settings, the generated module and the ownership record. ':'Regenerate the module and update its ownership record. ')+'Your local.nix, flake files and running machine stay as they are.')}
+ note('Only project files would change','Update the machine module. Your local.nix, flake files and running machine stay as they are.')}
  ${!s.phase?check('save','I reviewed the proposed file changes.',s.save):''}
  </div>`+foot(backConfig(),s.phase?advance():btn('phase:1','Simulate file write','next',true,!s.save))
 }

@@ -20,7 +20,7 @@ command prints only the workspace on success.
 [The shared application layer](../src/access.blood) accepts a launcher-owned
 principal and a typed request. It checks exact root equality and plan permission
 before filesystem access. A principal can always read within its root. The
-project API checks canonical paths, file kinds and ownership. Use a trusted,
+project API checks canonical paths, file kinds and source changes. Use a trusted,
 stable local directory. Concurrent hostile changes, hard links and oversized
 project files are outside this boundary. Treat project metadata, including Git
 branch names, as public to the client. Keep secrets out of project inputs.
@@ -57,7 +57,7 @@ and invalid tool parameters return JSON-RPC error -32602.
 
 For an existing managed project, supply an editor draft to compare a
 [file review](review.md) with the CLI and MCP. Without arguments the plan
-uses the saved input. This example assumes the managed machine is atlas.
+uses the saved Nix declarations. This example assumes the managed machine is atlas.
 
 ```bash
 ./haenix plan "$project" --draft '{"machine":"atlas","changes":[{"path":"time.timeZone","value":"Europe/Berlin"}]}'

@@ -14,7 +14,7 @@ The workflow builds the CLI, native server and Blood/Wasm bundle. It launches lo
 
 1. Create `studio` with the setup controls. Reopen a separate disposable two-user Atlas project. Compare allowed and denied CLI, MCP and browser plans.
 2. Evaluate the saved project. Its handwritten module requires a proxy, so the initial evaluation must fail. Change the default time zone to Berlin, set the Jellyfin route to `media.home.arpa` and add htop to Owen's profile. Review without writing. An external whitespace edit must invalidate the accepted plan and leave every other file unchanged.
-3. Reopen, repeat the edits, compare the browser's actual draft digest with the CLI and MCP and approve the replacement bytes. The saved evaluation should now succeed. Blood compares the complete input, module and ownership changes and checks that inspection attributes London to the handwritten module.
+3. Reopen, repeat the edits, compare the browser's actual draft digest with the CLI and MCP and approve the replacement bytes. The saved evaluation should now succeed. Blood compares the entire changed Nix module and checks that inspection attributes London to the handwritten module.
 4. Verify the lock and local module byte for byte. The [combined test](../tests/combined.sh) clones only the native files, forces the Caddy route, firewall, both home profiles and effective zone with Nix alone, and checks for leaks. The synthetic marker is untracked and excluded from the archived project. No browser session key is put in arguments or saved reports.
 
 Expect `Browser review and clean clone passed.` See [visual and keyboard acceptance #40](https://github.com/r0whammer/haenix/issues/40) for the separate interaction checks.

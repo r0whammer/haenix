@@ -8,7 +8,7 @@ Select a machine and review **Validate**. Confirm the target, trust setting and 
 - Compare the system fingerprint and closure size with the last successful build retained for this target. Added and removed counts compare those two closures. The operation feed supplies the observed recovery generation when available. A prior build record alone cannot confirm that a recovery generation exists. This workflow never switches, installs a profile or creates a GC root.
 
 **Refresh checks** rereads the saved snapshot. If a preview-only example has
-no saved snapshot, check for pending regeneration and missing flake, lock or
+no saved snapshot, check for a missing flake, lock or
 machine files. Reconnecting cannot create these files. **Reconnect** retries
 the connection after a transport failure.
 
@@ -20,9 +20,9 @@ In a disposable generated project with a managed UTC default, use this complete 
 { lib, ... }: { time.timeZone = lib.mkDefault "Europe/London"; }
 ```
 
-Evaluate and open both source disclosures. Choose **Review managed correction** to inspect the exact JSON token replacement, generated assignment and ownership diff. **Accept and save correction** requires write permission and the fresh proposal digest. It leaves the handwritten file intact. Check the new snapshot and evaluate again.
+Evaluate and open both source disclosures. Choose **Review managed correction** to inspect the exact Nix assignment diff. **Accept and save correction** requires write permission and the fresh proposal digest. It leaves the handwritten file intact. Check the new snapshot and evaluate again.
 
-The correction supports a single literal assignment in recognized module layouts, a generated flake, known zone names and an unambiguous JSON field. It declines unrelated generated changes. More complex definitions require manual review. Diagnostics omit child streams, arbitrary source text and store paths.
+The correction supports a single literal assignment in recognized module layouts, a generated flake, and known zone names. It declines unrelated generated changes. More complex definitions require manual review. Diagnostics omit child streams, arbitrary source text and store paths.
 
 ## Native session contract
 

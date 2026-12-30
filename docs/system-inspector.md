@@ -3,11 +3,10 @@
 Choose **Time zone** in a machine’s settings. The menu supports UTC,
 Europe/Berlin and America/New_York. Host name and state version are
 read-only. Unsupported zone strings and state versions outside the
-two-digit year and month format stay in the managed input and are
-hidden in the inspector. Editing a zone retains the original input
-version, including the smaller v1 machine record.
+two-digit year and month format stay in the original module and are
+hidden in the inspector.
 
-Open **View Nix** to see the numbered renderer lines. The highlight
+Open **View Nix** to see the numbered Nix lines. The highlight
 follows the time zone. For the homelab example, changing UTC to
 Europe/Berlin changes the generated `lib.mkDefault`. A trusted
 evaluation of the saved example reports America/New_York. The local
@@ -15,8 +14,7 @@ definition takes priority over the generated default. **Follow
 definition** opens that saved definition without changing the draft.
 Escape closes the inspector and returns focus to **View Nix**.
 
-The generated module and flake excerpts come from the in-memory
-renderer. The managed input view projects only the selected fields.
+The module and flake excerpts show recognized source lines only.
 The local view shows a normalized definition only when the trusted
 saved evaluation identifies that machine’s local module as the sole
 winning source and the value is supported. It never reads handwritten

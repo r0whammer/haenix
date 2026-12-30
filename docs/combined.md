@@ -1,7 +1,6 @@
 # Build the Atlas homelab
 
-The [native flake](../tests/fixtures/combined/flake.nix) is a portable copy of
-the [v2 example](../tests/fixtures/combined.json) with a handwritten
+The [native flake](../tests/fixtures/combined/flake.nix) contains the Atlas configuration with a handwritten
 [time zone override](../tests/fixtures/combined/machines/atlas/local.nix).
 Its synthetic tmpfs root is for testing only. **Do not install or activate it.**
 
@@ -45,14 +44,14 @@ network access, login or running services.
 ## Credential boundary
 
 The [input contract](decisions/0025-managed-v2.md) permits opaque target-side
-identifiers. The initial plan includes those names in the proposed JSON.
+identifiers. These names exist only in the renderer test input. They are absent from the native project and file review.
 Haenix never resolves them or provisions credentials. A password that looks
 like a valid identifier cannot be distinguished by syntax. Keep actual
 credentials outside the project and supply them separately on the target.
 
 Run `nix develop -c bash tests/check.sh` to test invalid marker rejection in
 each reference, inspect the initial plan, compare the generated files with
-the native fixture (ignoring indentation on blank lines), and evaluate a
+the native fixture byte for byte, and evaluate a
 clean clone. A synthetic marker file beside the disposable project files
 tests the export allowlist. The suite checks the Blood test log for the
 marker. The combined harness checks generated Nix, captured Nix logs, the

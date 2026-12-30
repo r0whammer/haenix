@@ -11,7 +11,7 @@ Uncommitted edits are excluded. The launcher refuses to run if its own
 contents differ from that commit. Check the printed revision before reviewing.
 
 Open **Atlas → System**, change **UTC** to **Europe/Berlin** and choose
-**Review changes** then **Review files**. Expect three file entries. Open
+**Review changes** then **Review files**. Expect one changed file. Open
 `machines/atlas/generated.nix` and compare the old and new defaults. Choose
 **Cancel review** and **Discard draft**, then confirm UTC returns.
 The [guided preview](transport.md#startup-and-scope) withholds saves,
@@ -43,7 +43,7 @@ The first launch creates a sample in `$XDG_STATE_HOME/haenix/manual-review/atlas
 
 1. Check the Caddy to Jellyfin route, then open **View Nix**. The machine uses evaluation-only hardware. No running generation is expected.
 2. Open **People & homes**, select Owen and turn off htop. Switch to Mira and check that her programs are unchanged.
-3. Choose **Review changes**, then **Review files**. Check the generated module and the managed input. Cancel to keep editing or choose **Accept and save** to update the sample.
+3. Choose **Review changes**, then **Review files**. Check the machine module. Cancel to keep editing or choose **Accept and save** to update the sample.
 4. Reopen in the other host and check the saved setting. Try the setup shortcut to create your own evaluation machine.
 
 The shortcuts grant planning, reviewed file writes and custom Nix edits (`--allow-plan --allow-write --allow-options`). Review unfamiliar expressions carefully before saving. The shortcuts withhold administrator grants, Nix evaluation, builds and activation. To test with a fresh state directory without losing existing work, run `XDG_STATE_HOME=$(mktemp -d) bash scripts/review.sh desktop`. For the automated validation and disposable guest path, see the [workflow lab](workflow.md).

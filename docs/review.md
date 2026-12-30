@@ -2,7 +2,7 @@
 
 Open an existing managed project with [planning permission](web.md).
 Change a setting and choose **Review changes**, then **Review files**.
-The first preview compares rendered module text in memory. The second
+The first preview compares the saved and proposed Nix source in memory. The second
 compares the exact approved files with disk. Follow a setting to edit it,
 or use a diff button to expand a file. Each replacement shows every old
 line with `-`, every new line with `+` and missing final newlines explicitly.
@@ -16,16 +16,14 @@ value. An unsaved proposal has no evaluated result.
 
 The plan identity covers the canonical root and guarded before and after
 hashes. Compare the same [CLI or MCP draft](mcp.md) on the same snapshot.
-An ordinary project plan regenerates from saved input. The **Generated module
-digest** in the editor identifies only the proposed generated source. Open
-**Review files** for the plan ID used to accept a save.
+A plain plan for a saved project has no pending regeneration. The **Generated
+module digest** identifies the proposed source. Open **Review files** for
+the plan ID used to accept a save.
 
-**Accept and save** requires write permission. The approved changes can
-include saving and reformatting `haenix.json`, regenerating machine modules
-and recording their hashes in `.haenix/ownership.json`. Review every path,
-including changes for other machines. Existing local modules, flake,
-lock and unrelated Git changes remain untouched. Check imports yourself
-if the flake differs. Saving runs no build, commit or activation.
+**Accept and save** requires write permission. A guided edit changes the
+selected machine module. Review the exact source before accepting. Existing
+local modules, flake, lock and unrelated Git changes remain untouched. Check
+imports yourself if the flake differs. Saving runs no build, commit or activation.
 
 If the project changes externally, reopen it and review again. For an
 interrupted publication keep the session open, correct the filesystem

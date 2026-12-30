@@ -75,7 +75,7 @@ operator. A prompt, comment or PR label alone cannot authorize either.
 1. Confirm the build and select **Atlas → System**. Change the time zone
    from `UTC` to `Europe/Berlin`. Choose **Review changes**, then
    **Review files**.
-2. Inspect the three file entries and expand `machines/atlas/generated.nix`.
+2. Inspect the file review and expand `machines/atlas/generated.nix`.
    Confirm the old and new defaults and compare the plan digest for identical
    inputs. Cancel review, discard the draft and reopen. Expect UTC, no
    enabled save and no changed source.

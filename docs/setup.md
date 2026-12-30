@@ -25,14 +25,13 @@ executes Git, changes an index or activates a system.
 
 - **New project** is available for an empty directory, optionally with Git
   metadata. Creation includes a pinned Nixpkgs flake.
-- **Adopt existing flake** adds Haenix metadata and one evaluation machine
+- **Adopt existing flake** adds one evaluation machine
   beside a standalone flake. Haenix cannot infer arbitrary inputs, outputs,
   hardware or compatibility settings from Nix expressions. Review them yourself.
   Keep the existing lock, flake, local modules and manual imports. Check the
   suggested generated and local module imports against the intended
   `nixosSystem` and its pins. Never import synthetic hardware into a live target.
-- **Open machine** selects an existing machine in the hub. Input-only machines
-  are proposals. Managed machines retain their settings. This guide does not
+- **Open machine** selects an existing machine in the hub. Existing machines retain their settings. This guide does not
   add machines to existing Haenix projects.
 - A conflicting directory or pending recovery blocks initial setup. A collision
   at a generated path blocks adoption, even with identical contents.

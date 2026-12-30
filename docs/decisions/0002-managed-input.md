@@ -1,5 +1,7 @@
 # 0002 — Versioned JSON input and native Nix output
 
+**Historical decision.** [Native project storage](native-projects.md) supersedes the JSON file and ownership contract below. The typed model remains available in memory.
+
 Accepted for M2 issue [#5](https://github.com/r0whammer/haenix/issues/5).
 
 ## Decision

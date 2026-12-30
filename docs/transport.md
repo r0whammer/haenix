@@ -20,9 +20,9 @@ typed plans and file review, denies every `/api/options` request (including
 expression editing), and rejects combinations with any other flag.
 Ordinary `--allow-plan` sessions keep their existing custom Nix previews.
 
-Startup reads up to 1 MiB of regular, non-symlink `haenix.json`, uses
-`haenix.project.open` and `haenix.project.preview` for managed projects and
-input previews, and freezes the project basename and up to 256 machine
+Startup reads up to 1 MiB of regular, non-symlink machine sources with
+`haenix.project.open` and `haenix.project.load`. The session freezes the
+project basename and up to 256 machine
 names with their display metadata. The asset allowlist is `index.html` at `/`, `app.css`, `host.js`,
 `app.wasm` and `mark.svg`, each at most 8 MiB. The native handler checks the session's launcher permissions before project operations. The browser cannot select a different root, supply commands or attach an executor.
 

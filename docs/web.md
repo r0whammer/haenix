@@ -3,8 +3,7 @@
 For automatic sign-in, use the [graphical launchers](graphical.md#browser). The manual launcher below is for choosing your own tab or port. A session is a temporary connection to one local project. The session key grants this tab the permissions selected in the terminal. No account is required.
 
 On Ubuntu x86-64 with flake-enabled Nix, start from the Haenix checkout root.
-Use a Linux checkout under WSL. Select an empty directory, a standalone flake for [adoption](setup.md), or a trusted project containing
-a [v1](decisions/0002-managed-input.md), [v2](decisions/0025-managed-v2.md) or [v3](decisions/managed-v3.md) `haenix.json` file.
+Use a Linux checkout under WSL. Select an empty directory, a standalone flake for [adoption](setup.md), or a trusted [native project](decisions/native-projects.md) such as `tests/fixtures/combined`.
 
 ```bash
 nix develop -c bash scripts/web.sh /absolute/path/to/project
@@ -49,7 +48,7 @@ It does not need a CDN, the wireframes or a browser extension.
    shell commands, logs and URLs. The server authorizes anyone with the key
    who can send requests locally.
 3. Check the project name and use the machine selector. The snapshot lists
-   managed names or an input-only preview. **Refresh** requests the current
+   machines discovered from their native modules. **Refresh** requests the current
    server snapshot again. A save also refreshes the snapshot. Restart to
    pick up external changes.
 4. **Disconnect** clears the page and its in-memory key. Reload also requires

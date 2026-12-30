@@ -14,9 +14,8 @@ Keep a draft per machine across account selections. Send only changed paths.
 Only the trusted caller supplies the admin flag. Without it, role fields have
 empty choices and the editor rejects role and creation paths. The managed
 [v2 schema](decisions/0025-managed-v2.md) validates the candidate, including
-reserved and duplicate logins. Existing identities and credential references
-are preserved. The form exposes no credential controls. A new account has
-no credential reference.
+reserved and duplicate logins. The form preserves existing login names and exposes no credential controls.
+Credential references are outside the Nix project.
 
 For a rejected new login, the native preview returns HTTP 400 with a fixed
 diagnostic to an authorized administrator. The editor selects **New account**
@@ -34,5 +33,5 @@ Run `nix develop -c blood test haenix.editor` with the locked inputs cached.
 The [tests](../src/editor_people_tests.blood) start from Atlas with Owen's Git
 selection removed in memory. They evaluate a disposable project before and
 after adding Git back, compare the review with generated Nix, reopen the
-saved input and check a conflicting handwritten definition. Only the test
+saved module and check a conflicting handwritten definition. Only the test
 harness applies an approved plan inside its temporary directory.

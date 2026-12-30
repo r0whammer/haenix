@@ -22,8 +22,7 @@ session termination clears all panels.
 
 With plan access, **Review files** requests a second review bound to the
 project files. This digest covers the whole project write. The source digest
-above covers only one generated module. Compare the before and after texts,
-including formatting changes to managed JSON. With write access,
+above covers only one generated module. Compare the before and after Nix source. With write access,
 **Accept and save** rechecks the plan and publishes it without activation.
 For an interrupted write, keep the same session and use **Resume accepted
 save** only for that proposal. After external changes, restart the server

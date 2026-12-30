@@ -160,7 +160,7 @@ The entry point in [src/main.blood](../src/main.blood) serves help, version, [st
 
 The [inspector](../src/inspect.blood) validates the machine name and uses a fixed Nix projection over the evaluated options for networking.hostName, time.timeZone and system.stateVersion. Each setting reports its effective value and recognized winning definition files. The localOverride flag means the machine's local.nix contributes a winning definition, even if its value equals the generated default. The inspector recognizes project file suffixes and omits unrelated store paths. This is file-level attribution, not proof of authorship or a line number. The inspector requires no Haenix metadata.
 
-The pure [renderer](../src/render.blood) decodes a versioned JSON string, validates machine identities, sorts them by name and emits project-relative paths and Nix source. Its only supported hardware profile is for evaluation. Tests compare the managed output with the handwritten [reference flake](../tests/fixtures/homelab/flake.nix) and module. A disposable clone test checks portability without Haenix. See [decision 0002](decisions/0002-managed-input.md) for the v1 schema. [Version 2](decisions/0025-managed-v2.md) composes service and user modules inside the owned machine file. [Version 3](decisions/managed-v3.md) adds scoped Nix expressions.
+The [native reader](../src/source.blood) projects saved machine modules into an in-memory model. The [source editor](../src/source_edit.blood) preserves unrelated bytes and verifies the proposed module before review. The [renderer](../src/render.blood) supplies scaffolding and known declaration forms. The versioned model remains an internal interface for typed requests and tests. See [native project storage](decisions/native-projects.md) for migration and current limits.
 
 The [Blood adapter](../src/nix.blood) exposes `haenix.nix.eval_json<T>` to trusted native code. It invokes Nix with offline evaluation, lock updates disabled and JSON output. The caller specifies a directory, evaluation arguments and limits. The defaults are 30 seconds and 1 MiB per stream. The adapter rejects zero limits and discards both streams on failure. Only a successful, complete response is decoded. Diagnostics contain fixed text and optionally an exit code.
 
@@ -192,7 +192,7 @@ A client cannot assign itself a principal or change an operation's class. List o
 
 ## Portable output contract
 
-Use versioned JSON for managed settings and native Nix as the execution format. The writer tracks generated paths and last accepted hashes in an ownership manifest.
+Native modules and the flake are the saved project. Review binds exact file contents. A temporary journal supports interrupted writes.
 
 - A standard flake and lock file expose nixosConfigurations. Create the flake once and respect subsequent user edits. Pin compatible Home Manager and Nixpkgs inputs.
 - Each machine imports generated modules plus a user-owned module and hardware definition. Make all imports explicit. Keep reusable profiles in separate modules. Preserve native merge semantics, including mkDefault and mkForce. Report when an effective value differs from a requested value.
