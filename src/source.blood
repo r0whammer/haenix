@@ -1,0 +1,203 @@
+namespace haenix.source
+
+// Read declarations, never execute the flake. The original bytes and parser
+// offsets stay together. Only the typed projection crosses into the editor.
+pub enum Error { Unsupported }
+
+priv struct Module {
+    machine: haenix.managed.Machine,
+    zone: Option<haenix.syntax.Range> = .None,
+    direct: Option<haenix.syntax.Range> = .None,
+    service: Option<haenix.syntax.Range> = .None,
+    home: Option<haenix.syntax.Range> = .None,
+    options: Vec<haenix.syntax.Range> = [],
+    imports: Option<haenix.syntax.Range> = .None,
+    insert: u64 = 0,
+}
+
+priv fn span(n: haenix.syntax.Node) -> haenix.syntax.Range { n.range.clone() ?? haenix.syntax.Range { start: 0, end: 0 } }
+
+priv fn body(n: haenix.syntax.Node) -> haenix.syntax.Node {
+    if n.k == "fn" { return n.c[n.c.len() - 1].clone() }
+    n.clone()
+}
+
+priv fn key(b: haenix.syntax.Node) -> str {
+    if b.k != "bind" { return "" }
+    let path = ""
+    for attr in b.c[0].c {
+        let .Some(name) = haenix.syntax.fixed_name(attr) else { return "" }
+        if name == "" || name.contains(".") { return "" }
+        if path != "" { path.push(".") }
+        path.push(name)
+    }
+    path
+}
+
+priv fn get(set: haenix.syntax.Node, path: str) -> haenix.syntax.Node {
+    if set.k == "set" {
+        for b in set.c { if key(b) == path { return b.c[1].clone() } }
+    }
+    haenix.syntax.Node { k: "missing" }
+}
+
+priv fn literal(n: haenix.syntax.Node) -> str fails { Error } {
+    if n.k != "str" { fail .Unsupported }
+    let .Some(value) = haenix.syntax.fixed_name(n) else { fail .Unsupported }
+    value.clone()
+}
+
+priv fn selected(n: haenix.syntax.Node, base: str, name: str) -> bool {
+    n.k == "select" && n.c.len() == 2 && n.c[0].k == "var" && n.c[0].v == base &&
+        n.c[1].c.len() == 1 && haenix.syntax.fixed_name(n.c[1].c[0]) is .Some(attr) && attr == name
+}
+
+priv fn media() -> haenix.managed.Service {
+    haenix.managed.Service { id: "media", kind: "jellyfin", port: 8096,
+        exposure: "local", route: "", storage: "/var/lib/jellyfin", credentialRef: "" }
+}
+
+priv fn service(set: haenix.syntax.Node) -> haenix.managed.Service fails { Error } {
+    let result = media()
+    let jellyfin = get(set, "services.jellyfin")
+    let enabled = get(jellyfin, "enable")
+    if enabled.k != "var" || enabled.v != "true" { fail .Unsupported }
+    result.storage = literal(get(jellyfin, "dataDir"))?
+    let caddy = get(set, "services.caddy")
+    if caddy.k != "missing" {
+        for b in caddy.c {
+            if b.k != "bind" || b.c[0].c.len() != 3 { continue }
+            let attrs = b.c[0].c
+            if attrs[0].v == "virtualHosts" && attrs[2].v == "extraConfig" {
+                result.route = literal(attrs[1])?
+            }
+        }
+        if result.route == "" { fail .Unsupported }
+    }
+    let ports = get(set, "networking.firewall.allowedTCPPorts")
+    if ports.k != "missing" {
+        let port = if result.route == "" { "8096" } else { "443" }
+        if ports.k != "list" || ports.c.len() != 1 || ports.c[0].v != port { fail .Unsupported }
+        result.exposure = "lan"
+    }
+    result
+}
+
+priv fn profiles(set: haenix.syntax.Node) -> Vec<haenix.managed.User> fails { Error } {
+    let users: Vec<haenix.managed.User> = []
+    for b in set.c {
+        let path = key(b)
+        if !path.starts_with("users.users.") { continue }
+        let name = path[12..].clone()
+        let account = b.c[1]
+        let shell = get(account, "shell")
+        let user = haenix.managed.User { name, shell: "bash", role: "member", credentialRef: "", programs: [] }
+        if selected(shell, "pkgs", "zsh") { user.shell = "zsh" }
+        else if !selected(shell, "pkgs", "bash") { fail .Unsupported }
+        let groups = get(account, "extraGroups")
+        if groups.k != "list" { fail .Unsupported }
+        for group in groups.c { if literal(group)? == "wheel" { user.role = "admin" } }
+        let profile = get(set, "home-manager.users.${user.name}")
+        if profile.k != "set" { fail .Unsupported }
+        for program in ["direnv", "git", "neovim"] {
+            let enabled = get(profile, "programs.$program.enable")
+            if enabled.k == "var" && enabled.v == "true" { user.programs.push(program.clone()) }
+        }
+        for pkg in get(profile, "home.packages").c {
+            if selected(pkg, "pkgs", "htop") { user.programs.push("htop") }
+        }
+        users.push(user)
+    }
+    if users.len() == 0 { fail .Unsupported }
+    users
+}
+
+// The parser has already isolated one import, including its parentheses.
+// Verify the exact wrapper before exposing an editable option. This keeps
+// embedded comments, indented strings and module arguments byte-for-byte.
+priv fn option(raw: str) -> Option<haenix.options.Entry> {
+    let entry = haenix.options.Entry { user: "", path: "", value: "" }
+    let inner = raw.clone()
+    let home = "{ home-manager.users.\""
+    let end = ")\n    ]; }"
+    if inner.starts_with(home) && inner.ends_with(end) {
+        let pair = std.text.split_once(inner[home.len..], "\".imports = [\n    (") ?? return .None
+        if pair.after.len < end.len { return .None }
+        entry.user = pair.before.clone()
+        inner = pair.after[0..pair.after.len - end.len].clone()
+    } else if raw.starts_with("(") && raw.ends_with(")") {
+        inner = raw[1..raw.len - 1].clone()
+    } else { return .None }
+    let args = if entry.user == "" { "modulesPath" } else { "osConfig" }
+    let prefix = "args@{ config, lib, pkgs, options, specialArgs, $args, ... }: {\n      config."
+    let suffix = ");\n    }"
+    if inner.starts_with(prefix) && inner.ends_with(suffix) {
+        let pair = std.text.split_once(inner[prefix.len..], " = (") ?? return .None
+        if pair.after.len < suffix.len { return .None }
+        entry.path = pair.before.clone()
+        inner = pair.after[0..pair.after.len - suffix.len].clone()
+    }
+    if inner.ends_with("\n    ") { inner = inner[0..inner.len - 5].clone() }
+    entry.value = inner
+    let check = ""
+    haenix.render.option_module(mut check, entry)
+    if check.trim() != raw || haenix.options.problem(entry) != "" { return .None }
+    .Some(entry)
+}
+
+priv fn module(name: str, text: str) -> Module fails { Error } {
+    let tree = try { haenix.syntax.parse_source(text)? } catch { _ => fail .Unsupported }
+    let set = body(tree)
+    if set.k != "set" || set.v != "" || literal(get(set, "networking.hostName"))? != name { fail .Unsupported }
+    let machine = haenix.managed.Machine {
+        name: name.clone(), system: "x86_64-linux", hardware: "evaluation-tmpfs",
+        timeZone: "", stateVersion: literal(get(set, "system.stateVersion"))?,
+        services: [], users: [],
+    }
+    let doc = Module { machine, insert: span(set).start + 1 }
+    let zone = get(set, "time.timeZone")
+    if zone.k == "call" && zone.c.len() == 2 && selected(zone.c[0], "lib", "mkDefault") {
+        zone = zone.c[1].clone()
+    }
+    if zone.k == "str" && haenix.syntax.fixed_name(zone) is .Some(value) {
+        doc.machine.timeZone = value.clone()
+        doc.zone = .Some(span(zone))
+    }
+    let direct = get(set, "services.jellyfin.enable")
+    let nested = get(set, "services.jellyfin")
+    if nested.k != "missing" {
+        if direct.k != "missing" || nested.k != "set" { fail .Unsupported }
+        direct = get(nested, "enable")
+        if direct.k == "missing" { fail .Unsupported }
+    }
+    if direct.k != "missing" {
+        if direct.k != "var" || (direct.v != "true" && direct.v != "false") { fail .Unsupported }
+        doc.direct = .Some(span(direct))
+        if direct.v == "true" { doc.machine.services.push(media()) }
+    }
+    let imports = get(set, "imports")
+    if imports.k == "missing" { return doc }
+    if imports.k != "list" || text.byte(span(imports).start) != '[' { fail .Unsupported }
+    doc.imports = .Some(span(imports))
+    for item in imports.c {
+        if item.k == "note" { continue }
+        let block = body(item)
+        if get(block, "services.jellyfin").k != "missing" && get(block, "networking.firewall.enable").k != "missing" {
+            if doc.service is .Some { .. } || doc.direct is .Some { .. } { fail .Unsupported }
+            doc.service = .Some(span(item))
+            doc.machine.services.push(service(block)?)
+        } else if get(block, "home-manager.useGlobalPkgs").k != "missing" && get(block, "home-manager.sharedModules").k != "missing" {
+            if doc.home is .Some { .. } { fail .Unsupported }
+            doc.home = .Some(span(item))
+            doc.machine.users = profiles(block)?
+        } else if option(text[span(item).start..span(item).end]) is .Some(entry) {
+            doc.options.push(span(item))
+            doc.machine.options.push(entry.clone())
+        }
+    }
+    doc
+}
+
+pub fn project_machine(name: str, text: str) -> haenix.managed.Machine fails { Error } {
+    module(name, text)?.machine
+}

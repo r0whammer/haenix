@@ -28,15 +28,14 @@ test "a guided preview reviews Atlas but cannot authorize other operations" {
         let tmp = std.r#test.TempDir.new()?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = std.r#test.TempDir.path(tmp)
-        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
-        let initial = haenix.project.plan_initial(root, input, .Create)?
-        haenix.project.create_project(root, input, .Create, initial.approval)?
+        let input = seed_browser_project(root, "combined")?
         let state = Browser { root: root.clone(), scope }
         refresh(mut state)?
         let req = FileRequest { action: "review", approval: "",
             request: "{\"machine\":\"atlas\",\"changes\":[{\"path\":\"time.timeZone\",\"value\":\"Europe/Berlin\"}]}" }
         let plan = std.json.decode<Files>(files(mut state, std.json.encode(req)))?
-        assert plan.code == "ok" && !plan.writable && plan.changes.len() == 3 && plan.approval.len == 64
+        assert plan.code == "ok" && !plan.writable && plan.changes.len() == 1 && plan.approval.len == 64
+        assert plan.changes[0].path == "machines/atlas/generated.nix"
         assert plan.effects[0].summary.contains("from UTC to Europe/Berlin")
         let denied = "{\"code\":\"denied\"}"
         req.approval = plan.approval.clone()
@@ -54,7 +53,7 @@ test "a guided preview reviews Atlas but cannot authorize other operations" {
         }
         let switch = "{\"machine\":\"atlas\",\"action\":\"approve\",\"digest\":\"${plan.approval}\"}"
         assert haenix.switching.response(mut state.switches, mut state.runtime, switch) == denied
-        assert current(state) && std.sys.Fs.read_text("$root/haenix.json")? == input
+        assert current(state) && haenix.project.load(root)? == input
         // The ordinary planning grant still supports the options editor.
         let .Some(normal) = permissions(["--allow-plan"]) else { assert false; return }
         state.scope = normal
@@ -104,20 +103,26 @@ test "one bare read requires the exact origin, authority and session" {
     assert route("$first$headers\r\n$first$headers\r\n", host, token) == ""
 }
 
-test "project snapshot rejects missing, linked and oversized inputs" {
+test "project snapshot rejects missing, linked and oversized machine modules" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
         let tmp = std.r#test.TempDir.new()?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = std.r#test.TempDir.path(tmp)
-        let input = "$root/haenix.json"
-        assert try { snapshot(root, haenix.access.failure("denied"), Permissions {})?; false } catch { _ => true }
-        std.sys.Fs.symlink("other", input)?
-        std.sys.write_text("$root/other", std.sys.Fs.read_text("tests/fixtures/homelab.json")?)?
-        assert try { snapshot(root, haenix.access.failure("denied"), Permissions {})?; false } catch { _ => true }
-        std.sys.Fs.remove(input)?
-        let data = std.sys.Fs.read_text("$root/other")?
+        let _ = seed_browser_project(root, "homelab")?
+        let denied = haenix.access.failure("denied")
+        let view = std.json.decode<Workspace>(snapshot(root, denied, Permissions {})?)?
+        assert view.machines == ["homelab"] && view.details[0].managed && view.changes is .None
+        let dir = "$root/machines/homelab"
+        let module = "$dir/generated.nix"
+        let data = std.sys.Fs.read_text(module)?
+        std.sys.Fs.remove(module)?
+        assert try { snapshot(root, denied, Permissions {})?; false } catch { _ => true }
+        std.sys.write_text("$dir/other", data)?
+        std.sys.Fs.symlink("other", module)?
+        assert try { snapshot(root, denied, Permissions {})?; false } catch { _ => true }
+        std.sys.Fs.remove(module)?
         data.push(std.text.repeat(" ", 1048576))
-        std.sys.write_text(input, data)?
-        assert try { snapshot(root, haenix.access.failure("denied"), Permissions {})?; false } catch { _ => true }
+        std.sys.write_text(module, data)?
+        assert try { snapshot(root, denied, Permissions {})?; false } catch { _ => true }
     }
 }

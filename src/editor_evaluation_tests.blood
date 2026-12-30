@@ -6,15 +6,16 @@ test "trusted editor evaluation projects saved settings and keeps the draft" {
         let tmp = std.r#test.TempDir.new()?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = std.r#test.TempDir.path(tmp)
-        let input = std.sys.Fs.read_text("tests/fixtures/v2/haenix.json")?
-        let .Ok(project) = haenix.managed.decode(input) else { assert false; return }
-        let machine = project.machines[0]
-        let plan = haenix.project.plan_initial(root, input, .Create)?
-        haenix.project.create_project(root, input, .Create, plan.approval)?
+        let fixture = std.sys.Fs.read_text("tests/fixtures/v2.json")?
+        let plan = haenix.project.plan_initial(root, fixture, .Create)?
+        haenix.project.create_project(root, fixture, .Create, plan.approval)?
         let path = "$root/machines/homelab/local.nix"
         let local = "{ time.timeZone = \"Europe/London\"; networking.firewall.allowedTCPPorts = [ 443 ]; home-manager.users.bob.programs.git.enable = true; }"
         local = std.text.replace(local, "}", "users.groups.audio.members = [ \"bob\" ]; users.users.bob.extraGroups = [ \"video\" ]; home-manager.users.alice.home.sessionVariables.PAGER = \"cat\"; home-manager.users.bob.home.sessionVariables.PAGER = \"HAENIX_TEST_MARKER\"; }")
         std.sys.write_text(path, local)?
+        let input = haenix.project.load(root)?
+        let .Ok(project) = haenix.managed.decode(input) else { assert false; return }
+        let machine = project.machines[0]
         let req = Request { machine: "homelab", changes: [Edit { path: "users.alice.programs.git", value: "false" }] }
         let .Some(json) = preview(input, std.json.encode(req)) else { assert false; return }
         let before = std.json.decode<Preview>(json)?

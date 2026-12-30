@@ -1,22 +1,13 @@
 namespace haenix.project
 
-priv const OWNER: str = ".haenix/ownership.json"
 priv const PENDING: str = ".haenix/pending.json"
-
-@derive(std.Json)
-@std.Json(deny_unknown_fields: true)
-priv struct Entry { path: str, sha256: str }
-
-@derive(std.Json)
-@std.Json(deny_unknown_fields: true)
-priv struct Manifest { version: u32, files: Vec<Entry> }
 
 // An empty hash means absent. The digest of an empty file is nonempty.
 @derive(std.Json)
 priv struct Guard { path: str, before: str, after: str }
 
 @derive(std.Json)
-priv struct Receipt { version: u32, root: str, guards: Vec<Guard> }
+priv struct Receipt { version: u32, root: str, original: str, proposal: str, guards: Vec<Guard> }
 
 @derive(std.Json)
 pub struct Change { path: str, prior_hash: str, before: str, after: str }
@@ -46,7 +37,7 @@ priv fn read(root: str, path: str) -> Option<str> needs { std.sys.Fs } fails { C
             if !(stat.kind is .File) { fail .UnsafePath }
         } else if !(stat.kind is .Dir) { fail .UnsafePath }
     }
-    .Some(std.sys.Fs.read_text(full)?)
+    .Some(std.sys.Fs.read_regular_bounded_nofollow(full, 1048576)?.to_str()?)
 }
 
 priv fn fingerprint(value: Option<str>) -> str {
@@ -54,102 +45,150 @@ priv fn fingerprint(value: Option<str>) -> str {
     ""
 }
 
+// Discover only the project layout we know how to edit. Never follow a
+// symlink to enumerate machines or derive filesystem paths from expressions.
+priv fn inventory(root: str) -> Vec<str> needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    let names: Vec<str> = []
+    let dir = "$root/machines"
+    let stat = try { std.sys.Fs.lstat(dir)? } catch {
+        std.sys.IoError { kind: .NotFound, .. } => return names,
+        other => fail other,
+    }
+    if !(stat.kind is .Dir) { fail .UnsafePath }
+    for entry in std.sys.Fs.list(dir)? {
+        let name = entry.name
+        if !haenix.render.valid_name(name) { continue }
+        let kind = std.sys.Fs.lstat("$dir/$name")?.kind
+        if kind is .File { continue }
+        if !(kind is .Dir) { fail .UnsafePath }
+        let source = try { std.sys.Fs.lstat("$dir/$name/generated.nix")? } catch {
+            std.sys.IoError { kind: .NotFound, .. } => continue,
+            other => fail other,
+        }
+        if !(source.kind is .File) { fail .UnsafePath }
+        if names.len() >= 256 { fail .InvalidInput }
+        names.push(name.clone())
+    }
+    names.sort_by(|a: str, b: str| -> Ordering { a.cmp(b) })
+    names
+}
+
+// JSON here is only the existing in-memory editor protocol. Every load
+// derives it from the same module bytes that Nix consumes.
+pub fn load(root: str) -> str needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    check_root(root)?
+    if read(root, PENDING)? is .Some { .. } { fail .Pending }
+    if read(root, "flake.nix")? is .None { fail .Ownership }
+    let project = haenix.managed.Project { version: 3, machines: [] }
+    let total: u64 = 0
+    for name in inventory(root)? {
+        let .Some(text) = read(root, "machines/$name/generated.nix")? else { fail .Ownership }
+        if read(root, "machines/$name/local.nix")? is .None { fail .Ownership }
+        total += text.len
+        if total > 1048576 { fail .InvalidInput }
+        let machine = try { haenix.source.project_machine(name, text)? } catch { _ => fail .InvalidInput }
+        project.machines.push(machine)
+    }
+    let .Ok(checked) = haenix.managed.decode(std.json.encode(project)) else { fail .InvalidInput }
+    let json = std.json.encode(checked)
+    if json.len >= 1048576 { fail .InvalidInput }
+    "$json\n"
+}
+
 priv fn candidates(input: str) -> Vec<haenix.render.File> fails { Conflict } {
     let .Ok(rendered) = haenix.render.render(input) else { fail .InvalidInput }
-    let files: Vec<haenix.render.File> = []
-    let entries: Vec<Entry> = []
+    let files = [haenix.render.File { path: "flake.lock", source: pin_for(input)? }]
     for file in rendered {
         files.push(file.clone())
         if file.path != "flake.nix" {
-            entries.push(Entry { path: file.path.clone(), sha256: hash(file.source) })
             let dir = std.path.parent(file.path) ?? ""
             files.push(haenix.render.File { path: "$dir/local.nix", source: "{}\n" })
         }
     }
-    let manifest = std.json.encode(Manifest { version: 1, files: entries })
-    files.push(haenix.render.File { path: OWNER, source: "$manifest\n" })
     files
 }
 
-priv fn ownership(text: str) -> Manifest fails { Conflict } {
-    let data = try { std.json.decode<Manifest>(text)? } catch { _ => fail .Ownership }
-    if data.version != 1 { fail .Ownership }
-    data
+priv fn patch(path: str, text: str, before: haenix.managed.Project, after: haenix.managed.Project) -> str fails { Conflict } {
+    if before.machines.len() != after.machines.len() { fail .Ownership }
+    for i in 0..before.machines.len() {
+        let name = before.machines[i].name
+        if name != after.machines[i].name { fail .Ownership }
+        if path == "machines/$name/generated.nix" {
+            return try { haenix.source.edit(text, before.machines[i], after.machines[i])? }
+                catch { _ => fail .Ownership }
+        }
+    }
+    fail .Ownership
 }
 
-priv fn review(root: str, initial: Option<str>) -> (Plan, str, Manifest) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
-    plan_for(root, initial, .None)?
-}
-
-// Supplying a baseline distinguishes an edit from an initial scaffold.
-priv fn plan_for(root: str, proposal: Option<str>, baseline: Option<str>) -> (Plan, str, Manifest) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+// Creation may add missing scaffolding. An edit may change only source
+// ranges in existing modules. Include even unchanged imports and the lock in
+// the receipt so a handwritten override invalidates an outstanding review.
+priv fn plan_for(root: str, proposal: Option<str>, baseline: Option<str>) -> (Plan, str) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
     check_root(root)?
     if read(root, PENDING)? is .Some { .. } { fail .Pending }
-    let current = read(root, "haenix.json")?
-    let input = current.clone() ?? ""
-    if baseline is .Some(original) {
-        if current is .None || input != original { fail .Stale }
-        let .Ok(_) = haenix.managed.decode(original) else { fail .InvalidInput }
-    } else if proposal is .Some { .. } {
-        if current is .Some { .. } || read(root, OWNER)? is .Some { .. } { fail .Ownership }
-    }
-    if proposal is .Some(next) { input = next.clone() }
-    let files = candidates(input)?
-    let previous = read(root, OWNER)?
-    let owned = ownership(previous ?? "{\"version\":1,\"files\":[]}")?
-    let lock = fingerprint(read(root, "flake.lock")?)
+    let initial = proposal is .Some { .. } && baseline is .None
+    let current = if initial { "" } else { load(root)? }
+    if baseline is .Some(original) && current != original { fail .Stale }
+    let input = proposal.clone() ?? current.clone()
+    let .Ok(next) = haenix.managed.decode(input) else { fail .InvalidInput }
+    if std.json.encode(next).len >= 1048576 { fail .InvalidInput }
+    let prior = if initial { input.clone() } else { current.clone() }
+    let .Ok(before) = haenix.managed.decode(prior) else { fail .InvalidInput }
+    if before.machines.len() != next.machines.len() || next.machines.len() > 256 { fail .Ownership }
     let guards: Vec<Guard> = []
     let changes: Vec<Change> = []
-    if baseline is .Some { .. } && (owned.files.len() == 0 || lock == "") { fail .Ownership }
-    if fingerprint(current) != hash(input) {
-        changes.push(Change { path: "haenix.json", prior_hash: fingerprint(current), before: current.clone() ?? "", after: input.clone() })
-    }
-    guards.push(Guard { path: "haenix.json", before: fingerprint(current), after: hash(input) })
-    // Only pin a flake we create. A handwritten flake can have unrelated inputs.
-    let pin = baseline is .None && proposal is .Some { .. } && lock == "" && read(root, "flake.nix")? is .None
-    let selected = if pin { pin_for(input)? } else { "" }
-    if pin {
-        changes.push(Change { path: "flake.lock", prior_hash: "", before: "", after: selected.clone() })
-    }
-    guards.push(Guard { path: "flake.lock", before: lock.clone(), after: if pin { hash(selected) } else { lock.clone() } })
     let manual: Option<str> = .None
-    let index: u64 = 0
-    let existing_machine = false
-    for file in files {
-        let old = if file.path == OWNER { previous.clone() } else { read(root, file.path)? }
-        let before = fingerprint(old)
-        let after = hash(file.source)
-        if file.path.ends_with("/generated.nix") {
-            existing_machine = before != ""
-            if index < owned.files.len() && owned.files[index].path == file.path {
-                if before == "" || before != owned.files[index].sha256 { fail .Ownership }
-                index = index + 1
-            } else if before != "" { fail .Ownership }
-        } else if file.path != OWNER {
-            if before == "" {
-                // A new machine may need an empty local module. Never recreate a
-                // missing user file for a previously managed machine.
-                if file.path == "flake.nix" {
-                    if owned.files.len() > 0 { fail .Ownership }
-                } else if existing_machine {
-                    fail .Ownership
-                }
+    let adopting = initial && read(root, "flake.nix")? is .Some { .. }
+    let total: u64 = 0
+    for file in candidates(input)? {
+        let path = file.path
+        let old = read(root, path)?
+        let source = old.clone() ?? ""
+        let target = source.clone()
+        if path.ends_with("/generated.nix") {
+            if initial {
+                if old is .Some { .. } { fail .Ownership }
+                target = file.source.clone()
             } else {
-                if file.path == "flake.nix" && before != after { manual = .Some(file.source.clone()) }
-                after = before.clone()
+                if old is .None { fail .Ownership }
+                if baseline is .Some { .. } { target = patch(path, source, before, next)? }
             }
+            total += target.len
+            if total > 1048576 { fail .InvalidInput }
+        } else if old is .None {
+            if initial {
+                if path != "flake.lock" || !adopting { target = file.source.clone() }
+            } else if path != "flake.lock" || baseline is .Some { .. } {
+                fail .Ownership
+            }
+        } else if path == "flake.nix" && source != file.source {
+            manual = .Some(file.source.clone())
         }
-        if before != after {
-            changes.push(Change { path: file.path.clone(), prior_hash: before.clone(), before: old ?? "", after: file.source.clone() })
+        let start = fingerprint(old)
+        let end = if target == source { start.clone() } else { hash(target) }
+        if start != end {
+            changes.push(Change { path: path.clone(), prior_hash: start.clone(), before: source, after: target })
         }
-        guards.push(Guard { path: file.path.clone(), before, after })
+        guards.push(Guard { path: path.clone(), before: start, after: end })
     }
-    if index != owned.files.len() { fail .Ownership }
-    let journal = std.json.encode(Receipt { version: 1, root: root.clone(), guards })
-    (Plan { approval: hash(journal), changes, manual_flake: manual }, journal, owned)
+    let journal = std.json.encode(Receipt {
+        version: 2, root: root.clone(), original: hash(current), proposal: hash(input), guards,
+    })
+    (Plan { approval: hash(journal), changes, manual_flake: manual }, journal)
 }
 
 pub fn preview(root: str) -> Plan needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
-    let (plan, _, _) = review(root, .None)?
+    let (plan, _) = plan_for(root, .None, .None)?
     plan
+}
+
+// The preview must use the same reviewed file as a save, including comments
+// and declarations that have no structured editor.
+pub fn sources(root: str, machine: str) -> (str, str) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    check_root(root)?
+    if !haenix.render.valid_name(machine) { fail .InvalidInput }
+    let .Some(text) = read(root, "machines/$machine/generated.nix")? else { fail .Ownership }
+    let .Some(flake) = read(root, "flake.nix")? else { fail .Ownership }
+    (text.clone(), flake.clone())
 }

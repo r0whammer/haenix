@@ -4,7 +4,7 @@ priv fn editable(root: str) -> str needs { std.sys.Fs } fails { Conflict, std.sy
     let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
     let initial = plan_initial(root, input, .Create)?
     create_project(root, input, .Create, initial.approval)?
-    input
+    load(root)?
 }
 
 test "review edit is read only, requires authority and acceptance, and converges" {
@@ -23,20 +23,18 @@ test "review edit is read only, requires authority and acceptance, and converges
         let proposed = std.text.replace(original, "UTC", "Europe/Paris")
         let plan = review_edit(root, original, proposed)?
         assert plan.manual_flake is .Some { .. }
-        assert plan.changes.len() == 3
-        assert plan.changes[0].path == "haenix.json" && plan.changes[0].before == original
-        assert plan.changes[0].after == proposed && plan.changes[0].prior_hash == hash(original)
-        assert plan.changes[1].path == "machines/atlas/generated.nix"
-        assert file_diff(plan.changes[1]).contains("Europe/Paris")
-        assert plan.changes[2].path == OWNER
+        assert plan.changes.len() == 1
+        assert plan.changes[0].path == "machines/atlas/generated.nix"
+        assert plan.changes[0].prior_hash == hash(plan.changes[0].before)
+        assert file_diff(plan.changes[0]).contains("Europe/Paris")
         assert try { save_edit(root, original, proposed, "", true)?; false } catch { Conflict.Denied => true, _ => ? }
         assert try { save_edit(root, original, proposed, plan.approval, false)?; false } catch { Conflict.Denied => true, _ => ? }
         assert try { save_edit(root, original, "$proposed\n", plan.approval, true)?; false } catch { Conflict.Stale => true, _ => ? }
         assert !std.sys.Fs.exists("$root/$PENDING")?
-        assert std.sys.Fs.read_text("$root/haenix.json")? == original
+        assert load(root)? == original
         save_edit(root, original, proposed, plan.approval, true)?
         assert preview(root)?.changes.len() == 0
-        assert std.sys.Fs.read_text("$root/haenix.json")? == proposed
+        assert load(root)? == proposed
         assert std.sys.Fs.read_text("$root/flake.nix")? == "# mine"
         assert std.sys.Fs.read_text("$root/machines/atlas/local.nix")? == "# override"
         assert std.sys.Fs.read_text("$root/flake.lock")? == lock
@@ -51,15 +49,21 @@ test "reviewed input cannot bypass ownership, lock, or path guards" {
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = std.r#test.TempDir.path(tmp)
         let original = editable(root)?
-        let next = "$original\n"
+        let next = std.text.replace(original, "UTC", "Europe/Berlin")
         let plan = review_edit(root, original, next)?
         assert plan.changes.len() == 1
         std.sys.write_text("$root/flake.lock", "changed")?
         assert try { save_edit(root, original, next, plan.approval, true)?; false } catch { Conflict.Stale => true, _ => ? }
-        std.sys.Fs.remove("$root/$OWNER")?
+        std.sys.Fs.remove("$root/flake.lock")?
         assert try { let _ = review_edit(root, original, next)?; false } catch { Conflict.Ownership => true, _ => ? }
-        std.sys.Fs.remove("$root/haenix.json")?
-        std.sys.Fs.symlink("$root/flake.lock", "$root/haenix.json")?
+        std.sys.write_text("$root/flake.lock", "restored")?
+        let file = "$root/machines/atlas/generated.nix"
+        std.sys.write_text(file, "# comment\n${plan.changes[0].before}")?
+        let updated = review_edit(root, original, next)?
+        std.sys.write_text(file, plan.changes[0].before)?
+        assert try { save_edit(root, original, next, updated.approval, true)?; false } catch { Conflict.Stale => true, _ => ? }
+        std.sys.Fs.remove(file)?
+        std.sys.Fs.symlink("$root/flake.lock", file)?
         assert try { save_edit(root, original, next, plan.approval, true)?; false } catch { Conflict.UnsafePath => true, _ => ? }
         assert !std.sys.Fs.exists("$root/$PENDING")?
     }
@@ -79,12 +83,12 @@ test "resume edit checks both input hashes and all guards before continuing" {
         assert try { save_edit(root, original, next, id, true)?; false } catch { Conflict.Pending => true, _ => ? }
         assert try { resume_edit(root, original, next, id, false)?; false } catch { Conflict.Denied => true, _ => ? }
         assert try { resume_edit(root, original, "$next\n", id, true)?; false } catch { Conflict.Stale => true, _ => ? }
-        std.sys.write_text("$root/haenix.json", next)?
+        std.sys.write_text("$root/machines/atlas/generated.nix", plan.changes[0].after)?
         assert try { resume_edit(root, next, next, id, true)?; false } catch { Conflict.Stale => true, _ => ? }
         let local = "$root/machines/atlas/local.nix"
         std.sys.write_text(local, "# edited")?
         assert try { resume_edit(root, original, next, id, true)?; false } catch { Conflict.Stale => true, _ => ? }
-        assert std.sys.Fs.read_text("$root/machines/atlas/generated.nix")? == plan.changes[1].before
+        assert std.sys.Fs.read_text("$root/machines/atlas/generated.nix")? == plan.changes[0].after
         std.sys.write_text(local, "{}\n")?
         resume_edit(root, original, next, id, true)?
         assert !interrupted(root, id)

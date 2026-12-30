@@ -74,7 +74,7 @@
       if (!v.snapshot) {
         if (v.code === "unavailable") {
           notice.textContent = "No saved snapshot is ready to validate.";
-          body.append(node("p", "Review pending project files first. Validation needs a saved flake, lock file, generated module and local module with no pending regeneration."));
+          body.append(node("p", "Validation needs a saved flake, lock file, generated module and local module. Check the project files and finish any interrupted save first."));
         }
         return action("status", v.code === "disconnected" ? "Reconnect" : "Refresh checks");
       }
@@ -96,7 +96,7 @@
       }
       if (v.diff) {
         body.append(node("h3", "Match the local default"),
-          node("p", "Only the managed default and its ownership hash change. local.nix stays untouched. Validate again after saving."),
+          node("p", "Only the default in generated.nix changes. local.nix stays untouched. Validate again after saving."),
           node("pre", v.diff));
         action("accept", "Accept and save correction");
       } else if (v.definitions.length && v.writable) {

@@ -1,0 +1,157 @@
+namespace haenix.source
+
+priv struct Patch { range: haenix.syntax.Range, text: str }
+
+priv fn inline_module(text: str) -> str {
+    let indented = std.text.replace(text.trim(), "\n", "\n    ")
+    std.text.replace("($indented)", "\n    \n", "\n\n")
+}
+
+priv fn service_text(m: haenix.managed.Machine) -> str fails { Error } {
+    if m.services.len() == 0 { return "" }
+    let .Ok(text) = haenix.services.render(m.services) else { fail .Unsupported }
+    inline_module(text)
+}
+
+priv fn home_text(m: haenix.managed.Machine) -> str fails { Error } {
+    if m.users.len() == 0 { return "" }
+    let .Ok(text) = haenix.homes.render(m.users) else { fail .Unsupported }
+    inline_module(text)
+}
+
+// Only replace a compound declaration when we can reproduce its entire
+// previous text. In particular, never erase extra settings or user comments.
+priv fn replace_module(text: str, range: Option<haenix.syntax.Range>, old: str, next: str,
+    mut patches: Vec<Patch>, mut additions: str) fails { Error } {
+    if range is .Some(r) {
+        let prior = text[r.start..r.end].clone()
+        if prior != old {
+            if std.text.replace(prior, "\n    \n", "\n\n") != old {
+                patch_literals(prior, r.start, old, next, mut patches)?
+                return
+            }
+            // Preserve the earlier scaffold's indentation on blank lines.
+            let legacy = std.text.replace(next, "\n\n", "\n    \n")
+            patches.push(Patch { range: r.clone(), text: legacy })
+            return
+        }
+        patches.push(Patch { range: r.clone(), text: next.clone() })
+    } else {
+        if old != "" { fail .Unsupported }
+        additions.push("    $next\n")
+    }
+}
+
+priv fn normalized(machine: haenix.managed.Machine) -> haenix.managed.Machine fails { Error } {
+    let model = haenix.managed.Project { version: 3, machines: [machine.clone()] }
+    let .Ok(checked) = haenix.managed.decode(std.json.encode(model)) else { fail .Unsupported }
+    checked.machines[0].clone()
+}
+
+// Apply disjoint edits to the reviewed source. Parse the result again before
+// returning a candidate, including when an edit changes the import list.
+pub fn edit(text: str, before: haenix.managed.Machine, next: haenix.managed.Machine) -> str fails { Error } {
+    let doc = module(before.name, text)?
+    if normalized(doc.machine)? != before { fail .Unsupported }
+    if before == next { return text.clone() }
+    // A pristine scaffold can also drop an empty imports list. Never take
+    // this shortcut for handwritten bytes, even if the AST is equivalent.
+    let old = haenix.managed.Project { version: 3, machines: [before.clone()] }
+    let proposed = haenix.managed.Project { version: 3, machines: [next.clone()] }
+    let .Ok(baseline) = haenix.render.render(std.json.encode(old)) else { fail .Unsupported }
+    if baseline[0].source == text {
+        let .Ok(files) = haenix.render.render(std.json.encode(proposed)) else { fail .Unsupported }
+        let candidate = files[0].source
+        if normalized(project_machine(next.name, candidate)?)? != next { fail .Unsupported }
+        return candidate.clone()
+    }
+    let patches: Vec<Patch> = []
+    let additions = ""
+    if before.timeZone != next.timeZone {
+        let .Some(zone) = doc.zone else { fail .Unsupported }
+        if text[zone.start..zone.end] != haenix.render.quoted(before.timeZone) { fail .Unsupported }
+        patches.push(Patch { range: zone.clone(), text: haenix.render.quoted(next.timeZone) })
+    }
+    if before.services != next.services {
+        if doc.direct is .Some(r) {
+            let enabled = if next.services.len() == 0 { "false" } else { "true" }
+            if text[r.start..r.end] != "true" && text[r.start..r.end] != "false" { fail .Unsupported }
+            patches.push(Patch { range: r.clone(), text: enabled })
+        } else {
+            replace_module(text, doc.service, service_text(before)?, service_text(next)?, mut patches, mut additions)?
+        }
+    }
+    if before.users != next.users {
+        replace_module(text, doc.home, home_text(before)?, home_text(next)?, mut patches, mut additions)?
+    }
+    if before.options != next.options {
+        for i in 0..doc.options.len() {
+            let value = ""
+            if i < next.options.len() { haenix.render.option_module(mut value, next.options[i]) }
+            patches.push(Patch { range: doc.options[i].clone(), text: value.trim().clone() })
+        }
+        if next.options.len() > doc.options.len() {
+            for i in doc.options.len()..next.options.len() {
+                haenix.render.option_module(mut additions, next.options[i])
+            }
+        }
+    }
+    if additions != "" {
+        if doc.imports is .Some(r) {
+            let at = r.end - 1
+            patches.push(Patch { range: haenix.syntax.Range { start: at, end: at }, text: "\n$additions  " })
+        } else {
+            if text.byte(doc.insert - 1) != '{' { fail .Unsupported }
+            patches.push(Patch { range: haenix.syntax.Range { start: doc.insert, end: doc.insert },
+                text: "\n  imports = [\n$additions  ];\n" })
+        }
+    }
+    patches.sort_by(|a: Patch, b: Patch| -> Ordering { a.range.start.cmp(b.range.start) })
+    let at: u64 = 0
+    let result = ""
+    for patch in patches {
+        if patch.range.start < at { fail .Unsupported }
+        result.push(text[at..patch.range.start])
+        result.push(patch.text)
+        at = patch.range.end
+    }
+    result.push(text[at..])
+    if normalized(project_machine(next.name, result)?)? != next { fail .Unsupported }
+    result
+}
+
+// Handwritten additions inside a recognizable module rule out replacing
+// the block. We can still flip an explicit Home Manager boolean or patch
+// Jellyfin's literal data directory. Refuse any coupled changes afterwards
+// unless the complete re-read matches the proposal.
+priv fn patch_literals(prior: str, offset: u64, old: str, next: str, mut patches: Vec<Patch>) fails { Error } {
+    if next == "" { fail .Unsupported }
+    let actual = try { body(haenix.syntax.parse_source(prior)?) } catch { _ => fail .Unsupported }
+    let a = try { body(haenix.syntax.parse_source(old)?) } catch { _ => fail .Unsupported }
+    let b = try { body(haenix.syntax.parse_source(next)?) } catch { _ => fail .Unsupported }
+    let count = patches.len()
+    for bind in a.c {
+        let path = key(bind)
+        if path == "services.jellyfin" {
+            let from = haenix.render.quoted(literal(get(bind.c[1], "dataDir"))?)
+            let to = haenix.render.quoted(literal(get(get(b, path), "dataDir"))?)
+            if from == to { continue }
+            let range = span(get(get(actual, path), "dataDir"))
+            if prior[range.start..range.end] != from { fail .Unsupported }
+            patches.push(Patch { range: haenix.syntax.Range { start: offset + range.start, end: offset + range.end }, text: to })
+        } else if path.starts_with("home-manager.users.") {
+            for program in ["git", "direnv", "neovim"] {
+                let setting = "programs.$program.enable"
+                let from = get(bind.c[1], setting).v == "true"
+                let to = get(get(b, path), setting).v == "true"
+                if from == to { continue }
+                let range = span(get(get(actual, path), setting))
+                let expected = if from { "true" } else { "false" }
+                if prior[range.start..range.end] != expected { fail .Unsupported }
+                patches.push(Patch { range: haenix.syntax.Range { start: offset + range.start, end: offset + range.end },
+                    text: if to { "true" } else { "false" } })
+            }
+        }
+    }
+    if patches.len() == count { fail .Unsupported }
+}

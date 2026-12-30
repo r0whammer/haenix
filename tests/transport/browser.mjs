@@ -47,7 +47,9 @@ for (const [path, options] of [
   ["/api/plan", { headers: { origin } }],
   ["/api/preview", { headers: { ...headers, "X-Haenix-Preview": "machines" } }],
   ["/api/exec", { headers }],
-  ["/haenix.json", { method: "GET", headers }],
+  ["/flake.nix", { method: "GET", headers }],
+  ["/machines/homelab/generated.nix", { method: "GET", headers }],
+  ["/machines/homelab/local.nix", { method: "GET", headers }],
   ["/session", { method: "GET", headers }],
   [api, { method: "OPTIONS", headers }],
 ]) {
@@ -56,9 +58,10 @@ for (const [path, options] of [
   assert.equal(await response.text(), "Forbidden");
 }
 const answer = await fetch(origin + api, { method: "POST", headers });
-// An authenticated input preview has no locked project, worker or generation.
+// The saved Nix snapshot is available. This session grants no evaluation or switch.
 for (const [name, request, expected] of [
-  ["compute", { action: "status" }, "unavailable"],
+  ["compute", { action: "status" }, "ready"],
+  ["compute", { action: "evaluate" }, "denied"],
   ["switch", { action: "approve", digest: "0".repeat(64) }, "denied"],
   ["recovery", { action: "read", operation: "", generation: "", ticket: "" }, "empty"],
 ]) {
@@ -67,7 +70,14 @@ for (const [name, request, expected] of [
     headers: { ...headers, ["X-Haenix-" + name]: JSON.stringify({ machine: "homelab", ...request }) },
   });
   assert.equal(response.status, 200);
-  assert.equal((await response.json()).code, expected);
+  const result = await response.json();
+  assert.equal(result.code, expected);
+  if (expected === "ready") {
+    assert.match(result.snapshot, /^[a-f0-9]{64}$/);
+    assert.equal(result.trusted, false);
+    assert.equal(result.evaluate, false);
+    assert.equal(result.build, false);
+  }
 }
 const denied = await fetch(origin + "/api/plan", { method: "POST", headers });
 assert.equal((await denied.json()).code, "denied");
@@ -82,9 +92,9 @@ assert.deepEqual(snapshot, {
   version: 1, project: "project", machines: ["homelab"], branch: "",
   details: [{ name: "homelab", system: "x86_64-linux", people: 0, services: "None",
     route: "", exposure: "", serviceId: "", generated: "machines/homelab/generated.nix",
-    local: "machines/homelab/local.nix", managed: false }],
+    local: "machines/homelab/local.nix", managed: true }],
   changes: null, writable: false, trusted: false, admin: false,
-  manualFlake: false, reason: "Input preview only. No ownership manifest or flake.",
+  manualFlake: false, reason: "",
 });
 
 const { chromium } = await import(driver);

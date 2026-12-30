@@ -1,18 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-
-export function preparePeople(root) {
-  mkdirSync(root);
-  const input = JSON.parse(readFileSync("tests/fixtures/combined.json", "utf8"));
-  input.machines[0].users.find(user => user.name === "owen").programs = ["htop"];
-  writeFileSync(root + "/haenix.json", JSON.stringify(input));
-}
+import { readProject } from "./native.mjs";
 
 export async function checkPeople(page, root) {
-  const saved = () => readFileSync(root + "/haenix.json", "utf8");
-  const before = saved();
-  await page.getByText("No saved snapshot is ready to validate.").waitFor();
-  await page.locator("#compute").getByRole("button", { name: "Refresh checks" }).waitFor();
+  const before = readProject(root, "atlas");
+  await page.locator("#compute [data-code=ready]").waitFor();
+  assert.ok(await page.locator("#compute [data-compute=evaluate]").isDisabled());
   // Resize the same connected Atlas window, including a short landscape view.
   for (const [width, height] of [[1280, 850], [960, 640], [680, 360], [320, 480], [1200, 800]]) {
     await page.setViewportSize({ width, height });
@@ -53,23 +45,23 @@ export async function checkPeople(page, root) {
   await press("ArrowDown");
   assert.equal(await account.inputValue(), "owen");
   assert.ok(await mira.isHidden());
-  const git = page.getByRole("checkbox", { name: /owen.*git/ });
-  assert.equal(await git.isChecked(), false);
-  for (let n = 0; n < 6 && !await focused(git); n++) await press("Tab");
-  assert.ok(await focused(git));
+  const direnv = page.getByRole("checkbox", { name: /owen.*direnv/ });
+  assert.equal(await direnv.isChecked(), false);
+  for (let n = 0; n < 8 && !await focused(direnv); n++) await press("Tab");
+  assert.ok(await focused(direnv));
   await press("Space");
-  for (let n = 0; n < 6 && !await focused(account); n++) await press("Shift+Tab");
+  for (let n = 0; n < 8 && !await focused(account); n++) await press("Shift+Tab");
   assert.ok(await focused(account));
   await press("ArrowUp");
   assert.equal(await mira.innerText(), original);
   assert.ok(await mira.getByRole("checkbox", { name: /git/ }).isChecked());
   assert.ok(await mira.getByRole("checkbox", { name: /direnv/ }).isChecked());
   await press("ArrowDown");
-  assert.ok(await git.isChecked());
+  assert.ok(await direnv.isChecked());
   await page.getByRole("button", { name: "Review changes", exact: true }).press("Enter");
   await page.getByText("Review ready. No files written.").waitFor();
   await page.getByText("Generated module digest", { exact: true }).waitFor();
-  assert.match(await page.locator("#editor").innerText(), /programs.git.enable = true/);
+  assert.match(await page.locator("#editor").innerText(), /programs\.direnv\.enable = true/);
   await page.evaluate(() => dispatchEvent(new CustomEvent("haenix-edit", {
     detail: { machine: "atlas", section: "people", path: "users.mira.programs.git" }
   })));
@@ -77,7 +69,7 @@ export async function checkPeople(page, root) {
   page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Discard draft" }).press("Enter");
   await account.press("ArrowDown");
-  assert.equal(await git.isChecked(), false);
+  assert.equal(await direnv.isChecked(), false);
   await account.selectOption("_new");
   const login = page.getByLabel("New system account login");
   const review = page.getByRole("button", { name: "Review changes", exact: true });
@@ -92,5 +84,5 @@ export async function checkPeople(page, root) {
   await review.click();
   await page.getByText("Review ready. No files written.").waitFor();
   assert.match(await page.locator("#editor").innerText(), /users.users."evan"/);
-  assert.equal(saved(), before);
+  assert.deepEqual(readProject(root, "atlas"), before);
 }

@@ -2,41 +2,69 @@ namespace haenix.editor
 
 test "service draft matches the project plan and leaves handwritten Caddy settings alone" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
-        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let fixture = std.sys.Fs.read_text("tests/fixtures/combined.json")?
         let tmp = std.r#test.TempDir.new()?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = std.r#test.TempDir.path(tmp)
-        std.sys.write_text("$root/haenix.json", input)?
-        haenix.project.apply(root, haenix.project.preview(root)?.approval)?
+        let initial = haenix.project.plan_initial(root, fixture, .Create)?
+        haenix.project.create_project(root, fixture, .Create, initial.approval)?
         let local = "$root/machines/atlas/local.nix"
         let custom = "{ services.caddy.virtualHosts.\"other.home.arpa\".extraConfig = \"respond ok\"; }"
         std.sys.write_text(local, custom)?
+        let input = haenix.project.load(root)?
         for path in ["route", "enable"] {
-            let .Ok(project) = haenix.managed.decode(input) else { assert false; return }
             let req = Request { machine: "atlas", changes: [
                 Edit { path: "services.media.$path", value: if path == "route" { "" } else { "false" } },
             ] }
-            let .Some(json) = preview(input, std.json.encode(req)) else { assert false; return }
-            assert !json.contains("media-admin")
-            let report = std.json.decode<Preview>(json)?
-            let fields: Vec<Field> = []
-            assert service_fields(mut project.machines[0], req.changes, mut fields) is .Some(1)
-            std.sys.write_text("$root/haenix.json", std.json.encode(project))?
-            let plan = haenix.project.preview(root)?
+            let .Some(draft) = prepare(input, std.json.encode(req), false) else { assert false; return }
+            let report = std.json.decode<Preview>(draft.json)?
+            let plan = haenix.project.review_edit(root, input, draft.proposed)?
+            assert plan.changes.len() == 1 && haenix.project.load(root)? == input
             let file = plan.changes[0]
             assert file.path == "machines/atlas/generated.nix"
             assert report.diff == difference(file.before, file.after)
             assert !file.after.contains("services.caddy")
             if path == "route" {
                 assert file.after.contains("allowedTCPPorts = [ 8096 ]")
-                assert project.machines[0].services[0].credentialRef == "media-admin"
             } else {
                 assert !file.after.contains("services.jellyfin")
                 assert !file.after.contains("allowedTCPPorts")
-                haenix.project.apply(root, plan.approval)?
-                assert std.sys.Fs.read_text(local)? == custom
+                haenix.project.save_edit(root, input, draft.proposed, plan.approval, true)?
             }
         }
+        assert std.sys.Fs.read_text(local)? == custom
+        let disabled = haenix.project.load(root)?
+        let .Ok(saved) = haenix.managed.decode(disabled) else { assert false; return }
+        assert saved.machines[0].services.len() == 0
+
+        // Use the available service's control, then reopen the new native declaration.
+        let fields: Vec<Field> = []
+        assert service_fields(mut saved.machines[0], [], mut fields) is .Some(0)
+        assert fields[0].path.ends_with(".enable") && fields[0].saved == "false"
+        let enable = Edit { path: fields[0].path.clone(), value: "true" }
+        let request = Request { machine: "atlas", changes: [enable] }
+        let .Some(draft) = prepare(disabled, std.json.encode(request), false) else { assert false; return }
+        let plan = haenix.project.review_edit(root, disabled, draft.proposed)?
+        assert plan.changes.len() == 1 && plan.changes[0].path == "machines/atlas/generated.nix"
+        haenix.project.save_edit(root, disabled, draft.proposed, plan.approval, true)?
+        let .Ok(enabled) = haenix.managed.decode(haenix.project.load(root)?) else { assert false; return }
+        assert enabled.machines[0].services.len() == 1 && enabled.machines[0].services[0].id == "media"
+        assert enabled.machines[0].services[0].route == "" && std.sys.Fs.read_text(local)? == custom
+    }
+}
+
+test "service drafts preserve in-memory credential references without displaying them" {
+    provide { std.sys.SystemFs } {
+        let fixture = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let req = Request { machine: "atlas", changes: [Edit { path: "services.media.route", value: "" }] }
+        let .Some(draft) = prepare(fixture, std.json.encode(req), false) else { assert false; return }
+        assert !draft.json.contains("media-admin")
+        let .Ok(project) = haenix.managed.decode(draft.proposed) else { assert false; return }
+        assert project.machines[0].services[0].route == ""
+        assert project.machines[0].services[0].credentialRef == "media-admin"
+        req.changes = [Edit { path: "services.media.enable", value: "false" }]
+        let .Some(disabled) = preview(fixture, std.json.encode(req)) else { assert false; return }
+        assert !disabled.contains("media-admin")
     }
 }
 
@@ -84,14 +112,15 @@ test "Nix evaluates the editor draft from available through local, HTTPS and dis
                 edits.push(Edit { path: "services.jellyfin.storage", value: "/srv/media" })
                 edits.push(Edit { path: "services.jellyfin.enable", value: "true" })
             } else if state == "lan" {
-                edits.push(Edit { path: "services.jellyfin.route", value: "media.home.arpa" })
-                edits.push(Edit { path: "services.jellyfin.exposure", value: "lan" })
+                edits.push(Edit { path: "services.media.route", value: "media.home.arpa" })
+                edits.push(Edit { path: "services.media.exposure", value: "lan" })
             } else {
-                edits.push(Edit { path: "services.jellyfin.enable", value: "false" })
+                edits.push(Edit { path: "services.media.enable", value: "false" })
             }
             let fields: Vec<Field> = []
             let .Some(count) = service_fields(mut m, edits, mut fields) else { assert false; return }
             assert count == edits.len()
+            if state != "disabled" { assert m.services[0].id == "media" }
             assert fields[2].kind == "text" && fields[3].kind == "text"
             let .Some(summary) = fields[1].source else { assert false; return }
             let .Ok(source) = haenix.services.render(m.services) else { assert false; return }

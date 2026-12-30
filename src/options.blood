@@ -79,7 +79,7 @@ pub fn check(options: Vec<Entry>, users: Vec<haenix.managed.User>) -> str {
     ""
 }
 
-// Construct only the proposed haenix.json bytes. The caller still has to
+// Construct only an in-memory proposal. The caller still has to
 // review the plan and obtain separate permission to write arbitrary Nix.
 pub fn propose(input: str, machine: str, options: Vec<Entry>) -> Result<str, str> {
     let .Ok(project) = haenix.managed.decode(input) else { return .Err("Invalid project input.") }

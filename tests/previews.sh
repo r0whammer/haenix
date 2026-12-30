@@ -20,6 +20,8 @@ cleanup() {
     rm -rf -- "$tmp"
 }
 trap cleanup EXIT
+cp -R tests/fixtures/combined "$tmp/expected"
+printf '{}\n' >"$tmp/expected/machines/atlas/local.nix"
 start=$SECONDS
 for i in 0 1; do
     # review.sh creates a fresh build tree for each session.
@@ -37,7 +39,7 @@ for i in 0 1; do
     root=$(sed -n 's|^Preparing Haenix in Ubuntu. Saved review project: \(/tmp/haenix-preview\.[a-zA-Z0-9]*\)/haenix/manual-review/atlas$|\1|p' "$tmp/$i.log")
     [[ -n $root && -O $root && ! -L $root ]]
     dirs+=("$root")
-    cmp tests/fixtures/combined.json "$root/haenix/manual-review/atlas/haenix.json"
+    diff -qr "$tmp/expected" "$root/haenix/manual-review/atlas"
     [[ $(cat "$root/config/haenix/theme") == dark ]]
 done
 [[ ${dirs[0]} != "${dirs[1]}" ]]

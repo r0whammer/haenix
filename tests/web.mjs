@@ -1,10 +1,11 @@
 // Browser and process interop. Blood tests exercise the view and label policy.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
-import { preparePeople, checkPeople } from "./web-people.mjs";
+import { checkPeople } from "./web-people.mjs";
+import { checkSetup, readProject } from "./native.mjs";
 import { checkReview, saveReviewed } from "./review.mjs";
 
 const [, , driver, executablePath, tmp] = process.argv;
@@ -13,10 +14,7 @@ const browser = await chromium.launch({ executablePath });
 let previous;
 try {
   for (let attempt = 0; attempt < 5; attempt++) {
-    if (attempt === 2) copyFileSync("tests/fixtures/v2/haenix.json", tmp + "/Café/haenix.json");
-    const root = tmp + (attempt === 4 ? "/people" : attempt === 3 ? "/new" : "/Café");
-    if (attempt === 4) preparePeople(root);
-    if (attempt === 3) mkdirSync(root);
+    const root = tmp + ["/Café", "/Café", "/v2/Café", "/new", "/people"][attempt];
     const child = spawn("bash", [tmp + "/bundle/run", root, "0", "--allow-plan",
       ...(attempt === 3 ? ["--allow-write"] : attempt === 4 ? ["--allow-write", "--allow-admin"] : [])]);
     const stopped = once(child, "exit");
@@ -66,27 +64,28 @@ try {
         await click("Choose services");
         await page.locator("#setup-service").selectOption("https-local");
         await click("Review files");
-        assert.ok(!existsSync(root + "/haenix.json"));
+        await checkSetup(page, root, "atlas");
         await page.locator("#setup-trust").check();
         await click("Save project");
         await page.getByRole("heading", { name: "atlas", exact: true }).waitFor();
-        const saved = () => JSON.parse(readFileSync(root + "/haenix.json", "utf8")).machines[0];
-        assert.equal(saved().timeZone, "UTC");
+        const before = readProject(root, "atlas");
+        assert.match(before.generated, /time\.timeZone = lib\.mkDefault "UTC";/);
+        assert.equal(before.local, "{}\n");
         await page.locator("#config [data-edit=system]").click();
         const zone = page.locator("#editor .edit-row").filter({ hasText: "time.timeZone" }).locator("select");
         await zone.selectOption({ label: "Europe/Berlin" });
         await click("Review changes");
         await page.getByText("Review ready. No files written.").waitFor();
         await click("Review files");
-        await page.locator("#edit-review").getByText("haenix.json", { exact: false }).first().waitFor();
         await checkReview(page, tmp + "/haenix", root, zone);
-        assert.equal(saved().timeZone, "UTC");
+        assert.deepEqual(readProject(root, "atlas"), before);
         const published = page.waitForResponse(res => res.url() === origin + "api/machines");
         await saveReviewed(page, root);
         await published;
         assert.ok(!existsSync(root + "/.haenix/pending.json"));
-        assert.equal(saved().timeZone, "Europe/Berlin");
-        assert.match(readFileSync(root + "/machines/atlas/generated.nix", "utf8"), /Europe\/Berlin/);
+        assert.deepEqual(readProject(root, "atlas"), {
+          ...before, generated: before.generated.replace('mkDefault "UTC"', 'mkDefault "Europe/Berlin"'),
+        });
         await page.close();
         continue;
       }
@@ -104,15 +103,19 @@ try {
       await page.locator("#inspector").waitFor();
       await page.keyboard.press("Escape");
       assert.ok(await page.locator("#toggle").evaluate(el => el === document.activeElement));
-      await page.locator("#action").press("Enter");
-      await page.locator("#review").waitFor();
-      assert.equal(await page.locator("#changes li").count(), attempt === 2 ? 4 : 6);
+      assert.deepEqual(JSON.parse(payload).changes, []);
+      assert.equal(await page.locator("#pending").textContent(), "0 pending project files");
+      assert.equal(await page.locator("#changes li").count(), 0);
+      await page.locator('#action[aria-controls="compute"]').press("Enter");
+      assert.ok(await page.locator("#compute").evaluate(el => el === document.activeElement));
+      assert.ok(await page.locator("#compute [data-compute=evaluate]").isDisabled());
+      await page.keyboard.press("Escape");
+      assert.ok(await page.locator('#deployment-links [aria-controls="compute"]').evaluate(el => el === document.activeElement));
       await page.locator("#refresh").click();
       await page.getByText("Snapshot refreshed.").waitFor();
-      assert.ok(await page.locator("#review").isVisible());
+      assert.ok(await page.locator("#review").isHidden());
       const initial = attempt === 2 ? "homelab" : "edge-7";
       assert.deepEqual(await page.evaluate(() => window.selections), [initial, initial]);
-      await page.keyboard.press("Escape");
       if (attempt === 2) {
         await page.getByText("media.example.test").waitFor();
         for (const colorScheme of ["dark", "light"]) {
@@ -187,6 +190,18 @@ try {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       assert.ok(requests.every(url => url.startsWith(origin) && !url.includes(key)));
       if (attempt === 0) {
+        // A manual flake warning still opens file review, even with no writes planned.
+        await page.route("**/api/machines", route => route.fulfill({ json: {
+          ...JSON.parse(payload), manualFlake: true,
+        }}), { times: 2 });
+        await page.locator("#refresh").click();
+        await page.locator('#action[aria-controls="review"]:enabled').press("Enter");
+        await page.locator("#manual").waitFor();
+        await page.locator("#refresh").click();
+        await page.getByText("Snapshot refreshed.").waitFor();
+        assert.ok(await page.locator("#review").isVisible());
+        await page.keyboard.press("Escape");
+        assert.ok(await page.locator("#review").isHidden());
         // A names-only server still permits selection without inferring a plan.
         await page.route("**/api/machines", async route => {
           const { version, project, machines } = JSON.parse(payload);

@@ -50,7 +50,7 @@ priv fn system_input(project: haenix.managed.Project) -> str {
 
 @derive(std.Json)
 priv struct SystemInspector {
-    machine: str, generated: str, flake: str, managed: str,
+    machine: str, generated: str, flake: str,
     local: Option<str> = .None,
 }
 
@@ -60,14 +60,12 @@ priv fn system_inspector(m: haenix.managed.Machine, module_text: str, flake_text
     let version = m.stateVersion.clone()
     let generated = ""
     let flake = ""
-    let managed = "\"name\": \"$name\"\n"
-    if known_zone(zone) { managed.push("\"timeZone\": \"$zone\"\n") }
-    if release(version) { managed.push("\"stateVersion\": \"$version\"\n") }
     let number: u64 = 0
     for line in module_text.split("\n") {
         number = number + 1
         if line == "  networking.hostName = \"$name\";" ||
-            (known_zone(zone) && line == "  time.timeZone = lib.mkDefault \"$zone\";") ||
+            (known_zone(zone) && (line.trim() == "time.timeZone = lib.mkDefault \"$zone\";" ||
+                line.trim() == "time.timeZone = \"$zone\";")) ||
             (release(version) && line == "  system.stateVersion = \"$version\";") {
             generated.push("$number  $line\n")
         }
@@ -79,7 +77,7 @@ priv fn system_inspector(m: haenix.managed.Machine, module_text: str, flake_text
             flake.push("$number  $line\n")
         }
     }
-    SystemInspector { machine: name, generated, flake, managed }
+    SystemInspector { machine: name, generated, flake }
 }
 
 // A winning definition proves provenance, not the spelling of handwritten Nix.

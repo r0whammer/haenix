@@ -32,10 +32,9 @@ test "diagnostic evaluation binds local overrides, conflicts and bad definitions
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = std.r#test.TempDir.path(tmp)
         let fixture = "tests/fixtures/homelab"
-        std.sys.write_text("$root/haenix.json", std.sys.Fs.read_text("$fixture.json")?)?
-        std.sys.write_text("$root/flake.lock", std.sys.Fs.read_text("$fixture/flake.lock")?)?
-        let plan = haenix.project.preview(root)?
-        haenix.project.apply(root, plan.approval)?
+        let input = std.sys.Fs.read_text("$fixture.json")?
+        let plan = haenix.project.plan_initial(root, input, .Create)?
+        haenix.project.create_project(root, input, .Create, plan.approval)?
         let path = "$root/machines/homelab/local.nix"
         std.sys.write_text(path, std.sys.Fs.read_text("$fixture/machines/homelab/local.nix")?)?
         let first = evaluate(root, "homelab")

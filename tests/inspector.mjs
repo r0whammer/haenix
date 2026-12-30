@@ -36,12 +36,17 @@ try {
     await press("Enter");
     assert.match(await mark(), /America\/New_York/);
     await press("Shift+Tab");
-    assert.equal(await focused(), "Managed input");
-    await press("Enter");
-    assert.match(await mark(), /Europe\/Berlin/);
-    await press("Shift+Tab");
+    assert.equal(await focused(), "flake.nix");
     await press("Enter");
     assert.match(await page.locator("pre").textContent(), /machines\/homelab\/local.nix/);
+    await press("Shift+Tab");
+    assert.equal(await focused(), "local.nix");
+    await press("Enter");
+    assert.match(await mark(), /America\/New_York/);
+    await press("Shift+Tab");
+    assert.equal(await focused(), "generated.nix");
+    await press("Enter");
+    assert.match(await mark(), /Europe\/Berlin/);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.close();
   }

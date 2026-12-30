@@ -9,7 +9,7 @@ test "legacy migration preview preserves handwritten overrides and native bytes"
         let .Ok(old) = decode(input) else { assert false; return }
         assert old.version == 1
         let .Ok(plan) = plan_upgrade(input) else { assert false; return }
-        assert plan.path == "haenix.json" && plan.before == input
+        assert plan.before == input
         assert std.sys.Fs.read_text(path)? == input
         assert std.sys.Fs.read_text(local)? == prior
         assert prior.contains("America/New_York")
@@ -35,7 +35,7 @@ test "legacy migration preview preserves handwritten overrides and native bytes"
 
 test "canonical input survives reordering and scopes references to one machine" {
     provide { std.sys.SystemFs } {
-        let input = std.sys.Fs.read_text("tests/fixtures/v2/haenix.json")?
+        let input = std.sys.Fs.read_text("tests/fixtures/v2.json")?
         let .Ok(project) = decode(input) else { assert false; return }
         assert resolve(project, "homelab", "media", "alice") is .Ok { .. }
         assert resolve(project, "unknown", "media", "alice") is .Err(.DanglingReference)
@@ -66,7 +66,7 @@ test "canonical input survives reordering and scopes references to one machine" 
 
 test "reject mixed versions, ambiguous identities and unsupported settings" {
     provide { std.sys.SystemFs } {
-        let input = std.sys.Fs.read_text("tests/fixtures/v2/haenix.json")?
+        let input = std.sys.Fs.read_text("tests/fixtures/v2.json")?
         assert decode("{\"version\":9}") is .Err(.UnsupportedVersion)
         assert decode(std.text.replace(input, "\"version\": 2", "\"version\": 1")) is .Err(.InvalidInput)
         assert decode(std.text.replace(input, "\"role\"", "\"extra\":0,\"role\"")) is .Err(.InvalidInput)

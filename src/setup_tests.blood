@@ -16,7 +16,8 @@ test "setup cancellation, trust, scope, stale review and reopening" {
         let inspect = "{\"inspect\":true}"
         assert std.json.decode<Inspection>(request(root, inspect, false))?.kind == "empty"
         let plan = std.json.decode<Review>(request(root, std.json.encode(d), false))?
-        assert !plan.writable && !plan.manual && plan.files.len() == 6
+        assert !plan.writable && !plan.manual && plan.files.len() == 4
+        assert plan.files[0] == "flake.lock"
         assert std.sys.Fs.list(root)?.len() == 0
         d.approval = plan.approval.clone()
         assert request(root, std.json.encode(d), true).contains("explicit trust")
@@ -30,9 +31,10 @@ test "setup cancellation, trust, scope, stale review and reopening" {
         assert request(root, std.json.encode(d), true).contains("Conflicting")
         let reopened = std.json.decode<Inspection>(request(root, inspect, true))?
         assert reopened.kind == "haenix" && reopened.machines[0] == "atlas"
-        let .Ok(project) = haenix.managed.decode(std.sys.Fs.read_text("$root/haenix.json")?) else { assert false; return }
+        let .Ok(project) = haenix.managed.decode(haenix.project.load(root)?) else { assert false; return }
         let m = project.machines[0]
-        assert m.name == "atlas" && m.stateVersion == "25.11"
+        assert project.version == 3 && m.name == "atlas" && m.stateVersion == "25.11"
+        assert m.services.len() == 1 && m.services[0].id == "media"
         assert m.services[0].route == "media.home.arpa" && m.services[0].exposure == "lan"
         assert haenix.project.preview(root)?.changes.len() == 0
     }
@@ -47,11 +49,13 @@ test "setup static adoption preserves imports and rejects changed files" {
         d.kind = "standalone"
         d.service = "none"
         std.sys.write_text("$root/flake.nix", "throw \"do not evaluate\"")?
+        let fresh = std.json.decode<Review>(request(root, std.json.encode(d), true))?
+        assert fresh.manual && fresh.files == ["machines/atlas/generated.nix", "machines/atlas/local.nix"]
         std.sys.Fs.make_dir_all("$root/machines/atlas")?
         let local = "$root/machines/atlas/local.nix"
         std.sys.write_text(local, "{ imports = [ ./hardware.nix ]; }")?
         let plan = std.json.decode<Review>(request(root, std.json.encode(d), true))?
-        assert plan.manual && plan.files.len() == 3
+        assert plan.manual && plan.files == ["machines/atlas/generated.nix"]
         d.trusted = true
         d.approval = plan.approval.clone()
         std.sys.write_text("$root/flake.lock", "user lock")?

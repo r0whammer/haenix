@@ -362,7 +362,7 @@
       if (result.code !== "ok") {
         const message = result.message || ({
           stale: "The project changed. Reopen it before reviewing again.",
-          conflict: "Check project ownership. Saving requires a managed project with a lockfile.",
+          conflict: "Check the Nix files. Saving requires a supported machine module and flake.lock.",
           denied: "This launch does not allow the requested operation.",
           pending: "A save was interrupted. Resume the original reviewed change.",
         })[result.code] || "Unable to verify the operation. Check the local project.";
@@ -378,7 +378,7 @@
       }
       if (action === "review") {
         show("Review · " + machine, true, true);
-        target.append(el("p", "This writes version 3 of haenix.json and regenerates managed files. Custom Nix can change system privileges. Check every definition before saving. No evaluation, build or activation."));
+        target.append(el("p", "Saving writes these definitions to generated.nix. Custom Nix can change system privileges. Check every definition before saving. No evaluation, build or activation."));
         if (result.manual) target.append(el("p", "Check the imports in your existing flake manually."));
         for (const [i, change] of result.changes.entries()) {
           const diff = el("details");

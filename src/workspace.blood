@@ -64,47 +64,28 @@ pub fn open(root: str) -> Workspace needs { std.sys.Fs } fails { Conflict, std.s
     }
     let flake = read(root, "flake.nix")?
     let lock = read(root, "flake.lock")?
-    let manifest = read(root, OWNER)?
-    let input = read(root, "haenix.json")?
-    if manifest is .None && flake is .None && input is .Some(raw) {
-        let .Ok(files) = haenix.render.render(raw) else { return view }
-        view.kind = "input"
-        view.readOnlyReason = .Some("Input preview only. No ownership manifest or flake.")
-        for file in files {
-            if !file.path.ends_with("/generated.nix") { continue }
-            let name = file.path.split("/")[1]
-            view.machines.push(MachineInfo {
-                name: name.clone(), generated: file.path.clone(), local: "machines/$name/local.nix", managed: false,
-            })
-        }
-        return view
-    }
-    if manifest is .None && input is .None && flake is .Some { .. } {
+    if flake is .None { return view }
+    if inventory(root)?.len() == 0 {
         view.kind = "standalone"
         view.readOnlyReason = .Some("Review adoption and add the proposed module imports manually.")
         return view
     }
-    if manifest is .None || input is .None || flake is .None {
-        view.readOnlyReason = .Some("Missing flake, input or ownership manifest.")
-        return view
-    }
-    let (_, _, owned) = try { review(root, .None)? } catch {
+    let input = try { load(root)? } catch {
         Conflict.Ownership => {
-            view.readOnlyReason = .Some("Ownership metadata or managed files do not match.")
+            view.readOnlyReason = .Some("Incomplete native machine modules.")
             return view
         },
         Conflict.InvalidInput => {
-            view.readOnlyReason = .Some("Invalid or unsupported project input.")
+            view.readOnlyReason = .Some("Unsupported native machine declarations.")
             return view
         },
         other => fail other,
     }
-    if owned.files.len() == 0 { return view }
-    for file in owned.files {
-        let parts = file.path.split("/")
-        let name = parts[1]
+    let .Ok(project) = haenix.managed.decode(input) else { return view }
+    for m in project.machines {
+        let name = m.name
         view.machines.push(MachineInfo {
-            name: name.clone(), generated: file.path.clone(), local: "machines/$name/local.nix", managed: true,
+            name: name.clone(), generated: "machines/$name/generated.nix", local: "machines/$name/local.nix", managed: true,
         })
     }
     view.kind = "haenix"
@@ -129,7 +110,7 @@ pub enum Setup { Create, Adopt }
 pub fn plan_initial(root: str, input: str, mode: Setup) -> Plan needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
     let view = open(root)?
     if mode is .Create && view.kind != "empty" || mode is .Adopt && view.kind != "standalone" { fail .Ownership }
-    let (plan, _, _) = review(root, .Some(input.clone()))?
+    let (plan, _) = plan_for(root, .Some(input.clone()), .None)?
     plan
 }
 

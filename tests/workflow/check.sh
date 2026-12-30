@@ -5,8 +5,9 @@ umask 077
 [[ $# == 0 || ( $# == 1 && $1 == --approve-vm ) ]] || exit 2
 out=$(mktemp -d /tmp/haenix-workflow.XXXXXXXX)
 trap 'rm -rf -- "$out"' EXIT
-mkdir "$out"/{project,new,candidate}
-cp -r src package.blood tests/fixtures/combined.json "$out/"
+mkdir "$out"/{new,candidate}
+cp -R tests/fixtures/combined "$out/project"
+cp -r src package.blood "$out/"
 cp tests/workflow/seed.blood "$out/src/"
 blood build -o "$out/haenix"
 bash scripts/web-build.sh "$out/bundle"
@@ -19,7 +20,10 @@ driver=$(nix build --no-link --print-out-paths .#playwright)
 browser=$(nix build --no-link --print-out-paths .#chromium)
 node tests/workflow/browser.mjs "$out" "$driver/index.mjs" "$browser/bin/chromium"
 cmp tests/workflow/local.nix "$out/project/machines/atlas/local.nix"
+cmp tests/fixtures/combined/flake.nix "$out/project/flake.nix"
 cmp tests/fixtures/combined/flake.lock "$out/project/flake.lock"
+test "$(git -C "$out/project" diff --name-only)" = machines/atlas/generated.nix
+test "$(git -C "$out/project" ls-files --others)" = media-admin
 (cd "$out/project" && ../haenix inspect atlas >../inspection)
 cp tests/workflow/verify.blood "$out/"
 (cd "$out" && blood run verify.blood)

@@ -4,14 +4,14 @@ import { once } from "node:events";
 import { readFileSync, writeFileSync, existsSync, appendFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
+import { checkSetup, readProject } from "../native.mjs";
 
 const [, , out, driver, executablePath, mode] = process.argv;
 const { chromium } = await import(driver);
 const browser = await chromium.launch({ executablePath });
 const read = path => readFileSync(out + "/" + path, "utf8");
 const write = (path, data) => writeFileSync(out + "/" + path, data);
-const files = ["haenix.json", "machines/atlas/generated.nix", ".haenix/ownership.json",
-  "flake.lock", "flake.nix", "machines/atlas/local.nix"];
+const files = ["machines/atlas/generated.nix", "flake.lock", "flake.nix", "machines/atlas/local.nix"];
 const snapshot = () => files.map(path => read("project/" + path));
 const unchanged = before => assert.ok(snapshot().every((v, i) => v === before[i]), "Unexpected write");
 
@@ -94,7 +94,8 @@ async function edit(page, click) {
   const raw = await response.text();
   const header = await response.request().headerValue("x-haenix-review");
   await parity(page, true, JSON.parse(header).request);
-  await page.locator("#edit-review").getByText(/haenix.json/).first().waitFor();
+  await page.locator("#edit-review summary").filter({ hasText: files[0] }).waitFor();
+  assert.equal(await page.locator("#edit-review details").count(), 1);
   return raw;
 }
 
@@ -118,13 +119,14 @@ async function project() {
     await click("Choose services");
     await page.locator("#setup-service").selectOption("https-local");
     await click("Review files");
+    await checkSetup(page, out + "/new", "studio");
     await page.locator("#setup-trust").check();
-    assert.ok(!existsSync(out + "/new/haenix.json"));
     await click("Save project");
     await page.getByRole("heading", {name:"studio", exact:true}).waitFor();
+    assert.match(readProject(out + "/new", "studio").generated, /networking\.hostName = "studio";/);
   });
   const before = snapshot();
-  ["input","module","owner"].forEach((path,i) => write(path,before[i]));
+  write("module", before[0]);
   await session("project", [], page => parity(page, false));
   const flags = ["--allow-plan","--allow-write"];
   const evaluate = ["--allow-plan","--trust-evaluation"];
@@ -135,7 +137,7 @@ async function project() {
   await session("project", flags, async (page, click) => {
     await edit(page, click);
     unchanged(before);
-    appendFileSync(out + "/project/haenix.json", "\n");
+    appendFileSync(out + "/project/" + files[0], "\n");
     const rejected = page.waitForResponse(r => r.url().endsWith("/api/review"));
     await click("Accept and save");
     assert.equal((await (await rejected).json()).code, "stale");
@@ -144,13 +146,15 @@ async function project() {
     assert.ok(!existsSync(out + "/project/.haenix/pending.json"));
     unchanged([before[0] + "\n", ...before.slice(1)]);
   });
-  write("project/haenix.json", before[0]);
+  write("project/" + files[0], before[0]);
   await session("project", flags, async (page, click) => {
     write("review", await edit(page, click));
     unchanged(before);
     const saved = page.waitForResponse(r => r.url().endsWith("/api/machines"));
     await click("Accept and save");
     await saved;
+    assert.deepEqual(snapshot().slice(1), before.slice(1));
+    assert.ok(!existsSync(out + "/project/.haenix/pending.json"));
   });
   await session("project", evaluate, async page => {
     await compute(page, "evaluate", "evaluated");

@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
+import { readProject } from "./native.mjs";
 
 const [, , driver, executablePath, tmp] = process.argv;
 const root = tmp + "/atlas";
@@ -40,9 +41,7 @@ try {
     await page.locator("#all-options").click();
     await panel.locator(".opt-results button").first().waitFor();
   };
-  const project = () => JSON.parse(readFileSync(root + "/haenix.json", "utf8"));
-  const local = () => readFileSync(root + "/machines/atlas/local.nix", "utf8");
-  const before = local();
+  const before = readProject(root, "atlas");
   await connect();
   let previews = 0;
   page.on("request", request => { if (request.url() === origin + "api/preview") previews++; });
@@ -115,19 +114,21 @@ try {
   await page.locator("#all-options").click();
   await button("Review files").click();
   await button("Accept and save").waitFor();
-  assert.match(await panel.locator(".opt-detail").innerText(), /generated\.nix/);
-  assert.equal(project().version, 2);
+  assert.deepEqual(await panel.locator(".opt-detail details summary").allTextContents(), ["machines/atlas/generated.nix"]);
+  assert.deepEqual(readProject(root, "atlas"), before);
   await button("Accept and save").click();
   await panel.getByText(/Saved\. Check the project/).waitFor();
   assert.equal(previews, 1, "Saving options must not request a hidden trusted preview");
   await openSystem();
   assert.equal(previews, 2, "Reopening settings loads the new snapshot");
-  assert.equal(project().version, 3);
-  const definitions = project().machines[0].options;
-  assert.equal(definitions.length, 7);
-  assert.equal(definitions[3].path, 'services.nginx.virtualHosts."example.test".enableACME');
-  assert.equal(definitions[4].user, "mira");
-  assert.equal(definitions[5].value, '"Café"');
+  const saved = readProject(root, "atlas");
+  const { generated } = saved;
+  assert.deepEqual(saved, { ...before, generated });
+  assert.match(generated, /services\.nginx\.virtualHosts\."example\.test"\.enableACME/);
+  assert.match(generated, /home-manager\.users\."mira"\.imports = \[[\s\S]*programs\.starship\.enable/);
+  assert.match(generated, /environment\.variables\.HAENIX_TEST = \("Café"\);/);
+  assert.match(generated, /services\.cron\.enable = true;/);
+  assert.match(generated, /time\.timeZone = lib\.mkDefault "UTC";/);
   const zone = page.locator("#editor .edit-row").filter({ hasText: "time.timeZone" }).locator("select");
   await zone.selectOption("Europe/Berlin");
   await page.locator("#editor").getByText("Review changes", { exact: true }).click();
@@ -140,11 +141,12 @@ try {
   await accept.click();
   await refreshed;
   assert.equal(previews, count, "A guided save must not automatically evaluate the new snapshot");
-  assert.equal(project().machines[0].timeZone, "Europe/Berlin");
+  assert.deepEqual(readProject(root, "atlas"), {
+    ...before, generated: generated.replace('mkDefault "UTC"', 'mkDefault "Europe/Berlin"'),
+  });
   await openSystem();
   assert.equal(await zone.inputValue(), "Europe/Berlin");
   assert.equal(previews, count + 1);
-  assert.equal(local(), before);
   await connect();
   assert.equal(await entries.count(), 7);
   await entries.nth(1).getByText("Edit").click();

@@ -11,8 +11,8 @@ cleanup() {
   rm -rf -- "$tmp"
 }
 trap cleanup EXIT
-mkdir "$tmp/project" "$tmp/assets"
-cp tests/fixtures/homelab.json "$tmp/project/haenix.json"
+mkdir "$tmp/assets"
+cp -R tests/fixtures/homelab "$tmp/project"
 cp tests/transport/{index.html,host.js} "$tmp/assets/"
 cp "$1/assets/app.wasm" "$tmp/assets/"
 touch "$tmp/assets/"{app.css,mark.svg} "$tmp/session"
@@ -24,3 +24,4 @@ for _ in {1..100}; do
   sleep 0.05
 done
 node tests/transport/browser.mjs "$tmp" "$2" "$3"
+diff -qr tests/fixtures/homelab "$tmp/project"

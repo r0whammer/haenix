@@ -50,7 +50,7 @@
           <h1 tabindex="-1">Project</h1>
           <p>Only the folder selected in the terminal is available. Restart with another folder to change projects.</p>
           <h2>Read-only preview</h2>
-          <p id="setup-info">Reading metadata…</p>
+          <p id="setup-info">Reading project files…</p>
           <p id="setup-reason"></p>
           <p>No Nix code runs here. Flake outputs, custom inputs and hardware imports cannot be inferred.</p>
           <label hidden>Existing machine<select id="setup-existing"></select></label>
@@ -87,7 +87,7 @@
           <h1 tabindex="-1">Review files</h1>
           <p id="setup-summary"></p>
           <ul></ul>
-          <p>Haenix manages generated.nix and records ownership. You own the flake, lock, input and local overrides.</p>
+          <p>Haenix reads and saves settings in generated.nix. Keep your own overrides in local.nix. Existing flake and lock files stay untouched.</p>
           <p id="setup-import"></p>
           <details><summary>Plan digest</summary><code></code></details>
           <label><input type="checkbox" id="setup-trust"> I trust this directory and approve creating the listed files.</label>
@@ -214,9 +214,8 @@
       if (view.error) { alert.textContent = view.error; return; }
       const descriptions = {
         empty: "Empty folder. Create a pinned Nixpkgs flake and one evaluation machine.",
-        standalone: "Existing flake without Haenix ownership. Adoption adds metadata and a machine. Existing files stay yours.",
-        haenix: "Haenix ownership found. Open an existing managed machine without changing its settings.",
-        input: "Input only. Machine modules are proposals without recorded ownership.",
+        standalone: "Existing flake. Add machine modules and review their imports manually. Existing files stay yours.",
+        haenix: "Nix machine modules found. Open an existing machine without changing its settings.",
         unsupported: "Conflicting or unsupported directory. Setup cannot write here.",
       };
       byId("setup-info").textContent = descriptions[view.kind];

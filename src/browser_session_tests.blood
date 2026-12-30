@@ -1,5 +1,13 @@
 namespace haenix.transport
 
+priv fn seed_browser_project(root: str, fixture: str) -> str needs { std.sys.Fs }
+    fails { haenix.project.Conflict, std.sys.IoError, std.Malformed } {
+    let input = std.sys.Fs.read_text("tests/fixtures/$fixture.json")?
+    let plan = haenix.project.plan_initial(root, input, .Create)?
+    haenix.project.create_project(root, input, .Create, plan.approval)?
+    haenix.project.load(root)?
+}
+
 test "setup registers targets once and reviewed saves retain operation history" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
         let tmp = std.r#test.TempDir.new()?
@@ -8,10 +16,9 @@ test "setup registers targets once and reviewed saves retain operation history" 
         let state = Browser { root: root.clone(), scope: Permissions { plan: true, writable: true } }
         refresh(mut state)?
         assert state.runtime.targets.len() == 0 && state.compute.targets.len() == 0
-        let input = std.sys.Fs.read_text("tests/fixtures/v2/haenix.json")?
-        let plan = haenix.project.plan_initial(root, input, .Create)?
-        haenix.project.create_project(root, input, .Create, plan.approval)?
+        let input = seed_browser_project(root, "v2")?
         refresh(mut state)?
+        assert state.input == input
         assert state.runtime.targets[0].name == "homelab" && state.compute.targets[0].name == "homelab"
         state.runtime.targets[0].sampled = 17
         state.compute.targets[0].serial = 3
@@ -21,6 +28,8 @@ test "setup registers targets once and reviewed saves retain operation history" 
         request.action = "save"
         assert files(mut state, std.json.encode(request)) == "{\"code\":\"ok\"}"
         assert state.reviewed == "" && state.input != input && current(state)
+        assert state.input == haenix.project.load(root)?
+        assert state.input == std.text.replace(input, "UTC", "Europe/Berlin")
         assert state.runtime.targets[0].sampled == 17 && state.compute.targets[0].serial == 3
     }
 }
@@ -30,9 +39,7 @@ test "file review binds browser scope, exact proposal and external changes" {
         let tmp = std.r#test.TempDir.new()?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = std.r#test.TempDir.path(tmp)
-        let original = std.sys.Fs.read_text("tests/fixtures/v2/haenix.json")?
-        let setup = haenix.project.plan_initial(root, original, .Create)?
-        haenix.project.create_project(root, original, .Create, setup.approval)?
+        let original = seed_browser_project(root, "v2")?
         let state = Browser { root: root.clone(), scope: Permissions {} }
         refresh(mut state)?
         let request = FileRequest { action: "review", approval: "",
@@ -40,9 +47,10 @@ test "file review binds browser scope, exact proposal and external changes" {
         assert files(mut state, std.json.encode(request)).contains("denied")
         state.scope.plan = true
         let plan = std.json.decode<Files>(files(mut state, std.json.encode(request)))?
-        assert plan.code == "ok" && !plan.writable && plan.changes.len() == 3
+        assert plan.code == "ok" && !plan.writable && plan.changes.len() == 1
+        assert plan.changes[0].path == "machines/homelab/generated.nix"
         assert plan.effects.len() == 1 && plan.effects[0].summary.contains("from UTC to Europe/Berlin")
-        assert plan.diffs.len() == 3 && plan.diffs[1] == haenix.project.file_diff(plan.changes[1])
+        assert plan.diffs.len() == 1 && plan.diffs[0] == haenix.project.file_diff(plan.changes[0])
         let req = haenix.access.Request { root: root.clone(), operation: .Plan, draft: .Some(request.request.clone()) }
         let principal = haenix.access.Principal { root: root.clone(), can_plan: false }
         assert haenix.access.execute(principal, req).code == "denied"
@@ -65,7 +73,8 @@ test "file review binds browser scope, exact proposal and external changes" {
         request.action = "save"
         let other = std.text.replace(std.json.encode(request), "Europe/Berlin", "America/New_York")
         assert files(mut state, other).contains("stale")
-        assert std.sys.Fs.read_text("$root/haenix.json")? == original
+        assert haenix.project.load(root)? == original
+        assert std.sys.Fs.read_text("$root/machines/homelab/generated.nix")? == plan.changes[0].before
         assert std.sys.Fs.read_text(local)? == "# manual\n{}\n"
     }
 }

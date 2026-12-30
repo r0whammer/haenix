@@ -88,3 +88,31 @@ pub fn prepare(input: str, request: str, admin: bool) -> Option<Draft> {
     }
     .None
 }
+
+// Bind a guided preview to the actual module. A computed or customized
+// declaration may support reading without supporting a structured write.
+pub fn source_preview(root: str, draft: Draft) -> Option<str> needs { std.sys.Fs } {
+    let report = try { std.json.decode<Preview>(draft.json)? } catch { _ => return .None }
+    let .Ok(project) = haenix.managed.decode(draft.proposed) else { return .None }
+    let (text, flake) = try { haenix.project.sources(root, draft.saved.name)? } catch { _ => return .None }
+    for next in project.machines {
+        if next.name != draft.saved.name { continue }
+        let after = try { haenix.source.edit(text, draft.saved, next)? } catch {
+            _ => {
+                report.inspector = .Some(system_inspector(draft.saved, text, flake))
+                report.diff = ""
+                report.digest = .None
+                report.diagnostics.push("This edit would replace a customized declaration. Review the machine module directly.")
+                return .Some(std.json.encode(report))
+            },
+        }
+        report.inspector = .Some(system_inspector(next, after, flake))
+        report.diff = difference(text, after)
+        report.digest = .None
+        if after != text {
+            report.digest = .Some(std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(after).view_of())))
+        }
+        return .Some(std.json.encode(report))
+    }
+    .None
+}

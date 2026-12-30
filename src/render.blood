@@ -24,7 +24,7 @@ priv fn attribute(name: str) -> str {
 }
 
 // Escape existing backslashes first. A literal dollar cannot start interpolation.
-priv fn quoted(value: str) -> str {
+pub fn quoted(value: str) -> str {
     let slashes = std.text.replace(value, "\\", "\\\\")
     let quotes = std.text.replace(slashes, "\"", "\\\"")
     let dollars = std.text.replace(quotes, "$$", "\\$$")
@@ -37,7 +37,7 @@ priv fn quoted(value: str) -> str {
 // The decoder has already checked each path and whole expression. Keep the
 // original bytes between delimiters. Re-indenting embedded strings can change
 // their value, and a final line comment must end before our closing parenthesis.
-priv fn option_module(mut text: str, entry: haenix.options.Entry) {
+pub fn option_module(mut text: str, entry: haenix.options.Entry) {
     let home = entry.user != ""
     if home { text.push("    { home-manager.users.\"${entry.user}\".imports = [\n") }
     text.push("    (")
@@ -60,7 +60,7 @@ priv fn module_source(machine: haenix.managed.Machine, imports: Vec<str>) -> str
         text.push("  imports = [\n")
         for source in imports {
             let body = std.text.replace(source.trim(), "\n", "\n    ")
-            text.push("    ($body)\n")
+            text.push(std.text.replace("    ($body)\n", "\n    \n", "\n\n"))
         }
         for entry in machine.options { option_module(mut text, entry) }
         text.push("  ];\n\n")

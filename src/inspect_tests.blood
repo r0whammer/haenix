@@ -14,13 +14,11 @@ test "generated project preserves a manual override and evaluates from a Nix-onl
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = std.r#test.TempDir.path(tmp)
         let fixture = std.sys.Fs.read_text("tests/fixtures/homelab.json")?
-        let input = std.text.replace(fixture, "homelab", "edge-7")
-        std.sys.write_text("$root/haenix.json", input)?
-        // Pinning is separate from generation. Reuse the already primed input.
+        let seed = std.text.replace(fixture, "homelab", "edge-7")
+        let initial = haenix.project.plan_initial(root, seed, .Create)?
+        haenix.project.create_project(root, seed, .Create, initial.approval)?
         let lock = std.sys.Fs.read_text("tests/fixtures/homelab/flake.lock")?
-        std.sys.write_text("$root/flake.lock", lock)?
-        let initial = haenix.project.preview(root)?
-        haenix.project.apply(root, initial.approval)?
+        assert std.sys.Fs.read_text("$root/flake.lock")? == lock
         assert haenix.project.preview(root)?.changes.len() == 0
 
         let .Ok(first) = machine(root, "edge-7") else { assert false; return }
@@ -31,15 +29,17 @@ test "generated project preserves a manual override and evaluates from a Nix-onl
         let manual = "# Handwritten override\n{ time.timeZone = \"Europe/London\"; }\n"
         let path = "$root/machines/edge-7/local.nix"
         std.sys.write_text(path, manual)?
-        let unchanged = haenix.project.preview(root)?
+        let input = haenix.project.load(root)?
+        let unchanged = haenix.project.review_edit(root, input, input)?
         assert unchanged.changes.len() == 0
-        haenix.project.apply(root, unchanged.approval)?
+        haenix.project.save_edit(root, input, input, unchanged.approval, true)?
         assert std.sys.Fs.read_text(path)? == manual
 
-        std.sys.write_text("$root/haenix.json", std.text.replace(input, "UTC", "Europe/Paris"))?
-        let update = haenix.project.preview(root)?
-        assert update.changes.len() == 2
-        haenix.project.apply(root, update.approval)?
+        let proposed = std.text.replace(input, "UTC", "Europe/Paris")
+        let update = haenix.project.review_edit(root, input, proposed)?
+        assert update.changes.len() == 1 && update.changes[0].path == "machines/edge-7/generated.nix"
+        haenix.project.save_edit(root, input, proposed, update.approval, true)?
+        assert haenix.project.load(root)? == proposed
         assert std.sys.Fs.read_text(path)? == manual
         assert std.sys.Fs.read_text("$root/flake.lock")? == lock
         assert haenix.project.preview(root)?.changes.len() == 0

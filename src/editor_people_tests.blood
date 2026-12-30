@@ -100,34 +100,34 @@ test "people review adds Git only to Owen and preserves Mira after reopening" {
         let fields: Vec<Field> = []
         let git = Edit { path: "users.owen.programs.git", value: "false" }
         assert people_fields(mut project.machines[0], [git.clone()], mut fields, false) is .Some(1)
-        let before = std.json.encode(project)
-        let initial = haenix.project.plan_initial(root, before, .Create)?
-        haenix.project.create_project(root, before, .Create, initial.approval)?
+        let seed = std.json.encode(project)
+        let initial = haenix.project.plan_initial(root, seed, .Create)?
+        haenix.project.create_project(root, seed, .Create, initial.approval)?
         let local = "$root/machines/atlas/local.nix"
         let manual = "{ home-manager.users.mira.home.sessionVariables.PAGER = \"cat\"; }\n"
         std.sys.write_text(local, manual)?
         assert check_profiles(root) is .Ok(false)
         let generated = "$root/machines/atlas/generated.nix"
         let source = std.sys.Fs.read_text(generated)?
+        let before = haenix.project.load(root)?
         git.value = "true"
-        let request = Request { machine: "atlas", changes: [git.clone()] }
-        let .Some(json) = preview(before, std.json.encode(request)) else { assert false; return }
-        let report = std.json.decode<Preview>(json)?
-        assert report.digest is .Some { .. } && !json.contains("-login")
+        let request = Request { machine: "atlas", changes: [git] }
+        let .Some(draft) = prepare(before, std.json.encode(request), false) else { assert false; return }
+        let report = std.json.decode<Preview>(draft.json)?
+        assert report.digest is .Some { .. } && !draft.json.contains("-login")
+        let plan = haenix.project.review_edit(root, before, draft.proposed)?
+        assert plan.changes.len() == 1 && plan.changes[0].path == "machines/atlas/generated.nix"
+        let .Ok(expected) = haenix.render.render(fixture) else { assert false; return }
+        assert report.diff == difference(source, expected[0].source)
+        assert plan.changes[0].before == source && plan.changes[0].after == expected[0].source
         // Cancelling here leaves the project unchanged.
         assert std.sys.Fs.read_text(generated)? == source
         assert haenix.project.preview(root)?.changes.len() == 0
-        assert people_fields(mut project.machines[0], [git], mut fields, false) is .Some(1)
-        let after = std.json.encode(project)
-        let .Ok(expected) = haenix.render.render(fixture) else { assert false; return }
-        assert report.diff == difference(source, expected[0].source)
-        std.sys.write_text("$root/haenix.json", after)?
-        let plan = haenix.project.preview(root)?
-        haenix.project.apply(root, plan.approval)?
+        haenix.project.save_edit(root, before, draft.proposed, plan.approval, true)?
         assert std.sys.Fs.read_text(generated)? == expected[0].source
         assert std.sys.Fs.read_text(local)? == manual
         assert check_profiles(root) is .Ok(true)
-        let reopened = std.sys.Fs.read_text("$root/haenix.json")?
+        let reopened = haenix.project.load(root)?
         request.changes = []
         let .Some(saved) = preview(reopened, std.json.encode(request)) else { assert false; return }
         let enabled: u64 = 0

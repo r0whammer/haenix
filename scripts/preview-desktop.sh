@@ -51,12 +51,11 @@ trap 'exit 130' HUP INT TERM
 exec 9<"$state"
 flock -xn 9
 echo "$$" >"$state/owner"
-mkdir "$state"/{source,atlas}
+mkdir "$state/source"
 git archive "$revision" flake.nix flake.lock package.blood nix src scripts web \
-    tests/fixtures/combined.json tests/desktop-preview.js | tar -xf - -C "$state/source"
+    tests/fixtures/combined tests/desktop-preview.js | tar -xf - -C "$state/source"
 cd "$state/source"
-cp scripts/sample.blood src/
-cp tests/fixtures/combined.json .
+bash scripts/sample.sh "$state/atlas"
 echo "Disposable Atlas desktop at $revision. Guided plans only."
 export XDG_STATE_HOME="$state" HAENIX_DISPOSABLE_PREVIEW=1 GSETTINGS_BACKEND=memory
 # Keep native diagnostics private. Only relay fixed startup messages.
@@ -69,8 +68,6 @@ setsid nix develop --no-update-lock-file -c bash -eu -s 9<&- > >(
         fi
     done
 ) 2>/dev/null <<'LAUNCH' &
-blood build haenix.sample.main -o "$XDG_STATE_HOME/seed"
-"$XDG_STATE_HOME/seed" "$XDG_STATE_HOME/atlas"
 exec bash scripts/desktop.sh "$XDG_STATE_HOME/atlas" --guided-preview
 LAUNCH
 pid=$!

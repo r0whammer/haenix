@@ -26,7 +26,7 @@
   button("#editor", "Review changes").click();
   await until(() => button("#edit-review", "Review files"));
   button("#edit-review", "Review files").click();
-  await until(() => document.querySelectorAll("#edit-review details").length === 3);
+  await until(() => document.querySelectorAll("#edit-review details").length === 1);
   button("#edit-review", "Diff · machines/atlas/generated.nix").click();
   const diff = find("#edit-review details[open] pre").textContent;
   if (!/^- .*mkDefault "UTC";/m.test(diff) || !/^\+ .*mkDefault "Europe\/Berlin";/m.test(diff) ||

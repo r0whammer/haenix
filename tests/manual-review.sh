@@ -8,11 +8,12 @@ trap 'rm -rf -- "$state"' EXIT
 export XDG_STATE_HOME="$state" HAENIX_BROWSER_SMOKE=1
 root="$state/haenix/manual-review"
 bash scripts/review.sh desktop
-test -s "$root/atlas/.haenix/ownership.json"
-cmp tests/fixtures/combined.json "$root/atlas/haenix.json"
+cp -R tests/fixtures/combined "$state/expected"
+printf '{}\n' >"$state/expected/machines/atlas/local.nix"
+diff -qr "$state/expected" "$root/atlas"
 cp tests/fixtures/combined/machines/atlas/local.nix "$root/atlas/machines/atlas/local.nix"
 bash scripts/review.sh browser
-cmp tests/fixtures/combined/machines/atlas/local.nix "$root/atlas/machines/atlas/local.nix"
+diff -qr tests/fixtures/combined "$root/atlas"
 for host in desktop browser; do
   bash scripts/review.sh "$host" setup
   test -z "$(ls -A "$root/setup")"

@@ -31,7 +31,13 @@ pub struct Node {
     c: Vec<Node> = [],
     @std.Json(omit_empty)
     n: str = "",
+    // Only parse_source records byte ranges. Ordinary block trees stay portable.
+    @std.Json(omit_empty)
+    range: Option<Range> = .None,
 }
+
+@derive(std.Json, std.Eq)
+pub struct Range { start: u64, end: u64 }
 
 @derive(std.Json, std.Eq)
 pub struct Bad { at: u64, message: str }
@@ -53,6 +59,8 @@ priv struct Parser {
     trail: str = "",
     fresh: bool = true,
     path_only: bool = false,
+    source: bool = false,
+    last: u64 = 0,
 }
 
 pub fn leaf(kind: str, value: str) -> Node { Node { k: kind.clone(), v: value.clone() } }
@@ -269,6 +277,7 @@ priv fn word(p: Parser, t: Token) -> str { p.text[t.start..t.end].clone() }
 
 priv fn accept(mut p: Parser, t: Token) {
     p.at = t.end
+    p.last = t.end
     p.fresh = false
 }
 
@@ -306,8 +315,17 @@ priv fn expect_word(mut p: Parser, keyword: str, context: str) fails { Bad } {
 // close the attribute set that Haenix places it in.
 pub fn parse(text: str) -> Node fails { Bad } {
     if text.len() > MAX_TEXT { refuse(0, "This expression is too long. Keep it under 64 KiB.")? }
+    read_expression(text, false)?
+}
+
+pub fn parse_source(text: str) -> Node fails { Bad } {
+    if text.len() > 1048576 { refuse(0, "Module exceeds 1 MiB.")? }
+    read_expression(text, true)?
+}
+
+priv fn read_expression(text: str, source: bool) -> Node fails { Bad } {
     for i in 0..text.len() { if text.byte(i) == 0 { refuse(i, "Nix text cannot contain a zero byte.")? } }
-    let p = Parser { text: text.clone() }
+    let p = Parser { text: text.clone(), source }
     skip(mut p)?
     let lead = std.mem.take(mut p.note)
     if peek(mut p)?.kind == .End { refuse(p.at, "Enter a value.")? }
@@ -340,7 +358,9 @@ priv fn deeper(mut p: Parser) fails { Bad } {
 
 priv fn expression(mut p: Parser) -> Node fails { Bad } {
     deeper(mut p)?
+    let start = peek(mut p)?.start
     let node = function(mut p)?
+    if p.source { node.range = .Some(Range { start: start, end: p.last }) }
     p.depth -= 1
     node
 }
@@ -593,7 +613,11 @@ priv fn application(mut p: Parser) -> Node fails { Bad } {
 }
 
 priv fn selection(mut p: Parser) -> Node fails { Bad } {
+    let start = peek(mut p)?.start
     let node = simple(mut p)?
+    // Lookahead consumes trivia. Strings and paths consume bytes without accept.
+    p.last = p.at
+    if p.source { node.range = .Some(Range { start: start, end: p.last }) }
     let t = peek(mut p)?
     if is_word(p, t, "or") {
         // Old Nix treats “or” here as an ordinary argument.
@@ -738,6 +762,7 @@ priv fn elements(mut p: Parser, start: u64) -> Node fails { Bad } {
         }
         deeper(mut p)?
         let item = selection(mut p)?
+        if p.source { item.range = .Some(Range { start: t.start, end: p.last }) }
         p.depth -= 1
         if note != "" { item.n = note }
         list.c.push(item)
@@ -792,6 +817,7 @@ priv fn bindings(mut p: Parser, close: str) -> Node fails { Bad } {
             expect(mut p, ";", "after the value")?
             tree("bind", [path, value])
         }
+        if p.source { item.range = .Some(Range { start: t.start, end: p.at }) }
         if item.k == "bind" {
             take(mut taken, item.c[0].c, item.c[1].k == "set", t.start)?
         } else {

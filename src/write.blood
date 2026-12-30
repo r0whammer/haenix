@@ -9,16 +9,12 @@ priv fn create(path: str, source: str) needs { std.sys.Fs } fails { std.sys.IoEr
     let _ = std.sys.Fs.copy_file_with(tmp, path, std.sys.CopyOptions { overwrite: .FailIfExists })?
 }
 
-priv fn begin(root: str, approval: str) -> bool needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
-    start(root, approval, .None)?
-}
-
 priv fn start(root: str, approval: str, initial: Option<str>) -> bool needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
     start_for(root, approval, initial, .None)?
 }
 
 priv fn start_for(root: str, approval: str, proposal: Option<str>, baseline: Option<str>) -> bool needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
-    let (plan, journal, _) = plan_for(root, proposal, baseline)?
+    let (plan, journal) = plan_for(root, proposal, baseline)?
     if approval != plan.approval { fail .Stale }
     if plan.changes.len() == 0 { return false }
     std.sys.Fs.make_dir_all("$root/.haenix")?
@@ -33,20 +29,31 @@ priv fn finish(root: str, approval: str, proposal: Option<str>, baseline: Option
     let .Some(raw) = read(root, PENDING)? else { fail .Stale }
     if hash(raw) != approval { fail .Stale }
     let receipt = try { std.json.decode<Receipt>(raw)? } catch { _ => fail .Stale }
-    let input = proposal.clone() ?? (read(root, "haenix.json")? ?? "")
-    let files: Vec<haenix.render.File> = [
-        haenix.render.File { path: "haenix.json", source: input.clone() },
-        haenix.render.File { path: "flake.lock", source: pin_for(input)? },
-    ]
-    for file in candidates(input)? { files.push(file.clone()) }
-    if receipt.version != 1 || receipt.root != root || receipt.guards.len() != files.len() ||
-        receipt.guards[0].after != hash(input) {
-        fail .Stale
-    }
-    let prior = if proposal is .None { hash(input) } else { fingerprint(baseline) }
-    if receipt.guards[0].before != prior { fail .Stale }
+    let .Some(input) = proposal else { fail .Stale }
+    let original = baseline.clone() ?? ""
+    if receipt.version != 2 || receipt.root != root || receipt.proposal != hash(input) ||
+        receipt.original != hash(original) { fail .Stale }
+    let files = candidates(input)?
+    if receipt.guards.len() != files.len() { fail .Stale }
+    let .Ok(next) = haenix.managed.decode(input) else { fail .Stale }
+    let .Ok(prior) = haenix.managed.decode(baseline.clone() ?? input.clone()) else { fail .Stale }
+    let names: Vec<str> = []
+    for m in next.machines { names.push(m.name.clone()) }
+    if baseline is .Some { .. } && inventory(root)? != names { fail .Stale }
 
-    // Preflight the entire set before resuming. Publish ownership last, then verify.
+    // Rebuild only unpublished changes from the retained draft. Completed
+    // files must match their exact accepted bytes, even on recovery.
+    for i in 0..files.len() {
+        let guard = receipt.guards[i]
+        if files[i].path != guard.path { fail .Stale }
+        let actual = read(root, guard.path)?
+        if fingerprint(actual) == guard.after { continue }
+        if fingerprint(actual) != guard.before { fail .Stale }
+        if baseline is .Some { .. } {
+            files[i].source = patch(guard.path, actual ?? "", prior, next)?
+        }
+    }
+
     for phase in [Phase.Preflight, Phase.Publish, Phase.Verify] {
         for i in 0..files.len() {
             let file = files[i]
@@ -62,9 +69,10 @@ priv fn finish(root: str, approval: str, proposal: Option<str>, baseline: Option
                 std.sys.Fs.make_dir_all(dir)?
                 create(path, file.source)?
             } else {
-                let editing = file.path == "haenix.json" && baseline is .Some { .. }
-                if !editing && file.path != OWNER && !file.path.ends_with("/generated.nix") { fail .Ownership }
-                let staged = std.sys.AtomicFile.create(path, if editing { 384u32 } else { 420u32 })?
+                if baseline is .None || !file.path.ends_with("/generated.nix") { fail .Ownership }
+                // A hand-edited module can be private even under a permissive umask.
+                let mode = std.sys.Fs.lstat(path)?.mode & 511
+                let staged = std.sys.AtomicFile.create(path, mode.to_u32())?
                 try {
                     std.sys.AtomicFile.write_all(staged, file.source)?
                     if fingerprint(read(root, file.path)?) != guard.before { fail .Stale }
@@ -93,12 +101,4 @@ priv fn publish(root: str, approval: str, recovering: bool, proposal: Option<str
     std.sys.Fs.lock(dir, .ExclusiveNonBlocking)?
     if !recovering && !start_for(root, approval, proposal, baseline)? { return }
     finish(root, approval, proposal, baseline)?
-}
-
-pub fn apply(root: str, approval: str) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
-    write(root, approval, false, .None)?
-}
-
-pub fn resume(root: str, approval: str) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
-    write(root, approval, true, .None)?
 }

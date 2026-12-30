@@ -16,7 +16,8 @@ test "system edit preserves v1 shape and separates saved, rendered and evaluated
         let .Ok(files) = haenix.render.render(draft) else { assert false; return }
         let view = system_inspector(project.machines[0], files[0].source, files[1].source)
         assert view.generated.contains("4    time.timeZone = lib.mkDefault \"Europe/Berlin\";")
-        assert view.managed.contains("\"timeZone\": \"Europe/Berlin\"")
+        assert !view.generated.contains("UTC") && view.generated.contains("networking.hostName = \"homelab\";")
+        assert view.generated.contains("system.stateVersion = \"26.05\";")
         assert view.flake.contains("./machines/homelab/local.nix")
         assert view.local is .None
         let .Some(saved) = system_evaluation(.Some(view), .Some("America/New_York"), true) else { assert false; return }

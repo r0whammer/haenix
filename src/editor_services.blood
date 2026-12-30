@@ -47,6 +47,7 @@ priv fn service_fields(mut m: haenix.managed.Machine, edits: Vec<Edit>, mut fiel
     if count > 0 {
         if enabled {
             // Keep custom options intact while checking the input and endpoint graph.
+            if !configured { draft.id = "media" }
             let candidate = m.clone()
             candidate.services = [draft.clone()]
             let project = haenix.managed.Project { version: 3, machines: [candidate] }

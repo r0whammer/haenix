@@ -34,10 +34,9 @@
   const controls = new Map();
   const base = "machines/" + saved.inspector.machine + "/";
   const sources = [
-    ["generated", "generated.nix", base + "generated.nix · Haenix generated"],
+    ["generated", "generated.nix", base + "generated.nix · Machine module"],
     ["local", "local.nix", base + "local.nix · User owned · Evaluated projection"],
-    ["flake", "flake.nix", "flake.nix · Haenix render · Module imports"],
-    ["managed", "Managed input", "haenix.json · Managed fields for " + saved.inspector.machine]
+    ["flake", "flake.nix", "flake.nix · Module imports"]
   ];
   let selected = "generated", view, pending;
   for (const [key, label] of sources) {
@@ -59,7 +58,7 @@
       return;
     }
     for (const line of excerpt.trimEnd().split("\n")) {
-      const highlight = line.includes("time.timeZone =") || line.includes('"timeZone":');
+      const highlight = line.includes("time.timeZone =");
       code.append(highlight ? node("mark", line) : line, "\n");
     }
   }

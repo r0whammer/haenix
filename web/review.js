@@ -15,7 +15,7 @@
   const errors = {
     denied: "This session cannot save the proposed changes.",
     stale: "Project or draft changed. Review the latest files before saving.",
-    conflict: "Check file ownership, paths and local changes before reviewing again.",
+    conflict: "Check the machine module, paths and local changes before reviewing again.",
     pending: "A write was interrupted. Resume only with the original accepted plan.",
     invalid: "Check the draft settings and try again.",
     unavailable: "Could not verify the project. Check the local session.",
@@ -43,10 +43,8 @@
   function file(change, diff) {
     const box = node("details", "");
     const title = node("summary", change.path);
-    const owner = change.path === "haenix.json" ? "User input"
-      : change.path === ".haenix/ownership.json" ? "Ownership metadata"
-      : change.path.endsWith("/generated.nix") ? "Generated module" : "User-owned scaffold";
-    title.append(node("small", (change.prior_hash ? "Update" : "Create") + " · " + owner));
+    const kind = change.path.endsWith("/generated.nix") ? "Machine module" : "Project file";
+    title.append(node("small", (change.prior_hash ? "Update" : "Create") + " · " + kind));
     box.append(title);
     const source = node("pre", diff);
     source.tabIndex = 0;
@@ -108,26 +106,22 @@
           const field = [...document.querySelectorAll("#editor .edit-row code")].find(el => el.textContent === path);
           field?.closest(".edit-row").querySelector("input, select")?.focus();
         }));
-        for (const name of ["haenix.json", "machines/" + machine + "/generated.nix", ".haenix/ownership.json"]) {
-          const target = files.get(name);
-          if (target) links.append(button("Diff · " + name, () => {
-            target.open = true;
-            target.querySelector("summary").focus();
-          }));
-        }
+        const name = "machines/" + machine + "/generated.nix";
+        const target = files.get(name);
+        if (target) links.append(button("Diff · " + name, () => {
+          target.open = true;
+          target.querySelector("summary").focus();
+        }));
         item.append(links);
         list.append(item);
       }
       body.append(list);
       if (plan.manual) body.append(node("p", "The flake differs. Check its imports manually."));
-      body.append(node("p", plan.changes.some(c => c.path === "haenix.json")
-        ? "Save the edited settings in haenix.json. Regenerate only the other files listed below."
-        : "Keep haenix.json unchanged. Only listed files will be regenerated."));
-      body.append(node("p", "Existing local modules, flake, lock and unrelated files stay untouched. Effective draft values are unverified. Check local overrides before relying on a change. No evaluation, build, Git commit or activation."));
+      body.append(node("p", "Saving updates only the listed Nix files. Existing local modules, flake and lock stay untouched. Effective draft values are unverified. Check local overrides before relying on a change. No evaluation, build, Git commit or activation."));
       body.append(node("h2", "Files and Nix diff"), ...files.values());
       notice.textContent = !files.size ? "No changes to save." : plan.writable
         ? "Review each full replacement below. − marks old lines and + marks new lines."
-        : snapshot?.writable ? "Regenerating an out-of-sync module may change custom Nix and requires --allow-options." : "Read-only session.";
+        : snapshot?.writable ? "Saving changes to custom Nix requires --allow-options." : "Read-only session.";
       actions.replaceChildren(cancel);
       if (files.size && plan.writable) {
         actions.append(button("Accept and save", () => run("save", plan.approval)));
