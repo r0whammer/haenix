@@ -20,6 +20,7 @@ priv struct Field {
 @derive(std.Json)
 priv struct Preview {
     inspector: Option<SystemInspector> = .None,
+    settingsOnly: bool = false,
     fields: Vec<Field>, diff: str, diagnostics: Vec<str>, digest: Option<str>,
 }
 
@@ -53,7 +54,7 @@ priv fn apply_edits(mut m: haenix.managed.Machine, edits: Vec<Edit>, version: u3
     .Some(result)
 }
 
-pub struct Draft { json: str, proposed: str, saved: haenix.managed.Machine }
+pub struct Draft { json: str, proposed: str, saved: haenix.managed.Machine, request: str }
 
 pub fn preview(input: str, request: str) -> Option<str> {
     let .Some(result) = prepare(input, request, false) else { return .None }
@@ -84,7 +85,7 @@ pub fn prepare(input: str, request: str, admin: bool) -> Option<Draft> {
             report.digest = .Some(std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(bytes).view_of())))
         }
         if report.diff == "" { proposed = input.clone() }
-        return .Some(Draft { json: std.json.encode(report), proposed, saved })
+        return .Some(Draft { json: std.json.encode(report), proposed, saved, request: request.clone() })
     }
     .None
 }
@@ -107,10 +108,21 @@ pub fn source_preview(root: str, draft: Draft) -> Option<str> needs { std.sys.Fs
             },
         }
         report.inspector = .Some(system_inspector(next, after, flake))
-        report.diff = difference(text, after)
-        report.digest = .None
-        if after != text {
-            report.digest = .Some(std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(after).view_of())))
+        if after == text {
+            report.diff = ""
+            report.digest = .None
+        } else {
+            let digest = std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(after).view_of()))
+            // Never splice handwritten lines or intervening custom options into
+            // a guided preview. Full source belongs to the authorized file review.
+            if draft.saved.options.len() > 0 || report.digest != .Some(digest.clone()) {
+                report.settingsOnly = true
+                report.diff = ""
+                for effect in effects(draft.request, draft) {
+                    report.diff.push("${effect.path}: ${effect.summary}\n")
+                }
+            }
+            report.digest = .Some(digest)
         }
         return .Some(std.json.encode(report))
     }

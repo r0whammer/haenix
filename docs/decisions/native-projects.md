@@ -25,7 +25,13 @@ existing `haenix.json` and `.haenix/ownership.json` stay untouched and are
 ignored. Check for changes made only in the old input before archiving it.
 A directory with only the old input must be rendered with the earlier
 version first. Finish an interrupted write with the version that started it.
-Never copy credentials into Nix. The previous renderer omitted credential
+Keep credentials outside the project. Before opening a machine module the
+reader checks the entire syntax tree for literal strings assigned to common
+credential names. This includes unrecognized inline imports. A match blocks
+opening, preview and publication. This check cannot detect every secret,
+including arbitrary comments or computed values. Use runtime file references.
+
+The previous renderer omitted credential
 references, so the reader cannot recover them. A single Jellyfin instance
 uses the editor ID `media`. Historical service IDs are absent from Nix.
 

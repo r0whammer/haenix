@@ -85,6 +85,14 @@ const preview = await fetch(origin + "/api/preview", { method: "POST", headers: 
   ...headers, "X-Haenix-Preview": JSON.stringify({ machine: "homelab", changes: [] }),
 } });
 assert.equal((await preview.json()).fields[0].path, "time.timeZone");
+const edit = { machine: "homelab", changes: [{ path: "time.timeZone", value: "Europe/Berlin" }] };
+const guided = await fetch(origin + "/api/preview", { method: "POST", headers: {
+  ...headers, "X-Haenix-Preview": JSON.stringify(edit),
+} });
+const summary = await guided.json();
+assert.equal(summary.settingsOnly, true);
+assert.match(summary.diff, /Europe\/Berlin/);
+assert.ok(!JSON.stringify(summary).includes("PRIVATE_PREVIEW_NOTE"));
 assert.equal(answer.status, 200);
 assert.equal(answer.headers.get("Cache-Control"), "no-store");
 const snapshot = await answer.json();

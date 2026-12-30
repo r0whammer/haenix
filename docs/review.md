@@ -2,8 +2,11 @@
 
 Open an existing managed project with [planning permission](web.md).
 Change a setting and choose **Review changes**, then **Review files**.
-The first preview compares the saved and proposed Nix source in memory. The second
-compares the exact approved files with disk. Follow a setting to edit it,
+The first preview shows a generated diff for a standard module. For customized
+source or custom options it summarizes the edited settings so a preview cannot
+reveal surrounding handwritten text. The digest still covers the actual
+candidate bytes. File review requires planning access and shows the exact
+changes on disk. Follow a setting to edit it,
 or use a diff button to expand a file. Each replacement shows every old
 line with `-`, every new line with `+` and missing final newlines explicitly.
 Cancel keeps the draft and writes nothing.

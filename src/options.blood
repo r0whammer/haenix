@@ -42,7 +42,9 @@ priv fn literal(node: haenix.syntax.Node) -> bool {
     false
 }
 
-priv fn contains_credential(node: haenix.syntax.Node) -> bool {
+// Apply the same check to every native binding before selecting editable
+// declarations. Unrecognized imports still appear in an exact file review.
+pub fn contains_credential(node: haenix.syntax.Node) -> bool {
     if node.k == "bind" && credential(node.c[0]) && literal(node.c[1]) { return true }
     for child in node.c { if contains_credential(child) { return true } }
     false

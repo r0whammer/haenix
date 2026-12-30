@@ -190,7 +190,7 @@
                   " · Remove the managed wheel grant. Other grants may remain.")));
             }
           }
-          result.append(node("h3", "Source diff"), node("pre", data.diff),
+          result.append(node("h3", data.settingsOnly ? "Setting changes" : "Source diff"), node("pre", data.diff),
             node("small", "Generated module digest"), node("code", data.digest));
         }
       } catch {

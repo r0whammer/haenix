@@ -1,0 +1,56 @@
+namespace haenix.project
+
+test "native credential bindings stop opening, preview and review before returning bytes" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let input = editable(root)?
+        let path = "$root/machines/atlas/generated.nix"
+        let original = std.sys.Fs.read_text(path)?
+        let next = std.text.replace(input, "UTC", "Europe/Berlin")
+        let approved = review_edit(root, input, next)?
+        let marker = "HAENIX_TEST_MARKER"
+        for source in [
+            std.text.replace(original, "  imports =", "  users.users.mira.password = lib.mkForce \"$marker\";\n  imports ="),
+            std.text.replace(original, "  imports = [", "  imports = [\n    ({ services.lab.api_key = \"$marker\"; })"),
+            std.text.replace(original, "  imports = [", "  imports = [\n    ({ config, ... }: { services.lab.token = \"$marker\"; })"),
+        ] {
+            std.sys.write_text(path, source)?
+            let workspace = open(root)?
+            assert workspace.kind == "unsupported" && !std.json.encode(workspace).contains(marker)
+            assert try { let _ = preview(root)?; false } catch { Conflict.InvalidInput => true, _ => ? }
+            assert try { let _ = review_edit(root, input, next)?; false } catch { Conflict.InvalidInput => true, _ => ? }
+            assert try { save_edit(root, input, next, approved.approval, true)?; false } catch { Conflict.InvalidInput => true, _ => ? }
+            assert std.sys.Fs.read_text(path)? == source && !std.sys.Fs.exists("$root/$PENDING")?
+        }
+        let safe = std.text.replace(original, "  imports =", "  services.lab.passwordFile = \"/run/credentials/lab\";\n  imports =")
+        std.sys.write_text(path, safe)?
+        assert load(root)? == input
+    }
+}
+
+test "guided preview excludes inline comments and intervening declarations but hashes the actual patch" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let _ = editable(root)?
+        let path = "$root/machines/atlas/generated.nix"
+        let source = std.sys.Fs.read_text(path)?
+        let marker = "HAENIX_TEST_MARKER"
+        source = std.text.replace(source, "  time.timeZone =", "  time.timeZone = /* $marker */")
+        source = std.text.replace(source, "  networking.hostName =", "  # $marker\n  networking.hostName =")
+        source = std.text.replace(source, "  imports = [", "  imports = [\n    ({ environment.variables.NOTE = \"$marker\"; })")
+        std.sys.write_text(path, source)?
+        let input = load(root)?
+        let req = "{\"machine\":\"atlas\",\"changes\":[{\"path\":\"time.timeZone\",\"value\":\"Europe/Berlin\"},{\"path\":\"services.media.storage\",\"value\":\"/srv/media\"}]}"
+        let .Some(draft) = haenix.editor.prepare(input, req, false) else { assert false; return }
+        let .Some(result) = haenix.editor.source_preview(root, draft) else { assert false; return }
+        assert !result.contains(marker) && result.contains("Europe/Berlin") && result.contains("/srv/media")
+        let plan = review_edit(root, input, draft.proposed)?
+        let expected = std.text.replace(std.text.replace(source, "UTC", "Europe/Berlin"), "/var/lib/jellyfin", "/srv/media")
+        assert plan.changes[0].after == expected && result.contains(hash(expected))
+        assert std.sys.Fs.read_text(path)? == source
+    }
+}

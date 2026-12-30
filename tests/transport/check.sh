@@ -12,7 +12,9 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir "$tmp/assets"
-cp -R tests/fixtures/homelab "$tmp/project"
+cp -R tests/fixtures/homelab "$tmp/expected"
+sed -i '/time.timeZone =/s/$/ # PRIVATE_PREVIEW_NOTE/' "$tmp/expected/machines/homelab/generated.nix"
+cp -R "$tmp/expected" "$tmp/project"
 cp tests/transport/{index.html,host.js} "$tmp/assets/"
 cp "$1/assets/app.wasm" "$tmp/assets/"
 touch "$tmp/assets/"{app.css,mark.svg} "$tmp/session"
@@ -24,4 +26,4 @@ for _ in {1..100}; do
   sleep 0.05
 done
 node tests/transport/browser.mjs "$tmp" "$2" "$3"
-diff -qr tests/fixtures/homelab "$tmp/project"
+diff -qr "$tmp/expected" "$tmp/project"

@@ -59,7 +59,8 @@ explicitly supplies `kind: "text"` for a single-line input. A supplied
 `systemInspector` can render the time zone inspector from `data.inspector`.
 Its live preview cannot set the reviewed digest. The native service
 owns path authorization, input validation, preservation of untouched source,
-redaction and generation of the exact diff and digest.
+redaction and generation of the digest. When `settingsOnly` is true, `diff`
+contains typed setting changes. Full file review requires planning permission.
 
 Run `nix develop -c bash tests/editor.sh` from the root. It runs the
 [Blood tests](../web/editor_tests.blood), builds Wasm and checks keyboard

@@ -168,6 +168,7 @@ priv fn option(raw: str) -> Option<haenix.options.Entry> {
 
 priv fn module(name: str, text: str) -> Module fails { Error } {
     let tree = try { haenix.syntax.parse_source(text)? } catch { _ => fail .Unsupported }
+    if haenix.options.contains_credential(tree) { fail .Unsupported }
     let set = body(tree)
     if set.k != "set" || set.v != "" || literal(get(set, "networking.hostName"))? != name { fail .Unsupported }
     let machine = haenix.managed.Machine {
