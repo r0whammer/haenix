@@ -56,6 +56,7 @@ acceptance. No approval comment or label is needed.
 
 ### Issue review loop
 
+Keep the [PR status label](#pr-status-labels) current on published work.
 The implementing agent owns this loop in the issue session. At any step,
 restart local checks if the base or head changes. Stop and record a blocker
 if work is unsafe, ownership conflicts, reviewers cannot reconcile a finding,
@@ -166,6 +167,37 @@ the risk of the protected behavior. Reviewers inspect the exact candidate and
 base, including new files. Recheck after changes. An agent cannot approve its
 own work, grant access, or dismiss an unresolved security finding. Revert code
 through review. Treat state recovery as a separate operation.
+
+### PR status labels
+
+The issue agent updates an authorized open PR when it is created, on each
+review or CI result, before a new push and before handoff. Use the first
+matching row. These labels describe the immediate next step, not approval.
+
+| Color | GitHub label | When to use it |
+| --- | --- | --- |
+| Red | `human:blocked` | Work must stop for maintainer intervention, including exhausted repairs, ownership conflicts or evidence the agent cannot obtain. |
+| Orange | `agent:fixing` | Review or CI found a problem that still needs repair. Green CI alone cannot clear a review finding. |
+| Yellow | `agent:reviewing` | Waiting for review, a fresh CI result or another automated check. Reset to yellow before pushing a revised candidate or on detecting a changed base or head. |
+| Purple | `human:security` | Both independent reviews and all applicable checks passed, but critical changes still need independent human security sign-off. |
+| Green | `human:ready` | Both reviews and all applicable checks passed, security requirements are satisfied and the non-draft PR is ready for the maintainer's decision. |
+
+Verify the current base and head, review outcomes, checks, mergeability and
+open discussions before using either handoff color. Keep unresolved work
+yellow while checking it, orange for repairs or red if blocked. Never infer
+sign-off from the author's identity or a label. Recheck the live PR before
+merging because changes outside the issue session can leave a stale color.
+
+Use the PR update tool to replace only these five labels. Remove obsolete
+states and add the selected one, preserving unrelated labels and the linked
+issue's queue state. Read back the result. Report missing permissions or
+labels instead of claiming success. Local-only work makes no GitHub changes.
+
+To verify the transitions on a disposable PR, keep an unrelated label,
+follow a review finding from orange through a revised yellow candidate,
+then confirm green for a routine pass or purple for pending security
+sign-off. Check that a blocked repair turns red and the unrelated label
+survives every change.
 
 ## Next gates
 
