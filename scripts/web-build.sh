@@ -19,4 +19,4 @@ cat web/options.css >> "$out/assets/app.css"
 )
 blood build haenix.transport.main -o "$out/server"
 cp scripts/web-run.sh "$out/run"
-bash scripts/catalog.sh "$out/assets"
+if [[ ${2:-} != --no-catalog ]]; then bash scripts/catalog.sh "$out/assets"; fi
