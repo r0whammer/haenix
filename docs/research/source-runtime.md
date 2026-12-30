@@ -47,6 +47,10 @@ the end, reparse and compare untouched byte spans. Preserve unsupported
 input as read-only text. Test malformed input, nested interpolation,
 indented strings, CRLF and multi-byte text before enabling writes.
 
+An `import ./.` points to the sibling `default.nix`. Inside that file
+the edge is a possible self-cycle. An `import ../.` resolves to the parent
+directory's `default.nix` only when the parent stays inside the entry root.
+
 ## Probe a runtime
 
 Run `nix develop -c bash tests/runtime.sh` on a trusted checkout to compare
@@ -66,7 +70,8 @@ PATH="$lix/bin:$PATH" ./haenix runtime lix
 
 The probe checks the first line of the [version banner](https://lix.systems/install/)
 and evaluates a fixed arithmetic expression with the existing offline JSON
-adapter. A mismatch is an error. An identified backend with a failed probe
+adapter. Unknown runtime names exit with status 2. An unavailable or
+mismatched Nix or Lix backend exits with status 1. An identified backend with a failed probe
 reports both flags false. The flake flag only indicates the presence of
 `builtins.getFlake`. It does not establish build support or authenticate a
 binary. The command neither persists a selection nor changes other commands.

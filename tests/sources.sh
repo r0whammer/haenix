@@ -53,6 +53,16 @@ ln -s ../outside.nix "$root/indirect.nix"
     [.files[] | select(.status == "unavailable") | .path] == ["oversize.nix","indirect.nix"] and
     (.edges[2].kind == "outside-or-unsupported")' >/dev/null
 
+mkdir "$root/dots"
+echo 'import ./.' >"$root/dots/entry.nix"
+echo '{ self = import ./.; outside = import ../.; }' >"$root/dots/default.nix"
+"$cli" sources "$root/dots/entry.nix" | jq -e '
+    [.files[] | select(.status == "parsed") | .path] == ["entry.nix","default.nix"] and
+    [.edges[] | [.from,.kind,.target,.cycle]] == [
+        ["entry.nix","local","default.nix",false],
+        ["default.nix","local","default.nix",true],
+        ["default.nix","outside-or-unsupported","",false]]' >/dev/null
+
 mkdir "$root/legacy"
 cat >"$root/legacy/default.nix" <<'EOF'
 args@{ pkgs, mode ? throw "do not print defaults", ... }:

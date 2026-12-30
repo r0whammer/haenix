@@ -19,7 +19,9 @@ blood build -o "$out/haenix"
 bash tests/mcp.sh "$out/haenix"
 bash tests/sources.sh "$out/haenix"
 "$out/haenix" runtime nix | jq -e '.backend == "nix" and .offline_json_eval' >/dev/null
-if "$out/haenix" runtime lix >"$out/probe-result" 2>/dev/null; then exit 1; fi
+status=0
+"$out/haenix" runtime lix >"$out/probe-result" 2>/dev/null || status=$?
+test "$status" = 1
 test ! -s "$out/probe-result"
 
 cli() {
@@ -52,6 +54,7 @@ invalid --version extra
 invalid --help --version
 invalid open
 invalid open a b
+invalid runtime other
 mkdir "$out/project"
 cp tests/fixtures/combined.json "$out/project/haenix.json"
 cli open "$out/project"

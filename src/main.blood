@@ -4,7 +4,8 @@ pub const HELP: str = "Haenix — manage NixOS and Home Manager configurations\n
 
 pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let arg = std.sys.Env.arg(0) ?? "--help"
-    if arg == "runtime" && std.sys.Env.arg(2) is .None && std.sys.Env.arg(1) is .Some(expected) {
+    if arg == "runtime" && std.sys.Env.arg(2) is .None && std.sys.Env.arg(1) is .Some(expected) &&
+        (expected == "nix" || expected == "lix") {
         if haenix.nix.probe_runtime(expected) is .Some(caps) {
             std.sys.Stdio.write_out("${std.json.encode(caps)}\n")?
         } else {

@@ -48,8 +48,11 @@ priv fn local_target(from: str, raw: str) -> Option<str> {
             dir.push(part)
         }
     }
-    if leading { return .None }
-    if !dir.ends_with(".nix") { dir.push("/default.nix") }
+    // A path made only of dot steps names the resolved directory.
+    if leading || !dir.ends_with(".nix") {
+        if dir != "" { dir.push("/") }
+        dir.push("default.nix")
+    }
     if dir.len() > 4096 { return .None }
     .Some(dir)
 }
@@ -193,6 +196,14 @@ pub fn discover(entry: str) -> Option<Graph> needs { std.sys.Fs } {
     }
     mark_cycles(mut graph)
     .Some(graph)
+}
+
+test "dot imports stay inside the entry directory" {
+    assert local_target("entry.nix", "./.") == .Some("default.nix")
+    assert local_target("sub/default.nix", "./.") == .Some("sub/default.nix")
+    assert local_target("sub/module.nix", "../.") == .Some("default.nix")
+    assert local_target("sub/module.nix", "../../.") == .None
+    assert local_target("entry.nix", "../.") == .None
 }
 
 test "cycles include the full loop and exclude a shared leaf and incoming edges" {
