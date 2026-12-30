@@ -1,5 +1,23 @@
 # Haenix GUI wireframes
 
+## Configuration-first exploration
+
+Open the [Editor, Map and Assignments mockup](configuration-first.html) in a
+browser. It runs offline with JavaScript enabled. Edits stay in memory and
+reload resets the sample. Previews and assignments use fictional data only.
+
+- Choose **Try empty folder** to start editing without registering a machine.
+- In the example, change the time zone and **Preview** on Atlas to see its local override.
+- In **Assignments**, move Orion to Backup server. Open **Map** to see the proposed change.
+- Use **Try a name** to compare **Configuration** and **Blueprint** in context.
+
+The proposed design lets a folder hold several configurations. Each machine
+can use one overall configuration, and several machines can share it. A
+configuration can include reusable modules. Visual module composition is an
+open design question and isn't part of this mockup.
+
+## Hybrid prototype
+
 Open the [interactive hybrid prototype](hybrid-interactive.html) locally in a browser with JavaScript enabled. Select **Jellyfin**, open **View Nix** and toggle **Use Caddy for HTTPS** to see the source change. **Review changes** starts the simulated deployment walkthrough. **Restart** or reload the page to discard the draft.
 
 The prototype keeps its examples in memory. Its embedded JavaScript is confined to this design reference. It does not access your project, run Nix or contact a machine.
