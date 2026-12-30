@@ -42,7 +42,8 @@ priv struct Summary {
 
 @derive(std.Json)
 priv struct Workspace {
-    library: bool = false,
+    @std.Json(omit_empty)
+    library: Option<bool> = .None,
     version: u32, project: str, machines: Vec<str>, branch: str, details: Vec<Summary>,
     changes: Option<Vec<str>>, manualFlake: bool, reason: str,
     writable: bool, trusted: bool, admin: bool,

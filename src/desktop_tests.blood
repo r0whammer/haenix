@@ -18,3 +18,18 @@ test "desktop picker requires the requested layout and explicit write access" {
     assert desktop_scope("open", "haenix", "--allow-admin") is .None
     assert desktop_scope("unknown", "haenix", "edit") is .None
 }
+
+test "desktop composition is advertised only to the library editor" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let .Some(scope) = desktop_scope("new", "empty", "read") else { assert false; return }
+        let state = Browser { root: root.clone(), scope }
+        refresh(mut state)?
+        assert state.library && state.json.contains("\"library\":true")
+        let _ = seed_browser_project(root, "v2")?
+        refresh(mut state)?
+        assert !state.library && !state.json.contains("\"library\"")
+    }
+}

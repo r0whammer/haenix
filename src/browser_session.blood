@@ -31,7 +31,8 @@ priv fn refresh(mut state: Browser) needs { std.sys.Fs } fails { Invalid, std.sy
         state.library = view.kind == "library" || (scope.desktop && view.kind == "empty")
         json = std.json.encode(Workspace {
             version: 1, project: haenix.project.display_name(root), machines: [], branch: "",
-            changes: .None, manualFlake: false, details: [], reason: view.readOnlyReason ?? "", library: state.library,
+            changes: .None, manualFlake: false, details: [], reason: view.readOnlyReason ?? "",
+            library: if state.library { .Some(true) } else { .None },
             writable: scope.writable, admin: scope.admin, trusted: scope.trusted,
         })
     } else {
