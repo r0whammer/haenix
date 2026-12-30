@@ -50,8 +50,15 @@
       # Text that scripts/catalog.sh turns into the list behind "All options".
       catalog = import ./nix/options.nix { inherit pkgs nixpkgs home-manager; };
       devShells.${system} = {
+        bench = pkgs.mkShellNoCC {
+          packages = [ blood pkgs.clang pkgs.hyperfine pkgs.time pkgs.jq ];
+          BLOOD_CC = "${pkgs.clang}/bin/clang";
+          HAENIX_TIME = "${pkgs.time}/bin/time";
+        };
         quality = pkgs.mkShellNoCC {
-          packages = [ pkgs.actionlint pkgs.shellcheck pkgs.gitleaks ];
+          packages = with pkgs; [
+            actionlint shellcheck gitleaks statix deadnix nixfmt biome zizmor jq
+          ];
         };
         default = pkgs.mkShellNoCC {
           packages = [ blood pkgs.clang pkgs.lld pkgs.nodejs pkgs.nix ];

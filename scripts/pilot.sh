@@ -16,48 +16,64 @@ flock -x 9
 
 # An unlocked, incomplete reservation is evidence of an interrupted supervisor.
 # Keep the reservation even after failure. Never infer permission to retry.
-for prior in claim-*; do
-    [[ -e $prior || -L $prior ]] || continue
-    [[ -d $prior && ! -L $prior ]] || exit 1
-    [[ -f $prior/done && ! -L $prior/done ]] && continue
-    if flock -n -E 75 "$prior" true; then
-        exit 1
-    else
-        [[ $? == 75 ]] || exit 1
-    fi
-done
+check_claims() {
+    local prior
+    for prior in claim-*; do
+        [[ -e $prior || -L $prior ]] || continue
+        [[ -f pinned && ! -L pinned && -d $prior && ! -L $prior ]] || exit 1
+        [[ -f $prior/done && ! -L $prior/done ]] && continue
+        if flock -n -E 75 "$prior" true; then
+            exit 1
+        else
+            [[ $? == 75 ]] || exit 1
+        fi
+    done
+}
+check_claims
 claim=claim-$issue
 [[ ! -e $claim && ! -L $claim ]] || exit 1
 digest=$(sha256sum batch.json)
 if [[ $# == 4 ]]; then
-    seconds=$("$gate" "$issue" "$(date +%s)" --rehearse)
+    decision=$("$gate" "$issue" "$(date +%s)" --rehearse)
 else
     # Query inside the admission lock. Worker processes never receive the response.
     evidence=$(mktemp /tmp/haenix-admission.XXXXXXXX)
     trap 'rm -f "$evidence"' EXIT
     GH_PROMPT_DISABLED=1 timeout -k 1 15 gh api --hostname github.com graphql \
         -F number="$issue" -F query="@$query" --jq .data.repository > "$evidence"
-    seconds=$("$gate" "$issue" "$(date +%s)" "$evidence")
+    decision=$("$gate" "$issue" "$(date +%s)" "$evidence")
     rm -f "$evidence"
     trap - EXIT
 fi
-[[ $seconds =~ ^[1-9][0-9]*$ && $(sha256sum batch.json) == "$digest" ]] || exit 1
+[[ $decision =~ ^([1-9][0-9]{0,3})\ ([1-9][0-9]{9})$ ]] || exit 1
+seconds=${BASH_REMATCH[1]}
+expires=${BASH_REMATCH[2]}
+[[ $(sha256sum batch.json) == "$digest" ]] || exit 1
 [[ ! -e STOP && ! -L STOP ]] || exit 1
+check_claims
 if [[ ! -e pinned ]]; then
     (set -C; echo "$digest" > pinned)
 fi
-[[ $(cat pinned) == "$digest" ]] || exit 1
+[[ -f pinned && ! -L pinned && $(cat pinned) == "$digest" ]] || exit 1
 mkdir -- "$claim"
 exec 8<"$claim"
 flock -xn 8
 printf '%s\n' "$$" > "$claim/supervisor"
 sync -f .
+check_claims
+[[ $(sha256sum batch.json) == "$digest" && $(cat pinned) == "$digest" ]] || exit 1
 flock -u 9
 [[ ! -e STOP && ! -L STOP ]] || exit 1
 
+# Leave an entire second for clock granularity and supervisor teardown. The
+# watchdog also observes absolute expiry if the machine sleeps during a run.
+(( EPOCHSECONDS + seconds + 1 < expires )) || exit 1
+
 # Bind only the fixed probe's interpreter and runtime libraries.
 # No host checkout, inherited environment, sockets or network interfaces.
-timeout -k 1 "$seconds" /usr/bin/bwrap --unshare-all --die-with-parent --new-session \
+env -i PATH=/usr/bin:/bin /usr/bin/timeout -s KILL "$seconds" \
+    /usr/bin/prlimit --as=134217728:134217728 --cpu=5:5 --fsize=4096:4096 --core=0:0 -- \
+    /usr/bin/bwrap --unshare-all --die-with-parent --new-session \
     --clearenv --cap-drop ALL --proc /proc --tmpfs /tmp \
     --ro-bind /bin/dash /bin/dash \
     --ro-bind /lib64/ld-linux-x86-64.so.2 /lib64/ld-linux-x86-64.so.2 \
@@ -73,14 +89,14 @@ timeout -k 1 "$seconds" /usr/bin/bwrap --unshare-all --die-with-parent --new-ses
         echo isolated
         read -r signal
         test "$signal" = finish
-    ' 8<&- 9<&- < <(sleep 2; echo finish) > "$claim/result" &
+    ' 8<&- 9<&- < <(exec 8<&- 9<&-; sleep 2; echo finish 2>/dev/null || true) > "$claim/result" &
 worker=$!
 trap 'kill -TERM "$worker" 2>/dev/null || true; wait "$worker" || true' EXIT
 while kill -0 "$worker" 2>/dev/null; do
-    [[ ! -e STOP && ! -L STOP ]] || exit 1
-    sleep 0.1
+    [[ ! -e STOP && ! -L STOP && $EPOCHSECONDS -lt $expires ]] || exit 1
+    sleep 0.1 8<&- 9<&-
 done
 trap - EXIT
 wait "$worker"
-[[ ! -e STOP && ! -L STOP && $(cat "$claim/result") == isolated ]] || exit 1
+[[ ! -e STOP && ! -L STOP && $EPOCHSECONDS -lt $expires && $(cat "$claim/result") == isolated ]] || exit 1
 touch "$claim/done"

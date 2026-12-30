@@ -14,8 +14,8 @@ These are environment settings. Cloning this repository creates no schedules.
 
 | Eastern time | Review window | Human action |
 | --- | --- | --- |
-| 07:00 | Previous 17:30 through 07:00 | Resolve blockers or refine the day's scope. |
-| 17:30 | 07:00 through 17:30 | Try the highest-value candidate and decide what can proceed. |
+| 05:00 | Previous 17:30 through 05:00 | Resolve blockers or refine the day's scope. |
+| 17:30 | 05:00 through 17:30 | Try the highest-value candidate and decide what can proceed. |
 | Weekend focus session | Since last review | Examine architecture and performance, prune stale tasks and prepare the next batch. |
 
 Each report uses public GitHub metadata, gives the main revision and merged
@@ -68,7 +68,18 @@ use synthetic grants and a substitute GitHub response, so they need no login.
 - Reserve time for every grant up front, including concurrent starts. Reject
   duplicate grants, unknown issues, unresolved dependencies, excess PRs,
   expired windows and any scope other than the fixed probe. The budget is
-  wall-clock seconds for the batch, not a provider spending limit.
+  wall-clock seconds for the batch. Supply integer USD `remaining_cents`
+  and a per-grant `max_cost_cents`. Missing caps and unknown fields are
+  rejected. The sum of worst-case costs must fit. This offline probe only
+  accepts zero-cost grants and has no provider access. This check does not
+  impose limits on the supervising T3 account or coordinate daily spend.
+- After lookup and again after persisting a claim, reconcile unfinished
+  claims. A missing original pin stops the batch. Check that the complete
+  runtime and a teardown margin still fit before launch. Kill the process
+  group on timeout and check absolute expiry while running. The probe has
+  per-process limits of 128 MiB address space, five CPU seconds, 4 KiB per
+  output file and no core dumps. These limits do not bound a real worker
+  tree. Use an external cgroup supervisor before testing arbitrary workloads.
 - All coordinators must share one operator-owned directory on local Linux
   storage. Directory locks serialize admission. The first admission pins
   the batch contents. Each issue consumes a permanent claim before launch.
@@ -147,3 +158,28 @@ to a writer schedule.
    backlog. Require explicit window, spend cap and approval before one unattended
    batch. Keep production credentials, direct main pushes, policy changes,
    self-approval, deployment and physical disk operations unavailable to workers.
+
+## Trial preparation
+
+Keep [#49](https://github.com/r0whammer/haenix/issues/49) blocked until
+[#48](https://github.com/r0whammer/haenix/issues/48) passes independent
+review. Use a dedicated machine or isolated guests, a single verified main
+SHA and a fresh batch ID. Preflight the following four disjoint candidate
+tasks and replace any that have already landed. Each needs its own approved
+issue before launch. These suggestions do not authorize dispatch.
+
+| Candidate | Exclusive files | Acceptance |
+| --- | --- | --- |
+| CLI help regression | New CLI help fixture and comparison script | Detect a removed command in a temporary copy |
+| Documentation links | New documentation link checker | Reject a missing relative path without network access |
+| Terminal navigation | New TUI navigation test file | Exercise empty selection and cancellation |
+| Linux preview instructions | New troubleshooting guide | Reproduce a failed graphical session without exposing a token |
+
+Record start and finish UTC, queue delay, build wait, peak memory, usage,
+attempt count, tested SHA and outstanding review per issue. For the blocked
+case, withhold a synthetic prerequisite deliberately. For the stop drill,
+cancel one disposable job and verify its cgroup is empty before reassigning.
+Reject admission if the execution provider cannot enforce a cost ceiling,
+the budget is shared without a central reservation ledger, or a credential
+can change protected resources. Owner authentication alone cannot distinguish
+human approval from a worker using the owner's login.
