@@ -66,7 +66,8 @@ app.connect("activate", () => {
     error = "";
   }
   win.connect("close-request", () => {
-    if (!url || busy || closing) return false;
+    if (!url || busy) return false;
+    if (closing) return true;
     closing = true;
     run("haenixRequestClose()");
     return true;

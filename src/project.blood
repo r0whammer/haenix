@@ -47,6 +47,15 @@ pub fn display_name(root: str) -> str {
     std.path.file_name(root) ?? ""
 }
 
+// A case-insensitive lookup must not adopt a differently named directory.
+// Inventory and the Nix imports use the exact spelling on disk.
+priv fn exact_entry(dir: str, name: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    for entry in std.sys.Fs.list(dir)? {
+        if entry.name == name { return true }
+    }
+    false
+}
+
 // Paths originate only from the renderer and fixed project names.
 priv fn read(root: str, path: str) -> Option<str> needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
     let full = root.clone()
@@ -56,6 +65,10 @@ priv fn read(root: str, path: str) -> Option<str> needs { std.sys.Fs } fails { C
         let stat = try { std.sys.Fs.lstat(full)? } catch {
             std.sys.IoError { kind: .NotFound, .. } => return .None,
             other => fail other,
+        }
+        if std.os.target() is .Windows {
+            let parent = std.path.parent(full) ?? ""
+            if parent == "" || !exact_entry(parent, part)? { fail .UnsafePath }
         }
         if full == "$root/$path" {
             if !(stat.kind is .File) { fail .UnsafePath }

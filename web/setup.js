@@ -34,7 +34,7 @@
     const response = await fetch("/api/setup", {
       method: "POST", mode: "same-origin", redirect: "error", credentials: "omit", cache: "no-store",
       headers: { Authorization: "Bearer " + session, "X-Haenix-Setup": JSON.stringify(payload) },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      signal: nativeHost && payload.approval ? undefined : AbortSignal.any([signal, AbortSignal.timeout(10000)]),
     });
     if (!response.ok) throw new Error();
     return response.json();
@@ -169,7 +169,8 @@
       fields.forEach(control => { control.disabled = true; });
       alert.textContent = "";
       try {
-        const result = await send({ ...proposal, trusted: trust.checked }, signal);
+        const submit = () => send({ ...proposal, trusted: trust.checked }, signal);
+        const result = await (nativeHost && saving ? desktopSave(submit) : submit());
         if (signal.aborted) return;
         if (result.error) { alert.textContent = result.error; return; }
         if (saving) {

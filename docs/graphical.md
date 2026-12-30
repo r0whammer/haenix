@@ -11,7 +11,8 @@ The same command launches the build for the host. The first build downloads tool
   SDK archives and caches them under `%LOCALAPPDATA%\Haenix\tools`.
   The app and its companion files live together under `%LOCALAPPDATA%\Haenix\builds`.
   Both the window and the Blood backend run on Windows. WSL and Nix are unnecessary.
-  Use local drive folders. The picker does not accept UNC shares or drive roots.
+  Use local drive folders. The picker excludes UNC shares, mapped drives and
+  drive roots. Use the exact case of machine folders and module names.
 - **Graphical Ubuntu x86-64** uses Nix with flakes enabled and the locked
   GTK 4 and WebKit packages. The launcher removes the temporary build on exit.
   Other operating systems and architectures are unsupported.
@@ -28,6 +29,7 @@ administrator changes, custom Nix edits, evaluation, builds or activation.
 The native picker omits the options catalog. For explicit extra capabilities
 use the Ubuntu launchers below with a trusted folder.
 
+While a save is in progress, wait for the result before closing.
 **Close workspace** returns to the welcome screen and stops that folder’s worker.
 Only saved edits survive. The last five successful folder paths are kept on this
 computer in `%LOCALAPPDATA%\Haenix\recent.txt` or `$XDG_STATE_HOME/haenix/recent.json`

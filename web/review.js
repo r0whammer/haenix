@@ -143,7 +143,8 @@
       if (action === "review") actions.append(cancel);
       let result;
       try {
-        result = await reviewRequest(action, machine, changes, approval, current.signal);
+        const send = () => reviewRequest(action, machine, changes, approval, current.signal);
+        result = await (nativeHost && action !== "review" ? desktopSave(send) : send());
       } catch {
         result = { code: "unknown" };
       }

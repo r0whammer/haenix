@@ -34,7 +34,8 @@ async function reviewRequest(action, machine, changes, approval, signal) {
     method: "POST", mode: "same-origin", redirect: "error", credentials: "omit", cache: "no-store",
     headers: { Authorization: "Bearer " + session,
       "X-Haenix-Review": JSON.stringify({ action, request, approval }) },
-    signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+    signal: nativeHost && action !== "review" ? undefined :
+      AbortSignal.any([signal, AbortSignal.timeout(30000)]),
   });
   if (!response.ok) throw new Error("Review unavailable");
   return response.json();

@@ -6,6 +6,23 @@ function notifyDesktop(message) {
   if (window.chrome?.webview) window.chrome.webview.postMessage(message);
   else window.webkit.messageHandlers.haenix.postMessage(message);
 }
+// Closing a native window also stops its worker. Once a save is accepted,
+// wait for the worker's reply even if navigation cancels the view request.
+let publishing = 0;
+async function desktopSave(send) {
+  const close = byId("disconnect");
+  publishing++;
+  close.disabled = true;
+  close.textContent = "Saving…";
+  try { return await send(); }
+  finally {
+    if (--publishing === 0) {
+      close.disabled = false;
+      close.textContent = "Close workspace";
+      if (!session) notifyDesktop("failed");
+    }
+  }
+}
 // CSS handles the live palette, including OS changes while System is selected.
 byId("theme").addEventListener("change", ({ target }) => {
   if (nativeHost && session) notifyDesktop(target.value);
@@ -101,7 +118,7 @@ function disconnect(message) {
   byId("workspace").hidden = byId("disconnect").hidden = true;
   byId("login").hidden = !!automatic;
   status.textContent = message;
-  if (nativeHost && message) notifyDesktop("failed");
+  if (nativeHost && message && !publishing) notifyDesktop("failed");
   if (!automatic) input.focus();
 }
 

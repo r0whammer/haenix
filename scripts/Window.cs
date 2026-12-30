@@ -47,11 +47,12 @@ sealed class Window : Form {
         Controls.Add(view);
         Shown += Start;
         FormClosing += async (s, e) => {
-            if (server == null || busy || closing || e.CloseReason != CloseReason.UserClosing) {
+            if (server == null || busy || e.CloseReason != CloseReason.UserClosing) {
                 Stop();
                 return;
             }
             e.Cancel = true;
+            if (closing) return;
             closing = true;
             try { await view.ExecuteScriptAsync("haenixRequestClose()"); }
             catch (InvalidOperationException) { Stop(); Close(); }
@@ -219,6 +220,12 @@ sealed class Window : Form {
         // Never interpret a folder name as a command. Exclude UNC, device,
         // relative and root paths before starting the worker.
         if (!Regex.IsMatch(path, @"\A[A-Za-z]:\\[^""\r\n]+\z") || Path.GetFullPath(path) != path || path.EndsWith(@"\")) {
+            Home("Choose a folder on a local drive.");
+            return;
+        }
+        // A mapped network share also has a drive letter. Recheck recent folders too.
+        var drive = new DriveInfo(Path.GetPathRoot(path)).DriveType;
+        if (drive != DriveType.Fixed && drive != DriveType.Removable) {
             Home("Choose a folder on a local drive.");
             return;
         }

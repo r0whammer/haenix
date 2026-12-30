@@ -42,6 +42,8 @@
     if (!next().disabled) throw new Error("approval");
     find("#setup-trust").click();
     next().click();
+    if (!find("#disconnect").disabled) throw new Error("setup close guard");
+    window.haenixRequestClose();
     await wait(() => find("#machines").value === "atlas" && find("#setup").hidden);
     find("#config [data-edit=system]").click();
     await wait(() => zone()?.selectedOptions[0]?.textContent === "UTC");
@@ -55,7 +57,10 @@
     let saved = false;
     window.addEventListener("haenix-saved", () => { saved = true; }, { once: true });
     button("#edit-review", "Accept and save").click();
+    if (!find("#disconnect").disabled) throw new Error("edit close guard");
+    window.haenixRequestClose();
     await wait(() => saved);
+    if (find("#disconnect").disabled) throw new Error("close unavailable");
     find("#disconnect").click();
   } catch { send("failed"); }
 })();
