@@ -5,12 +5,15 @@ priv enum Invalid { Input }
 @derive(Copy)
 priv struct Permissions {
     browser_host: bool = false,
+    guided_preview: bool = false,
     options: bool = false,
     build: bool = false,
     plan: bool = false, writable: bool = false, trusted: bool = false, admin: bool = false,
 }
 
 priv fn permissions(flags: Vec<str>) -> Option<Permissions> {
+    // A disposable review can plan typed changes only. Never combine it with other grants.
+    if flags == ["--guided-preview"] { return .Some(Permissions { plan: true, guided_preview: true }) }
     let p = Permissions {}
     for flag in flags {
         match flag {
