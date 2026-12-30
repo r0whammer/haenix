@@ -49,11 +49,16 @@
       };
       # Text that scripts/catalog.sh turns into the list behind "All options".
       catalog = import ./nix/options.nix { inherit pkgs nixpkgs home-manager; };
-      devShells.${system}.default = pkgs.mkShellNoCC {
-        packages = [ blood pkgs.clang pkgs.lld pkgs.nodejs pkgs.nix ];
-        BLOOD_CC = "${pkgs.clang}/bin/clang";
-        HAENIX_WASM_CC = "${pkgs.clang.cc}/bin/clang";
-        BLOOD_WASM_LD = "${pkgs.lld}/bin/wasm-ld";
+      devShells.${system} = {
+        quality = pkgs.mkShellNoCC {
+          packages = [ pkgs.actionlint pkgs.shellcheck pkgs.gitleaks ];
+        };
+        default = pkgs.mkShellNoCC {
+          packages = [ blood pkgs.clang pkgs.lld pkgs.nodejs pkgs.nix ];
+          BLOOD_CC = "${pkgs.clang}/bin/clang";
+          HAENIX_WASM_CC = "${pkgs.clang.cc}/bin/clang";
+          BLOOD_WASM_LD = "${pkgs.lld}/bin/wasm-ld";
+        };
       };
     };
 }

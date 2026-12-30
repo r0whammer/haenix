@@ -14,6 +14,70 @@
 | [M5 · visual editing](wireframes/README.md) | Blood/Wasm controls, local HTTP adapter and Blood TUI | Edit a boolean, enum and nested option in a browser. Show source and Nix diagnostics. Preserve unsupported expressions. Verify keyboard use, authorization and identical CLI, MCP and UI plan digests. |
 | M6 · infrastructure | Provisioning, multi-host services and recovery | In an isolated lab add Forgejo, Vaultwarden, PostgreSQL, certificates, nightly backups and restore drills. Test interrupted rollouts and refused disk changes. Evaluate Immich, Nextcloud and Tailscale separately. |
 
+## Tracking requirements
+
+Use [GitHub issues](https://github.com/r0whammer/haenix/issues) for scope,
+ownership, dependencies and acceptance evidence. See the [tracking workflow](engineering/github.md)
+for triage, T3 handoff and milestone completion. Keep the exit checks here
+and use GitHub for live progress.
+
+## Engineering track
+
+E0 and E1 run alongside M2. These are engineering goals independent of the
+product milestone numbers. See [quality gates](engineering/README.md) and
+[T3 Code workflows](engineering/t3.md). E0 and E1 are underway. The E2/E3
+[unattended pilot](engineering/unattended.md) begins with read-only reporting.
+Implementation remains supervised and merges require a human decision.
+
+| Track | Exit check |
+| --- | --- |
+| E0 · Foundation | Exercise task briefs, scoped ownership, independent review and acceptance evidence on a real change. |
+| E1 · Automated quality | Verify the quality, core and parity jobs on GitHub, prove failures block integration and require checks on the protected branch. Extend lint, security and browser coverage against measured baselines. |
+| [E2 · Parallel development](https://github.com/r0whammer/haenix/milestone/10) | Verify [claims, budgets and isolation](https://github.com/r0whammer/haenix/issues/48) and hosted CI before the [supervised four-writer trial](https://github.com/r0whammer/haenix/issues/49). Review one bounded overnight run before scaling to 8 or 16 writers. |
+| [E3 · Acceptance](https://github.com/r0whammer/haenix/milestone/11) | Verify [twice-daily briefings and previews](https://github.com/r0whammer/haenix/issues/50) against the exact commit. Demonstrate synthetic acceptance, cleanup and time to first usable preview. |
+| E4 · AI verification | Calibrate independent reviewers and behavioral evaluators against known regressions and human judgments. Track missed defects and false alarms. |
+| E5 · Integration | Enforce risk policy outside the candidate branch. Test merge groups against current main, invalidate stale reviews and pilot automatic merging on low-risk work. |
+| E6 · Performance | Track cold and warm builds, latency, memory and scaling across a laptop, homelab and synthetic fleets. Gate reproducible regressions. |
+| E7 · Delivery | Verify signed artifacts, SBOM and provenance, isolated release credentials, staged distribution and recovery drills. |
+
+## Expanded delivery plan
+
+Keep the numbered milestones above as the original tracking baseline. The
+following work extends them and defines follow-on acceptance criteria. These
+are proposed deliverables, not claims of completion or new GitHub milestones.
+See the [target architecture](architecture.md#target-design).
+
+**From M2 onward**, deliver GUI, TUI and CLI together for each user workflow.
+M5 deepens visual editing. It does not defer interface work until M5. Expose
+corresponding authorized MCP tools and test matching plans, diagnostics and
+refusals. Maintain equally weighted fixtures for NixOS, Home Manager (standalone
+and integrated), nix-darwin and general flakes. Run platform-specific checks
+on suitable builders and report missing coverage explicitly.
+
+| Start | Work | Proof required |
+| --- | --- | --- |
+| M2 | Independent Blood parser and entry-point discovery | Round-trip comments and expressions unchanged. Open existing flake and non-flake projects without migration. Distinguish possible imports from observed dependencies and explain missing arguments. |
+| M2 | Layout and source control | Preview host-local and shared module placement, override paths and preserve custom layouts. Test Git, jj and colocated workspaces with dirty files and conflicts. |
+| M3 | Universal editing | Discover options from pinned inputs, including custom modules and Home Assistant. Edit through controls or source, explain overrides and preserve unsupported syntax. Test live Home Assistant permissions separately. |
+| M3 | Runtime selection | Probe Nix and Lix, compare the same targets, report unsupported features and invalidate stale plans on backend changes. |
+| M4 | Isolated previews | Compare unsaved snapshots, build without activation, boot a disposable guest and test services. Verify unchanged checkout and host profile, denied credential access and cancellation cleanup. |
+| M4 | Secrets | Exercise Bitwarden Secrets Manager and Vault adapters with controlled test providers. Test rotation, expiry, revocation, missing credentials and redaction across plans, store inputs, logs and AI responses. |
+| M5 | Agent and collaboration workflows | Run external MCP and integrated agents against independent drafts. Test provider onboarding, revocation, conflicting edits, denied self-approval and explicit GitHub, GitLab and Gitea review creation in test projects. |
+| M6 | Remote bootstrap | Inventory a disposable non-NixOS guest over SSH, generate hardware and disk proposals, simulate, then install in the lab. Reject identity changes, ambiguous disks and unapproved erasure. Verify reconnect after installer and first boot. |
+| M6 | Encrypted and ephemeral systems | Install with a provider-supplied key, reboot, unlock and recover with a separate key. Verify persistence across two boots. Qualify TPM2, drive encryption and Secure Boot on suitable hardware separately. |
+| M6 | Network operations | Exercise agent-directed canaries, health gates, interrupted rollout and restore drills. Test scheduled and pull deployments with the optional daemon and retain daemonless local use. |
+
+### Long-term Blood runtime
+
+1. Extract reusable source tooling, then compare a small evaluator against
+   pinned Nix fixtures. Keep existing runtimes available throughout.
+2. Expand through language semantics, builtins, imports, flakes and derivation
+   generation. Publish differences and test unchanged third-party projects.
+3. Implement store, build, sandbox and cache protocols. Verify output paths,
+   signature checks and reuse of existing binary substitutes across engines.
+4. Target full backwards compatibility. Require an end-to-end build with Blood
+   alone for each supported target family and track regressions by Nix version.
+
 ## Integration status
 
 Start with the [writable review sample](graphical.md#manual-review). The [workflow lab](workflow.md) records browser and disposable guest acceptance. The [catalog assessment](research/catalog.md) covers Immich, Nextcloud and Tailscale.

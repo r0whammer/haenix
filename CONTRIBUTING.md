@@ -1,5 +1,9 @@
 # Contributing
 
+See [local and CI checks](docs/engineering/README.md) and the
+[T3 Code workflow](docs/engineering/t3.md). Use the pull request template
+to record verification and ownership of any remaining risks.
+
 Start with the [setup](README.md) and [current milestone](docs/roadmap.md). The first supported development host is Ubuntu x86-64 under WSL. Use a Linux filesystem checkout for faster compiler and Git operations.
 
 1. Reproduce the behavior with the locked shell. Run `nix develop -c bash tests/check.sh` before and after a change.

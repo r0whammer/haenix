@@ -1,0 +1,39 @@
+name: Haenix quality
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Haenix / ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [quality, core, parity]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          enable_kvm: false
+          set_as_trusted_user: false
+      - if: matrix.suite == 'quality'
+        run: nix develop --no-update-lock-file .#quality -c bash scripts/quality.sh
+      - if: matrix.suite == 'core'
+        run: nix develop --no-update-lock-file -c bash tests/check.sh
+      - if: matrix.suite == 'parity'
+        run: nix develop --no-update-lock-file -c bash tests/parity/check.sh
