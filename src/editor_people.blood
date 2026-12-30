@@ -37,8 +37,9 @@ priv fn profile_fields(user: haenix.managed.User, mut fields: Vec<Field>, admin:
     fields.push(Field { path: "users.$name.role", label: "$label · System role (admin grants wheel)",
         choices: roles, saved: user.role.clone() })
     if user.name != "" {
-        fields.push(Field { path: "users.$name.groups", label: "$label · System groups (primary and supplementary)",
-            choices: [], saved: if user.role == "admin" { "wheel requested" } else { "No extra groups requested" } })
+        let wheel = if user.role == "admin" { "wheel requested" } else { "wheel not requested" }
+        fields.push(Field { path: "users.$name.groups", label: "$label · System groups",
+            choices: [], saved: "$wheel. Other groups are not shown here." })
     }
     fields.push(Field { path: "users.$name.shell", label: "$label · Login shell and Home Manager shell",
         choices: ["bash", "zsh"], saved: user.shell.clone() })

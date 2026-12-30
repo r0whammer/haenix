@@ -1,5 +1,45 @@
 namespace haenix.editor
 
+test "saved native group summaries distinguish wheel from other memberships" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let fixture = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let initial = haenix.project.plan_initial(root, fixture, .Create)?
+        haenix.project.create_project(root, fixture, .Create, initial.approval)?
+        let path = "$root/machines/atlas/generated.nix"
+        let text = std.text.replace(std.sys.Fs.read_text(path)?, "[ \"wheel\" ]", "[ \"wheel\" \"video\" ]")
+        text = std.text.replace(text, "extraGroups = [ ];", "extraGroups = [ \"docker\" ];")
+        std.sys.write_text(path, text)?
+        let input = haenix.project.load(root)?
+        let req = Request { machine: "atlas", changes: [] }
+        let .Some(draft) = prepare(input, std.json.encode(req), false) else { assert false; return }
+        let .Some(json) = source_preview(root, draft) else { assert false; return }
+        let shown: u64 = 0
+        for field in std.json.decode<Preview>(json)?.fields {
+            if !field.path.ends_with(".groups") { continue }
+            assert field.choices.len() == 0 && field.saved.contains("Other groups are not shown")
+            if field.path == "users.owen.groups" { assert field.saved.starts_with("wheel not requested") }
+            if field.path == "users.mira.groups" { assert field.saved.starts_with("wheel requested") }
+            shown += 1
+        }
+        assert shown == 2 && !json.contains("No extra groups requested")
+        req.changes = [Edit { path: "users.owen.role", value: "admin" }]
+        let .Some(change) = prepare(input, std.json.encode(req), true) else { assert false; return }
+        let .Some(rejected) = source_preview(root, change) else { assert false; return }
+        let report = std.json.decode<Preview>(rejected)?
+        assert report.digest is .None && report.diff == "" && report.diagnostics.len() > 0
+        assert try { let _ = haenix.project.review_edit(root, input, change.proposed)?; false }
+            catch { haenix.project.Conflict.Ownership => true, _ => ? }
+        req.changes = [Edit { path: "users.owen.programs.git", value: "false" }]
+        let plan = haenix.project.review_request(root, std.json.encode(req))?
+        assert plan.changes.len() == 1 && plan.changes[0].after.contains("extraGroups = [ \"docker\" ];")
+        assert plan.changes[0].after.contains("extraGroups = [ \"wheel\" \"video\" ];")
+        assert std.sys.Fs.read_text(path)? == text
+    }
+}
+
 test "login errors are scoped and never echo rejected input" {
     provide { std.sys.SystemFs } {
         let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?

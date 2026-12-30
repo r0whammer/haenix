@@ -57,14 +57,99 @@ priv fn media() -> haenix.managed.Service {
         exposure: "local", route: "", storage: "/var/lib/jellyfin", credentialRef: "" }
 }
 
+// Nix merges dotted paths with sets. A computed component can match any
+// name, but a fixed, unrelated branch (such as services.nginx) is opaque.
+priv fn contributes(b: haenix.syntax.Node, path: Vec<str>, start: u64) -> bool {
+    if b.k == "inherit" {
+        let first: u64 = if b.v == "from" { 1 } else { 0 }
+        for i in first..b.c.len() {
+            if haenix.syntax.fixed_name(b.c[i]) is .Some(name) && name == path[start] { return true }
+        }
+    }
+    if b.k != "bind" { return false }
+    let at = start
+    for attr in b.c[0].c {
+        if haenix.syntax.fixed_name(attr) is .Some(name) && name != path[at] { return false }
+        at += 1
+        if at == path.len() { return true }
+    }
+    if b.c[1].k != "set" { return true }
+    for child in b.c[1].c { if contributes(child, path, at) { return true } }
+    false
+}
+
+priv fn flag(n: haenix.syntax.Node, value: str) -> bool { n.k == "var" && n.v == value }
+
+// Other options may add unrelated ports. Do not mistake a computed list,
+// a disabled firewall or an additional way to reach either listener for one.
+priv fn unrelated_firewall(b: haenix.syntax.Node) -> bool {
+    let path = key(b)
+    if path == "networking.firewall.enable" || path == "config.networking.firewall.enable" {
+        return flag(b.c[1], "true")
+    }
+    if path != "networking.firewall.allowedTCPPorts" && path != "config.networking.firewall.allowedTCPPorts" { return false }
+    if b.c[1].k != "list" { return false }
+    for item in b.c[1].c {
+        if item.k == "note" { continue }
+        if item.k != "int" { return false }
+        let port = std.num.parse_u16(item.v) ?? return false
+        if port == 8096 || port == 443 { return false }
+    }
+    true
+}
+
+// Outside the scaffold's service module, only one literal toggle in the
+// machine itself is editable. Check each binding, including inline imports,
+// before assuming that an absent setting will take the default.
+priv fn simple_service(set: haenix.syntax.Node, machine: bool, mut custom_network: bool) -> haenix.syntax.Node fails { Error } {
+    let direct = haenix.syntax.Node { k: "missing" }
+    // Follow literal module bodies without resolving names or conditions.
+    if set.k == "fn" || set.k == "let" || set.k == "with" || set.k == "assert" {
+        return simple_service(set.c[set.c.len() - 1], false, mut custom_network)?
+    }
+    if set.k == "if" || (set.k == "op" && set.v == "//") {
+        let _ = simple_service(set.c[set.c.len() - 2], false, mut custom_network)?
+        return simple_service(set.c[set.c.len() - 1], false, mut custom_network)?
+    }
+    if set.k != "set" { return direct }
+    for b in set.c {
+        if !machine && key(b) == "imports" && b.c[1].k == "list" {
+            for item in b.c[1].c { let _ = simple_service(item, false, mut custom_network)? }
+            continue
+        }
+        if contributes(b, ["config", "services", "jellyfin"], 0) { fail .Unsupported }
+        if contributes(b, ["services", "caddy"], 0) || contributes(b, ["config", "services", "caddy"], 0) ||
+            contributes(b, ["networking", "firewall"], 0) || contributes(b, ["config", "networking", "firewall"], 0) {
+            if !unrelated_firewall(b) { custom_network = true }
+        }
+        if !contributes(b, ["services", "jellyfin"], 0) { continue }
+        if !machine || direct.k != "missing" { fail .Unsupported }
+        let path = key(b)
+        if path == "services.jellyfin.enable" {
+            direct = b.c[1].clone()
+        } else if path == "services.jellyfin" && b.c[1].k == "set" {
+            for child in b.c[1].c {
+                if child.k != "note" && key(child) != "enable" { fail .Unsupported }
+            }
+            direct = get(b.c[1], "enable")
+        } else { fail .Unsupported }
+        if !flag(direct, "true") && !flag(direct, "false") { fail .Unsupported }
+    }
+    direct
+}
+
 priv fn service(set: haenix.syntax.Node) -> haenix.managed.Service fails { Error } {
     // Only summarize the exact firewall vocabulary we understand. Ranges,
     // per-interface rules and arbitrary extra commands can also open ports.
+    let seen = Set.new<str>()
     for b in set.c {
+        if b.k == "note" { continue }
         let path = key(b)
-        if b.k != "note" && path != "services.jellyfin" && path != "services.caddy" &&
+        if path != "services.jellyfin" && path != "services.caddy" &&
             path != "systemd.services.caddy" && path != "networking.firewall.enable" &&
             path != "networking.firewall.allowedTCPPorts" { fail .Unsupported }
+        if seen.contains(path) { fail .Unsupported }
+        seen.insert(path.clone())
     }
     let result = media()
     let jellyfin = get(set, "services.jellyfin")
@@ -72,13 +157,12 @@ priv fn service(set: haenix.syntax.Node) -> haenix.managed.Service fails { Error
         let path = key(b)
         if b.k != "note" && path != "enable" && path != "openFirewall" && path != "dataDir" { fail .Unsupported }
     }
-    let enabled = get(jellyfin, "enable")
-    if enabled.k != "var" || enabled.v != "true" { fail .Unsupported }
-    if get(jellyfin, "openFirewall").v != "false" || get(set, "networking.firewall.enable").v != "true" { fail .Unsupported }
+    if !flag(get(jellyfin, "enable"), "true") || !flag(get(jellyfin, "openFirewall"), "false") ||
+        !flag(get(set, "networking.firewall.enable"), "true") { fail .Unsupported }
     result.storage = literal(get(jellyfin, "dataDir"))?
     let caddy = get(set, "services.caddy")
     if caddy.k != "missing" {
-        if get(caddy, "enable").v != "true" || get(caddy, "openFirewall").v != "false" { fail .Unsupported }
+        if !flag(get(caddy, "enable"), "true") || !flag(get(caddy, "openFirewall"), "false") { fail .Unsupported }
         if literal(get(caddy, "globalConfig"))? != "auto_https disable_redirects" { fail .Unsupported }
         for b in caddy.c {
             let path = key(b)
@@ -98,7 +182,7 @@ priv fn service(set: haenix.syntax.Node) -> haenix.managed.Service fails { Error
     let ports = get(set, "networking.firewall.allowedTCPPorts")
     if ports.k != "missing" {
         let port = if result.route == "" { "8096" } else { "443" }
-        if ports.k != "list" || ports.c.len() != 1 || ports.c[0].v != port { fail .Unsupported }
+        if ports.k != "list" || ports.c.len() != 1 || ports.c[0].k != "int" || ports.c[0].v != port { fail .Unsupported }
         result.exposure = "lan"
     }
     result
@@ -185,37 +269,17 @@ priv fn module(name: str, text: str) -> Module fails { Error } {
         doc.machine.timeZone = value.clone()
         doc.zone = .Some(span(zone))
     }
-    let direct = get(set, "services.jellyfin.enable")
-    let nested = get(set, "services.jellyfin")
-    if nested.k != "missing" {
-        if direct.k != "missing" || nested.k != "set" { fail .Unsupported }
-        for b in nested.c {
-            if b.k != "note" && key(b) != "enable" { fail .Unsupported }
-        }
-        direct = get(nested, "enable")
-        if direct.k == "missing" { fail .Unsupported }
-    }
-    // The simple toggle cannot summarize a custom firewall or data
-    // directory. Never promise defaults when enabling a customized service.
-    for b in set.c {
-        let path = key(b)
-        if path.starts_with("services.jellyfin.") && path != "services.jellyfin.enable" { fail .Unsupported }
-        if path == "services" && b.c[1].k == "set" {
-            for child in b.c[1].c {
-                let attr = key(child)
-                if attr == "jellyfin" || attr.starts_with("jellyfin.") { fail .Unsupported }
-            }
-        }
-    }
+    let custom_network = false
+    let direct = simple_service(set, true, mut custom_network)?
     if direct.k != "missing" {
-        if direct.k != "var" || (direct.v != "true" && direct.v != "false") { fail .Unsupported }
         doc.direct = .Some(span(direct))
         if direct.v == "true" { doc.machine.services.push(media()) }
     }
     let imports = get(set, "imports")
-    if imports.k == "missing" { return doc }
-    if imports.k != "list" || text.byte(span(imports).start) != '[' { fail .Unsupported }
-    doc.imports = .Some(span(imports))
+    if imports.k != "missing" {
+        if imports.k != "list" || text.byte(span(imports).start) != '[' { fail .Unsupported }
+        doc.imports = .Some(span(imports))
+    }
     for item in imports.c {
         if item.k == "note" { continue }
         let block = body(item)
@@ -223,7 +287,10 @@ priv fn module(name: str, text: str) -> Module fails { Error } {
             if doc.service is .Some { .. } || doc.direct is .Some { .. } { fail .Unsupported }
             doc.service = .Some(span(item))
             doc.machine.services.push(service(block)?)
-        } else if get(block, "home-manager.useGlobalPkgs").k != "missing" && get(block, "home-manager.sharedModules").k != "missing" {
+            continue
+        }
+        let _ = simple_service(block, false, mut custom_network)?
+        if get(block, "home-manager.useGlobalPkgs").k != "missing" && get(block, "home-manager.sharedModules").k != "missing" {
             if doc.home is .Some { .. } { fail .Unsupported }
             doc.home = .Some(span(item))
             doc.machine.users = profiles(block)?
@@ -232,6 +299,9 @@ priv fn module(name: str, text: str) -> Module fails { Error } {
             doc.machine.options.push(entry.clone())
         }
     }
+    // Other network policies may stand alone. Re-reading a proposed enable
+    // checks them again before a new service can receive a guided summary.
+    if custom_network && (doc.direct is .Some { .. } || doc.service is .Some { .. }) { fail .Unsupported }
     doc
 }
 

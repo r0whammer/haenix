@@ -63,16 +63,44 @@ test "a direct service boolean remains a boolean and a computed zone is preserve
         let plan = review_request(root, request)?
         assert plan.changes.len() == 1
         assert plan.changes[0].after == std.text.replace(source, "true;", "false;")
+        let enable = "{\"machine\":\"atlas\",\"changes\":[{\"path\":\"services.jellyfin.enable\",\"value\":\"true\"}]}"
         for form in [
             "services.jellyfin = { enable = false; openFirewall = true; dataDir = \"/srv/media\"; };",
             "services.jellyfin.enable = false; services.jellyfin.openFirewall = true;",
             "services = { jellyfin.enable = false; jellyfin.openFirewall = true; };",
+            "services.jellyfin = { enable = false; }; services.jellyfin = { openFirewall = true; };",
+            "services.jellyfin = { openFirewall = true; }; services.jellyfin = { enable = false; };",
+            "services.jellyfin.enable = false; services.jellyfin.$${\"openFirewall\"} = true;",
+            "services.jellyfin.enable = false; services.\"$${config.lab.service}\".openFirewall = true;",
+            "services.jellyfin.enable = false; services = { $${config.lab.service}.openFirewall = true; };",
+            "services = { inherit (config.lab) jellyfin; };",
+            "$${config.lab.name}.jellyfin.openFirewall = true;",
+            "services.jellyfin.enable = false; imports = [ { services.jellyfin.openFirewall = true; } ];",
+            "imports = [ ({ ... }: { config.services.jellyfin.openFirewall = true; }) ];",
+            "imports = [ { imports = [ { services.jellyfin.openFirewall = true; } ]; } ];",
+            "imports = [ (let svc = \"jellyfin\"; in { services.$${svc}.openFirewall = true; }) ];",
+            "imports = [ (if config.lab.media then { services.jellyfin.openFirewall = true; } else {}) ];",
+            "services.jellyfin.enable = false; networking.firewall.allowedTCPPorts = [ 8096 ];",
+            "services.jellyfin.enable = false; imports = [ { networking.firewall.enable = false; } ];",
         ] {
             let custom = std.text.replace(source, "services.jellyfin.enable = true;", form)
+            let _ = haenix.syntax.parse_source(custom)?
             std.sys.write_text("$dir/generated.nix", custom)?
             assert try { let _ = load(root)?; false } catch { Conflict.InvalidInput => true, _ => ? }
+            assert try { let _ = review_request(root, enable)?; false } catch { Conflict.InvalidInput => true, _ => ? }
             assert std.sys.Fs.read_text("$dir/generated.nix")? == custom
         }
+        let unrelated = "services.\"jellyfin\" = { enable = false; }; services = { nginx.virtualHosts.$${config.lab.host}.enableACME = true; }; imports = [ ./extra.nix ({ ... }: { services.openssh.enable = true; }) ];"
+        let custom = std.text.replace(source, "services.jellyfin.enable = true;", unrelated)
+        std.sys.write_text("$dir/generated.nix", custom)?
+        let allowed = review_request(root, enable)?
+        assert allowed.changes.len() == 1 && allowed.changes[0].after == std.text.replace(custom, "false;", "true;")
+        assert std.sys.Fs.read_text("$dir/generated.nix")? == custom
+        let firewall = std.text.replace(source, "services.jellyfin.enable = true;", "networking.firewall.allowedTCPPorts = [ 8096 ];")
+        std.sys.write_text("$dir/generated.nix", firewall)?
+        let _ = load(root)?
+        assert try { let _ = review_request(root, enable)?; false } catch { Conflict.Ownership => true, _ => ? }
+        assert std.sys.Fs.read_text("$dir/generated.nix")? == firewall
     }
 }
 
@@ -157,10 +185,39 @@ test "customized imports preserve comments and native options when literal setti
             std.text.replace(text, "openFirewall = false;", "openFirewall = true;"),
             std.text.replace(text, "127.0.0.1:8096", "127.0.0.1:9000"),
             std.text.replace(text, "allowedTCPPorts = [ 443 ];", "allowedTCPPortRanges = [ { from = 443; to = 444; } ];"),
+            std.text.replace(text, "networking.firewall.enable =", "services.jellyfin = { group = \"video\"; }; networking.firewall.enable ="),
+            std.text.replace(text, "networking.firewall.enable =", "services.caddy = { extraConfig = \"respond ok\"; }; networking.firewall.enable ="),
+            std.text.replace(text, "networking.firewall.enable =", "services.jellyfin.$${\"group\"} = \"video\"; networking.firewall.enable ="),
+            std.text.replace(text, "networking.firewall.enable = true;", "networking.firewall.$${\"enable\"} = true;"),
+            std.text.replace(text, "imports = [", "imports = [ { services = { jellyfin.openFirewall = true; }; }"),
+            std.text.replace(text, "imports = [", "imports = [ { config.networking.firewall.allowedTCPPorts = [ 8096 ]; }"),
+            std.text.replace(text, "networking.hostName =", "services.jellyfin.openFirewall = true; networking.hostName ="),
         ] {
+            let _ = haenix.syntax.parse_source(custom)?
             std.sys.write_text(path, custom)?
             assert try { let _ = load(root)?; false } catch { Conflict.InvalidInput => true, _ => ? }
+            assert std.sys.Fs.read_text(path)? == custom
         }
+    }
+}
+
+test "unrelated native options coexist with a managed Jellyfin service" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let original = editable(root)?
+        let entries: Vec<haenix.options.Entry> = [
+            haenix.options.Entry { user: "", path: "networking.firewall.allowedTCPPorts", value: "[ 8080 ]" },
+            haenix.options.Entry { user: "", path: "services.openssh.enable", value: "lib.mkDefault true" },
+            haenix.options.Entry { user: "", path: "", value: "{ config, ... }: { services.nginx.virtualHosts.$${config.lab.host}.enableACME = true; }" },
+        ]
+        let .Ok(next) = haenix.options.propose(original, "atlas", entries) else { assert false; return }
+        let plan = review_edit(root, original, next)?
+        assert plan.changes.len() == 1
+        let machine = haenix.source.project_machine("atlas", plan.changes[0].after)?
+        assert machine.options == entries && machine.services[0].exposure == "lan"
+        assert load(root)? == original
     }
 }
 
