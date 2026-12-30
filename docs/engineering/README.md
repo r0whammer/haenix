@@ -46,15 +46,120 @@ action upgrades against upstream tags and full commit IDs. See GitHub's
 
 ## Review decisions
 
-Human acceptance remains the default. Automatic merging is **off**. Classify
-the actual diff and affected capabilities using the highest applicable risk.
+### Solo maintainer acceptance
 
-| Risk | Examples | Future minimum decision |
+The agent implementing an issue runs the review loop in its own session.
+Opening or updating a draft alone does not start a review. For a routine
+PR that passes the checks below, try the preview if you want, then
+**merge it yourself on GitHub** when you choose. The merge records
+acceptance. No approval comment or label is needed.
+
+### Issue review loop
+
+The implementing agent owns this loop in the issue session. At any step,
+restart local checks if the base or head changes. Stop and record a blocker
+if work is unsafe, ownership conflicts, reviewers cannot reconcile a finding,
+or two repairs of the same failure have failed. Never hand off a blocked PR.
+
+```mermaid
+flowchart TD
+    A["Implement locally and run checks"] --> B{"Local checks pass?"}
+    B -->|No| F["Fix locally and add regression coverage"]
+    F --> A
+    B -->|Yes| C["Commit locally and record base and head SHAs"]
+    C --> D["Fresh reviewer 1: correctness and acceptance"]
+    C --> E["Fresh reviewer 2: tests, security and authorization"]
+    D --> G{"Both pass the same revision?"}
+    E --> G
+    G -->|Fix needed| F
+    G -->|Blocked| X["Record blocker and withhold handoff"]
+    G -->|Yes| H{"Push authorized and refs verified?"}
+    H -->|Local only| L["Record local results and unverified hosted CI"]
+    H -->|Conflict| X
+    H -->|Yes| I["Push reviewed commit and open or update draft PR"]
+    I --> J["Watch CI for this revision"]
+    J --> K{"All applicable checks pass?"}
+    K -->|Pending| J
+    K -->|Confirmed transient failure| R["Rerun affected check"]
+    R --> J
+    K -->|Code failure| F
+    K -->|Unresolved or missing evidence| X
+    K -->|Yes| M{"Base and head still match?"}
+    M -->|No| A
+    M -->|Yes| N["Report evidence and mark ready only if authorized and eligible"]
+    N --> O["Maintainer applies risk policy, optionally tests and decides whether to merge"]
+```
+
+#### Step-by-step checklist
+
+1. The implementing agent runs local checks, commits locally and records
+   the issue, target base SHA and candidate head SHA. Before any push or PR
+   creation, start two fresh native subagents without inherited conversation
+   or separate T3 threads. Give each the acceptance criteria, full diff
+   including new files, relevant source, tests and available check evidence.
+   Both review independently, read-only, without publishing or delegating.
+2. One reviewer checks correctness, regressions and acceptance. The other
+   checks test coverage, security and authorization, including isolation,
+   budget, ownership and recovery where applicable. Wait for both reports.
+   Require PASS with evidence and limits, FIX with actionable locations or
+   BLOCKED with the missing evidence.
+3. The implementing agent keeps working after feedback. Verify findings
+   against source, fix them in scope, add regression coverage, rerun checks
+   and commit. Repeat from step 1 after any base or head change. Give both
+   reviewers the open findings as regression cases. Track each through
+   verification. Never discard dissent by requesting another opinion on
+   unchanged code. Continue until both pass the same current pair.
+4. Resolve missing evidence where possible. Stop as blocked for unsafe work,
+   ownership conflicts, unresolved disagreement or two unsuccessful repairs
+   of the same failure across sessions. Record attempts and what is needed
+   to resume. Never hand off a blocked change as ready.
+5. Only after two passes, verify the target base, local head, remote branch
+   ownership and expected remote tip. Restart on drift. Within the task's
+   authorization, push only the reviewed commit to the issue branch and
+   open a draft PR, or fast-forward the existing PR branch. Link the PR.
+   Never force-push. For local-only tasks record that hosted CI is unverified.
+6. Verify the live PR base and head. Watch the PR for checks in the same
+   issue session and resume on completion. Require successful quality, core,
+   parity and all other applicable jobs, including browser where configured.
+   Missing, stale, pending, skipped or cancelled checks cannot pass.
+7. Diagnose failed checks. Rerun only confirmed transient failures. For a
+   code failure, fix the cause locally, add regression coverage and return
+   to step 1. Both reviewers must pass the new commit before pushing it.
+   Watch the new run and repeat until green or blocked under step 4.
+8. Recheck the live pair and CI before handoff. Restart on drift. Record both
+   outcomes, fixes, exact revisions, checks and risks. Mark a passing draft
+   ready only when authorized, mergeable,
+   without unresolved discussions or change requests, and with auto-merge
+   disabled. Already-open PRs may still be under review. Check the latest
+   results before merging. GitHub branch rules are separate from this checklist.
+
+For a handoff check, give the issue agent a synthetic help-text change
+with one missing acceptance case. Verify that a FIX keeps the writer
+working, the writer corrects the omission and both reviewers recheck the
+new commit before the first push. Simulate a CI failure and verify a local
+repair, two new passes before the next push and a wait for fresh green CI.
+A prior PASS must expire on either SHA change. No outcome should merge the PR.
+
+Classify the whole change against its target branch, including new files.
+Use the highest risk present. Recheck when the base or head changes. A
+routine PR into a stack does not clear the parent changes for main.
+
+| Risk | Examples | Decision |
 | --- | --- | --- |
-| Low | Explanatory text, additive isolated tests | Passing gates and fresh independent review |
-| Moderate | Ordinary UI or CLI changes | Explicit eligibility, independent review and behavioral E2E evidence |
+| Low | Explanatory text, additive isolated tests | Solo maintainer acceptance |
+| Moderate | Ordinary UI or CLI behavior within existing permissions | Solo maintainer acceptance, optional manual testing |
 | Elevated | Core contracts, dependencies, evaluator | Multiple reviews and human approval |
-| Critical | Authorization, secrets, destructive actions, CI or review policy | Human security review and explicit approval |
+| Critical | Authorization, secrets, destructive actions, CI or review policy | Independent human security review and explicit approval |
+
+For example, a button style change qualifies. A button that grants new
+write access requires security review. Split mixed PRs to land routine
+changes sooner. If scope is unclear or a security finding remains open,
+hold the merge for review. This policy itself requires critical review.
+
+These are maintainer decisions. GitHub checks enforce only the configured
+branch rules. Automatic merging stays **off**. Agents cannot infer consent
+from a label, a comment or access to the maintainer account. Acceptance
+covers integration only and never authorizes worker launches or deployment.
 
 Changes to assertions, fixtures or test selection that weaken a gate inherit
 the risk of the protected behavior. Reviewers inspect the exact candidate and

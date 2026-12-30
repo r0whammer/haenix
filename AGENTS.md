@@ -6,7 +6,28 @@ T3 threads and PRs. Distinguish local verification from merged work.
 
 Read README.md and docs/roadmap.md first. Check git status and preserve unrelated changes. M2 is underway. The hand-authored homelab fixture is for evaluation only.
 
-Use [engineering checks](docs/engineering/README.md) and the [T3 Code guide](docs/engineering/t3.md) for parallel work. Keep one writer per checkout. Report the reviewed commit, acceptance evidence, risks and skipped checks. Never approve your own privileged changes.
+Use [engineering checks](docs/engineering/README.md) and the [T3 Code guide](docs/engineering/t3.md) for parallel work. Keep one writer per checkout. Never approve your own privileged changes.
+
+## Before handing off any issue
+
+The implementing agent automatically runs the [review loop](docs/engineering/README.md#issue-review-loop)
+in the issue session. Do not wait for a webhook or create new T3 threads.
+
+1. Run local checks and commit locally. Spawn two independent native read-only subagents
+   with fresh context for the same base and head. One reviews correctness
+   and acceptance, the other tests, security and authorization.
+2. Wait for both. Fix findings yourself, add regression coverage and rerun
+   checks. Send each revised candidate to two fresh reviewers with the
+   outstanding findings to verify. Repeat until both pass the same revision.
+3. Only after both pass, push the reviewed commit and open a draft PR or
+   update the existing PR within the issue's authorization. Wait for CI
+   on that exact revision. For a CI failure, fix it locally and return to
+   step 1. Both reviewers must pass the fix before every new push.
+4. Repeat until all applicable CI passes. Report the exact commits,
+   evidence, risks and skipped checks. If the review loop is blocked, record
+   why and withhold handoff. Never substitute self-review.
+
+## Implementation rules
 
 - Work in Ubuntu x86-64 with the locked flake. Run `nix develop -c bash tests/check.sh` from the root. Serialize Blood builds within a workspace. Keep artifacts and scratch checkouts outside Git.
 - Write application logic and tests in Blood. Use native Nix for modules and the existing Nix runtime for evaluation. Keep JS confined to host interop. Investigate toolchain problems and record reproduction, version and workaround in docs/research/blood.md before considering another language.
