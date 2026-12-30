@@ -174,13 +174,14 @@ function renderSelection() {
   const prefix = "services." + (detail?.serviceId || "jellyfin") + ".";
   const value = field => draft?.changes[prefix + field];
   const domain = value("route") ?? detail?.route ?? "";
-  const exposure = { lan: "LAN", local: "Local" }[value("exposure")] || detail?.exposure || "Local";
+  const unverified = !draft?.digest && Object.keys(draft?.changes ?? {}).some(path => path.startsWith("services."));
+  const exposure = unverified ? "Unknown" : ({ lan: "LAN", local: "Local" }[value("exposure")] || detail?.exposure || "Local");
   const enabled = value("enable") === "true" ? 1 : value("enable") === "false" ? 2 : 0;
   const route = hub.route_view(!!detail, !!detail?.exposure, !!domain, enabled);
   byId("services").textContent = ["Unavailable", "None", "Jellyfin", "Caddy, Jellyfin"][route];
   byId("domain").textContent = route === 3 ? domain : "";
   byId("exposure").textContent = exposure;
-  byId("upstream").textContent = (route === 3 ? "Loopback" : exposure) + " \u00b7 8096";
+  byId("upstream").textContent = unverified ? "Unknown" : (route === 3 ? "Loopback" : exposure) + " \u00b7 8096";
   byId("route").hidden = route < 2;
   byId("route").classList.toggle("direct", route === 2);
   for (const node of document.querySelectorAll(".nodes [data-edit=caddy]")) node.hidden = route !== 3;

@@ -93,6 +93,12 @@
       state = hub.editor_review(state, event, changes.size,
         Number(Boolean(response?.diff?.trim())), Number(Boolean(response?.digest?.trim())));
       digest = state === 3 ? response.digest : null;
+      const serviceDraft = [...changes.keys()].some(path => path.startsWith("services."));
+      for (const [path, field] of fields) {
+        if (!field.network) continue;
+        const reviewed = digest && response.fields?.find(item => item.path === path)?.source;
+        field.network.textContent = serviceDraft ? reviewed || "Exposure unknown. Review changes to check the draft." : field.source;
+      }
       count.textContent = changes.size + " pending";
       review.disabled = state === 0 || state === 2 || state === 5;
       cancel.hidden = state !== 2;
@@ -256,6 +262,7 @@
         updateInspector = window.systemInspector(row, field, baseline);
       } else if (source != null) {
         const inspector = node("pre", source);
+        if (path.endsWith(".exposure")) Object.assign(fields.get(path), { network: inspector, source });
         inspector.id = "edit-source-" + index;
         inspector.hidden = true;
         inspector.tabIndex = 0;

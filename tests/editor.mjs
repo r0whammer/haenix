@@ -18,7 +18,7 @@ try {
         { ...meta, path: "users.alice.programs.git", label: "Git for Alice",
           choices: ["false", "true"], saved: "true", source: "programs.git.enable = true;" },
         { ...meta, path: "services.media.exposure", label: "Exposure",
-          choices: ["local", "lan"], saved: "local" },
+          choices: ["local", "lan"], saved: "local", source: "Saved local policy" },
         { ...meta, path: "time.timeZone", label: "Time zone", choices: [],
           saved: "UTC", defaultValue: "UTC", effective: "America/New_York", source: "<b>override</b>" },
       ], diagnostics: [], digest: null, diff: ""
@@ -36,6 +36,7 @@ try {
   const focused = locator => locator.evaluate(element => document.activeElement === element);
   const git = page.getByRole("checkbox");
   const exposure = page.getByRole("combobox");
+  const network = page.locator(".edit-row").filter({ has: exposure }).locator("pre");
   const review = page.getByRole("button", { name: "Review changes" });
   assert.ok(await focused(git));
   await page.keyboard.press("Space");
@@ -65,10 +66,13 @@ try {
   assert.equal(await page.getByText("obsolete").count(), 0);
   await page.evaluate(() => calls[1].resolve({ ...snapshot, diagnostics: ["Nix evaluation failed"] }));
   await page.getByText("Nix evaluation failed").waitFor();
+  assert.match(await network.textContent(), /Exposure unknown/);
   assert.ok(await focused(review));
   assert.equal(await page.getByText("Source diff").count(), 0);
   await review.press("Enter");
-  await page.evaluate(() => calls[2].resolve({ ...snapshot, digest: "a".repeat(64), diff: "- true\n+ false" }));
+  await page.evaluate(() => calls[2].resolve({ ...snapshot, digest: "a".repeat(64), diff: "- true\n+ false",
+    fields: snapshot.fields.map(f => f.path.endsWith(".exposure") ? { ...f, source: "Reviewed LAN policy" } : f) }));
+  assert.equal(await network.textContent(), "Reviewed LAN policy");
   await page.getByText("Source diff").waitFor();
   assert.deepEqual(await page.evaluate(() => drafts.at(-1)), {
     machine: "homelab", count: 2, changes: await page.evaluate(() => calls[2].changes), digest: "a".repeat(64)
@@ -85,6 +89,7 @@ try {
   page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Discard draft" }).press("Enter");
   assert.equal(await exposure.inputValue(), "local");
+  assert.equal(await network.textContent(), "Saved local policy");
   assert.ok(await review.isDisabled());
   await git.press("Space");
   await review.press("Enter");

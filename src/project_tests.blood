@@ -76,6 +76,9 @@ test "a direct service boolean remains a boolean and a computed zone is preserve
             "services = { inherit (config.lab) jellyfin; };",
             "$${config.lab.name}.jellyfin.openFirewall = true;",
             "services.jellyfin.enable = false; imports = [ { services.jellyfin.openFirewall = true; } ];",
+            "services.jellyfin.enable = false; inherit ({ imports = [ { services.jellyfin.openFirewall = true; } ]; }) imports;",
+            "services.jellyfin.enable = true; inherit (config.lab) imports;",
+            "services.jellyfin.enable = false; inherit imports;",
             "imports = [ ({ ... }: { config.services.jellyfin.openFirewall = true; }) ];",
             "imports = [ { imports = [ { services.jellyfin.openFirewall = true; } ]; } ];",
             "imports = [ (let svc = \"jellyfin\"; in { services.$${svc}.openFirewall = true; }) ];",
@@ -104,6 +107,16 @@ test "a direct service boolean remains a boolean and a computed zone is preserve
         let _ = load(root)?
         assert try { let _ = review_request(root, enable)?; false } catch { Conflict.Ownership => true, _ => ? }
         assert std.sys.Fs.read_text("$dir/generated.nix")? == firewall
+        let opaque = std.text.replace(source, "services.jellyfin.enable = true;",
+            "imports = [ (lib.optionalAttrs true { services.jellyfin.openFirewall = true; }) ];")
+        std.sys.write_text("$dir/generated.nix", opaque)?
+        let input = load(root)?
+        let .Some(draft) = haenix.editor.prepare(input, enable, false) else { assert false; return }
+        let .Some(report) = haenix.editor.source_preview(root, draft) else { assert false; return }
+        assert report.contains("Exposure unknown") && !report.contains("request no open firewall port")
+        assert !report.contains("Jellyfin HTTP TCP") && report.contains("\"diff\":\"\"")
+        assert try { let _ = review_request(root, enable)?; false } catch { Conflict.Ownership => true, _ => ? }
+        assert std.sys.Fs.read_text("$dir/generated.nix")? == opaque
     }
 }
 

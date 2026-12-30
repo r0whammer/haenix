@@ -33,7 +33,9 @@ containing only 8080 can stay in place. A machine with its own firewall
 policy can open without Jellyfin. The editor checks that policy again
 when you propose enabling the service. Inline module calls and computed
 nested import lists can supply arbitrary settings, so they also prevent
-guided Jellyfin edits and exposure summaries.
+guided Jellyfin edits and exposure summaries. The reader rejects inherited
+top-level import lists. A pending or rejected service draft shows unknown
+exposure until a successful source preview supplies the reviewed summary.
 
 **Check the exposure before review.** With `lan`, clearing a route changes
 the opening from HTTPS 443 to direct HTTP 8096. Local mode relies on

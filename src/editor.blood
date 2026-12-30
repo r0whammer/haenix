@@ -103,6 +103,11 @@ pub fn source_preview(root: str, draft: Draft) -> Option<str> needs { std.sys.Fs
                 report.inspector = .Some(system_inspector(draft.saved, text, flake))
                 report.diff = ""
                 report.digest = .None
+                for i in 0..report.fields.len() {
+                    if report.fields[i].path.ends_with(".exposure") {
+                        report.fields[i].source = .Some("Exposure unknown. The proposed edit could not be verified.")
+                    }
+                }
                 report.diagnostics.push("This edit would replace a customized declaration. Review the machine module directly.")
                 return .Some(std.json.encode(report))
             },

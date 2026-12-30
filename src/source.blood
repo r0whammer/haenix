@@ -119,6 +119,9 @@ priv fn simple_service(set: haenix.syntax.Node, machine: bool, mut custom_networ
         return direct
     }
     for b in set.c {
+        // get() can inspect only ordinary bindings. An inherited import
+        // list could otherwise be mistaken for a missing one.
+        if machine && b.k == "inherit" && contributes(b, ["imports"], 0) { fail .Unsupported }
         if !machine && contributes(b, ["imports"], 0) {
             if key(b) != "imports" || b.c[1].k != "list" {
                 custom_network = true

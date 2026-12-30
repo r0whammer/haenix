@@ -158,6 +158,12 @@ try {
             "services.jellyfin.route": "draft.example.test"
           }}));
           assert.equal(await page.locator("#domain").textContent(), "draft.example.test");
+          assert.equal(await page.locator("#exposure").textContent(), "Unknown");
+          assert.equal(await page.locator("#upstream").textContent(), "Unknown");
+          await page.evaluate(() => window.emitHubEvent("draft", { count: 3, digest: "1".repeat(64), changes: {
+            "services.jellyfin.enable": "true", "services.jellyfin.exposure": "lan",
+            "services.jellyfin.route": "draft.example.test"
+          }}));
           assert.equal(await page.locator("#exposure").textContent(), "LAN");
           assert.equal(await page.locator("#draft").textContent(), "3 unsaved settings");
           assert.equal(await page.locator("li[aria-current=step]").textContent(), "Review");
