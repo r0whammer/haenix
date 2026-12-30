@@ -2,6 +2,27 @@
 
 ## Configuration-first exploration
 
+Start with the [integrated Haenix mockup](integrated.html). Open it in a browser
+with JavaScript enabled. The editor, map, assignments and review share one
+in-memory draft. **Try empty folder** switches to a separate example and
+**Load examples** returns to the previous draft. **Reset** restores both.
+
+1. In **Compose**, follow **Proxies to** from Caddy to Jellyfin. Select
+   Caddy and change its destination to **Static page**. The connection to
+   Jellyfin disappears. **Map** shows the new destination under **Service
+   connections**, separately from the machine assignments.
+2. Switch the destination back to Jellyfin. Turn off Jellyfin in **Settings**.
+   Follow the warning in **Map** and add Jellyfin back. **View Nix** shows
+   the example imports and selected module.
+3. Drag SSH access onto the canvas, then move Orion to Backup server in
+   **Assignments**. Compare the proposed assignment in **Map** with the
+   machines on each configuration card. **Review** shows both kinds of edits.
+
+The mockup uses fictional machines and service routes. It runs offline and
+doesn't evaluate Nix, write files or apply changes to a machine.
+
+### Original editor and map
+
 Open the [Editor, Map and Assignments mockup](configuration-first.html) in a
 browser. It runs offline with JavaScript enabled. Edits stay in memory and
 reload resets the sample. Previews and assignments use fictional data only.
