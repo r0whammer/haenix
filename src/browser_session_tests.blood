@@ -63,7 +63,11 @@ test "file review binds browser scope, exact proposal and external changes" {
         state.scope.writable = true
         let local = "$root/machines/homelab/local.nix"
         std.sys.write_text(local, "# manual\n{}\n")?
-        assert files(mut state, std.json.encode(request)).contains("stale")
+        assert files(mut state, std.json.encode(request)) == "{\"code\":\"stale\"}"
+        assert state.pending == "" && !std.sys.Fs.exists("$root/.haenix/pending.json")?
+        request.action = "resume"
+        assert files(mut state, std.json.encode(request)) == "{\"code\":\"denied\"}"
+        request.action = "save"
         refresh(mut state)?
         assert files(mut state, std.json.encode(request)).contains("stale")
         request.action = "review"
@@ -76,5 +80,68 @@ test "file review binds browser scope, exact proposal and external changes" {
         assert haenix.project.load(root)? == original
         assert std.sys.Fs.read_text("$root/machines/homelab/generated.nix")? == plan.changes[0].before
         assert std.sys.Fs.read_text(local)? == "# manual\n{}\n"
+    }
+}
+
+test "interrupted browser saves keep only the matching approval across a refused resume" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let _ = seed_browser_project(root, "v2")?
+        let state = Browser { root: root.clone(), scope: Permissions { plan: true, writable: true } }
+        refresh(mut state)?
+        let dir = "$root/machines/homelab"
+        let fd = std.sys.Fs.open(dir, .ReadNonBlockNoFollow)?
+        defer std.sys.Fs.close_quiet(move fd)
+        let mode = std.sys.Fs.stat_fd(fd)?.mode
+        let local = "$dir/local.nix"
+        let generated = "$dir/generated.nix"
+        let journal = "$root/.haenix/pending.json"
+        let request = FileRequest { action: "review", approval: "",
+            request: "{\"machine\":\"homelab\",\"changes\":[{\"path\":\"time.timeZone\",\"value\":\"Europe/Berlin\"}]}" }
+        let plan = std.json.decode<Files>(files(mut state, std.json.encode(request)))?
+        request.approval = plan.approval.clone()
+        request.action = "save"
+        // Leave journal creation writable but prevent staging the module. Privileged
+        // runners that bypass directory permissions cannot simulate this failure.
+        std.sys.set_file_mode(fd, 365u32)?
+        if try { std.sys.Fs.create_dir("$dir/probe")?; true } catch { _ => false } {
+            std.sys.set_file_mode(fd, mode.to_u32())?
+            return
+        }
+        let reply = files(mut state, std.json.encode(request))
+        std.sys.set_file_mode(fd, mode.to_u32())?
+        assert reply == "{\"code\":\"pending\"}"
+        let receipt = std.sys.Fs.read_text(journal)?
+        assert state.pending == plan.approval && haenix.project.interrupted(root, plan.approval)
+        request.action = "resume"
+        let retry = std.json.encode(request)
+        let before = std.sys.Fs.read_text(local)?
+        std.sys.write_text(local, "# hand edit\n$before")?
+        assert files(mut state, retry) == "{\"code\":\"pending_conflict\"}"
+        assert state.pending == plan.approval && state.reviewed == ""
+        assert std.sys.Fs.read_text(journal)? == receipt && std.sys.Fs.read_text(local)? == "# hand edit\n$before"
+        assert std.sys.Fs.read_text(generated)? == plan.changes[0].before
+        std.sys.write_text(local, before)?
+        state.scope.writable = false
+        assert files(mut state, retry) == "{\"code\":\"denied\"}"
+        state.scope.writable = true
+        request.approval = "other"
+        assert files(mut state, std.json.encode(request)) == "{\"code\":\"denied\"}"
+        let altered = std.text.replace(retry, "Europe/Berlin", "America/New_York")
+        assert files(mut state, altered) == "{\"code\":\"pending_conflict\"}"
+        assert std.sys.Fs.read_text(generated)? == plan.changes[0].before && std.sys.Fs.read_text(journal)? == receipt
+        let waiting = state.clone()
+        assert files(mut state, retry) == "{\"code\":\"ok\"}"
+        assert state.pending == "" && !std.sys.Fs.exists(journal)?
+        assert std.sys.Fs.read_text(generated)? == plan.changes[0].after && std.sys.Fs.read_text(local)? == before
+        assert files(mut state, retry) == "{\"code\":\"denied\"}"
+
+        // An older session cannot adopt an unrelated journal or keep offering its old approval.
+        std.sys.write_text(journal, "unrelated")?
+        assert files(mut waiting, retry) == "{\"code\":\"stale\"}"
+        assert waiting.pending == "" && std.sys.Fs.read_text(journal)? == "unrelated"
+        assert files(mut waiting, retry) == "{\"code\":\"denied\"}"
     }
 }

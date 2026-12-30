@@ -28,11 +28,19 @@ selected machine module. Review the exact source before accepting. Existing
 local modules, flake, lock and unrelated Git changes remain untouched. Check
 imports yourself if the flake differs. Saving runs no build, commit or activation.
 
-If the project changes externally, reopen it and review again. For an
-interrupted publication keep the session open, correct the filesystem
-problem and choose **Resume accepted save**. Recovery checks the original
-approval, input and every file against the journal before completing any
-remaining changes. A timeout can also mean that the write succeeded.
+If the project changes before a save starts, reopen it and review again.
+There is no accepted save to resume.
+
+For an interrupted save in guided settings or **All options**, keep the
+session open, correct the filesystem problem and choose **Resume accepted
+save**. If a guarded file changed, Haenix refuses to continue. While the
+journal matches the accepted plan, the session keeps the original draft
+and approval. Preserve any hand edits and reconcile the files with the
+reviewed versions. Choose **Resume accepted save** again to retry. Each
+attempt checks write permission, the original input and proposal, the
+approval and every guarded file before completing the remaining changes.
+
+A timeout can also mean that the write succeeded.
 Check disk before retrying. After losing the session, the native
 `resume_edit` API requires the original input, proposal and approval.
 The journal contains hashes only. Preserve it and the project for recovery.

@@ -81,7 +81,10 @@ priv fn file_action(mut state: Browser, req: FileRequest, proposed: str, effects
     if !state.scope.plan { return "{\"code\":\"denied\"}" }
     if req.action == "review" {
         state.reviewed = ""
-        if state.pending != "" { return "{\"code\":\"pending\"}" }
+        if state.pending != "" {
+            if haenix.project.interrupted(state.root, state.pending) { return "{\"code\":\"pending\"}" }
+            state.pending = ""
+        }
         if !current(state) { return "{\"code\":\"stale\"}" }
         let plan = try { haenix.project.review_edit(state.root, state.input, proposed)? } catch {
             _ => return "{\"code\":\"conflict\"}"
@@ -94,7 +97,7 @@ priv fn file_action(mut state: Browser, req: FileRequest, proposed: str, effects
             approval: plan.approval.clone(), manual: plan.manual_flake is .Some { .. }, changes: plan.changes.clone() })
     }
     if !writable || !state.scope.writable || req.approval == "" { return "{\"code\":\"denied\"}" }
-    try {
+    let problem = try {
         if req.action == "save" {
             if state.reviewed != req.approval || !current(state) { return "{\"code\":\"stale\"}" }
             state.reviewed = ""
@@ -102,18 +105,25 @@ priv fn file_action(mut state: Browser, req: FileRequest, proposed: str, effects
         } else if req.action == "resume" && state.pending == req.approval {
             haenix.project.resume_edit(state.root, state.input, proposed, req.approval, writable)?
         } else { return "{\"code\":\"denied\"}" }
+        ""
     } catch {
-        haenix.project.Conflict.Stale => return "{\"code\":\"stale\"}",
-        haenix.project.Conflict.Pending => return "{\"code\":\"pending\"}",
-        haenix.project.Conflict.Ownership => return "{\"code\":\"conflict\"}",
-        _ => {
-            if haenix.project.interrupted(state.root, req.approval) {
-                state.pending = req.approval.clone()
-                return "{\"code\":\"pending\"}"
-            }
-            return "{\"code\":\"unavailable\"}"
-        },
+        haenix.project.Conflict.Stale => "stale",
+        haenix.project.Conflict.Pending => "conflict",
+        haenix.project.Conflict.Ownership => "conflict",
+        _ => "unavailable",
     }
+    if problem != "" {
+        // A guard can change after the journal is written, even on the first save.
+        // Only the exact accepted journal permits another explicit resume.
+        if haenix.project.interrupted(state.root, req.approval) {
+            state.pending = req.approval.clone()
+            if problem == "unavailable" { return "{\"code\":\"pending\"}" }
+            return "{\"code\":\"pending_conflict\"}"
+        }
+        state.pending = ""
+        return "{\"code\":\"$problem\"}"
+    }
+    state.pending = ""
     try { refresh(mut state)? } catch { _ => return "{\"code\":\"unavailable\"}" }
     "{\"code\":\"ok\"}"
 }

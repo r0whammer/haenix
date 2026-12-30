@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { readProject } from "./native.mjs";
+import { saveReviewed } from "./review.mjs";
 
 const [, , driver, executablePath, tmp] = process.argv;
 const root = tmp + "/atlas";
@@ -116,7 +117,7 @@ try {
   await button("Accept and save").waitFor();
   assert.deepEqual(await panel.locator(".opt-detail details summary").allTextContents(), ["machines/atlas/generated.nix"]);
   assert.deepEqual(readProject(root, "atlas"), before);
-  await button("Accept and save").click();
+  await saveReviewed(page, root, panel);
   await panel.getByText(/Saved\. Check the project/).waitFor();
   assert.equal(previews, 1, "Saving options must not request a hidden trusted preview");
   await openSystem();

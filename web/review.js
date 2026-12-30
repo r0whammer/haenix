@@ -17,6 +17,7 @@
     stale: "Project or draft changed. Review the latest files before saving.",
     conflict: "Check the machine module, paths and local changes before reviewing again.",
     pending: "A write was interrupted. Resume only with the original accepted plan.",
+    pending_conflict: "A guarded file changed. Keep this session open, reconcile the files with the accepted plan, then resume to check again.",
     invalid: "Check the draft settings and try again.",
     unavailable: "Could not verify the project. Check the local session.",
   };
@@ -144,20 +145,20 @@
       try {
         result = await reviewRequest(action, machine, changes, approval, current.signal);
       } catch {
-        result = { code: "unavailable" };
+        result = { code: "unknown" };
       }
       if (current.signal.aborted) return;
       if (result.code === "stale") {
-        // Invalidation immediately publishes a new draft. A rejected save has no journal.
+        // Invalidation immediately publishes a new draft. No matching journal remains.
         interrupted = null;
         window.dispatchEvent(new CustomEvent("haenix-invalidate", { detail: { machine } }));
         return;
       }
       if (result.code !== "ok") {
         notice.textContent = errors[result.code] || errors.unavailable;
-        if (interrupted?.machine === machine && ["pending", "unavailable"].includes(result.code)) {
+        if (interrupted?.machine === machine && ["pending", "pending_conflict", "unknown"].includes(result.code)) {
           actions.replaceChildren(resume(interrupted));
-          if (result.code === "unavailable" && !recovery) actions.append(review);
+          if (result.code === "unknown" && !recovery) actions.append(review);
         } else {
           interrupted = null;
           if (!recovery) actions.replaceChildren(review);

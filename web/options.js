@@ -351,12 +351,12 @@
       busy = true;
       page.inert = true;
       note.textContent = action === "review" ? "Checking project files…" : "Saving reviewed files…";
-      const revision = data.revision;
-      if (action === "save") interrupted = approval;
+      if (action === "save") interrupted = { revision: data.revision, approval, options: structuredClone(draft) };
       let result;
       try {
-        result = await request({ action, machine, revision, approval, options: draft });
-      } catch { result = { code: "unavailable" }; }
+        const intent = interrupted ?? { revision: data.revision, approval, options: draft };
+        result = await request({ action, machine, ...intent });
+      } catch { result = { code: "unknown" }; }
       busy = page.inert = false;
       if (life.signal.aborted) return;
       if (result.code !== "ok") {
@@ -365,9 +365,11 @@
           conflict: "Check the Nix files. Saving requires a supported machine module and flake.lock.",
           denied: "This launch does not allow the requested operation.",
           pending: "A save was interrupted. Resume the original reviewed change.",
+          pending_conflict: "A guarded file changed. Keep this session open, reconcile the files with the accepted plan, then resume to check again.",
         })[result.code] || "Unable to verify the operation. Check the local project.";
-        if (interrupted && ["pending", "unavailable"].includes(result.code)) {
-          target.replaceChildren(button("Resume accepted save", () => publish("resume", interrupted)));
+        if (interrupted && ["pending", "pending_conflict", "unknown"].includes(result.code)) {
+          target.replaceChildren(el("small", "Plan " + interrupted.approval),
+            button("Resume accepted save", () => publish("resume")));
           discard.hidden = review.hidden = true;
         } else {
           interrupted = null;
