@@ -1,0 +1,179 @@
+namespace haenix.project
+
+priv const LIBRARY_FILE: str = "haenix.nix"
+priv const INTRO: str = "# Haenix configuration library v1\nlet\n  library = "
+priv const SEPARATOR: str = ";\n\n  modules = "
+
+// The data and the modules consuming it are both native Nix. Names are never
+// filesystem paths. Machine modules deliberately leave hardware to the host.
+priv fn module_definitions() -> str {
+    let text = ""
+    text.push("  modules = {\n")
+    text.push("    essentials = s: { lib, ... }: {\n")
+    text.push("      time.timeZone = lib.mkDefault s.zone;\n")
+    text.push("      programs.git.enable = s.git == \"On\";\n")
+    text.push("    };\n")
+    text.push("    jellyfin = s: {\n")
+    text.push("      services.jellyfin = {\n")
+    text.push("        enable = true;\n")
+    text.push("        dataDir = s.dataDir;\n")
+    text.push("        openFirewall = s.firewall == \"On\";\n")
+    text.push("      };\n")
+    text.push("    };\n")
+    text.push("    caddy = s: {\n")
+    text.push("      services.caddy = {\n")
+    text.push("        enable = true;\n")
+    text.push("        openFirewall = false;\n")
+    text.push("        globalConfig = \"auto_https disable_redirects\";\n")
+    text.push("        virtualHosts.$${s.site}.extraConfig = \"tls internal\\n\" +\n")
+    text.push("          (if s.target == \"Jellyfin\"\n")
+    text.push("           then \"reverse_proxy 127.0.0.1:8096\"\n")
+    text.push("           else ''respond \"Hello\"'');\n")
+    text.push("      };\n")
+    text.push("    };\n")
+    text.push("    ssh = s: {\n")
+    text.push("      services.openssh = {\n")
+    text.push("        enable = true;\n")
+    text.push("        openFirewall = false;\n")
+    text.push("        ports = [ (builtins.fromJSON s.port) ];\n")
+    text.push("        settings.PasswordAuthentication = false;\n")
+    text.push("      };\n")
+    text.push("    };\n")
+    text.push("    containers = s: {\n")
+    text.push("      virtualisation.$${if s.runtime == \"Docker\" then \"docker\" else \"podman\"}.enable = true;\n")
+    text.push("    };\n")
+    text.push("    maintenance = s: { nix.settings.auto-optimise-store = s.optimise == \"On\"; };\n")
+    text.push("    sync = s: {\n")
+    text.push("      services.syncthing = { enable = true; openDefaultPorts = s.syncPorts == \"On\"; };\n")
+    text.push("    };\n")
+    text.push("  };\n")
+    text.push("  configurations = builtins.mapAttrs (_: profile: {\n")
+    text.push("    imports = map (id: modules.$${id} (library.defaults // profile)) profile.modules;\n")
+    text.push("  }) library.configurations;\n")
+    text.push("in {\n")
+    text.push("  inherit configurations;\n")
+    text.push("  machines = builtins.mapAttrs (_: name: configurations.$${name})\n")
+    text.push("    (builtins.removeAttrs library.machines\n")
+    text.push("      (builtins.filter (id: library.machines.$${id} == \"\") (builtins.attrNames library.machines)));\n")
+    text.push("}\n")
+    text
+}
+
+priv fn write_settings(mut out: str, items: Vec<Setting>, indent: str) {
+    for item in items {
+        out.push("$indent${item.key} = ${haenix.render.quoted(item.value)};\n")
+    }
+}
+
+priv fn library_source(lib: Library) -> str {
+    let out = "$INTRO{\n    defaults = {\n"
+    write_settings(mut out, lib.defaults, "      ")
+    out.push("    };\n    configurations = {\n")
+    for c in lib.configs {
+        out.push("      ${haenix.render.quoted(c.name)} = {\n        modules = [")
+        for id in c.modules { out.push(" ${haenix.render.quoted(id)}") }
+        out.push(" ];\n")
+        write_settings(mut out, c.overrides, "        ")
+        out.push("      };\n")
+    }
+    out.push("    };\n    machines = {\n")
+    for m in lib.machines {
+        out.push("      ${haenix.render.quoted(m.name)} = ${haenix.render.quoted(m.config)};\n")
+    }
+    out.push("    };\n  };\n\n")
+    out.push(module_definitions())
+    out
+}
+
+priv fn fixed(n: haenix.syntax.Node) -> str fails { Conflict } {
+    haenix.syntax.fixed_name(n) ?? fail .Ownership
+}
+
+priv fn key_of(b: haenix.syntax.Node) -> str fails { Conflict } {
+    if b.k != "bind" || b.c[0].c.len() != 1 { fail .Ownership }
+    fixed(b.c[0].c[0])?
+}
+
+// Never import or evaluate a directory to inspect it. Even valid hand edits
+// outside the supported literal schema must round-trip byte for byte.
+priv fn decode_library(text: str) -> Library fails { Conflict } {
+    if text.len > 65536 || !text.starts_with(INTRO) { fail .Ownership }
+    let raw = std.text.split_once(text[INTRO.len..].clone(), SEPARATOR) ?? fail .Ownership
+    let attrs = try { haenix.syntax.parse(raw.before)? } catch { _ => fail .Ownership }
+    if attrs.k != "set" || attrs.c.len() != 3 { fail .Ownership }
+    let lib = Library {}
+    for group in attrs.c {
+        let key = key_of(group)?
+        let set = group.c[1]
+        if set.k != "set" { fail .Ownership }
+        for b in set.c {
+            let name = key_of(b)?
+            let value = b.c[1]
+            if key == "defaults" {
+                lib.defaults.push(Setting { key: name.clone(), value: fixed(value)? })
+            } else if key == "machines" {
+                lib.machines.push(Assignment { name: name.clone(), config: fixed(value)? })
+            } else if key == "configurations" {
+                if value.k != "set" { fail .Ownership }
+                let config = Configuration { name: name.clone() }
+                for item in value.c {
+                    let field = key_of(item)?
+                    if field == "modules" {
+                        if item.c[1].k != "list" { fail .Ownership }
+                        for id in item.c[1].c { config.modules.push(fixed(id)?) }
+                    } else {
+                        config.overrides.push(Setting { key: field.clone(), value: fixed(item.c[1])? })
+                    }
+                }
+                lib.configs.push(config)
+            } else { fail .Ownership }
+        }
+    }
+    if !valid_library(lib) || library_source(lib) != text { fail .Ownership }
+    lib
+}
+
+priv fn open_library(root: str) -> Option<Library> needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    let .Some(source) = read(root, LIBRARY_FILE)? else { return .None }
+    .Some(decode_library(source)?)
+}
+
+priv fn commit_library(root: str, before: str, after: str) needs { std.sys.Fs }
+    fails { Conflict, std.sys.IoError, std.Malformed } {
+    check_root(root)?
+    let path = "$root/$LIBRARY_FILE"
+    if before == "" {
+        if open(root)?.kind != "empty" { fail .Stale }
+        create(path, after)?
+        return
+    }
+    // Serialize sibling app instances through the target on Windows or the
+    // containing directory on Linux. Recheck the baseline before replacing.
+    if std.os.target() is .Windows {
+        let guard = std.sys.Fs.open(path, .ReadNonBlockNoFollow)?
+        defer std.sys.Fs.close_quiet(move guard)
+        std.sys.Fs.lock(guard, .ExclusiveNonBlocking)?
+        replace_library(root, path, before, after)?
+    } else {
+        let guard = std.sys.Fs.open(root, .ReadNonBlockNoFollow)?
+        defer std.sys.Fs.close_quiet(move guard)
+        std.sys.Fs.lock(guard, .ExclusiveNonBlocking)?
+        replace_library(root, path, before, after)?
+    }
+}
+
+priv fn replace_library(root: str, path: str, before: str, after: str) needs { std.sys.Fs }
+    fails { Conflict, std.sys.IoError, std.Malformed } {
+    let mode = std.sys.Fs.lstat(path)?.mode & 511
+    let tmp = std.sys.AtomicFile.create(path, mode.to_u32())?
+    try {
+        std.sys.AtomicFile.write_all(tmp, after)?
+        if read(root, LIBRARY_FILE)? != .Some(before.clone()) { fail .Stale }
+    } catch {
+        err => {
+            std.sys.AtomicFile.abort(move tmp)
+            fail err
+        }
+    }
+    std.sys.AtomicFile.commit_durable(move tmp, .Stable)?
+}

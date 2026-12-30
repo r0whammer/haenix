@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(realpath -m -- "${1:?Supply a fresh package directory}")
 mkdir -p "$out/assets"
-for asset in index.html mark.svg; do
+for asset in index.html mark.svg composer.css; do
   test -s "web/$asset" || { echo "Missing web/$asset. Restore the web assets from this revision." >&2; exit 1; }
   cp "web/$asset" "$out/assets/"
 done

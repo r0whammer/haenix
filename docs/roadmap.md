@@ -92,9 +92,13 @@ on suitable builders and report missing coverage explicitly.
 
 ## Integration status
 
-The [desktop welcome screen](graphical.md#start-with-a-workspace) opens
-local folders on Windows x64 and Ubuntu x86-64. Both hosts use the Blood core
-for setup and guided changes. The Windows build does not include a Nix runtime.
+The [native desktop](graphical.md#start-with-a-workspace) reopens local folders
+on Windows x64 and Ubuntu x86-64. New folders start in the
+[configuration editor](composition.md). The Blood core handles module composition,
+shared defaults, configuration overrides, assignments and reviewed saves.
+Assignments export NixOS modules. Hardware discovery, evaluation of this draft
+and deployment from the editor remain open. Existing machine projects retain
+the machine hub. The Windows build does not include a Nix runtime.
 
 Start with the [writable review sample](graphical.md#manual-review). The [workflow lab](workflow.md) records browser and disposable guest acceptance. The [catalog assessment](research/catalog.md) covers Immich, Nextcloud and Tailscale.
 

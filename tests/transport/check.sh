@@ -17,7 +17,7 @@ sed -i '/time.timeZone =/s/$/ # PRIVATE_PREVIEW_NOTE/' "$tmp/expected/machines/h
 cp -R "$tmp/expected" "$tmp/project"
 cp tests/transport/{index.html,host.js} "$tmp/assets/"
 cp "$1/assets/app.wasm" "$tmp/assets/"
-touch "$tmp/assets/"{app.css,mark.svg} "$tmp/session"
+touch "$tmp/assets/"{app.css,composer.css,mark.svg} "$tmp/session"
 "$1/server" "$tmp/project" "$tmp/assets" "$tmp/session" >"$tmp/url" &
 pid=$!
 for _ in {1..100}; do

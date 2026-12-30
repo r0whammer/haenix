@@ -19,7 +19,7 @@ bash scripts/web-build.sh "$out" --no-catalog
 sed -i 's/<body>/<body data-launch="native">/; s/<section id="login"/<section hidden id="login"/; s/<button id="\(all-options\|browse-options\)"/<button hidden id="\1"/g' "$out/assets/index.html"
 if [[ ${1:-} == -SmokeTest ]]; then
   export XDG_STATE_HOME="$out/state" XDG_CONFIG_HOME="$out/config"
-  mkdir "$out/Test workspace"
+  mkdir "$out/Test workspace" "$out/Test workspace library"
   timeout 90 "$host/bin/haenix-window" scripts/native.mjs "$out" "$out/Test workspace"
 else
   "$host/bin/haenix-window" scripts/native.mjs "$out"

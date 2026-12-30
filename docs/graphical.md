@@ -17,11 +17,16 @@ The same command launches the build for the host. The first build downloads tool
   GTK 4 and WebKit packages. The launcher removes the temporary build on exit.
   Other operating systems and architectures are unsupported.
 
-Choose an action on the welcome screen. **Create workspace** starts in an empty
-folder. **Open workspace** reads an existing [supported layout](project-opening.md).
-**Import existing flake** adds machine modules alongside a standalone flake after
-review. Check the suggested imports yourself. Arbitrary NixOS layouts and hardware
-discovery are outside this guide. New machines use evaluation-only hardware.
+On first launch, choose **Create configuration** and select an empty folder.
+The [composition editor](composition.md) opens immediately. A folder can hold
+several configurations. Add modules and review the Nix before saving. Machines
+are optional. **Open folder** reads a library or an existing
+[supported machine project](project-opening.md).
+
+For the machine editor, choose **Create a machine flake instead** in a fresh
+folder, or **Import existing flake** to add machine modules alongside a
+standalone flake after review. Check the suggested imports yourself. The
+machine setup guide uses evaluation-only hardware.
 
 Select **Open read-only** before choosing a folder to withhold writes. Otherwise
 you can review and accept guided file changes. Opening a folder never authorizes
@@ -30,14 +35,18 @@ The native picker omits the options catalog. For explicit extra capabilities
 use the Ubuntu launchers below with a trusted folder.
 
 While a save is in progress, wait for the result before closing.
-**Close workspace** returns to the welcome screen and stops that folder’s worker.
+**Folders** stops the current worker and returns to the folder picker.
 Only saved edits survive. The last five successful folder paths are kept on this
 computer in `%LOCALAPPDATA%\Haenix\recent.txt` or `$XDG_STATE_HOME/haenix/recent.json`
-(default `~/.local/state/haenix/recent.json`). **Clear recent list** removes history
-without modifying the folders. Reopening checks the folder again.
+(default `~/.local/state/haenix/recent.json`). On launch the app rechecks the
+most recent folder and opens it automatically. It restores edit access only
+when the matching path was saved with edit access in the adjacent
+`last-edit.txt` (Windows) or `last-edit` (Linux). Older entries open read-only.
+If the folder is unavailable, choose another folder. **Clear recent list**
+clears these preferences without modifying the folders.
 
-Run `./scripts/native.cmd -SmokeTest` to create a private workspace, review and save
-a time zone edit, close it and verify the edit after reopening read-only.
+Run `./scripts/native.cmd -SmokeTest` to compose, save and reopen a private library,
+check its service connections, and verify a machine time zone edit after reopening read-only.
 It supplies a disposable path in place of
 the OS picker. On Windows `./scripts/native.cmd -BuildOnly` prints the executable path.
 

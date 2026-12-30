@@ -13,7 +13,7 @@ const state = GLib.get_user_state_dir() + "/haenix";
 const config = GLib.get_user_config_dir() + "/haenix";
 GLib.mkdir_with_parents(state, 0o700);
 GLib.mkdir_with_parents(config, 0o700);
-let recent = [], theme = "system";
+let recent = [], theme = "system", accessMode = "read";
 try {
   const paths = JSON.parse(read(state + "/recent.json"));
   if (Array.isArray(paths)) recent = paths.filter(p => typeof p === "string" && p.startsWith("/")).slice(0, 5);
@@ -73,6 +73,7 @@ app.connect("activate", () => {
     return true;
   });
   function open(action, access, path) {
+    accessMode = access;
     folder = path;
     const random = Gio.File.new_for_path("/dev/urandom").read(null);
     const bytes = random.read_bytes(32, null).get_data();
@@ -95,7 +96,7 @@ app.connect("activate", () => {
       try {
         const [address] = stream.read_line_finish_utf8(result);
         if (!/^http:\/\/127\.0\.0\.1:[0-9]{1,5}\/$/.test(address)) {
-          return home(action === "new" ? "Choose an empty folder for a new workspace." :
+          return home(action === "new" ? "Choose an empty folder for your configurations." :
             action === "import" ? "Choose a folder with a standalone flake.nix and no existing Haenix machines." : unavailable);
         }
         proc.wait_async(null, () => { if (child === proc) home(unavailable); });
@@ -130,19 +131,20 @@ app.connect("activate", () => {
         const [, action, access] = match;
         if (action === "clear") {
           recent = [];
+          save(state + "/last-edit", "");
           save(state + "/recent.json", "[]");
           return showRecent();
         }
         busy = true;
         if (action.startsWith("recent")) {
           const path = recent[Number(action[6])];
-          if (!path || (smoke && path !== smoke)) return home(unavailable);
+          if (!path || (smoke && path !== smoke && path !== smoke + " library")) return home(unavailable);
           return open("recent", access, path);
         }
-        if (smoke) return open(action, access, smoke);
+        if (smoke) return open(action, access, recent.length ? smoke : smoke + " library");
         const dialog = new Gtk.FileDialog({
           title: action === "new" ? "Choose an empty folder" :
-            action === "import" ? "Choose the folder containing flake.nix" : "Choose a Haenix workspace",
+            action === "import" ? "Choose the folder containing flake.nix" : "Choose a Haenix folder",
         });
         dialog.select_folder(win, null, (picker, result) => {
           let path;
@@ -159,6 +161,7 @@ app.connect("activate", () => {
         timer = 0;
         busy = false;
         recent = [folder, ...recent.filter(p => p !== folder)].slice(0, 5);
+        save(state + "/last-edit", accessMode === "edit" ? folder : "");
         save(state + "/recent.json", JSON.stringify(recent));
         if (smoke) run(read("tests/native-window.js"));
       } else if (message === "close" && closing) app.quit();
@@ -173,7 +176,12 @@ app.connect("activate", () => {
     } catch { home(unavailable); }
   });
   manager.register_script_message_handler("haenix", null);
-  home();
+  if (!smoke && recent.length) {
+    busy = true;
+    let access = "read";
+    try { if (read(state + "/last-edit") === recent[0]) access = "edit"; } catch { /* Older history. */ }
+    try { open("recent", access, recent[0]); } catch { home(unavailable); }
+  } else home();
   win.present();
 });
 const result = app.run([]);

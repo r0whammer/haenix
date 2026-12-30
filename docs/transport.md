@@ -8,7 +8,8 @@ Stop the launcher to revoke access. Restart to load changed project data.
 
 ## Native folder picker
 
-The GTK and Windows hosts load the bundled welcome screen without a server.
+The GTK and Windows hosts try the most recent folder on startup. If no folder
+is available, they show the bundled picker without a server.
 Only the native host selects a folder, using an OS chooser or a local history index.
 It starts one child with `server ROOT ASSETS --desktop ACTION ACCESS` and passes
 32 random bytes via a private stdin pipe. The host accepts only the child’s
@@ -19,6 +20,16 @@ orphan worker.
 Blood checks the requested layout and accepts only `read` or `edit`. Both allow
 planning. Only edit permits reviewed guided saves. The native mode rejects
 additional flags. It cannot select an evaluation or activation worker.
+
+For a new desktop folder or a [configuration library](composition.md),
+`/api/machines` returns `library: true`. A library requires a planning grant
+and is unavailable in guided sample mode. Authenticated `POST /api/compose`
+uses a single `X-Haenix-Compose` JSON header. A read returns the current
+configuration, module and assignment views plus proposed Nix. The worker
+owns the draft. Edits, undo, redo, review and save carry the current revision.
+Only an edit-enabled worker can issue or accept a save approval. The approval
+binds the root, prior file, proposed bytes and revision. Each save consumes it
+and checks the on-disk file. A library has no machine-operation targets.
 
 ## Startup and scope
 
@@ -41,7 +52,7 @@ Ordinary `--allow-plan` sessions keep their existing custom Nix previews.
 Startup reads up to 1 MiB of regular, non-symlink machine sources with
 `haenix.project.open` and `haenix.project.load`. The session freezes the
 project basename and up to 256 machine
-names with their display metadata. The asset allowlist is `index.html` at `/`, `app.css`, `host.js`,
+names with their display metadata. The asset allowlist is `index.html` at `/`, `app.css`, `composer.css`, `host.js`,
 `app.wasm` and `mark.svg`, each at most 8 MiB. The native handler checks the session's launcher permissions before project operations. The browser cannot select a different root, supply commands or attach an executor.
 
 ## Request boundary

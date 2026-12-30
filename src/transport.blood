@@ -4,6 +4,7 @@ priv enum Invalid { Input }
 
 @derive(Copy)
 priv struct Permissions {
+    desktop: bool = false,
     browser_host: bool = false,
     guided_preview: bool = false,
     options: bool = false,
@@ -41,6 +42,7 @@ priv struct Summary {
 
 @derive(std.Json)
 priv struct Workspace {
+    library: bool = false,
     version: u32, project: str, machines: Vec<str>, branch: str, details: Vec<Summary>,
     changes: Option<Vec<str>>, manualFlake: bool, reason: str,
     writable: bool, trusted: bool, admin: bool,
@@ -139,11 +141,12 @@ priv struct Asset { request: str, mime: str, body: std.bytes.Bytes }
 
 priv fn load_assets(dir: str) -> Vec<Asset> needs { std.sys.Fs } fails { std.sys.IoError } {
     let pages: Vec<Asset> = []
-    for name in ["index.html", "app.css", "host.js", "app.wasm", "mark.svg"] {
+    for name in ["index.html", "app.css", "composer.css", "host.js", "app.wasm", "mark.svg"] {
         let path = if name == "index.html" { "/" } else { "/$name" }
         let mime = match name {
             "index.html" => "text/html; charset=utf-8",
             "app.css" => "text/css",
+            "composer.css" => "text/css",
             "host.js" => "text/javascript",
             "app.wasm" => "application/wasm",
             _ => "image/svg+xml",
@@ -223,7 +226,7 @@ priv fn route(raw: str, host: str, token: str) -> str {
             haenix.render.valid_name(payload) { return "operations:$payload" }
         if !payload.starts_with("{") { return "" }
         if selector == "x-haenix-preview" && request == "POST /api/preview HTTP/1.1" { return payload }
-        for operation in ["setup", "review", "compute", "switch", "recovery"] {
+        for operation in ["compose", "setup", "review", "compute", "switch", "recovery"] {
             if selector == "x-haenix-$operation" && request == "POST /api/$operation HTTP/1.1" {
                 return "$operation:$payload"
             }
@@ -330,6 +333,10 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
                     if haenix.recovery.request(mut state.recovery, state.runtime, parts.after) is .Some(data) {
                         return respond(fd, "200 OK", "application/json", data)?
                     }
+                }
+                if parts.before == "compose" && state.library && state.scope.plan && !state.scope.guided_preview {
+                    let reply = haenix.project.compose(state.root, mut state.composition, parts.after, state.scope.writable)
+                    return respond(fd, "200 OK", "application/json", reply)?
                 }
                 if parts.before == "setup" {
                     let reply = haenix.setup.request(state.root, parts.after, state.scope.writable && !state.scope.guided_preview)

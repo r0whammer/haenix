@@ -2,13 +2,13 @@ namespace haenix.transport
 
 test "desktop picker requires the requested layout and explicit write access" {
     for pair in [["new", "empty"], ["open", "haenix"], ["import", "standalone"]] {
-        for kind in ["empty", "haenix", "standalone", "unsupported"] {
-            if kind != pair[1] {
+        for kind in ["empty", "haenix", "standalone", "library", "unsupported"] {
+            if kind != pair[1] && !(pair[0] == "open" && kind == "library") {
                 assert desktop_scope(pair[0], kind, "edit") is .None
                 continue
             }
             let .Some(scope) = desktop_scope(pair[0], kind, "edit") else { assert false; return }
-            assert scope.plan && scope.writable && !scope.admin && !scope.trusted
+            assert scope.desktop && scope.plan && scope.writable && !scope.admin && !scope.trusted
             assert !scope.build && !scope.options && !scope.browser_host
             let .Some(recent) = desktop_scope("recent", kind, "read") else { assert false; return }
             assert recent.plan && !recent.writable

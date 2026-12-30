@@ -18,7 +18,7 @@ async function desktopSave(send) {
   finally {
     if (--publishing === 0) {
       close.disabled = false;
-      close.textContent = "Close workspace";
+      close.textContent = "Folders";
       if (!session) notifyDesktop("failed");
     }
   }
@@ -367,12 +367,21 @@ async function read() {
     byId("time").textContent = new Date().toLocaleTimeString();
     byId("login").hidden = true;
     byId("workspace").hidden = byId("disconnect").hidden = false;
+    if (nativeHost) {
+      byId("disconnect").textContent = "Folders";
+      byId("disconnect").title = "Close this folder and show recent folders";
+    }
     status.textContent = opening ? "" : "Snapshot refreshed.";
     if (opening) {
       byId("name").focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }
-    window.setupConnected?.(data);
+    byId("composer").hidden = !data.library;
+    if (data.library) {
+      byId("workspace").hidden = true;
+      await connectComposer(data);
+      if (controller.signal.aborted) return;
+    } else window.setupConnected?.(data);
     if (opening && nativeHost) notifyDesktop("opened");
   } catch {
     if (!controller.signal.aborted) disconnect(errors[hub.view(0, 0, 0)]);

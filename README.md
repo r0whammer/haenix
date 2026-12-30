@@ -8,11 +8,14 @@ Choose **Run native GUI** in T3 Code or run `./scripts/native.cmd` from the chec
 On Windows x64 it builds and starts Haenix.exe with WebView2. On Ubuntu x86-64
 it uses the locked GTK and WebKit build. See [desktop requirements](docs/graphical.md#start-with-a-workspace).
 
-A **workspace** is the folder holding the Nix configurations for your machines.
-Create one in an empty folder, open a supported workspace or import a standalone
-flake. Pick a machine, change a setting and choose **Review changes** → **Review files**
-→ **Accept and save**. **Close workspace** returns to your recent folders.
-Saving updates files only. No account, session key or running NixOS machine is required.
+Choose **Create configuration** and pick an empty folder. In **Compose**, name
+your configuration and add modules such as Caddy and Jellyfin. **Review** shows
+the proposed changes. **Accept and save** writes a [NixOS module library](docs/composition.md)
+to `haenix.nix`. You can do this before you have a machine. Saving changes files
+only. No account, session key or running NixOS machine is required.
+
+The app reopens your last folder. Choose **Folders** to switch, open an existing
+Haenix project in the machine editor or import a standalone flake.
 
 ## Try the CLI
 

@@ -64,8 +64,15 @@ pub fn open(root: str) -> Workspace needs { std.sys.Fs } fails { Conflict, std.s
     }
     let flake = read(root, "flake.nix")?
     let lock = read(root, "flake.lock")?
-    if flake is .None { return view }
-    if inventory(root)?.len() == 0 {
+    // A user-owned flake can import the library. Existing machine projects
+    // still open in the machine editor and keep their original write path.
+    if flake is .None || inventory(root)?.len() == 0 {
+        if (open_library(root) ?? .None) is .Some { .. } {
+            view.kind = "library"
+            view.readOnlyReason = .None
+            return view
+        }
+        if flake is .None { return view }
         view.kind = "standalone"
         view.readOnlyReason = .Some("Review adoption and add the proposed module imports manually.")
         return view

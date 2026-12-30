@@ -120,8 +120,9 @@
         paused = panel.hidden = true;
         start.textContent = "Resume setup";
       } else clear();
-      workspace.hidden = false;
-      start.focus();
+      workspace.hidden = !!snapshot.library;
+      byId("composer").hidden = !snapshot.library;
+      if (!snapshot.library) start.focus();
     }
     cancel.onclick = () => leave(false);
     pause.onclick = () => leave(true);

@@ -2,6 +2,7 @@ namespace haenix.transport
 
 priv struct Browser {
     root: str, scope: Permissions,
+    library: bool = false, composition: haenix.project.Composition = haenix.project.Composition {},
     assets: str = "", catalog: Option<haenix.catalog.Index> = .None,
     runtime: haenix.operation.Runtime = haenix.operation.Runtime {},
     compute: haenix.compute.Runtime = haenix.compute.Runtime {},
@@ -25,13 +26,16 @@ priv fn refresh(mut state: Browser) needs { std.sys.Fs } fails { Invalid, std.sy
     let json = ""
     let baseline = ""
     if input == "" {
-        if view.kind != "empty" && view.kind != "standalone" { fail .Input }
+        if view.kind != "empty" && view.kind != "standalone" && view.kind != "library" { fail .Input }
+        if view.kind == "library" && (!scope.plan || scope.guided_preview) { fail .Input }
+        state.library = view.kind == "library" || (scope.desktop && view.kind == "empty")
         json = std.json.encode(Workspace {
             version: 1, project: haenix.project.display_name(root), machines: [], branch: "",
-            changes: .None, manualFlake: false, details: [], reason: view.readOnlyReason ?? "",
+            changes: .None, manualFlake: false, details: [], reason: view.readOnlyReason ?? "", library: state.library,
             writable: scope.writable, admin: scope.admin, trusted: scope.trusted,
         })
     } else {
+        state.library = false
         json = snapshot(root, result, scope)?
         let preview = try { haenix.project.preview(root)? } catch { _ => fail .Input }
         baseline = preview.approval

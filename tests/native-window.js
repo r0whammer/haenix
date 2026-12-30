@@ -18,9 +18,11 @@
   };
   try {
     if (find("#history")) {
-      if (find("[data-action=recent0]")) {
+      if (find("[data-action=recent1]")) {
         find("#readonly").checked = true;
-        find("[data-action=recent0]").click();
+        // Reopen the library first and then the machine project. Each open
+        // promotes its folder to the top of the list.
+        find("[data-action=recent1]").click();
       } else find("[data-action=new]").click();
       return;
     }
@@ -32,6 +34,44 @@
       send("passed");
       return;
     }
+    const root = find("#composer").shadowRoot;
+    const part = selector => root.querySelector(selector);
+    if (find("#project").textContent.toLowerCase().endsWith("library")) {
+      if (part(".metaLine")?.textContent.includes("Read only")) {
+        if (!part(".proxy") || !part("[data-node=essentials]")) throw new Error("reopen library");
+        part("[data-view=map]").click();
+        if (!part(".connection [data-jump=jellyfin]")) throw new Error("missing map connection");
+        part("[data-act=review]").click();
+        await wait(() => part("pre"));
+        if (part("#trust") || part("[data-act=save]")) throw new Error("read-only approval");
+        find("#disconnect").click();
+        return;
+      }
+      const add = async id => {
+        part(".libraryItem[data-add=" + id + "]").click();
+        await wait(() => part("[data-node=" + id + "]"));
+      };
+      const save = async () => {
+        part("[data-act=review]").click();
+        await wait(() => part("#trust"));
+        if (!part("[data-act=save]").disabled) throw new Error("unreviewed save");
+        part("#trust").click();
+        part("[data-act=save]").click();
+        if (!find("#disconnect").disabled) throw new Error("library close guard");
+        window.haenixRequestClose();
+        await wait(() => part(".metaLine")?.textContent.includes("Saved haenix.nix"));
+      };
+      await add("caddy");
+      if (!part(".problem")) throw new Error("missing dependency");
+      await add("jellyfin");
+      if (!part(".proxy")) throw new Error("no route");
+      await save();
+      await add("essentials");
+      await save();
+      find("#disconnect").click();
+      return;
+    }
+    part("[data-act=flake]").click();
     const next = () => find("#setup .primary");
     await wait(() => next()?.textContent === "New workspace");
     next().click();

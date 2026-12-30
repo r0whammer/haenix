@@ -1,0 +1,65 @@
+# Compose a configuration
+
+A folder holds named **configurations**. Each configuration brings together
+**modules**, such as Essentials, Jellyfin and Caddy. A **machine** can use one
+configuration at a time. Several machines can use the same configuration.
+
+## Try a media server
+
+1. In the [native app](graphical.md#start-with-a-workspace), choose **Folders**
+   if a folder is already open. Choose **Create configuration** and select
+   an empty directory. Click **Untitled configuration** and name it **Media server**.
+2. Add **Caddy** from the module library. The default destination needs Jellyfin.
+   Add **Jellyfin** to see the **Proxies to** connection in **Compose** and
+   **Map**, or choose **Static page** in Caddy to serve a simple greeting.
+   Removing a required destination blocks saving until the route is resolved.
+3. Add **Essentials**. Create a second configuration and add Essentials there
+   too. Select **Shared** to change the default time zone for both. Select
+   **Only here** to override it in one configuration. **Inherit** removes
+   that override. These defaults belong to this folder.
+4. Optionally, add a machine named `atlas`. In **Assignments**, select the
+   cell for **Media server** and **atlas**. Selecting a different configuration
+   moves the assignment. Selecting the same cell again clears it.
+5. **Preview** shows declared settings. **View Nix** shows the entire proposed
+   file. Choose **Review**, inspect the changes and approve **Accept and save**
+   to write `haenix.nix`. Drafts, undo history and card positions stay in memory.
+
+The editor includes Essentials, Jellyfin, Caddy, SSH access, Containers,
+Maintenance and Syncthing. Each has a limited set of options. **Settings**
+and **Compose** edit the same draft. The folder can contain up to 32
+configurations and 64 machine names. Read-only mode allows trying changes in
+memory. Saving requires write access and a fresh review.
+
+## Use the saved modules
+
+The library is a native Nix expression. For a NixOS module in the same folder,
+one way to use the assignment above is
+
+```nix
+{
+  imports = [ (import ./haenix.nix).machines.atlas ];
+}
+```
+
+You can also import `(import ./haenix.nix).configurations."Media server"`
+directly. Unassigned machine names have no module export. Check imports after
+renaming a configuration or clearing an assignment. Supply your own host
+configuration, hardware, networking and access settings. A machine name is
+only a label here. The app does not contact a host, run Nix, open ports or
+activate a system when you save. Preview cannot detect conflicts with other
+NixOS modules.
+
+## File ownership
+
+Haenix creates one file in an empty folder. Its versioned Nix data contains
+shared defaults, included modules, local overrides and assignments. That same
+data drives the module exports. The editor parses the literal data without
+evaluating the folder and verifies that the complete file can be reproduced
+byte for byte. Keep custom Nix in separate modules. Unsupported hand edits
+prevent reopening the library for editing. An external change after opening
+invalidates the save. Reopen to inspect the current file.
+
+Adding your own `flake.nix` alongside the library is supported. Haenix leaves
+it untouched. An existing Haenix machine layout with a flake takes precedence
+and opens in the [machine editor](hub.md). There is no automatic migration or
+write to existing machine modules.

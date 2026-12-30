@@ -14,6 +14,7 @@ All functions below are in `haenix.project`. Bind the root to the user's selecti
 | kind | Meaning |
 | --- | --- |
 | empty | Empty directory, optionally containing only Git metadata |
+| library | A recognized [configuration library](composition.md) in `haenix.nix`, optionally alongside a user-owned flake. Its assignments are module exports and are separate from the machine inventory. |
 | standalone | Flake without a recognized machine directory. Review adoption or inspect a trusted output. |
 | haenix | Supported machine modules with an existing flake. A missing lock is reported. |
 | unsupported | Incomplete or unsupported declarations, other directory or pending recovery |

@@ -20,7 +20,7 @@ sealed class Window : Form {
     readonly List<string> recent = new List<string>();
     readonly Timer timeout = new Timer { Interval = 30000 };
     Process server;
-    string url, path, key, error = "", theme = "system";
+    string url, path, key, error = "", theme = "system", accessMode = "read";
     bool busy, loadingHome, closing;
     const string unavailable = "Could not open this folder. Check that it contains a supported workspace and that you can read it.";
 
@@ -64,6 +64,13 @@ sealed class Window : Form {
         try {
             Directory.CreateDirectory(state);
             var history = Path.Combine(state, "recent.txt");
+#if SMOKE
+            // Exercise startup with a saved folder and access preference in the
+            // private test profile. GTK covers the first-run picker.
+            var sample = Directory.CreateDirectory(Path.Combine(state, "Library")).FullName;
+            File.WriteAllLines(history, new[] { sample });
+            File.WriteAllText(Path.Combine(state, "last-edit.txt"), sample);
+#endif
             if (File.Exists(history)) recent.AddRange(File.ReadLines(history).Take(5));
             var pref = Path.Combine(state, "theme");
             if (File.Exists(pref)) {
@@ -92,6 +99,16 @@ sealed class Window : Form {
                 if (url == null || e.Uri != url || e.IsRedirected || key == null) e.Cancel = true;
             };
             core.WebMessageReceived += Message;
+            if (recent.Count > 0) {
+                // Older history entries did not record access. Never infer edit access.
+                try {
+                    busy = true;
+                    path = recent[0];
+                    var last = Path.Combine(state, "last-edit.txt");
+                    await OpenFolder("recent", File.Exists(last) && File.ReadAllText(last) == path ? "edit" : "read");
+                } catch { Home(unavailable); }
+                return;
+            }
             Home("");
         } catch {
 #if !SMOKE
@@ -123,7 +140,10 @@ sealed class Window : Form {
     }
 
     void Remember() {
-        try { File.WriteAllLines(Path.Combine(state, "recent.txt"), recent); }
+        try {
+            File.WriteAllText(Path.Combine(state, "last-edit.txt"), recent.Count > 0 && accessMode == "edit" ? recent[0] : "");
+            File.WriteAllLines(Path.Combine(state, "recent.txt"), recent);
+        }
         catch (IOException) {}
         catch (UnauthorizedAccessException) {}
     }
@@ -175,7 +195,7 @@ sealed class Window : Form {
                     if (IsDisposed) return;
                     using (var picker = new FolderBrowserDialog()) {
                         picker.Description = action == "new" ? "Choose or create an empty folder" :
-                            action == "import" ? "Choose the folder containing flake.nix" : "Choose a Haenix workspace";
+                            action == "import" ? "Choose the folder containing flake.nix" : "Choose a Haenix folder";
                         picker.ShowNewFolderButton = action == "new";
                         if (picker.ShowDialog(this) == DialogResult.OK) path = picker.SelectedPath;
                     }
@@ -217,6 +237,7 @@ sealed class Window : Form {
     }
 
     async Task OpenFolder(string action, string access) {
+        accessMode = access;
         // Never interpret a folder name as a command. Exclude UNC, device,
         // relative and root paths before starting the worker.
         if (!Regex.IsMatch(path, @"\A[A-Za-z]:\\[^""\r\n]+\z") || Path.GetFullPath(path) != path || path.EndsWith(@"\")) {
@@ -244,7 +265,7 @@ sealed class Window : Form {
         var address = await child.StandardOutput.ReadLineAsync();
         if (server != child) return;
         if (address == null || !Regex.IsMatch(address, @"\Ahttp://127\.0\.0\.1:[0-9]{1,5}/\z")) {
-            Home(action == "new" ? "Choose an empty folder for a new workspace." :
+            Home(action == "new" ? "Choose an empty folder for your configurations." :
                 action == "import" ? "Choose a folder with a standalone flake.nix and no existing Haenix machines." : unavailable);
             return;
         }

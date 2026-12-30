@@ -1,0 +1,204 @@
+namespace haenix.project
+
+pub struct Composition {
+    history: Vec<Library> = [], cursor: u64 = 0, revision: u64 = 0,
+    saved: Library = Library {}, baseline: str = "", accepted: str = "",
+}
+
+@derive(std.Json)
+priv struct ComponentView {
+    id: str, summary: str, sharedBy: Vec<str>, fields: Vec<FieldView>,
+}
+
+@derive(std.Json)
+priv struct FieldView {
+    key: str, label: str, choices: Vec<str>, value: str, shared: str, local: bool,
+}
+
+@derive(std.Json)
+priv struct ConfigurationView {
+    name: str, parts: Vec<ComponentView>, machines: Vec<str>, problem: bool,
+    destination: str, site: str, proxy: bool = false,
+}
+
+@derive(std.Json)
+priv struct LibraryView {
+    revision: u64, writable: bool, dirty: bool, exists: bool, undo: bool, redo: bool,
+    configs: Vec<ConfigurationView>, machines: Vec<Assignment>, catalog: Vec<Component>,
+    source: str, before: str, changes: Vec<str>, approval: str, blocked: bool, saved: bool,
+}
+
+priv fn describe(lib: Library, c: Configuration) -> ConfigurationView {
+    let view = ConfigurationView {
+        name: c.name.clone(), machines: [], parts: [], problem: missing_target(lib, c),
+        destination: if has_module(c, "caddy") { setting(lib, c, "target") } else { "" },
+        site: if has_module(c, "caddy") { setting(lib, c, "site") } else { "" },
+    }
+    view.proxy = view.destination == "Jellyfin"
+    for m in lib.machines { if m.config == c.name { view.machines.push(m.name.clone()) } }
+    // Stable display order keeps the proxy adjacent to its destination. The
+    // position of a card has no effect on Nix option precedence.
+    for part in components() {
+        if !has_module(c, part.id) { continue }
+        let item = ComponentView { id: part.id.clone(), summary: "", sharedBy: [], fields: [] }
+        for other in lib.configs {
+            if has_module(other, part.id) { item.sharedBy.push(other.name.clone()) }
+        }
+        for control in part.controls {
+            let key = control.key
+            let value = setting(lib, c, key)
+            if item.summary == "" { item.summary = value.clone() }
+            item.fields.push(FieldView { key: key.clone(), label: control.label.clone(),
+                choices: control.choices.clone(), value, shared: lookup(lib.defaults, key) ?? "",
+                local: lookup(c.overrides, key) is .Some { .. } })
+        }
+        if part.id == "ssh" { item.summary = "Port ${item.summary}" }
+        if part.id == "sync" { item.summary = "File sync" }
+        if part.id == "maintenance" { item.summary = "Store optimisation" }
+        if part.id == "jellyfin" { item.summary = "Port 8096" }
+        if part.id == "caddy" && view.problem { item.summary = "Missing Jellyfin" }
+        view.parts.push(item)
+    }
+    view
+}
+
+priv fn blocked(lib: Library) -> bool {
+    for c in lib.configs { if missing_target(lib, c) { return true } }
+    false
+}
+
+// Explain both the shared default and the effective change for each consumer.
+// Preserve the distinction between an override and inheriting the same value.
+priv fn display_value(lib: Library, config: Configuration, key: str) -> str {
+    let value = setting(lib, config, key)
+    if lookup(config.overrides, key) is .Some { .. } { return "$value (local)" }
+    value
+}
+
+priv fn review_notes(before: Library, after: Library) -> Vec<str> {
+    let notes: Vec<str> = []
+    for part in components() {
+        for field in part.controls {
+            let old = lookup(before.defaults, field.key) ?? ""
+            let value = lookup(after.defaults, field.key) ?? ""
+            if old != "" && old != value {
+                notes.push("Shared · ${part.name} · ${field.label}   $old → $value")
+            }
+        }
+    }
+    for c in before.configs {
+        if !known_config(after, c.name) { notes.push("Remove configuration · ${c.name}") }
+    }
+    for c in after.configs {
+        let old = Configuration { name: "" }
+        for previous in before.configs {
+            if c.name == previous.name { old = previous.clone(); break }
+        }
+        if old.name == "" { notes.push("Add configuration · ${c.name}") }
+        for part in components() {
+            let included = has_module(old, part.id)
+            if !has_module(c, part.id) {
+                if included { notes.push("${c.name} · Remove ${part.name}") }
+                continue
+            }
+            for field in part.controls {
+                let label = "${c.name} · ${part.name} · ${field.label}"
+                let value = display_value(after, c, field.key)
+                if !included { notes.push("$label   $value"); continue }
+                let prior = display_value(before, old, field.key)
+                if prior != value { notes.push("$label   $prior → $value") }
+            }
+        }
+    }
+    for m in after.machines {
+        let prior = "(new machine)"
+        for previous in before.machines {
+            if previous.name == m.name {
+                prior = if previous.config == "" { "(unassigned)" } else { previous.config.clone() }
+                break
+            }
+        }
+        let value = if m.config == "" { "(unassigned)" } else { m.config.clone() }
+        if prior != value { notes.push("${m.name} · $prior → $value") }
+    }
+    notes
+}
+
+priv fn composition_response(state: Composition, writable: bool, review: bool, saved: bool) -> str {
+    let lib = state.history[state.cursor]
+    let configs: Vec<ConfigurationView> = []
+    for c in lib.configs { configs.push(describe(lib, c)) }
+    let source = library_source(lib)
+    let changes = if review { review_notes(state.saved, lib) } else { [] }
+    let dirty = if state.baseline == "" { lib != initial_library() } else { source != state.baseline }
+    std.json.encode(LibraryView {
+        revision: state.revision, writable, dirty, exists: state.baseline != "", undo: state.cursor > 0,
+        redo: state.cursor + 1 < state.history.len(), configs, machines: lib.machines.clone(),
+        catalog: components(), source, changes, before: if review { state.baseline.clone() } else { "" },
+        approval: if review { state.accepted.clone() } else { "" }, blocked: blocked(lib), saved,
+    })
+}
+
+priv fn compose_request(root: str, mut state: Composition, req: ComposeAction, writable: bool) -> str
+    needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    if state.history.len() == 0 {
+        let view = open(root)?
+        if view.kind == "empty" {
+            state.history.push(initial_library())
+        } else if view.kind == "library" {
+            let lib = open_library(root)? ?? fail .Ownership
+            state.baseline = library_source(lib)
+            state.saved = lib.clone()
+            state.history.push(lib)
+        } else { fail .Ownership }
+    }
+    if req.action == "read" { return composition_response(state, writable, false, false) }
+    if state.revision != req.revision { fail .Stale }
+    let lib = state.history[state.cursor].clone()
+    let after = library_source(lib)
+    if req.action == "review" || req.action == "save" {
+        let before = state.baseline.clone()
+        let approved = state.accepted.clone()
+        state.accepted = ""
+        if before == "" {
+            if open(root)?.kind != "empty" { fail .Stale }
+        } else if open(root)?.kind != "library" || read(root, LIBRARY_FILE)? != .Some(before.clone()) {
+            fail .Stale
+        }
+        let digest = hash("haenix.nix:${hash(root)}:${state.revision}:${hash(before)}:${hash(after)}")
+        if req.action == "review" {
+            if writable && !blocked(lib) && before != after { state.accepted = digest.clone() }
+            return composition_response(state, writable, true, false)
+        }
+        if !writable || req.approval != digest || approved != digest || blocked(lib) { fail .Denied }
+        commit_library(root, before, after)?
+        state.baseline = after
+        state.saved = lib
+    } else if req.action == "undo" && state.cursor > 0 {
+        state.cursor -= 1
+    } else if req.action == "redo" && state.cursor + 1 < state.history.len() {
+        state.cursor += 1
+    } else {
+        if !amend(mut lib, req) || !valid_library(lib) { fail .InvalidInput }
+        if lib == state.history[state.cursor] { return composition_response(state, writable, false, false) }
+        let kept: Vec<Library> = []
+        let start = if state.cursor >= 30 { state.cursor - 29 } else { 0u64 }
+        for i in start..(state.cursor + 1) { kept.push(state.history[i].clone()) }
+        state.cursor = kept.len()
+        kept.push(lib)
+        state.history = kept
+    }
+    state.revision += 1
+    state.accepted = ""
+    composition_response(state, writable, false, req.action == "save")
+}
+
+pub fn compose(root: str, mut state: Composition, raw: str, writable: bool) -> str needs { std.sys.Fs } {
+    let req = try { std.json.decode<ComposeAction>(raw)? } catch { _ => return "{\"error\":\"invalid\"}" }
+    try { compose_request(root, mut state, req, writable)? } catch {
+        Conflict.InvalidInput => "{\"error\":\"invalid\"}",
+        Conflict.Stale => "{\"error\":\"stale\"}",
+        Conflict.Denied => "{\"error\":\"denied\"}",
+        _ => "{\"error\":\"unavailable\"}",
+    }
+}

@@ -30,16 +30,16 @@
 <main>
   <div class="brand">@MARK@ HAENIX</div>
   <h1>Welcome to Haenix</h1>
-  <p>A workspace is a folder of Nix files for one or more machines. Review each change before saving it.</p>
+  <p>Compose reusable NixOS configurations in a folder. You can add machines later and review changes before saving.</p>
   <div class="columns">
     <section>
       <h2>Get started</h2>
-      <button data-action="new"><b>+ Create workspace</b><small>Choose an empty folder for your first machine.</small></button>
-      <button data-action="open"><b>Open workspace</b><small>Choose a folder with Haenix machine files.</small></button>
+      <button data-action="new"><b>+ Create configuration</b><small>Choose an empty folder and start adding modules.</small></button>
+      <button data-action="open"><b>Open folder</b><small>Open a configuration library or an existing Haenix machine project.</small></button>
       <button data-action="import"><b>Import existing flake</b><small>Add a machine alongside your flake.nix. Review imports manually.</small></button>
     </section>
     <section>
-      <h2>Recent workspaces</h2>
+      <h2>Recent folders</h2>
       <div id="history"></div>
       <button id="clear" data-action="clear" hidden>Clear recent list</button>
     </section>
@@ -55,6 +55,7 @@
   const notice = document.getElementById("notice");
   window.showRecent = (paths, theme, error) => {
     document.documentElement.style.colorScheme = theme === "system" ? "light dark" : theme;
+    document.querySelector("h1").textContent = paths.length ? "Open a folder" : "Welcome to Haenix";
     const list = document.getElementById("history");
     list.replaceChildren();
     paths.forEach((path, index) => {
@@ -76,7 +77,7 @@
     const button = event.target.closest("button");
     if (!button || button.disabled) return;
     document.querySelectorAll("button").forEach(item => item.disabled = true);
-    notice.textContent = "Opening workspace…";
+    notice.textContent = "Opening folder…";
     send(button.dataset.action + (document.getElementById("readonly").checked ? ":read" : ":edit"));
   });
   send("home");
