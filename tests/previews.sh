@@ -20,10 +20,8 @@ cleanup() {
 }
 trap cleanup EXIT
 revision=$(git rev-parse HEAD)
-git archive "$revision:tests/fixtures/combined" | tar xf - -C "$tmp/expected"
-mkdir "$tmp/expected/.haenix"
-printf '{}\n' >"$tmp/expected/machines/atlas/local.nix"
-sed -i 's|mkDefault "UTC"|mkDefault "Europe/Berlin"|' "$tmp/expected/machines/atlas/generated.nix"
+git archive "$revision:tests/fixtures/library" | tar xf - -C "$tmp/expected"
+sed -i 's|zone = "UTC"|zone = "Europe/Berlin"|' "$tmp/expected/haenix.nix"
 
 launch() {
     bash scripts/preview.sh >"$tmp/$1.log" 2>&1 &

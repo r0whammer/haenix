@@ -10,7 +10,7 @@ cp -R tests/fixtures/combined "$out/project"
 cp -r src package.blood "$out/"
 cp tests/workflow/seed.blood "$out/src/"
 blood build -o "$out/haenix"
-bash scripts/web-build.sh "$out/bundle"
+bash scripts/web-build.sh "$out/bundle" --no-catalog
 (cd "$out" && blood build haenix.workflow.main -o seed && ./seed)
 cp tests/workflow/local.nix "$out/project/machines/atlas/local.nix"
 git init -q "$out/project"
@@ -19,6 +19,16 @@ nix flake archive --no-update-lock-file --json ./tests/fixtures/combined >/dev/n
 driver=$(nix build --no-link --print-out-paths .#playwright)
 browser=$(nix build --no-link --print-out-paths .#chromium)
 node tests/workflow/browser.mjs "$out" "$driver/index.mjs" "$browser/bin/chromium"
+nix eval --offline --impure --no-write-lock-file --json --expr '
+  let
+    lib = import '"$out"'/new/haenix.nix;
+    host = (builtins.getFlake (toString ./.)).inputs.nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [ lib.configurations."Media server" ];
+    };
+  in lib.machines == {} && host.config.services.jellyfin.enable &&
+    host.config.services.caddy.virtualHosts."media.home.arpa".extraConfig == "tls internal\nreverse_proxy 127.0.0.1:8096"
+' | grep -qx true
 cmp tests/workflow/local.nix "$out/project/machines/atlas/local.nix"
 cmp tests/fixtures/combined/flake.nix "$out/project/flake.nix"
 cmp tests/fixtures/combined/flake.lock "$out/project/flake.lock"

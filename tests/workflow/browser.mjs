@@ -4,7 +4,6 @@ import { once } from "node:events";
 import { readFileSync, writeFileSync, existsSync, appendFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
-import { checkSetup, readProject } from "../native.mjs";
 
 const [, , out, driver, executablePath, mode] = process.argv;
 const { chromium } = await import(driver);
@@ -41,9 +40,11 @@ async function session(name, flags, work) {
         }
       });
       await page.goto(origin);
-      await page.locator("#key:enabled").evaluate((el, key) => el.value = key, read("key"));
-      await page.locator("#key").press("Enter");
-      await page.locator(name === "new" ? "#setup" : "#workspace").waitFor();
+      if (name === "new") {
+        await page.locator("#key:enabled").evaluate((el, key) => el.value = key, read("key"));
+        await page.locator("#key").press("Enter");
+        await page.locator("#composer .mast").waitFor();
+      }
       return page;
     };
     await connect();
@@ -78,52 +79,65 @@ async function parity(page, allowed, draft) {
   write(name + "-ui", ui);
 }
 
-async function edit(page, click) {
-  await page.locator("#config [data-edit=system]").click();
-  const field = path => page.locator("#editor .edit-row").filter({hasText:path}).locator("input, select").first();
-  await field("time.timeZone").selectOption("Europe/Berlin");
-  await field("services.media.route").fill("media.home.arpa");
-  const account = page.locator('#editor select[aria-label="Account"]');
-  if (await account.count()) await account.selectOption("owen");
-  await field("users.owen.programs.htop").check();
-  await click("Review changes");
-  await page.getByText(/Review ready/).first().waitFor();
-  const reviewed = page.waitForResponse(r => r.url().endsWith("/api/review"));
-  await click("Review files");
-  const response = await reviewed;
-  const raw = await response.text();
-  const header = await response.request().headerValue("x-haenix-review");
-  await parity(page, true, JSON.parse(header).request);
-  await page.locator("#edit-review summary").filter({ hasText: files[0] }).waitFor();
-  assert.equal(await page.locator("#edit-review details").count(), 1);
-  return raw;
+// The machine workflow is an authenticated API exercise. Only libraries
+// have a graphical editor. Keep the same clean-clone and cross-client checks.
+async function api(page, route, payload) {
+  return page.evaluate(async ({ key, route, payload }) => {
+    const response = await fetch("/api/" + route, {
+      method: "POST", credentials: "omit", redirect: "error",
+      headers: { Authorization: "Bearer " + key, ["X-Haenix-" + route]: JSON.stringify(payload) },
+    });
+    if (!response.ok) throw new Error("Unexpected response from " + route);
+    return response.json();
+  }, { key:read("key"), route, payload });
 }
 
-async function compute(page, action, result) {
-  const step = name => page.locator('#compute [data-compute="' + name + '"]').click();
-  const wait = code => page.locator('#compute [data-code="' + code + '"]').waitFor({timeout:360000});
-  await step(action);
-  await wait("queued");
-  await step("advance");
-  if (action === "build") {
-    await wait("building");
-    await step("advance");
+async function edit(page) {
+  const request = JSON.stringify({machine:"atlas", changes:[
+    {path:"time.timeZone",value:"Europe/Berlin"},
+    {path:"services.media.route",value:"media.home.arpa"},
+    {path:"users.owen.programs.htop",value:"true"},
+  ]});
+  const review = await api(page, "review", {action:"review", request, approval:""});
+  assert.equal(review.code, "ok");
+  assert.deepEqual(review.changes.map(c => c.path), [files[0]]);
+  await parity(page, true, request);
+  write("review", JSON.stringify(review));
+  return {action:"save", request, approval:review.approval};
+}
+
+async function compute(page, action, result, machine = "atlas") {
+  let view = await api(page, "compute", {machine, action:"status"});
+  async function step(action, expected) {
+    const req = {machine, action, snapshot:view.snapshot, serial:view.serial};
+    if (action === "advance") req.phase = view.code;
+    view = await api(page, "compute", req);
+    assert.equal(view.code, expected);
   }
-  await wait(result);
+  await step(action, "queued");
+  if (action === "build") await step("advance", "building");
+  await step("advance", result);
 }
 
 async function project() {
-  await session("new", ["--allow-plan","--allow-write"], async (page, click) => {
-    await click("New workspace");
-    await page.locator("#setup-machine").fill("studio");
-    await click("Choose services");
-    await page.locator("#setup-service").selectOption("https-local");
-    await click("Review files");
-    await checkSetup(page, out + "/new", "studio");
-    await page.locator("#setup-trust").check();
-    await click("Save workspace");
-    await page.getByRole("heading", {name:"studio", exact:true}).waitFor();
-    assert.match(readProject(out + "/new", "studio").generated, /networking\.hostName = "studio";/);
+  await session("new", ["--composer","--allow-plan","--allow-write"], async (page, click) => {
+    assert.equal(await page.locator("#setup, #workspace, #editor, [data-act=flake]").count(), 0);
+    await page.locator("[data-act=rename]").click();
+    await page.locator("dialog input").fill("Media server");
+    await click("Rename");
+    await page.locator(".rename").filter({hasText:"Media server"}).waitFor();
+    await click("Add Caddy");
+    await page.locator(".problem").waitFor();
+    await page.locator(".problem [data-add=jellyfin]").click();
+    await page.locator(".edgeLabel").waitFor();
+    await page.locator("[data-act=review]").click();
+    await page.locator("#trust").waitFor();
+    assert.ok(!existsSync(out + "/new/haenix.nix"));
+    await page.locator("#trust").check();
+    await click("Accept and save");
+    await page.locator(".metaLine").filter({hasText:"Saved haenix.nix"}).waitFor();
+    assert.match(read("new/haenix.nix"), /"Media server" = /);
+    assert.ok(!existsSync(out + "/new/flake.nix"));
   });
   const before = snapshot();
   write("module", before[0]);
@@ -134,25 +148,19 @@ async function project() {
     await parity(page, true);
     await compute(page, "evaluate", "failed");
   });
-  await session("project", flags, async (page, click) => {
-    await edit(page, click);
+  await session("project", flags, async page => {
+    const save = await edit(page);
     unchanged(before);
     appendFileSync(out + "/project/" + files[0], "\n");
-    const rejected = page.waitForResponse(r => r.url().endsWith("/api/review"));
-    await click("Accept and save");
-    assert.equal((await (await rejected).json()).code, "stale");
-    await page.locator("#editor").getByText(/Snapshot changed/).waitFor();
-    assert.equal(await page.getByRole("button", {name:"Resume accepted save"}).count(), 0);
+    assert.equal((await api(page, "review", save)).code, "stale");
     assert.ok(!existsSync(out + "/project/.haenix/pending.json"));
     unchanged([before[0] + "\n", ...before.slice(1)]);
   });
   write("project/" + files[0], before[0]);
-  await session("project", flags, async (page, click) => {
-    write("review", await edit(page, click));
+  await session("project", flags, async page => {
+    const save = await edit(page);
     unchanged(before);
-    const saved = page.waitForResponse(r => r.url().endsWith("/api/machines"));
-    await click("Accept and save");
-    await saved;
+    assert.equal((await api(page, "review", save)).code, "ok");
     assert.deepEqual(snapshot().slice(1), before.slice(1));
     assert.ok(!existsSync(out + "/project/.haenix/pending.json"));
   });
@@ -164,7 +172,7 @@ async function project() {
 try {
   if (mode === "vm") {
     const { guest } = await import("./guest.mjs");
-    await guest(session, compute, out);
+    await guest(session, compute, out, api);
   } else await project();
 } finally {
   await browser.close();

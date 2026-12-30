@@ -4,9 +4,8 @@ priv enum Invalid { Input }
 
 @derive(Copy)
 priv struct Permissions {
-    desktop: bool = false,
+    composer_only: bool = false,
     browser_host: bool = false,
-    guided_preview: bool = false,
     options: bool = false,
     build: bool = false,
     plan: bool = false, writable: bool = false, trusted: bool = false, admin: bool = false,
@@ -14,12 +13,13 @@ priv struct Permissions {
 
 priv fn permissions(flags: Vec<str>) -> Option<Permissions> {
     // Both disposable launchers are restricted to guided edits. Grants cannot be combined.
-    if flags == ["--guided-preview"] { return .Some(Permissions { plan: true, guided_preview: true }) }
-    if flags == ["--guided-sample"] { return .Some(Permissions { plan: true, guided_preview: true, writable: true }) }
+    if flags == ["--guided-preview"] { return .Some(Permissions { plan: true, composer_only: true }) }
+    if flags == ["--guided-sample"] { return .Some(Permissions { plan: true, composer_only: true, writable: true }) }
     let p = Permissions {}
     for flag in flags {
         match flag {
             "--browser-host" => p.browser_host = true,
+            "--composer" => p.composer_only = true,
             "--allow-plan" => p.plan = true,
             "--allow-options" => p.options = true,
             "--allow-write" => p.writable = true,
@@ -30,6 +30,7 @@ priv fn permissions(flags: Vec<str>) -> Option<Permissions> {
         }
     }
     if (p.writable && !p.plan) || ((p.admin || p.options) && !p.writable) || (p.build && !p.trusted) { return .None }
+    if p.composer_only && (p.admin || p.options || p.trusted || p.build) { return .None }
     .Some(p)
 }
 
@@ -119,7 +120,12 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.s
     let scope = if native {
         if flags.len() != 1 { fail .Input }
         let view = try { haenix.project.open(root)? } catch { _ => fail .Input }
-        desktop_scope(std.sys.Env.arg(3) ?? "", view.kind, flags[0])
+        let action = std.sys.Env.arg(3) ?? ""
+        if action == "recent" && (view.kind == "haenix" || view.kind == "standalone") {
+            std.sys.Stdio.write_out("unsupported\n")?
+            return
+        }
+        desktop_scope(action, view.kind, flags[0])
     } else { permissions(flags) }
     let .Some(scope) = scope else { fail .Input }
     if (port > 0 && port < 1024) || std.sys.Env.arg(11) is .Some { .. } { fail .Input }
@@ -227,7 +233,7 @@ priv fn route(raw: str, host: str, token: str) -> str {
             haenix.render.valid_name(payload) { return "operations:$payload" }
         if !payload.starts_with("{") { return "" }
         if selector == "x-haenix-preview" && request == "POST /api/preview HTTP/1.1" { return payload }
-        for operation in ["compose", "setup", "review", "compute", "switch", "recovery"] {
+        for operation in ["compose", "review", "compute", "switch", "recovery"] {
             if selector == "x-haenix-$operation" && request == "POST /api/$operation HTTP/1.1" {
                 return "$operation:$payload"
             }
@@ -285,6 +291,12 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
             }
             let raw = std.text.from_utf8_slice(rx.view_of()[0..end]) ?? return
             let action = route(raw, host, token)
+            // Library assignments never authorize machine operations, even
+            // when other Nix files happen to exist in the same directory.
+            if state.library && action != "machines" && !action.starts_with("compose:") &&
+                !action.starts_with("host:") && action != "" && !action.starts_with("GET ") {
+                return respond(fd, "403 Forbidden", "text/plain", b"Forbidden")?
+            }
             if action.starts_with("options:") {
                 start = end
                 limit = start + (std.num.parse_u64(action[8..]) ?? return)
@@ -335,15 +347,8 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
                         return respond(fd, "200 OK", "application/json", data)?
                     }
                 }
-                if parts.before == "compose" && state.library && state.scope.plan && !state.scope.guided_preview {
+                if parts.before == "compose" && state.library && state.scope.plan {
                     let reply = haenix.project.compose(state.root, mut state.composition, parts.after, state.scope.writable)
-                    return respond(fd, "200 OK", "application/json", reply)?
-                }
-                if parts.before == "setup" {
-                    let reply = haenix.setup.request(state.root, parts.after, state.scope.writable && !state.scope.guided_preview)
-                    if reply.starts_with("{\"saved\":true,") {
-                        try { refresh(mut state)? } catch { _ => return respond(fd, "409 Conflict", "text/plain", b"Reload")? }
-                    }
                     return respond(fd, "200 OK", "application/json", reply)?
                 }
                 if parts.before == "review" {

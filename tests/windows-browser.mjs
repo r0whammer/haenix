@@ -21,7 +21,7 @@ try {
   for (const mode of ["manual", "automatic", "blocked"]) {
     const session = tmp + "/" + mode;
     writeFileSync(session, "", { mode: 0o600 });
-    const server = spawn(tmp + "/bundle/server", [process.cwd() + "/tests/fixtures/v2", assets, session, "0",
+    const server = spawn(tmp + "/bundle/server", [process.cwd() + "/tests/fixtures/library", assets, session, "0", "--allow-plan", "--composer",
       ...(mode === "manual" ? [] : ["--browser-host"])]);
     const stopped = once(server, "exit");
     try {
@@ -60,19 +60,19 @@ try {
       await helper.goto(pathToFileURL(file).href);
       if (mode === "blocked") await helper.getByRole("button", { name: "Open workspace" }).click();
       const page = await popup;
-      await page.locator("#workspace").waitFor();
+      await page.locator("#composer .mast").waitFor();
       assert.ok(!existsSync(file));
       assert.ok(await page.evaluate(() => !window.opener && !document.querySelector("#key").value));
       assert.ok(page.url() === url && urls.every(address => !address.includes(key)));
       const saved = page.waitForResponse(response => response.url() === url + "api/host");
       await page.locator("#theme").selectOption("dark");
       assert.equal((await saved).status(), 200);
-      await page.locator("#refresh").click();
-      await page.getByText("Snapshot refreshed.").waitFor();
+      await page.locator(".tabbar [data-view=map]").click();
+      await page.locator(".connection [data-jump=jellyfin]").waitFor();
       assert.equal(readFileSync(theme, "utf8"), "dark");
       if (mode === "automatic") {
         await page.locator("#disconnect").click();
-        await page.locator("#workspace").waitFor({ state: "hidden" });
+        await page.locator("#composer .mast").waitFor({ state: "hidden" });
       } else await page.close();
       const timeout = setTimeout(() => server.kill(), 10000);
       try { await running; } finally { clearTimeout(timeout); }

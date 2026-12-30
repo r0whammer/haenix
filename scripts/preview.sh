@@ -54,7 +54,7 @@ build_tool() {
 tools=$(build_tool previewTools)
 weston=$(build_tool previewDisplay)
 nix-store --query --requisites "$tools" >"$state/closure"
-git archive "$revision" package.blood src web scripts tests/preview-browser.mjs tests/fixtures/combined >"$state/source.tar"
+git archive "$revision" package.blood src web scripts tests/preview-browser.mjs tests/fixtures/library >"$state/source.tar"
 
 sandbox=(/usr/bin/bwrap --unshare-all --die-with-parent --new-session --cap-drop ALL --clearenv
     --proc /proc --dev /dev --tmpfs /tmp --dir /home/atlas --dir /run/user --dir /work

@@ -3,13 +3,13 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
-case ${1:-} in desktop|browser) ;; *) echo "Usage: bash scripts/review.sh desktop|browser [setup]" >&2; exit 2 ;; esac
-[[ $# == 1 || ( $# == 2 && $2 == setup ) ]] || exit 2
+case ${1:-} in desktop|browser) ;; *) echo "Usage: bash scripts/review.sh desktop|browser [empty]" >&2; exit 2 ;; esac
+[[ $# == 1 || ( $# == 2 && $2 == empty ) ]] || exit 2
 state=${XDG_STATE_HOME:-$HOME/.local/state}/haenix/manual-review
 mkdir -p "$state"
 [[ -d $state && ! -L $state && -O $state ]] || exit 1
 state=$(realpath -e "$state")
-project="$state/${2:-atlas}"
+project="$state/${2:-library}"
 work=$(mktemp -d /tmp/haenix-review.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 echo "Preparing Haenix in Ubuntu. Saved review project: $project"
@@ -24,5 +24,5 @@ if [[ ! -e $project && ! -L $project ]]; then
 fi
 [[ -d $project && ! -L $project && -O $project ]] || exit 1
 cd "$work"
-echo "Starting $1. You can review and save settings and custom Nix. No activation access."
-nix develop -c bash "scripts/$1.sh" "$project" --allow-plan --allow-write --allow-options
+echo "Starting $1. You can review and save configurations. No activation access."
+nix develop -c bash "scripts/$1.sh" "$project" --allow-write

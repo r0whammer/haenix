@@ -16,34 +16,35 @@ priv fn refresh(mut state: Browser) needs { std.sys.Fs } fails { Invalid, std.sy
     let root = state.root.clone()
     let scope = state.scope
     let view = try { haenix.project.open(root)? } catch { _ => fail .Input }
+    let library = view.kind == "empty" || view.kind == "library"
+    // Recheck the selected folder here as well as in the native picker.
+    // Only explicit machine API clients can operate on a machine project.
+    if !library && (scope.composer_only || view.kind != "haenix") { fail .Input }
+    if library && !scope.plan { fail .Input }
     let input = if view.kind == "haenix" {
         try { haenix.project.load(root)? } catch { _ => fail .Input }
     } else { "" }
-    let result = haenix.access.execute(
+    let result = if library { haenix.access.failure("denied") } else { haenix.access.execute(
         haenix.access.Principal { root: root.clone(), can_plan: scope.plan },
         haenix.access.Request { root: root.clone(), operation: .Plan },
-    )
+    ) }
     let json = ""
     let baseline = ""
-    if input == "" {
-        if view.kind != "empty" && view.kind != "standalone" && view.kind != "library" { fail .Input }
-        if view.kind == "library" && (!scope.plan || scope.guided_preview) { fail .Input }
-        state.library = view.kind == "library" || (scope.desktop && view.kind == "empty")
+    state.library = library
+    if library {
         json = std.json.encode(Workspace {
             version: 1, project: haenix.project.display_name(root), machines: [], branch: "",
             changes: .None, manualFlake: false, details: [], reason: view.readOnlyReason ?? "",
-            library: if state.library { .Some(true) } else { .None },
+            library: .Some(true),
             writable: scope.writable, admin: scope.admin, trusted: scope.trusted,
         })
     } else {
-        state.library = false
         json = snapshot(root, result, scope)?
         let preview = try { haenix.project.preview(root)? } catch { _ => fail .Input }
         baseline = preview.approval
     }
     let workspace = try { std.json.decode<Workspace>(json)? } catch { _ => fail .Input }
-    // Setup can introduce targets. Subsequent typed edits preserve the inventory
-    // and must also preserve observations and in-flight operation identities.
+    // Typed machine edits preserve observations and in-flight operation identities.
     if state.input == "" {
         state.compute = haenix.compute.open(root, workspace.machines.clone(), scope.trusted,
             scope.trusted, scope.build, scope.writable)

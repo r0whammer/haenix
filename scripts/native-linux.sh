@@ -16,11 +16,11 @@ out=$(mktemp -d)
 trap 'rm -rf -- "$out"' EXIT
 host=$(nix build --no-update-lock-file --no-link --print-out-paths .#desktop)
 bash scripts/web-build.sh "$out" --no-catalog
-sed -i 's/<body>/<body data-launch="native">/; s/<section id="login"/<section hidden id="login"/; s/<button id="\(all-options\|browse-options\)"/<button hidden id="\1"/g' "$out/assets/index.html"
+sed -i 's/<body>/<body data-launch="native">/; s/<section id="login"/<section hidden id="login"/' "$out/assets/index.html"
 if [[ ${1:-} == -SmokeTest ]]; then
   export XDG_STATE_HOME="$out/state" XDG_CONFIG_HOME="$out/config"
-  mkdir "$out/Test workspace" "$out/Test workspace library"
-  timeout 90 "$host/bin/haenix-window" scripts/native.mjs "$out" "$out/Test workspace"
+  mkdir "$out/Library"
+  timeout 90 "$host/bin/haenix-window" scripts/native.mjs "$out" "$out/Library"
 else
   "$host/bin/haenix-window" scripts/native.mjs "$out"
 fi

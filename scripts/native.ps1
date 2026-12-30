@@ -84,7 +84,6 @@ try {
     Copy-Item web\mark.svg $assets
     Copy-Item web\composer.css $assets
     $page = [IO.File]::ReadAllText("$PWD\web\index.html").Replace('<body>', '<body data-launch="native">').Replace('<section id="login"', '<section hidden id="login"')
-    $page = $page.Replace('<button id="all-options"', '<button hidden id="all-options"').Replace('<button id="browse-options"', '<button hidden id="browse-options"')
     [IO.File]::WriteAllText("$assets\index.html", $page, $utf8)
     $welcome = [IO.File]::ReadAllText("$PWD\web\welcome.html").Replace('@APP_CSS@', [IO.File]::ReadAllText("$PWD\web\app.css")).Replace('@MARK@', [IO.File]::ReadAllText("$PWD\web\mark.svg"))
     [IO.File]::WriteAllText("$out\welcome.html", $welcome, $utf8)

@@ -16,9 +16,9 @@ test "launcher privileges are explicit and independent from evaluation" {
     assert builder.build && builder.trusted && !builder.plan && !builder.writable && !builder.admin
 }
 
-test "a guided preview reviews Atlas but cannot authorize other operations" {
+test "a preview rejects machine projects and the read-only machine API cannot save" {
     let .Some(scope) = permissions(["--guided-preview"]) else { assert false; return }
-    assert scope.guided_preview && scope.plan && !scope.writable && !scope.admin && !scope.options
+    assert scope.composer_only && scope.plan && !scope.writable && !scope.admin && !scope.options
     assert !scope.trusted && !scope.build && !scope.browser_host
     for extra in ["--allow-plan", "--allow-write", "--allow-admin", "--allow-options", "--trust-evaluation", "--allow-build", "--browser-host"] {
         assert permissions(["--guided-preview", extra.clone()]) is .None
@@ -30,6 +30,8 @@ test "a guided preview reviews Atlas but cannot authorize other operations" {
         let root = std.r#test.TempDir.path(tmp)
         let input = seed_browser_project(root, "combined")?
         let state = Browser { root: root.clone(), scope }
+        assert (try { refresh(mut state)?; false } catch { _ => true })
+        state.scope = Permissions { plan: true }
         refresh(mut state)?
         let req = FileRequest { action: "review", approval: "",
             request: "{\"machine\":\"atlas\",\"changes\":[{\"path\":\"time.timeZone\",\"value\":\"Europe/Berlin\"}]}" }
@@ -47,6 +49,7 @@ test "a guided preview reviews Atlas but cannot authorize other operations" {
         req.request = "{\"machine\":\"atlas\",\"changes\":[{\"path\":\"users.owen.role\",\"value\":\"admin\"}]}"
         assert files(mut state, std.json.encode(req)) == "{\"code\":\"invalid\"}"
         let expression = "{\"action\":\"expression\",\"source\":\"true\"}"
+        state.scope = scope
         assert options_request(mut state, expression) == denied
         for action in ["evaluate", "build"] {
             assert haenix.compute.request(mut state.compute, "{\"machine\":\"atlas\",\"action\":\"$action\"}") == denied
@@ -63,7 +66,7 @@ test "a guided preview reviews Atlas but cannot authorize other operations" {
 
 test "the writable sample permits guided saves without custom Nix or operational authority" {
     let .Some(scope) = permissions(["--guided-sample"]) else { assert false; return }
-    assert scope.guided_preview && scope.plan && scope.writable && !scope.options && !scope.admin
+    assert scope.composer_only && scope.plan && scope.writable && !scope.options && !scope.admin
     assert !scope.trusted && !scope.build && !scope.browser_host
     for extra in ["--guided-preview", "--allow-plan", "--allow-write", "--allow-admin", "--allow-options",
         "--trust-evaluation", "--allow-build", "--browser-host"] {
@@ -74,18 +77,15 @@ test "the writable sample permits guided saves without custom Nix or operational
         let tmp = std.r#test.TempDir.new()?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = std.r#test.TempDir.path(tmp)
-        let _ = seed_browser_project(root, "combined")?
         let state = Browser { root: root.clone(), scope }
         refresh(mut state)?
+        assert state.library && state.runtime.targets.len() == 0
         assert options_request(mut state, "{\"action\":\"expression\",\"source\":\"true\"}") == "{\"code\":\"denied\"}"
-        let req = FileRequest { action: "review", approval: "",
-            request: "{\"machine\":\"atlas\",\"changes\":[{\"path\":\"time.timeZone\",\"value\":\"Europe/Berlin\"}]}" }
-        let plan = std.json.decode<Files>(files(mut state, std.json.encode(req)))?
-        assert plan.writable && plan.changes.len() == 1
-        req.action = "save"
-        req.approval = plan.approval.clone()
-        assert files(mut state, std.json.encode(req)) == "{\"code\":\"ok\"}"
-        assert haenix.project.load(root)?.contains("Europe/Berlin")
+        let review = haenix.project.compose(root, mut state.composition, "{\"action\":\"review\"}", scope.writable)
+        assert !review.contains("\"approval\":\"\"") && review.contains("\"writable\":true")
+        assert std.sys.Fs.list(root)?.len() == 0
+        let _ = seed_browser_project(root, "combined")?
+        assert (try { refresh(mut state)?; false } catch { _ => true })
     }
 }
 
@@ -104,7 +104,8 @@ test "one bare read requires the exact origin, authority and session" {
     assert route("$preview$authority$auth$selection\r\n", host, token) == ""
     assert route("$preview$headers$selection\r\n", host, "other") == ""
     assert route("$first$headers$selection\r\n", host, token) == ""
-    for operation in ["setup", "review", "compute", "switch", "recovery"] {
+    assert route("POST /api/setup HTTP/1.1\r\n${headers}X-Haenix-Setup: {}\r\n\r\n", host, token) == ""
+    for operation in ["compose", "review", "compute", "switch", "recovery"] {
         let line = "POST /api/$operation HTTP/1.1\r\n"
         let field = "X-Haenix-$operation: {}\r\n"
         assert route("$line$headers$field\r\n", host, token) == "$operation:{}"

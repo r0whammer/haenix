@@ -424,7 +424,7 @@ function drawEditor(focus) {
     <footer class="metaLine">
       ${data.saved?'Saved haenix.nix':data.dirty?'Unsaved changes':data.exists?'haenix.nix':'New library · No files written'}
       ${data.writable?'':' · Read only'}<span class="space"></span>
-      ${!data.exists&&!data.dirty?'<button data-act="flake">Create a machine flake instead</button>':''}
+
     </footer>`;
   $('.matrix')?.style.setProperty('--machines',data.machines.length);
   layout();
@@ -580,11 +580,7 @@ app.onclick=e=>{
   });
   else if (a==='cancel') return $('.dialog').close();
   else if (a==='rename'||a==='new'||a==='register') return nameDialog(a);
-  else if (a==='flake') {
-    host.hidden=true;
-    byId('start-setup').click();
-    return;
-  } else return;
+  else return;
   drawEditor(focus);
 };
 app.onchange=e=>{

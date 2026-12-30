@@ -62,17 +62,17 @@ pub fn open(root: str) -> Workspace needs { std.sys.Fs } fails { Conflict, std.s
         view.readOnlyReason = .Some("An interrupted write requires recovery.")
         return view
     }
+    // A recognized library stands on its own, including when a host flake
+    // imports it. Never switch editors based on unrelated machine files.
+    if (open_library(root) ?? .None) is .Some { .. } {
+        view.kind = "library"
+        view.readOnlyReason = .None
+        return view
+    }
     let flake = read(root, "flake.nix")?
     let lock = read(root, "flake.lock")?
-    // A user-owned flake can import the library. Existing machine projects
-    // still open in the machine editor and keep their original write path.
-    if flake is .None || inventory(root)?.len() == 0 {
-        if (open_library(root) ?? .None) is .Some { .. } {
-            view.kind = "library"
-            view.readOnlyReason = .None
-            return view
-        }
-        if flake is .None { return view }
+    if flake is .None { return view }
+    if inventory(root)?.len() == 0 {
         view.kind = "standalone"
         view.readOnlyReason = .Some("Review adoption and add the proposed module imports manually.")
         return view

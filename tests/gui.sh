@@ -6,11 +6,11 @@ trap 'rm -rf -- "$tmp"' EXIT
 export XDG_CONFIG_HOME="$tmp/config"
 mkdir -p "$XDG_CONFIG_HOME/haenix"
 printf invalid >"$XDG_CONFIG_HOME/haenix/theme"
-cp -R tests/fixtures/v2 "$tmp/project"
+cp -R tests/fixtures/library "$tmp/project"
 for host in desktop browser; do
-  HAENIX_BROWSER_SMOKE=parity bash "scripts/$host.sh" "$tmp/project" --allow-plan
+  HAENIX_BROWSER_SMOKE=parity bash "scripts/$host.sh" "$tmp/project"
   expected=dark
   if [[ $host == browser ]]; then expected=system; fi
   test "$(cat "$XDG_CONFIG_HOME/haenix/theme")" = "$expected"
-  diff -qr tests/fixtures/v2 "$tmp/project"
+  diff -qr tests/fixtures/library "$tmp/project"
 done

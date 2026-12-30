@@ -14,6 +14,6 @@ env --default-signal=INT "$dir/server" "$project" "$dir/assets" "$tmp/session" "
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true; exit 0' INT TERM HUP
 wait "$pid" || {
-  echo "Cannot serve this project. Check the flake and machine modules, rebuild the assets and omit PORT to choose a free port." >&2
+  echo "Cannot serve this project. Check the folder and permissions, rebuild the assets and omit PORT to choose a free port." >&2
   exit 1
 }

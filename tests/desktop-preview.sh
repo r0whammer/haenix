@@ -6,7 +6,7 @@ umask 077
 root=$(mktemp -d /tmp/haenix-gtk-test.XXXXXXXX)
 export TMPDIR="$root/run" XDG_STATE_HOME="$root/state" XDG_CONFIG_HOME="$root/config"
 export HAENIX_BROWSER_SMOKE=desktop-preview
-sample=$XDG_STATE_HOME/haenix/manual-review/atlas
+sample=$XDG_STATE_HOME/haenix/manual-review/library
 mkdir -p "$sample" "$TMPDIR" "$XDG_CONFIG_HOME/haenix"
 echo persistent >"$sample/flake.nix"
 echo light >"$XDG_CONFIG_HOME/haenix/theme"
@@ -50,8 +50,7 @@ for i in 0 1; do
     done
     dir=${dirs[i]}
     if (( i == 0 )); then
-        cp -R "$dir/source/tests/fixtures/combined" "$root/expected"
-        printf '{}\n' >"$root/expected/machines/atlas/local.nix"
+        cp -R "$dir/source/tests/fixtures/library" "$root/expected"
     fi
     diff -qr "$root/expected" "$dir/atlas"
     groups[i]=$(ps -o pid=,pgid= --ppid "$pid" | awk '$1 == $2 { print $1 }')

@@ -6,13 +6,12 @@ priv fn desktop_scope(action: str, kind: str, access: str) -> Option<Permissions
     if access != "read" && access != "edit" { return .None }
     let allowed = match action {
         "new" => kind == "empty",
-        "import" => kind == "standalone",
-        "open" => kind == "haenix" || kind == "library",
-        "recent" => kind == "haenix" || kind == "library" || kind == "standalone" || kind == "empty",
+        "open" => kind == "library",
+        "recent" => kind == "library" || kind == "empty",
         _ => false,
     }
     if !allowed { return .None }
-    .Some(Permissions { desktop: true, plan: true, writable: access == "edit" })
+    .Some(Permissions { composer_only: true, plan: true, writable: access == "edit" })
 }
 
 // The host sends exactly 32 random bytes via a private pipe. No key file,

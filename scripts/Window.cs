@@ -22,7 +22,7 @@ sealed class Window : Form {
     Process server;
     string url, path, key, error = "", theme = "system", accessMode = "read";
     bool busy, loadingHome, closing;
-    const string unavailable = "Could not open this folder. Check that it contains a supported workspace and that you can read it.";
+    const string unavailable = "Could not open this folder. Choose a readable folder with a saved haenix.nix configuration library.";
 
     [STAThread]
     static void Main() {
@@ -68,7 +68,9 @@ sealed class Window : Form {
             // Exercise startup with a saved folder and access preference in the
             // private test profile. GTK covers the first-run picker.
             var sample = Directory.CreateDirectory(Path.Combine(state, "Library")).FullName;
-            File.WriteAllLines(history, new[] { sample });
+            var retired = Directory.CreateDirectory(Path.Combine(state, "Retired")).FullName;
+            File.WriteAllText(Path.Combine(retired, "flake.nix"), "{}");
+            File.WriteAllLines(history, new[] { retired, sample });
             File.WriteAllText(Path.Combine(state, "last-edit.txt"), sample);
 #endif
             if (File.Exists(history)) recent.AddRange(File.ReadLines(history).Take(5));
@@ -99,17 +101,7 @@ sealed class Window : Form {
                 if (url == null || e.Uri != url || e.IsRedirected || key == null) e.Cancel = true;
             };
             core.WebMessageReceived += Message;
-            if (recent.Count > 0) {
-                // Older history entries did not record access. Never infer edit access.
-                try {
-                    busy = true;
-                    path = recent[0];
-                    var last = Path.Combine(state, "last-edit.txt");
-                    await OpenFolder("recent", File.Exists(last) && File.ReadAllText(last) == path ? "edit" : "read");
-                } catch { Home(unavailable); }
-                return;
-            }
-            Home("");
+            await ResumeFolder();
         } catch {
 #if !SMOKE
             MessageBox.Show("Haenix needs the Microsoft Edge WebView2 Runtime and a writable local app data folder.", "Haenix");
@@ -117,6 +109,17 @@ sealed class Window : Form {
             Environment.ExitCode = 1;
             Close();
         }
+    }
+
+    async Task ResumeFolder() {
+        if (recent.Count == 0) { Home(""); return; }
+        try {
+            busy = true;
+            path = recent[0];
+            var last = Path.Combine(state, "last-edit.txt");
+            var access = File.Exists(last) && File.ReadAllText(last) == path ? "edit" : "read";
+            await OpenFolder("recent", access, true);
+        } catch { Home(unavailable); }
     }
 
     void Stop() {
@@ -174,7 +177,7 @@ sealed class Window : Form {
 #endif
                     return;
                 }
-                var choice = Regex.Match(message, @"\A(new|open|import|recent[0-4]|clear):(read|edit)\z");
+                var choice = Regex.Match(message, @"\A(new|open|recent[0-4]|clear):(read|edit)\z");
                 if (!choice.Success) return;
                 busy = true;
                 string action = choice.Groups[1].Value;
@@ -194,8 +197,7 @@ sealed class Window : Form {
                     await Task.Yield();
                     if (IsDisposed) return;
                     using (var picker = new FolderBrowserDialog()) {
-                        picker.Description = action == "new" ? "Choose or create an empty folder" :
-                            action == "import" ? "Choose the folder containing flake.nix" : "Choose a Haenix folder";
+                        picker.Description = action == "new" ? "Choose or create an empty folder" : "Choose a Haenix configuration folder";
                         picker.ShowNewFolderButton = action == "new";
                         if (picker.ShowDialog(this) == DialogResult.OK) path = picker.SelectedPath;
                     }
@@ -236,7 +238,7 @@ sealed class Window : Form {
         }
     }
 
-    async Task OpenFolder(string action, string access) {
+    async Task OpenFolder(string action, string access, bool resuming = false) {
         accessMode = access;
         // Never interpret a folder name as a command. Exclude UNC, device,
         // relative and root paths before starting the worker.
@@ -264,9 +266,19 @@ sealed class Window : Form {
         child.StandardInput.Close();
         var address = await child.StandardOutput.ReadLineAsync();
         if (server != child) return;
+        if (action == "recent" && address == "unsupported") {
+            recent.RemoveAll(item => String.Equals(item, path, StringComparison.OrdinalIgnoreCase));
+            Stop();
+            // Forget only obsolete picker entries. Never transfer edit access.
+            try { File.WriteAllLines(Path.Combine(state, "recent.txt"), recent); }
+            catch (IOException) {}
+            catch (UnauthorizedAccessException) {}
+            if (resuming) await ResumeFolder();
+            else Home(unavailable);
+            return;
+        }
         if (address == null || !Regex.IsMatch(address, @"\Ahttp://127\.0\.0\.1:[0-9]{1,5}/\z")) {
-            Home(action == "new" ? "Choose an empty folder for your configurations." :
-                action == "import" ? "Choose a folder with a standalone flake.nix and no existing Haenix machines." : unavailable);
+            Home(action == "new" ? "Choose an empty folder for your configurations." : unavailable);
             return;
         }
         child.SynchronizingObject = this;

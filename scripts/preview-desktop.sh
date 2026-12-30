@@ -53,7 +53,7 @@ flock -xn 9
 echo "$$" >"$state/owner"
 mkdir "$state/source"
 git archive "$revision" flake.nix flake.lock package.blood nix src scripts web \
-    tests/fixtures/combined tests/desktop-preview.js | tar -xf - -C "$state/source"
+    tests/fixtures/library tests/desktop-preview.js | tar -xf - -C "$state/source"
 cd "$state/source"
 bash scripts/sample.sh "$state/atlas"
 echo "Disposable Atlas desktop at $revision. Guided plans only."

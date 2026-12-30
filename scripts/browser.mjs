@@ -32,7 +32,7 @@ try {
     field.value = key;
     field.form.requestSubmit();
   }, { url, key });
-  await page.locator("#workspace:visible, #setup:visible").waitFor();
+  await page.locator("#composer .mast").waitFor();
   console.log("Haenix connected. Close the workspace tab to stop the server.");
   if (preview) {
     await page.locator("#theme").selectOption("dark");
