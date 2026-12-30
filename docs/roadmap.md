@@ -28,6 +28,10 @@ product milestone numbers. See [quality gates](engineering/README.md) and
 [T3 Code workflows](engineering/t3.md). E0 and E1 are underway. The E2/E3
 [unattended pilot](engineering/unattended.md) begins with read-only reporting.
 Implementation remains supervised and merges require a human decision.
+The [single-host rehearsal](engineering/unattended.md#single-host-rehearsal)
+exercises batch admission and isolated probes before any coding worker trial.
+[GitHub admission](engineering/unattended.md#github-admission-for-the-fixed-probe)
+checks owner approval and blockers for the probe. Live coding stays supervised.
 
 | Track | Exit check |
 | --- | --- |

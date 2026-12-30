@@ -1,0 +1,26 @@
+query PilotAdmission($number: Int!) {
+  repository(owner: "r0whammer", name: "haenix") {
+    id
+    owner { id }
+    main: ref(qualifiedName: "refs/heads/main") { target { oid } }
+    pullRequests(states: OPEN) { totalCount }
+    issue(number: $number) {
+      number
+      state
+      updatedAt
+      labels(first: 32) { totalCount nodes { name } }
+      blockedBy(first: 32) { totalCount nodes { state } }
+      closing: closedByPullRequestsReferences(first: 1, includeClosedPrs: false) { totalCount }
+      events: timelineItems(last: 1, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) {
+        nodes {
+          kind: __typename
+          ... on LabeledEvent {
+            id
+            actor { ... on User { id } }
+            label { name }
+          }
+        }
+      }
+    }
+  }
+}

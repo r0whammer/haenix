@@ -1,0 +1,56 @@
+namespace haenix.pilot
+
+// Mirrors the bounded metadata projection in scripts/pilot.graphql.
+@derive(std.Json)
+priv struct Identity { id: str }
+@derive(std.Json)
+priv struct Label { name: str }
+@derive(std.Json)
+priv struct Labels { totalCount: u64, nodes: Vec<Label> }
+@derive(std.Json)
+priv struct Dependency { state: str }
+@derive(std.Json)
+priv struct Dependencies { totalCount: u64, nodes: Vec<Dependency> }
+@derive(std.Json)
+priv struct Count { totalCount: u64 }
+@derive(std.Json)
+priv struct Event { kind: str, id: str, actor: Identity, label: Label }
+@derive(std.Json)
+priv struct Events { nodes: Vec<Event> }
+@derive(std.Json)
+priv struct Commit { oid: str }
+@derive(std.Json)
+priv struct Branch { target: Commit }
+@derive(std.Json)
+priv struct Issue {
+    number: u64, state: str, updatedAt: str, labels: Labels,
+    blockedBy: Dependencies, closing: Count, events: Events,
+}
+@derive(std.Json)
+priv struct Repository {
+    id: str, owner: Identity, main: Branch, pullRequests: Count, issue: Issue,
+}
+
+priv fn verified(repo: Repository, batch: Batch, grant: Grant) -> bool {
+    if repo.id != "R_kgDOWiM6Vw" || repo.owner.id != "U_kgDOBdsTrg" ||
+        batch.main_sha.len() != 40 || repo.main.target.oid != batch.main_sha ||
+        repo.pullRequests.totalCount > batch.open_prs { return false }
+    let task = repo.issue
+    if task.number != grant.issue || task.state != "OPEN" || task.closing.totalCount != 0 ||
+        grant.updated_at == "" || task.updatedAt != grant.updated_at ||
+        task.blockedBy.totalCount != task.blockedBy.nodes.len() ||
+        task.labels.totalCount != task.labels.nodes.len() || task.events.nodes.len() != 1 {
+        return false
+    }
+    for dependency in task.blockedBy.nodes {
+        if dependency.state != "CLOSED" { return false }
+    }
+    let ready = false
+    for label in task.labels.nodes {
+        if label.name == "agent:ready" { ready = true }
+        else if label.name != "P0" && label.name != "P1" && label.name != "P2" { return false }
+    }
+    let event = task.events.nodes[0]
+    ready && event.kind == "LabeledEvent" && event.label.name == "agent:ready" &&
+        event.actor.id == repo.owner.id && grant.ready_event != "" && event.id == grant.ready_event
+}

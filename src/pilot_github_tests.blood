@@ -1,0 +1,82 @@
+namespace haenix.pilot
+
+priv const BASE: str = "0123456789012345678901234567890123456789"
+
+priv fn evidence() -> Repository {
+    let owner = Identity { id: "U_kgDOBdsTrg" }
+    let ready = Label { name: "agent:ready" }
+    Repository {
+        id: "R_kgDOWiM6Vw", owner: owner.clone(), main: Branch { target: Commit { oid: BASE } },
+        pullRequests: Count { totalCount: 0 },
+        issue: Issue {
+            number: 48, state: "OPEN", updatedAt: "revision-1", closing: Count { totalCount: 0 },
+            labels: Labels { totalCount: 1, nodes: [ready.clone()] },
+            blockedBy: Dependencies { totalCount: 1, nodes: [Dependency { state: "CLOSED" }] },
+            events: Events { nodes: [Event { id: "event-48", actor: owner, kind: "LabeledEvent", label: ready }] },
+        },
+    }
+}
+
+priv fn approved() -> Batch {
+    let batch = sample()
+    batch.main_sha = BASE
+    batch.grants[0].ready_event = "event-48"
+    batch.grants[0].updated_at = "revision-1"
+    batch
+}
+
+test "GitHub approval binds the label event, actor, issue, repository and base" {
+    let b = approved()
+    let g = b.grants[0]
+    let r = evidence()
+    assert verified(r, b, g)
+    r.issue.events.nodes[0].actor.id = "other"
+    assert !verified(r, b, g)
+    r = evidence()
+    r.issue.events.nodes[0].id = "replacement"
+    assert !verified(r, b, g)
+    r = evidence()
+    r.issue.events.nodes[0].label.name = "P0"
+    assert !verified(r, b, g)
+    r = evidence()
+    r.issue.updatedAt = "revision-2"
+    assert !verified(r, b, g)
+    r = evidence()
+    r.issue.number = 49
+    assert !verified(r, b, g)
+    r = evidence()
+    r.id = "other"
+    assert !verified(r, b, g)
+    r = evidence()
+    r.main.target.oid = "new"
+    assert !verified(r, b, g)
+}
+
+test "GitHub admission denies conflicting labels, incomplete pages and duplicate work" {
+    let b = approved()
+    let g = b.grants[0]
+    let r = evidence()
+    r.issue.state = "CLOSED"
+    assert !verified(r, b, g)
+    r = evidence()
+    r.issue.blockedBy.nodes[0].state = "OPEN"
+    assert !verified(r, b, g)
+    r = evidence()
+    r.issue.blockedBy.totalCount = 2
+    assert !verified(r, b, g)
+    r = evidence()
+    r.issue.closing.totalCount = 1
+    assert !verified(r, b, g)
+    r = evidence()
+    r.pullRequests.totalCount = 1
+    assert !verified(r, b, g)
+    r = evidence()
+    r.issue.labels.totalCount = 2
+    assert !verified(r, b, g)
+    for name in ["risk:critical", "human:decision", "agent:working", "agent:blocked"] {
+        r = evidence()
+        r.issue.labels.nodes.push(Label { name: name.clone() })
+        r.issue.labels.totalCount = 2
+        assert !verified(r, b, g)
+    }
+}

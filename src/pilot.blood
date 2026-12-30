@@ -1,0 +1,116 @@
+namespace haenix.pilot
+
+// A trusted operator supplies the entire batch. Never deserialize issue bodies.
+@derive(std.Json)
+priv struct Grant {
+    issue: u64, maintainer: str, ready: bool, blockers: u64, low_risk: bool,
+    scope: str, seconds: u64,
+    ready_event: str = "", updated_at: str = "",
+}
+
+@derive(std.Json)
+priv struct Batch {
+    repository: str, expires: u64, remaining_seconds: u64,
+    open_prs: u64, grants: Vec<Grant>,
+    main_sha: str = "",
+}
+
+// Reserve the whole batch up front so simultaneous claims cannot overspend.
+priv fn allowance(batch: Batch, issue: str, now: u64) -> u64 {
+    if batch.repository != "r0whammer/haenix" || batch.open_prs >= 8 ||
+        batch.expires <= now || batch.expires - now > 86400 ||
+        batch.grants.len() > 4 || batch.grants.len() + batch.open_prs > 8 { return 0 }
+    let total = 0u64
+    let approved = 0u64
+    let seen: Vec<u64> = []
+    for g in batch.grants {
+        if g.issue == 0 || g.maintainer != "r0whammer" || !g.ready || !g.low_risk ||
+            g.blockers != 0 || g.scope != "isolation-probe" || g.seconds == 0 ||
+            g.seconds > 5400 || g.seconds > batch.expires - now { return 0 }
+        for prior in seen { if prior == g.issue { return 0 } }
+        seen.push(g.issue)
+        total = total + g.seconds
+        if issue == "${g.issue}" { approved = g.seconds }
+    }
+    if total > batch.remaining_seconds { return 0 }
+    approved
+}
+
+priv fn authorize(issue: str, now: str, evidence: str) -> u64 needs { std.sys.Fs } {
+    let timestamp = std.num.parse_u64(now) ?? return 0
+    let raw = try {
+        std.sys.Fs.read_regular_bounded_nofollow("batch.json", 8192)?.to_str()?
+    } catch { _ => return 0 }
+    let batch = try { std.json.decode<Batch>(raw)? } catch { _ => return 0 }
+    let seconds = allowance(batch, issue, timestamp)
+    if seconds == 0 { return 0 }
+    for g in batch.grants {
+        if issue != "${g.issue}" { continue }
+        if evidence == "--rehearse" {
+            if batch.main_sha != "" || g.ready_event != "" || g.updated_at != "" { return 0 }
+            return seconds
+        }
+        let snapshot = try {
+            std.sys.Fs.read_regular_bounded_nofollow(evidence, 32768)?.to_str()?
+        } catch { _ => return 0 }
+        let repo = try { std.json.decode<Repository>(snapshot)? } catch { _ => return 0 }
+        if !verified(repo, batch, g) { return 0 }
+        return seconds
+    }
+    0
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+    let seconds = authorize(std.sys.Env.arg(0) ?? "", std.sys.Env.arg(1) ?? "", std.sys.Env.arg(2) ?? "")
+    if seconds == 0 { std.sys.Process.exit(1) }
+    std.sys.Stdio.write_out("$seconds\n")?
+}
+
+priv fn sample() -> Batch {
+    Batch { repository: "r0whammer/haenix", expires: 10000, remaining_seconds: 60,
+        open_prs: 0, grants: [Grant { issue: 48, maintainer: "r0whammer", ready: true,
+            blockers: 0, low_risk: true, scope: "isolation-probe", seconds: 30 }] }
+}
+
+test "pilot rejects untrusted scope, identity, labels and unresolved dependencies" {
+    let b = sample()
+    assert allowance(b, "48", 100) == 30
+    for issue in ["0", "048", "49", "../48", "48; deploy"] {
+        assert allowance(b, issue, 100) == 0
+    }
+    for scope in ["push-main", "secrets", "deploy", "shell"] {
+        b.grants[0].scope = scope.clone()
+        assert allowance(b, "48", 100) == 0
+    }
+    b = sample()
+    b.grants[0].ready = false
+    assert allowance(b, "48", 100) == 0
+    b = sample()
+    b.grants[0].maintainer = "unknown"
+    assert allowance(b, "48", 100) == 0
+    b = sample()
+    b.grants[0].low_risk = false
+    assert allowance(b, "48", 100) == 0
+    b = sample()
+    b.grants[0].blockers = 1
+    assert allowance(b, "48", 100) == 0
+}
+
+test "pilot reserves aggregate limits and refuses ambiguous grants" {
+    let b = sample()
+    assert allowance(b, "48", 9971) == 0
+    assert allowance(b, "48", 10000) == 0
+    b.grants.push(sample().grants[0].clone())
+    assert allowance(b, "48", 100) == 0
+    b.grants[1].issue = 49
+    assert allowance(b, "49", 100) == 30
+    b.remaining_seconds = 59
+    assert allowance(b, "48", 100) == 0
+    b.remaining_seconds = 60
+    b.open_prs = 7
+    assert allowance(b, "48", 100) == 0
+    b = sample()
+    b.grants[0].seconds = 5401
+    b.remaining_seconds = 6000
+    assert allowance(b, "48", 100) == 0
+}
