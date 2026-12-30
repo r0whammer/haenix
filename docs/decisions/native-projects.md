@@ -47,7 +47,8 @@ imports require a manual change.
 Inside a customized block, explicit Home Manager enable flags and the
 Jellyfin data directory can still be changed individually. The reader
 rejects additional settings alongside a simple Jellyfin toggle and
-unsupported firewall or proxy settings in the inline service block.
+unsupported settings in the inline service block. For example, a
+handwritten firewall port range cannot be summarized as local exposure.
 The editor refuses compound replacements that would lose comments or
 other settings. It parses the result and checks it against the requested
 settings before review. Opening, cancelling and planning leave files

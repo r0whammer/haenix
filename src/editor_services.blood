@@ -11,7 +11,7 @@ priv fn network_summary(service: haenix.managed.Service, enabled: bool) -> str {
     if service.exposure == "lan" {
         text.push("Opens TCP $port on ALL interfaces. Neither DNS nor TLS restricts access to the LAN. ")
     } else {
-        text.push("Adds no firewall port. Local relies on the firewall, not a loopback bind. ")
+        text.push("The managed settings request no open firewall port. Other rules may expose this listener. ")
     }
     text.push("Live listeners, port conflicts, other routes and merged firewall rules are unverified.")
     text

@@ -156,6 +156,7 @@ test "customized imports preserve comments and native options when literal setti
         for custom in [
             std.text.replace(text, "openFirewall = false;", "openFirewall = true;"),
             std.text.replace(text, "127.0.0.1:8096", "127.0.0.1:9000"),
+            std.text.replace(text, "allowedTCPPorts = [ 443 ];", "allowedTCPPortRanges = [ { from = 443; to = 444; } ];"),
         ] {
             std.sys.write_text(path, custom)?
             assert try { let _ = load(root)?; false } catch { Conflict.InvalidInput => true, _ => ? }
