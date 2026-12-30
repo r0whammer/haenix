@@ -33,7 +33,9 @@ review invalidates approval. The digest alone grants no authority.
    Keep it local and out of commits.
 3. Preflight the whole set. Create new files exclusively. Publish updates
    through a sibling temporary file after rechecking the original hash.
-   Verify every published file before removing the journal.
+   Verify every published file and the reviewed set of machines before
+   removing the journal. An unexpected machine also stops recovery of
+   a partially created project.
 4. After interruption, retain the journal and obtain renewed confirmation.
    Use `resume_initial` or `resume_edit` with the original proposal, approval
    and, for edits, the original model. The writer reconstructs allowed paths

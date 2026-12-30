@@ -128,6 +128,7 @@ priv fn plan_for(root: str, proposal: Option<str>, baseline: Option<str>) -> (Pl
     check_root(root)?
     if read(root, PENDING)? is .Some { .. } { fail .Pending }
     let initial = proposal is .Some { .. } && baseline is .None
+    if initial && inventory(root)?.len() != 0 { fail .Ownership }
     let current = if initial { "" } else { load(root)? }
     if baseline is .Some(original) && current != original { fail .Stale }
     let input = proposal.clone() ?? current.clone()

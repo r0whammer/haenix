@@ -691,7 +691,7 @@ document.addEventListener('change',event=>{
  s[k]=el.type==='checkbox'?el.checked:el.value
  if(['jelly','proxy','git','zone'].includes(k)){
   s.save=s.consent=false
-  if(s.file!==3)s.file=0
+  s.file=0
  }
  paint()
  if($(k))$(k).focus({preventScroll:true})

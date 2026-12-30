@@ -39,7 +39,15 @@ priv fn finish(root: str, approval: str, proposal: Option<str>, baseline: Option
     let .Ok(prior) = haenix.managed.decode(baseline.clone() ?? input.clone()) else { fail .Stale }
     let names: Vec<str> = []
     for m in next.machines { names.push(m.name.clone()) }
-    if baseline is .Some { .. } && inventory(root)? != names { fail .Stale }
+    // During initial recovery the inventory may be incomplete. Extra
+    // modules still invalidate the reviewed set, even if not imported yet.
+    let found = inventory(root)?
+    if baseline is .Some { .. } && found != names { fail .Stale }
+    if baseline is .None {
+        let expected = Set.new<str>()
+        for name in names { expected.insert(name.clone()) }
+        for name in found { if !expected.contains(name) { fail .Stale } }
+    }
 
     // Rebuild only unpublished changes from the retained draft. Completed
     // files must match their exact accepted bytes, even on recovery.
@@ -86,6 +94,7 @@ priv fn finish(root: str, approval: str, proposal: Option<str>, baseline: Option
             }
         }
     }
+    if inventory(root)? != names { fail .Stale }
     if fingerprint(read(root, PENDING)?) != approval { fail .Stale }
     std.sys.Fs.remove("$root/$PENDING")?
 }

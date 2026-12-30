@@ -85,16 +85,7 @@ pub fn edit(text: str, before: haenix.managed.Machine, next: haenix.managed.Mach
         replace_module(text, doc.home, home_text(before)?, home_text(next)?, mut patches, mut additions)?
     }
     if before.options != next.options {
-        for i in 0..doc.options.len() {
-            let value = ""
-            if i < next.options.len() { haenix.render.option_module(mut value, next.options[i]) }
-            patches.push(Patch { range: doc.options[i].clone(), text: value.trim().clone() })
-        }
-        if next.options.len() > doc.options.len() {
-            for i in doc.options.len()..next.options.len() {
-                haenix.render.option_module(mut additions, next.options[i])
-            }
-        }
+        option_patches(text, doc, next.options, mut patches, mut additions)?
     }
     if additions != "" {
         if doc.imports is .Some(r) {
@@ -154,4 +145,33 @@ priv fn patch_literals(prior: str, offset: u64, old: str, next: str, mut patches
         }
     }
     if patches.len() == count { fail .Unsupported }
+}
+
+// Keep surviving entries anchored on either side of handwritten imports.
+// For a mixed replacement spanning foreign source, the intended ordering
+// is ambiguous. Refuse it instead of moving declarations across that source.
+priv fn option_patches(text: str, doc: Module, next: Vec<haenix.options.Entry>,
+    mut patches: Vec<Patch>, mut additions: str) fails { Error } {
+    let old = doc.machine.options
+    let start: u64 = 0
+    let end = old.len()
+    let last = next.len()
+    while start < end && start < last && old[start] == next[start] { start += 1 }
+    while end > start && last > start && old[end - 1] == next[last - 1] {
+        end -= 1
+        last -= 1
+    }
+    let value = ""
+    for i in start..last { haenix.render.option_module(mut value, next[i]) }
+    if start == end {
+        if start == old.len() { additions.push(value); return }
+        let at = doc.options[start].start
+        patches.push(Patch { range: haenix.syntax.Range { start: at, end: at }, text: "${value.trim()}\n    " })
+        return
+    }
+    for i in start..end {
+        let r = doc.options[i]
+        if value != "" && i > start && text[doc.options[i - 1].end..r.start].trim() != "" { fail .Unsupported }
+        patches.push(Patch { range: r.clone(), text: if i == start { value.trim().clone() } else { "" } })
+    }
 }

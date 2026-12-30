@@ -62,13 +62,21 @@ priv fn service(set: haenix.syntax.Node) -> haenix.managed.Service fails { Error
     let jellyfin = get(set, "services.jellyfin")
     let enabled = get(jellyfin, "enable")
     if enabled.k != "var" || enabled.v != "true" { fail .Unsupported }
+    if get(jellyfin, "openFirewall").v != "false" || get(set, "networking.firewall.enable").v != "true" { fail .Unsupported }
     result.storage = literal(get(jellyfin, "dataDir"))?
     let caddy = get(set, "services.caddy")
     if caddy.k != "missing" {
+        if get(caddy, "enable").v != "true" || get(caddy, "openFirewall").v != "false" { fail .Unsupported }
+        if literal(get(caddy, "globalConfig"))? != "auto_https disable_redirects" { fail .Unsupported }
         for b in caddy.c {
             if b.k != "bind" || b.c[0].c.len() != 3 { continue }
             let attrs = b.c[0].c
             if attrs[0].v == "virtualHosts" && attrs[2].v == "extraConfig" {
+                let config = b.c[1]
+                if result.route != "" || config.k != "ind" || config.c.len() != 1 || config.c[0].k != "text" { fail .Unsupported }
+                let lines = config.c[0].v.trim().split("\n")
+                if lines.len() != 2 || lines[0].trim() != "tls internal" ||
+                    lines[1].trim() != "reverse_proxy 127.0.0.1:8096" { fail .Unsupported }
                 result.route = literal(attrs[1])?
             }
         }
@@ -167,8 +175,23 @@ priv fn module(name: str, text: str) -> Module fails { Error } {
     let nested = get(set, "services.jellyfin")
     if nested.k != "missing" {
         if direct.k != "missing" || nested.k != "set" { fail .Unsupported }
+        for b in nested.c {
+            if b.k != "note" && key(b) != "enable" { fail .Unsupported }
+        }
         direct = get(nested, "enable")
         if direct.k == "missing" { fail .Unsupported }
+    }
+    // The simple toggle cannot summarize a custom firewall or data
+    // directory. Never promise defaults when enabling a customized service.
+    for b in set.c {
+        let path = key(b)
+        if path.starts_with("services.jellyfin.") && path != "services.jellyfin.enable" { fail .Unsupported }
+        if path == "services" && b.c[1].k == "set" {
+            for child in b.c[1].c {
+                let attr = key(child)
+                if attr == "jellyfin" || attr.starts_with("jellyfin.") { fail .Unsupported }
+            }
+        }
     }
     if direct.k != "missing" {
         if direct.k != "var" || (direct.v != "true" && direct.v != "false") { fail .Unsupported }

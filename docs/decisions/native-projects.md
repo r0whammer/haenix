@@ -40,11 +40,18 @@ the editor projection to 1 MiB each and the inventory to 256 machines.
 
 The [editor](../../src/source_edit.blood) uses source byte ranges for
 hand-edited modules. It only regenerates a whole module when its previous
-render matches the file byte for byte. Inside a customized block, explicit Home Manager enable flags and the
-Jellyfin data directory can still be changed individually. The editor
-refuses a compound replacement if it would lose comments or other settings. It parses
-the result and checks it against the requested settings before review.
-Opening, cancelling and planning leave files unchanged.
+render matches the file byte for byte. Removing an option keeps other
+imports in place. Edits that would reorder options across handwritten
+imports require a manual change.
+
+Inside a customized block, explicit Home Manager enable flags and the
+Jellyfin data directory can still be changed individually. The reader
+rejects additional settings alongside a simple Jellyfin toggle and
+unsupported firewall or proxy settings in the inline service block.
+The editor refuses compound replacements that would lose comments or
+other settings. It parses the result and checks it against the requested
+settings before review. Opening, cancelling and planning leave files
+unchanged.
 
 The current editor targets the x86-64 evaluation layout. These labels
 describe the supported scaffold. Static discovery does not prove the
