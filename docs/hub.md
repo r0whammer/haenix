@@ -1,5 +1,9 @@
 # Machine hub
 
+> The machine editor described here has been retired. For the current app,
+> see [Compose a configuration](composition.md). The [machine API](transport.md)
+> remains available to separate clients. UI examples below refer to the previous interface.
+
 Connect to the [local workspace](web.md) and select a machine. Use **System**
 to load its saved settings. With [trusted evaluation](editor-evaluation.md)
 enabled, return to **Overview** to see whether the saved time zone matches

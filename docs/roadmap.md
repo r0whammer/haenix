@@ -97,20 +97,19 @@ on Windows x64 and Ubuntu x86-64. New folders start in the
 [configuration editor](composition.md). The Blood core handles module composition,
 shared defaults, configuration overrides, assignments and reviewed saves.
 Assignments export NixOS modules. Hardware discovery, evaluation of this draft
-and deployment from the editor remain open. Existing machine projects retain
-the machine hub. The Windows build does not include a Nix runtime.
+and deployment from the editor remain open. The graphical launchers accept empty folders and saved configuration libraries. The Windows build does not include a Nix runtime.
 
 Start with the [writable review sample](graphical.md#manual-review). The [workflow lab](workflow.md) records browser and disposable guest acceptance. The [catalog assessment](research/catalog.md) covers Immich, Nextcloud and Tailscale.
 
-The [GTK desktop and browser launchers](graphical.md) share the machine hub, editor and review workflow. [All options](options.md) combines a catalog of the locked inputs with guided fields, expression blocks, custom paths and whole modules. The graphical parity test exercises both WebKit and Chromium.
+The [GTK desktop and browser launchers](graphical.md) use the same composition editor. The graphical parity test exercises both WebKit and Chromium. The machine wizard and machine editor have been retired.
 
 [Opening and scaffolding](project-opening.md), [service rendering](services.md) and [Home Manager profiles](homes.md) are implemented in the native core. The [Atlas fixture](combined.md) builds with ordinary Nix. [Schema measurements](research/schema.md) cover SSH options in both module systems.
 
 [Staged validation](validation.md), [target checks](targets.md) and [diagnostics](diagnostics.md) are native APIs. The [NixOS health drill](health.md) exercised test activation in a disposable QEMU guest. It detected an inactive service, handled a failed rollback and restored the exact prior generation. A file written under `/var/lib` survived the switch. The drill does not cover reboot persistence, SSH or data restoration.
 
-The CLI, [stdio MCP](mcp.md), [terminal](tui.md) and [browser API](transport.md) share plan authorization. The [machine hub](hub.md) supports individual account selection and [in-memory previews](editor.md). The browser, CLI and MCP can [review the same typed edit](review.md). A saved project can undergo [staged evaluation and build](compute.md) with explicit launcher grants. Evaluating an unsaved proposal remains open.
+The CLI, [stdio MCP](mcp.md), [terminal](tui.md) and [browser API](transport.md) share plan authorization. The graphical editor uses its own library review and does not expose the machine APIs. Those APIs still provide typed edits, option definitions and staged checks to explicitly authorized callers.
 
-The [switch](switch.md) and [recovery](recovery.md) panels use a native operation journal. The ordinary web launcher has no deployment worker. A passing browser test without a guest does not verify activation, service health or rollback.
+The [switch](switch.md) and [recovery](recovery.md) APIs use a native operation journal. The ordinary web launcher has no deployment worker. A passing browser test without a guest does not verify activation, service health or rollback.
 
 The [activation lab](vm-activation.md) verified local and SSH switches inside disposable NixOS guests. Both routes rejected a target mismatch and a failed transfer. After interruption between selecting the profile and switching, the driver checked the observed state before retrying and verified generation 2. Mid-switch crashes, boot persistence and production deployment remain unverified.
 

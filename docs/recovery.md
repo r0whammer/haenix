@@ -1,5 +1,9 @@
 # Generation recovery
 
+> The machine editor described here has been retired. For the current app,
+> see [Compose a configuration](composition.md). The [machine API](transport.md)
+> remains available to separate clients. UI examples below refer to the previous interface.
+
 Use the selected machine's operation history to inspect its recorded changes and current inventory. The recovery panel offers only the healthy baseline of the latest failed deployment. An older journal entry, an available generation number or an unreachable target cannot establish eligibility. The journal does not supply generation creation timestamps.
 
 When the current candidate is failing, select **Preview rollback**. Verify the machine, running and destination generations and change counts. **Request rollback approval** asks an independent operator to review the exact prior system. **Cancel recovery** withdraws the request before dispatch. Neither action grants permission to run a command.

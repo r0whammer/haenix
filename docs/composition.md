@@ -60,6 +60,7 @@ prevent reopening the library for editing. An external change after opening
 invalidates the save. Reopen to inspect the current file.
 
 Adding your own `flake.nix` alongside the library is supported. Haenix leaves
-it untouched. An existing Haenix machine layout with a flake takes precedence
-and opens in the [machine editor](hub.md). There is no automatic migration or
-write to existing machine modules.
+it untouched. When a valid library and machine modules share a directory,
+the graphical editor opens only the library. A standalone flake or an old
+machine project without a library cannot be opened here. Haenix never
+migrates or deletes those files. Start in a separate empty directory.

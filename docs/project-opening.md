@@ -14,12 +14,12 @@ All functions below are in `haenix.project`. Bind the root to the user's selecti
 | kind | Meaning |
 | --- | --- |
 | empty | Empty directory, optionally containing only Git metadata |
-| library | A recognized [configuration library](composition.md) in `haenix.nix`, optionally alongside a user-owned flake. Its assignments are module exports and are separate from the machine inventory. |
+| library | A recognized [configuration library](composition.md) in `haenix.nix`, with precedence over a coexisting flake or machine layout. Its assignments are module exports and are separate from the machine inventory. |
 | standalone | Flake without a recognized machine directory. Review adoption or inspect a trusted output. |
 | haenix | Supported machine modules with an existing flake. A missing lock is reported. |
 | unsupported | Incomplete or unsupported declarations, other directory or pending recovery |
 
-## Create or adopt
+## Create or adopt a machine layout through the native API
 
 1. Prepare a typed machine proposal in memory. Only synthetic evaluation hardware is supported. Never install or activate these examples.
 2. Call `plan_initial(root, input, .Create)` for an empty root or explicitly select `.Adopt` for a standalone flake. Review the returned [Plan](decisions/0003-project-writes.md). Creation includes the compatible pin, machine modules, missing local modules and flake. Adoption preserves the existing flake and any lock, leaving pin selection to its owner. An existing generated path blocks adoption even if its contents match.

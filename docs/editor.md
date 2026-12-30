@@ -1,5 +1,9 @@
 # Reviewing settings in the web workspace
 
+> The machine editor described here has been retired. For the current app,
+> see [Compose a configuration](composition.md). The [machine API](transport.md)
+> remains available to separate clients. UI examples below refer to the previous interface.
+
 Open a machine’s settings. Use Space on a Git checkbox or the arrow keys
 on an exposure menu. Each control edits just its own path, such as
 `users.alice.programs.git` or `services.media.exposure`. Disabling a service
@@ -30,8 +34,8 @@ and review again.
 
 ## Integration
 
-Bundle [editor.js](../web/editor.js) after the host script and
-[editor.css](../web/editor.css) after the application stylesheet. The
+Bundle editor.js after the host script and
+editor.css after the application stylesheet. The
 host supplies the `hub` Wasm exports, a hidden section with id `editor`
 and an authenticated `editorRequest(machine, changes, signal)` adapter.
 Dispatch `haenix-edit` on window with `detail.machine` and `detail.section`.
@@ -63,7 +67,7 @@ redaction and generation of the digest. When `settingsOnly` is true, `diff`
 contains typed setting changes. Full file review requires planning permission.
 
 Run `nix develop -c bash tests/editor.sh` from the root. It runs the
-[Blood tests](../web/editor_tests.blood), builds Wasm and checks keyboard
+Blood tests, builds Wasm and checks keyboard
 use, source inspection, cancellation, diagnostics, draft isolation and a
 360 px viewport in Chromium. The browser harness controls response order
 with a test adapter. It does not exercise the native transport or run Nix

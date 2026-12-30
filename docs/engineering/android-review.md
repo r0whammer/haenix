@@ -137,17 +137,17 @@ alone gives no teardown evidence.
 **Feasibility.** On Ubuntu x86-64 at the baseline above, the locked
 [web build](../../scripts/web-build.sh) produced five UI assets totaling
 159,315 bytes. The 3,597-byte `app.wasm` had zero imports. The existing
-[360 CSS pixel editor test](../../tests/editor.mjs) passed with synthetic
+retired 360 CSS pixel editor test passed with synthetic
 responses in headless Chromium. These sizes exclude the Android shell,
 catalog and native server. Android WebView and physical devices remain
 unverified.
 
 1. **Export a bounded scenario.** Keep the PR's actual HTML, CSS, icon,
    JS interop and Blood/Wasm UI. The [web package](../../web/package.blood)
-   has no native capabilities. [Editor requests](../../web/preview.js) still
+   has no native capabilities. [Composition requests](../../web/composer.js) still
    need a backend. Generate versioned discovery, editor, preview and
    review-only replies with native Blood on Ubuntu. Compare them to the
-   [native review test](../../tests/review.mjs). Select responses in Blood
+   [browser test](../../tests/web.mjs). Select responses in Blood
    for exact typed requests, including the initial and discarded states.
    Reject unrecorded input. Keep preview mode out of normal sessions.
 2. **Package locally.** A separately trusted Android shell owns WebView,

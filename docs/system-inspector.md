@@ -1,5 +1,9 @@
 # Inspecting a system edit
 
+> The machine editor described here has been retired. For the current app,
+> see [Compose a configuration](composition.md). The [machine API](transport.md)
+> remains available to separate clients. UI examples below refer to the previous interface.
+
 Choose **Time zone** in a machine’s settings. The menu supports UTC,
 Europe/Berlin and America/New_York. Host name and state version are
 read-only. Unsupported zone strings and state versions outside the

@@ -20,19 +20,14 @@ The same command launches the build for the host. The first build downloads tool
 On first launch, choose **Create configuration** and select an empty folder.
 The [composition editor](composition.md) opens immediately. A folder can hold
 several configurations. Add modules and review the Nix before saving. Machines
-are optional. **Open folder** reads a library or an existing
-[supported machine project](project-opening.md).
-
-For the machine editor, choose **Create a machine flake instead** in a fresh
-folder, or **Import existing flake** to add machine modules alongside a
-standalone flake after review. Check the suggested imports yourself. The
-machine setup guide uses evaluation-only hardware.
+are optional. **Open folder** reads a saved `haenix.nix` library. The picker
+skips old machine projects and standalone flakes when resuming recent folders.
+It removes their entries from recent history without modifying the directories.
+To start over, use a separate empty directory.
 
 Select **Open read-only** before choosing a folder to withhold writes. Otherwise
 you can review and accept guided file changes. Opening a folder never authorizes
 administrator changes, custom Nix edits, evaluation, builds or activation.
-The native picker omits the options catalog. For explicit extra capabilities
-use the Ubuntu launchers below with a trusted folder.
 
 While a save is in progress, wait for the result before closing.
 **Folders** stops the current worker and returns to the folder picker.
@@ -46,7 +41,7 @@ If the folder is unavailable, choose another folder. **Clear recent list**
 clears these preferences without modifying the folders.
 
 Run `./scripts/native.cmd -SmokeTest` to compose, save and reopen a private library,
-check its service connections, and verify a machine time zone edit after reopening read-only.
+switch between Jellyfin and a static page, and verify the saved connection read-only.
 It supplies a disposable path in place of
 the OS picker. On Windows `./scripts/native.cmd -BuildOnly` prints the executable path.
 
@@ -86,10 +81,9 @@ GTK 4 window. It builds the committed sources at `HEAD` with the locked flake.
 Uncommitted edits are excluded. The launcher refuses to run if its own
 contents differ from that commit. Check the printed revision before reviewing.
 
-Open **Atlas → System**, change **UTC** to **Europe/Berlin** and choose
-**Review changes** then **Review files**. Expect one changed file. Open
-`machines/atlas/generated.nix` and compare the old and new defaults. Choose
-**Cancel review** and **Discard draft**, then confirm UTC returns.
+Choose **Essentials**, change **UTC** to **Europe/Berlin** and select
+**Review**. Compare the saved and proposed versions of `haenix.nix`.
+Choose **Undo** and confirm UTC returns.
 The [guided preview](transport.md#startup-and-scope) withholds saves,
 administrator changes, custom Nix, project evaluation, builds and activation.
 
@@ -107,29 +101,30 @@ normal close, cancellation, launch failure and a simulated abandoned session.
 
 ## Manual review
 
-These Ubuntu review commands open the same persistent Atlas sample in either host. The setup command opens a separate empty folder.
+These Ubuntu commands open the same persistent Atlas library in either host.
+The last command starts in a separate empty folder.
 
 ```bash
 bash scripts/review.sh browser
 bash scripts/review.sh desktop
-bash scripts/review.sh desktop setup
+bash scripts/review.sh desktop empty
 ```
 
-The first launch creates a sample in `$XDG_STATE_HOME/haenix/manual-review/atlas`, defaulting to `~/.local/state/haenix/manual-review/atlas`. The terminal prints the actual path. The setup guide uses the sibling `setup` directory. Both directories survive closing the app. New sessions reopen existing files without resetting them. Close one host before changing the same project in the other. Reopen to pick up external edits.
+The first launch creates a library in `$XDG_STATE_HOME/haenix/manual-review/library`,
+defaulting to `~/.local/state/haenix/manual-review/library`. The optional
+`empty` directory is beside it. Both folders persist. Close one host before
+editing in the other. An old Atlas machine sample is ignored.
 
-1. Check the Caddy to Jellyfin route, then open **View Nix**. The machine uses evaluation-only hardware. No running generation is expected.
-2. Open **People & homes**, select Owen and turn off htop. Switch to Mira and check that her programs are unchanged.
-3. Choose **Review changes**, then **Review files**. Check the machine module. Cancel to keep editing or choose **Accept and save** to update the sample.
-4. Reopen in the other host and check the saved setting. Try the setup shortcut to create your own evaluation machine.
-
-The shortcuts grant planning, reviewed file writes and custom Nix edits (`--allow-plan --allow-write --allow-options`). Review unfamiliar expressions carefully before saving. The shortcuts withhold administrator grants, Nix evaluation, builds and activation. To test with a fresh state directory without losing existing work, run `XDG_STATE_HOME=$(mktemp -d) bash scripts/review.sh desktop`. For the automated validation and disposable guest path, see the [workflow lab](workflow.md).
-
-Run `bash tests/manual-review.sh` in a graphical Ubuntu session to check both hosts with isolated state. It seeds Atlas once, adds a handwritten override in that disposable copy, verifies the override survives reopening, then opens the empty setup guide in each host.
+Try **Map** to inspect the Caddy to Jellyfin route. Open **Editor**, change the
+time zone under **Essentials** and choose **Review**. Approve **Accept and save**
+to write the library, then reopen it in the other host. These shortcuts grant
+reviewed library saves only. `bash tests/manual-review.sh` checks both hosts
+with isolated state and verifies an extra user file stays untouched.
 
 ## Native desktop
 
 ```bash
-nix develop -c bash scripts/desktop.sh tests/fixtures/v2 --allow-plan
+nix develop -c bash scripts/desktop.sh tests/fixtures/library
 ```
 
 The launcher opens a standalone GTK 4 window with an ephemeral WebKit view. The window is restricted to the local workspace address and has no browser tabs or address bar. The first launch downloads GTK, WebKit and their GJS bindings from the locked flake.
@@ -139,7 +134,7 @@ WebKitGTK scales a page by the physical size of its monitor when GTK has no font
 ## Browser
 
 ```bash
-nix develop -c bash scripts/browser.sh tests/fixtures/v2 --allow-plan
+nix develop -c bash scripts/browser.sh tests/fixtures/library
 ```
 
 On WSL this opens your default Windows browser with your usual profile and pointer. A temporary launch page opens the project in a new tab. If your browser blocks the tab, select **Open workspace** within 90 seconds. You can close the launch page once your project opens.
@@ -148,21 +143,21 @@ Windows PowerShell interop, a registered HTTP browser and Windows access to WSL 
 
 ## Single-folder launchers
 
-One launch gives a window or tab temporary access to one local project. It needs no online account. The header shows whether you can save. The launcher supplies a new private key automatically. The saved project remains on disk after the key expires. Unsaved edits live only in the current tab.
+One launch gives a window or tab temporary access to one local project. It needs no online account. The editor footer identifies read-only access. The launcher supplies a new private key automatically. The saved project remains on disk after the key expires. Unsaved edits live only in the current tab.
 
-Keep the launching terminal open. Use **Refresh** inside the workspace to read the current snapshot. After a browser reload or **Close workspace**, relaunch Haenix to reconnect. Closing the desktop window or isolated browser tab stops the server. The Windows tab asks the launcher to stop when you close it or disconnect. If the browser crashes or the terminal stays open, press Ctrl+C there to revoke access.
+Keep the launching terminal open. Reopen after external edits. After a browser reload or **Close workspace**, relaunch Haenix to reconnect. Closing the desktop window or isolated browser tab stops the server. The Windows tab asks the launcher to stop when you close it or disconnect. If the browser crashes or the terminal stays open, press Ctrl+C there to revoke access.
 
 ## Shared workspace
 
 Use **Theme** in the header to select **Light**, **Dark** or **System**.
-Both launchers [remember the same preference](hub.md#appearance) across projects.
+Both launchers remember the same preference across folders.
 
-Both commands build the same native Blood server and the same Blood/Wasm module. Wasm runs the control logic. HTML and CSS define the layout, and JavaScript connects controls to the DOM. Font metrics and built-in controls can differ between engines.
+Both commands build the same native Blood server and the same Blood/Wasm module. The native core owns drafts, review and saving. Wasm checks the response and folder label. HTML and CSS define the layout, and JavaScript connects controls to the DOM. Font metrics and built-in controls can differ between engines.
 
 The server listens on an available loopback port. The desktop and isolated browser launchers pass the key through standard input. The Windows launcher creates a private temporary page under your Windows account’s local application data. It passes the key directly to the new tab at the exact loopback origin, then removes the file on connection, timeout or normal exit. Never share a launch page. The key stays out of URLs and command arguments.
 
-Pass [server permissions](web.md) after the directory. The default is read-only. For another browser or a manually chosen port, use [the manual launcher](web.md).
+Use `--allow-write` after the directory for reviewed library saves. The default is read-only. For another browser or a manually chosen port, use [the manual launcher](web.md).
 
-With a display available, run `nix develop -c bash tests/gui.sh`. Both hosts open a disposable v2 project, inspect module paths, review the file list, select Bob and preview enabling Git. The test checks the resulting diff and verifies that the project stays unchanged.
+With a display available, run `nix develop -c bash tests/gui.sh`. Both hosts open the sample library, inspect the service map, change the theme and review a time zone edit. The sample stays unchanged.
 
-Run `nix develop -c bash tests/web.sh` to check the temporary page in headless Chromium. It exercises automatic and blocked launches, permissions, theme changes, refresh, disconnect and tab closure. It substitutes a disposable browser for the Windows shell association.
+Run `nix develop -c bash tests/web.sh` to check the temporary page in headless Chromium. It exercises automatic and blocked launches, permissions, theme changes, map navigation, disconnect and tab closure. It substitutes a disposable browser for the Windows shell association.

@@ -1,5 +1,9 @@
 # All options
 
+> The machine editor described here has been retired. For the current app,
+> see [Compose a configuration](composition.md). The [machine API](transport.md)
+> remains available to separate clients. UI examples below refer to the previous interface.
+
 Open **All options** from the sidebar or the machine overview. To try it with
 the writable Atlas sample, run `bash scripts/review.sh browser` or
 `bash scripts/review.sh desktop`. Both open the same local project.

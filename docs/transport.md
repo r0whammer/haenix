@@ -21,9 +21,9 @@ Blood checks the requested layout and accepts only `read` or `edit`. Both allow
 planning. Only edit permits reviewed guided saves. The native mode rejects
 additional flags. It cannot select an evaluation or activation worker.
 
-For a new desktop folder or a [configuration library](composition.md),
+For an empty folder or a [configuration library](composition.md),
 `/api/machines` returns `library: true`. A library requires a planning grant
-and is unavailable in guided sample mode. Authenticated `POST /api/compose`
+and accepts only composition, discovery and launcher requests. Authenticated `POST /api/compose`
 uses a single `X-Haenix-Compose` JSON header. A read returns the current
 configuration, module and assignment views plus proposed Nix. The worker
 owns the draft. Edits, undo, redo, review and save carry the current revision.
@@ -40,14 +40,17 @@ directory and a new empty mode 0600 file in a private temporary directory
 outside the project and Nix store. The launcher owns cleanup. Omit the port
 or pass zero to let the kernel choose one. Explicit ports start at 1024.
 
+The single-folder graphical launchers use `--composer --allow-plan`.
+The composer rejects machine-only folders and extra privileges such as
+`--allow-admin`, `--allow-options`, `--trust-evaluation` and `--allow-build`.
 The disposable desktop launcher uses `--guided-preview` for typed plans
 and file review. The [Try Atlas launcher](graphical.md#disposable-browser-preview)
 uses `--guided-sample` to also allow confirmed guided saves in its private
 sample. Each flag must appear alone. Both deny every `/api/options` request,
-including expression editing, and withhold setup writes, administrator
+including expression editing, and withhold administrator
 grants, evaluation, builds and activation. The launcher supplies the
 disposable root. The flag by itself does not isolate a project.
-Ordinary `--allow-plan` sessions keep their existing custom Nix previews.
+The file-based server can still serve machine projects to API clients without `--composer`. The graphical page will not open them.
 
 Startup reads up to 1 MiB of regular, non-symlink machine sources with
 `haenix.project.open` and `haenix.project.load`. The session freezes the
@@ -74,7 +77,7 @@ constant-time equality function. The original v1 fields remain available.
 {"version":1,"project":"lab","machines":["homelab"]}
 ```
 
-The hub also receives the branch label (empty when unavailable), read-only
+For machine API clients the same endpoint also returns the branch label (empty when unavailable), read-only
 reason, proposed file paths in `changes`, a `manualFlake` flag and a `details`
 array aligned by machine name. Each entry contains architecture, service
 summary, proposed route and exposure, user count, managed status and relative
@@ -95,19 +98,18 @@ the serving origin. No CORS permissions are granted.
 and one decimal `Content-Length` between 2 and 2,097,152 bytes. It requires the
 same exact host, origin and session and rejects payload headers. The server
 loads the public catalog from the trusted bundle on first search. The files
-are outside the static asset allowlist. The [options panel](options.md) can
+are outside the static asset allowlist. The [options API](options.md) can
 search, list a machine's definitions and logins, or check an expression.
 Review requires `--allow-plan`. Saving or resuming also requires `--allow-write`,
 `--allow-options`, the current definitions revision and the exact reviewed
 approval. This grant permits arbitrary Nix, including privileged configuration.
 
-The following bodyless POSTs require the same origin and session checks. Each accepts only its own payload header, limited to 4096 ASCII bytes. A session grants access to anyone holding its key on the trusted local host.
+The following machine API and launcher POSTs require the same origin and session checks. Each accepts only its own payload header, limited to 4096 ASCII bytes. A session grants access to anyone holding its key on the trusted local host.
 
 - `/api/preview` accepts `X-Haenix-Preview` with the selected machine and up to 32 unique edits. The [editor](editor.md) renders proposed changes in memory. Only `--trust-evaluation` allows native Nix evaluation of saved values. Offline Nix is not a sandbox.
 - `/api/host` requires the internal `--browser-host` grant. The only accepted `X-Haenix-Host` values are `open`, `close`, `light`, `dark` and `system`. The server relays these fixed messages to the Windows launcher on its private stdout pipe. This grants no project operations.
 - `/api/plan` takes no payload. Without `--allow-plan` it returns a denial. Otherwise it returns the [project plan](mcp.md) at snapshot time.
 - `/api/review` accepts `X-Haenix-Review` containing an action, typed edit request and approval. Review requires plan scope and returns full before and after content of changed files. Saving or resuming requires `--allow-plan --allow-write` and a matching digest. Account creation and role changes also require `--allow-admin`. A source preview digest cannot authorize file changes.
-- `/api/setup` accepts `X-Haenix-Setup` for [initial project setup](setup.md). The native planner verifies the selected directory and rechecks the accepted proposal before writing.
 - `/api/operations` accepts one authorized name in `X-Haenix-Machine`. Unobserved generations remain unavailable. The browser server starts without a deployment worker.
 - `/api/compute` uses `X-Haenix-Compute` for [saved validation](compute.md). Evaluation requires `--trust-evaluation`. Building also requires `--allow-build`. A managed correction requires write scope and its own review.
 - `/api/switch` accepts `X-Haenix-Switch` for [status or confirmation](switch.md). Confirmation alone cannot authorize or execute an activation.

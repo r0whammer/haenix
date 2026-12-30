@@ -1,5 +1,9 @@
 # Trusted editor evaluation
 
+> The machine editor described here has been retired. For the current app,
+> see [Compose a configuration](composition.md). The [machine API](transport.md)
+> remains available to separate clients. UI examples below refer to the previous interface.
+
 The native host may call [enrich](../src/editor_evaluation.blood) after
 the user opts into running Nix on the saved project. Pass a validated saved
 machine and the JSON returned by the editor preview. The host checks project
@@ -38,7 +42,7 @@ Group names are limited to 32 conventional identifier characters and the
 first 32 distinct memberships are displayed. Wheel detection uses the full
 list. These are Nix declarations, independent of live group databases.
 
-The [Chromium keyboard check](../tests/web-people.mjs) runs with
+The Chromium keyboard check runs with
 `nix develop -c bash tests/web.sh`. It starts with a disposable Atlas input
 without Git for Owen, checks Mira after editing Owen and discards the draft.
 The [native profile test](../src/editor_people_tests.blood) covers generated

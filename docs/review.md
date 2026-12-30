@@ -1,5 +1,9 @@
 # Review a draft before saving
 
+> The machine editor described here has been retired. For the current app,
+> see [Compose a configuration](composition.md). The [machine API](transport.md)
+> remains available to separate clients. UI examples below refer to the previous interface.
+
 Open an existing managed project with [planning permission](web.md).
 Change a setting and choose **Review changes**, then **Review files**.
 The first preview shows a generated diff for a standard module. For customized

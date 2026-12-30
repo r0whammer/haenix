@@ -63,7 +63,7 @@ With 0.0.23, naming the namespace source `workspace.blood` beside `package.blood
 ### Inspector harness entry point
 
 On Ubuntu x86-64 with Blood 0.0.23 (304e45c1), the temporary package
-in [the inspector harness](../../tests/inspector.sh) failed with
+in the former `tests/inspector.sh` harness failed with
 `[solve] unsupported generics` when built with `blood build haenix.editor.fixture`
 and a `fixture` entry declaring Fs, Process and Stdio. Using
 `haenix.editor.main` with the CLI's Env, Stdio, Process and Fs signature

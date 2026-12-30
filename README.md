@@ -14,8 +14,9 @@ the proposed changes. **Accept and save** writes a [NixOS module library](docs/c
 to `haenix.nix`. You can do this before you have a machine. Saving changes files
 only. No account, session key or running NixOS machine is required.
 
-The app reopens your last folder. Choose **Folders** to switch, open an existing
-Haenix project in the machine editor or import a standalone flake.
+The app reopens your last configuration folder. Choose **Folders** to switch
+between libraries. All graphical launchers use the same editor. A machine flake
+on its own stays untouched and cannot be opened as a configuration library.
 
 ## Try the CLI
 
@@ -69,15 +70,13 @@ For a [disposable browser preview](docs/graphical.md#disposable-browser-preview)
 
 For a [disposable desktop preview](docs/graphical.md#disposable-desktop-preview), run `bash scripts/preview-desktop.sh` in graphical Ubuntu. It opens Atlas from the current Git commit in GTK and lets you review guided changes without saving.
 
-For a [writable manual review](docs/graphical.md#manual-review), run `bash scripts/review.sh desktop` or `bash scripts/review.sh browser` in Ubuntu. Both open the same private Atlas sample. Use `bash scripts/review.sh desktop setup` to try the new workspace guide in a separate directory. The review shortcuts never switch a system.
-
-Open [**All options**](docs/options.md) to search NixOS and Home Manager settings, build values with guided fields or blocks, and review custom paths and whole Nix modules. Saving custom Nix to another trusted project requires `--allow-plan --allow-write --allow-options`.
+For a [writable manual review](docs/graphical.md#manual-review), run `bash scripts/review.sh desktop` or `bash scripts/review.sh browser` in Ubuntu. Both open the same private Atlas sample. Append `empty` to either command to start with an empty directory. The review shortcuts never switch a system.
 
 On graphical Ubuntu or WSLg, run either command from the checkout root.
 
 ```bash
-nix develop -c bash scripts/desktop.sh tests/fixtures/v2 --allow-plan
-nix develop -c bash scripts/browser.sh tests/fixtures/v2 --allow-plan
+nix develop -c bash scripts/desktop.sh tests/fixtures/library
+nix develop -c bash scripts/browser.sh tests/fixtures/library
 ```
 
 The [desktop and browser launchers](docs/graphical.md) run the same local Blood server. On WSL, **Run web GUI** opens your default Windows browser. Choose **Open workspace** if it blocks the new tab. The desktop app uses GTK and WebKit. Both connect automatically without an account. Keep the terminal open while you work and press Ctrl+C there to stop Haenix. Both examples leave the fixture unchanged.
@@ -90,9 +89,9 @@ Run `nix develop -c bash tests/parity/check.sh` to compare plan digests and auth
 
 ## Try the web workspace
 
-Run `nix develop -c bash scripts/web.sh "$PWD/tests/fixtures/v2"` from a Linux checkout. Follow the [private session instructions](docs/web.md) to list and select machines. The default session is read-only. See [setup](docs/setup.md) and [session permissions](docs/web.md) to create a project, review file changes or opt into saved Nix evaluation. Run `nix develop -c bash tests/web.sh` separately for Chromium checks.
+To pick your own browser tab, run `nix develop -c bash scripts/web.sh "$PWD/tests/fixtures/library"` from a Linux checkout. Follow the [private access instructions](docs/web.md) to open the read-only sample. Run `nix develop -c bash tests/web.sh` for Chromium checks.
 
-The [review guide](docs/review.md) shows how to compare a draft across the browser, CLI and MCP. [Validation](docs/compute.md) runs against saved files. Building requires a separate grant. The ordinary launcher has no deployment worker. See the [workflow lab](docs/workflow.md) for disposable guest testing.
+The [machine APIs](docs/transport.md) are separate from the graphical editor. The [workflow lab](docs/workflow.md) exercises both the editor and these APIs.
 
 ## Design
 
