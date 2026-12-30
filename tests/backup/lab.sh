@@ -4,7 +4,8 @@ umask 077
 [[ $PWD == /tmp/haenix-backup.???????? && $HOME == "$PWD" && -x controller ]]
 [[ -n $PARENT_NET && $(readlink /proc/self/ns/net) != "$PARENT_NET" ]]
 tools=$1
-export USER=$(id -un)
+USER=$(id -un)
+export USER
 export PGUSER="$USER"
 mkdir source snapshots
 cleanup() {
@@ -24,7 +25,7 @@ cluster() {
 sql() { psql -X -v ON_ERROR_STOP=1 -Atq -d "$1" -c "$2"; }
 migrate() {
   writer=$!
-  for attempt in {1..90}; do
+  for _ in {1..90}; do
     kill -0 "$writer"
     if curl -fs --max-time 2 "http://127.0.0.1:$1" >/dev/null; then
       kill "$writer"

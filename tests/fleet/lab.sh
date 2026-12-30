@@ -4,10 +4,12 @@ set -euo pipefail
 [[ -x ./controller && -f plan.json && ! -e code && ! -e safe ]]
 umask 077
 tools=$1
-export PATH="$(cat "$tools/path"):$PATH"
+PATH="$(cat "$tools/path"):$PATH"
+export PATH
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
 export HOME="$PWD" XDG_DATA_HOME="$PWD/data" XDG_CONFIG_HOME="$PWD/config"
-export USER=$(id -un)
+USER=$(id -un)
+export USER
 export PGUSER="$USER"
 pids=()
 cleanup() {
@@ -111,7 +113,7 @@ sample() {
 }
 
 await_health() {
-  for attempt in {1..90}; do
+  for _ in {1..90}; do
     if probe "$@"; then return; fi
     sleep 1
   done

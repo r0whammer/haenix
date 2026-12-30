@@ -175,7 +175,8 @@ function optionWidgets(request, palette, changed) {
       const heading = el("legend", title);
       box.append(heading);
       const add = (text, make) => button("+ " + text, () => {
-        (node.c ??= []).push(make());
+        node.c ??= [];
+        node.c.push(make());
         repaint();
       });
       if (replace) {

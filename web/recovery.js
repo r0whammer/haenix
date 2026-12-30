@@ -37,7 +37,8 @@
   window.haenixRecovery = (machine, session) => {
     clear();
     if (!machine || !session) return;
-    const controller = current = new AbortController();
+    const controller = new AbortController();
+    current = controller;
     const { signal } = controller;
     const title = element("h2", "Generation recovery · " + machine);
     title.tabIndex = -1;

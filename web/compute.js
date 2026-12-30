@@ -20,7 +20,8 @@
     clear();
     const box = panel();
     if (!machine || !session || !box) return;
-    const controller = current = new AbortController();
+    const controller = new AbortController();
+    current = controller;
     const { signal } = controller;
     const publish = (code, snapshot = "") => window.dispatchEvent(
       new CustomEvent("haenix-compute", { detail: { machine, code, snapshot } }));

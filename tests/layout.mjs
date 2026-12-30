@@ -16,6 +16,19 @@ const button = name => page.getByRole("button", { name, exact: true });
 const press = key => page.keyboard.press(key);
 const ax = await page.context().newCDPSession(page);
 
+async function checkAnnouncement(message) {
+  const { nodes } = await ax.send("Accessibility.getFullAXTree");
+  const parents = new Map(nodes.map(node => [node.nodeId, node]));
+  for (const node of nodes) {
+    if (node.ignored || node.role.value !== "StaticText" || !message.test(node.name?.value ?? "")) continue;
+    for (let p = parents.get(node.parentId); p; p = parents.get(p.parentId)) {
+      if (p.ignored || p.role.value !== "status") continue;
+      if (p.properties.some(prop => prop.name === "live" && prop.value.value === "polite")) return;
+    }
+  }
+  assert.fail("Expected a polite status update for " + message);
+}
+
 async function focused(target) {
   return target.evaluateAll(nodes => nodes.includes(document.activeElement));
 }
@@ -46,12 +59,22 @@ async function activate(target) {
 async function matrix(stage) {
   for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme });
-    for (const width of [320, 390, 680, 681, 900, 960, 1000, 1040, 1041, 1099, 1100, 1120, 1121, 1280]) {
+    for (const width of [320, 390, 680, 681, 900, 960, 1000, 1040, 1041, 1099, 1100, 1120, 1121, 1280, 1920]) {
       await page.setViewportSize({ width, height: 800 });
       const errors = await page.evaluate(() => {
         const errors = [];
         const visible = selector => [...document.querySelectorAll(selector)].filter(el => el.getClientRects().length);
         if (document.documentElement.scrollWidth > innerWidth) errors.push("document overflow");
+        for (const el of visible("[aria-labelledby], [aria-describedby], label[for]")) {
+          for (const attr of ["aria-labelledby", "aria-describedby", "for"]) {
+            const ids = el.getAttribute(attr);
+            if (!ids) continue;
+            for (const id of ids.trim().split(/\s+/)) {
+              if (document.querySelectorAll("#" + CSS.escape(id)).length !== 1)
+                errors.push("missing or ambiguous " + attr + " target " + id);
+            }
+          }
+        }
         for (const title of visible("#name")) {
           const box = title.getBoundingClientRect();
           const hero = title.closest(".hero").getBoundingClientRect();
@@ -83,7 +106,7 @@ async function matrix(stage) {
         return errors;
       });
       assert.deepEqual(errors, [], stage + " " + colorScheme + " " + width + ": " + errors.join(", "));
-      if (width === 390 || width === 1280) {
+      if ([320, 390, 1280, 1920].includes(width)) {
         const { nodes } = await ax.send("Accessibility.getFullAXTree");
         for (const node of nodes) {
           if (!node.ignored && ["button", "textbox", "combobox", "checkbox", "tab"].includes(node.role.value))
@@ -107,6 +130,7 @@ try {
   await page.goto(origin);
   await connect("0".repeat(64));
   await loc("#status[role=status]").filter({ hasText: /Key rejected/ }).waitFor();
+  await checkAnnouncement(/Key rejected/);
   await matrix("denied");
   let resume;
   const gate = new Promise(resolve => { resume = resolve; });
@@ -116,6 +140,7 @@ try {
   }, { times: 1 });
   await connect(key);
   await loc("#status[role=status]").filter({ hasText: /Reading project/ }).waitFor();
+  await checkAnnouncement(/Reading project/);
   assert.ok(await loc("#auth button").isDisabled());
   // Release the request before the app's ten second network timeout.
   assert.ok(await loc("#status").isVisible());
@@ -126,9 +151,16 @@ try {
   assert.ok(await loc("#machines").isDisabled() && await loc("#toggle").isDisabled());
   await matrix("empty");
   await page.setViewportSize({ width: 390, height: 800 });
+  await page.emulateMedia({ forcedColors: "active" });
+  assert.ok(await page.evaluate(() => matchMedia("(forced-colors: active)").matches));
   await activate(loc("#start-setup"));
   await activate(button("New project"));
   await tabTo(loc("#setup-machine"));
+  await press("Tab");
+  assert.ok(!await focused(loc("#setup-machine")));
+  await press("Shift+Tab");
+  assert.ok(await focused(loc("#setup-machine")), "reverse navigation must return to the machine field");
+  await page.emulateMedia({ forcedColors: "none" });
   await page.keyboard.type("Bad name");
   await activate(button("Choose services"));
   assert.ok(await focused(loc("#setup-machine:invalid")));
@@ -200,6 +232,7 @@ try {
   await page.route("**/api/review", route => route.fulfill({ json: { code: "stale" } }), { times: 1 });
   await activate(button("Review files"));
   await loc("#editor [role=status]").filter({ hasText: /Snapshot changed/ }).waitFor();
+  await checkAnnouncement(/Snapshot changed/);
   assert.ok(await zone.isDisabled());
   await matrix("stale draft");
   await activate(loc("#home"));
@@ -224,6 +257,7 @@ try {
     }}), { times: 1 });
     await activate(loc("[data-compute=status]"));
     await loc("#compute [role=status][data-code=failed]").filter({ hasText: /Nix check failed/ }).waitFor();
+    await checkAnnouncement(/Nix check failed/);
     await openPanel("switch-panel");
     await loc("#switch-panel [role=status]").filter({ hasText: /Switch unavailable/ }).waitFor();
     await tabTo(button("Refresh review"));
@@ -242,6 +276,7 @@ try {
   await page.context().setOffline(true);
   await activate(loc("#refresh"));
   await loc("#status[role=status]").filter({ hasText: /Offline/ }).waitFor();
+  await checkAnnouncement(/Offline/);
   assert.ok(await focused(loc("#key")));
   await matrix("offline");
 } finally {

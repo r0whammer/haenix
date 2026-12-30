@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run only on the copy under the test's private workspace.
 set -euo pipefail
-[[ ${BASH_SOURCE[0]} != "$0" && $out == /tmp/haenix-workflow.???????? ]] || exit 2
+[[ ${BASH_SOURCE[0]} != "$0" && ${out:-} == /tmp/haenix-workflow.???????? ]] || exit 2
 cp tests/workflow/worker.blood "$out/src/"
 test "$(grep -c 'serve(client, host, token, pages, mut state)' "$out/src/transport.blood")" = 1
 sed -i '/let state = Browser {/i\    let lab = Lab {}

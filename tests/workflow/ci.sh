@@ -5,6 +5,12 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 [[ $# == 0 ]] || exit 2
 start=$SECONDS
+if ! bash tests/layout.sh >/dev/null 2>&1; then
+    echo "Layout or accessibility check failed after $((SECONDS-start))s. Reproduce locally with tests/layout.sh." >&2
+    exit 1
+fi
+echo "Layout and accessibility checks passed in $((SECONDS-start))s."
+start=$SECONDS
 if ! bash tests/workflow/check.sh >/dev/null 2>&1; then
     echo "Browser or clean-clone check failed after $((SECONDS-start))s. Reproduce locally with tests/workflow/check.sh." >&2
     exit 1

@@ -43,6 +43,7 @@ for _ in {1..1800}; do
   sleep 1
 done
 test -f "$out/io/ready"
+: "${driver:?missing test driver}" "${browser:?missing test browser}"
 node tests/workflow/browser.mjs "$out" "$driver/index.mjs" "$browser/bin/chromium" vm
 wait "$pid"
 unset pid
