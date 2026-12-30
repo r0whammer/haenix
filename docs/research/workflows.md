@@ -27,6 +27,11 @@ Check exact revisions, licenses and notices before adopting any implementation.
 
 ## Power-user scenarios
 
+For proposed lab gates and upstream tradeoffs, see [secret delivery](secret-delivery.md),
+[remote installation](remote-install.md) and [persistent state and fleet updates](declarative-operations.md).
+These notes extend the [target design](../architecture.md#remote-installation-and-secrets).
+They describe research only. No code, templates or dependencies were imported.
+
 | Evidence | Design implication |
 | --- | --- |
 | Graham Christensen's [Erase your darlings](https://grahamc.com/blog/erase-your-darlings/) restores a blank ZFS root snapshot at boot. The [impermanence guide](https://wiki.nixos.org/wiki/Impermanence) also describes tmpfs roots and selective persistence. | Model reset timing, persistent paths and mount ordering. Test that a disposable marker vanishes while selected documents, machine identity and database state survive. Keep backup and compromise recovery separate. |
