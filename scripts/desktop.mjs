@@ -51,12 +51,15 @@ app.connect("activate", () => {
     if (view.get_uri() !== url) return fail();
     const key = new TextDecoder().decode(GLib.file_get_contents("/dev/stdin")[1]);
     if (!/^[a-f0-9]{64}$/.test(key)) return fail();
-    const args = new GLib.Variant("a{sv}", {
+    const args = {
       key: new GLib.Variant("s", key), url: new GLib.Variant("s", url),
-    });
+    };
     const smoke = GLib.getenv("HAENIX_BROWSER_SMOKE");
-    const check = smoke === "parity"
-      ? new TextDecoder().decode(GLib.file_get_contents("tests/gui.js")[1]) : "true";
+    const atlas = smoke === "desktop-preview" && GLib.getenv("HAENIX_DISPOSABLE_PREVIEW") === "1";
+    if (atlas) args.previewTheme = new GLib.Variant("s",
+      GLib.getenv("HAENIX_TEST_THEME") === "light" ? "light" : "dark");
+    const script = atlas ? "tests/desktop-preview.js" : smoke === "parity" ? "tests/gui.js" : null;
+    const check = script ? new TextDecoder().decode(GLib.file_get_contents(script)[1]) : "true";
     view.call_async_javascript_function(`
       if (location.href !== url) return false;
       const field = document.getElementById("key");
@@ -69,10 +72,20 @@ app.connect("activate", () => {
         !document.getElementById("setup").hidden;
       for (let i = 0; !connected() && i < 600; i++) await wait();
       return connected() && await (${check});
-    `, -1, args, null, null, null, (_, result) => {
+    `, -1, new GLib.Variant("a{sv}", args), null, null, null, (_, result) => {
       try {
         if (!view.call_async_javascript_function_finish(result).to_boolean()) return fail();
         print("Haenix connected. Close the window to stop the server.");
+        if (atlas) {
+          // Hold the real window while the process harness compares the two sessions.
+          let ticks = 0;
+          GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+            if (GLib.file_test(themeFile + ".release", GLib.FileTest.EXISTS)) window.close();
+            else if (++ticks < 1200) return GLib.SOURCE_CONTINUE;
+            else fail();
+            return GLib.SOURCE_REMOVE;
+          });
+        }
         if (smoke === "1" || smoke === "parity") window.close();
       } catch { fail(); }
     });
