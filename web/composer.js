@@ -198,6 +198,7 @@ function inspector(c) {
     <div><h3>Included modules</h3>
     ${c.parts.map(p=>`<button data-pick="${p.id}" class="jump">${tile(p.id)}${catalog(p.id).name}${icon('arrow')}</button>`).join('')||
     '<small>Add a module from the library to get started. You can name and save this configuration before assigning any machines.</small>'}</div>
+    ${c.problem?issue():''}
     <button class="outline" data-tab="assign">Assign machines ${icon('arrow')}</button>
   </aside>`;
   return `<aside class="inspector" aria-label="Module settings">
@@ -416,7 +417,7 @@ app.ondragend = ()=>{ dragged=null; $('.canvas')?.classList.remove('over') };
 function drawEditor(focus) {
   if (!data) return;
   if (!current()) index=0;
-  if (!part(selected)) { selected=current().parts[0]?.id||'root'; shared=false; }
+  if (selected!=='root' && !part(selected)) { selected=current().parts[0]?.id||'root'; shared=false; }
   const html=view==='map'?mapView():view==='assignments'?assignments():view==='review'?review():editorView(current());
   app.innerHTML=mast()+`<div role="alert" class="error">${escapeText(error)}</div>
     <div class="workbench">${html}</div>
@@ -447,7 +448,10 @@ function openConfig(i) {
 function report(text) {
   error=text;
   const el=$('.dialog .error')||$('.error');
-  if (el) el.textContent=text;
+  if (el) {
+    el.textContent=text;
+    el.scrollIntoView({block:'nearest'});
+  }
 }
 async function requestChange(action, fields={}, done=()=>{}) {
   if (busy || !session) return;

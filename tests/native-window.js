@@ -65,6 +65,18 @@
       if (!part(".problem")) throw new Error("missing dependency");
       await add("jellyfin");
       if (!part(".proxy")) throw new Error("no route");
+      part("[data-node=root]").click();
+      if (!part(".inspector [data-pick=caddy]")) throw new Error("configuration inspector");
+      part(".inspector [data-pick=caddy]").click();
+      const destination = value => {
+        const select = part("#opt-target");
+        select.value = value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      destination("Static page");
+      await wait(() => !part(".proxy") && !part(".problem"));
+      destination("Jellyfin");
+      await wait(() => part(".proxy"));
       await save();
       await add("essentials");
       await save();
