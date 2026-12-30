@@ -12,9 +12,28 @@ reload resets the sample. Previews and assignments use fictional data only.
 - Use **Try a name** to compare **Configuration** and **Blueprint** in context.
 
 The proposed design lets a folder hold several configurations. Each machine
-can use one overall configuration, and several machines can share it. A
-configuration can include reusable modules. Visual module composition is an
-open design question and isn't part of this mockup.
+can use one overall configuration, and several machines can share it.
+
+### Compose a configuration
+
+Open the [visual composition editor](compose.html) locally with JavaScript
+enabled. The lines show which modules a configuration includes. Drag cards
+to rearrange them or choose **Auto arrange**. Moving a card leaves the Nix
+example unchanged.
+
+1. Click or drag **SSH access** from the library to add it. Select the card
+   to change the port. **View Nix** shows the sample imports and selected module.
+2. Select **Essentials**. Set a time zone under **Only here**, then change
+   the **Shared** time zone. **Review** shows which configurations inherit
+   the shared value. Choose **Inherit** under **Only here** to clear an override.
+3. Remove **Jellyfin**. Follow the warning to add it back or set Caddy's
+   destination to **Static page**.
+4. Switch to **Empty draft** in the configuration menu to build from scratch.
+   **Reset example** restores all sample configurations.
+
+This is a separate design experiment. All changes stay in memory. The Nix
+examples and Caddy dependency warning are illustrative. The mockup never
+reads projects, evaluates Nix, or connects to machines.
 
 ## Hybrid prototype
 

@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haenix · Compose</title>
+<style>
+/* Standalone equivalents of the inline colors and type. */
+:root {
+  color-scheme: light dark;
+  --background: #fcfcfc;
+  --foreground: #27272a;
+  --muted-foreground: #71717b;
+  --border: #e4e4e7;
+  --chart-4: #9333ea;
+  --destructive: #bd3535;
+  --card: #fff;
+  --secondary: #fafafa;
+  --muted: var(--secondary);
+  --primary: #1b4ed8;
+  --primary-foreground: #fff;
+  --ring: var(--primary);
+  --success: #10b981;
+  --warning: #fe9a00;
+  --warning-surface: #fcf4e8;
+  --font-mono: "Liberation Mono", Cousine, Menlo, Consolas, monospace;
+  --font-sans: "Liberation Sans", Arimo, Arial, Helvetica, sans-serif;
+  --radius: 0.625rem;
+  background: var(--background);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #000;
+    --foreground: #f5f5f5;
+    --muted-foreground: #818181;
+    --border: #191919;
+    --chart-4: #c084fc;
+    --destructive: #fb7c7c;
+    --card: #111;
+    --secondary: #111;
+    --primary: #346bf1;
+    --warning-surface: #312108;
+  }
+}
+#demo {
+  max-width: 1100px;
+  margin: clamp(0px, (100vw - 728px) / 8, 48px) auto;
+  padding: clamp(8px, 2vw, 20px);
+}
+</style>
+<style>
+:root {
+  --ink: var(--foreground);
+  --paper: var(--card);
+  --dim: color-mix(in srgb, var(--muted-foreground) 82%, var(--ink));
+  --line: color-mix(in srgb, var(--border) 94%, var(--ink));
+  --soft: color-mix(in srgb, var(--ink) 5%, var(--paper));
+  --tint: color-mix(in srgb, var(--success) 12%, var(--paper));
+  --mint: color-mix(in srgb, var(--success) 78%, var(--ink));
+  --blue: color-mix(in srgb, var(--primary) 75%, var(--ink));
+  --amber: color-mix(in srgb, var(--warning) 75%, var(--ink));
+  --mono: var(--font-mono);
+}
+* { box-sizing: border-box }
+body { margin: 0; color: var(--ink); font: 13px/1.45 var(--font-sans) }
+button, input, select { font: inherit; color: inherit }
+button, select { cursor: pointer }
+button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  background: transparent; padding: 7px 9px; border: 1px solid transparent;
+  border-radius: 7px; font-weight: 550; white-space: nowrap; font-size: 12px;
+}
+button:not(:disabled):hover { background: var(--soft); color: var(--ink) }
+button:disabled { opacity: .35; cursor: default }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px }
+svg { width: 16px; height: 16px; flex: none; display: block }
+h1,h2,h3,p { margin: 0 }
+h2 { font-size: 17px; letter-spacing: -.35px }
+h3 { font-size: 13px }
+small,.sub { font-size: 12px; color: var(--dim) }
+small { display: block; font-weight: 400 }
+.row,.between,.path,.tools,.tabbar,.mast,.trayTitle,.scope {
+  display: flex; align-items: center; gap: 8px; min-width: 0
+}
+.between,.mast,.trayTitle,.scope { justify-content: space-between }
+.clip { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.kicker {
+  color: var(--dim); font: 600 10.5px var(--mono); text-transform: uppercase; letter-spacing: 1px
+}
+.mast { padding-bottom: 12px; gap: 10px }
+.path { gap: 7px }
+.logo { height: 27px; width: 27px; margin-right: 3px }
+.path .slash { color: var(--dim); opacity: .65 }
+.choice { position: relative; display: flex; align-items: center; min-width: 0; gap: 5px }
+.choice select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0 }
+.choice:focus-within { outline: 2px solid var(--ring); border-radius: 4px }
+.choice:hover { color: var(--mint) }
+.path h1 { font-size: 15px; letter-spacing: -.3px }
+.tabbar { padding: 3px; gap: 2px; border: 1px solid var(--line); background: var(--muted); border-radius: 9px }
+.tabbar button { padding: 6px 10px; color: var(--dim) }
+.tabbar [aria-pressed=true] {
+  background: var(--paper); border-color: var(--line); box-shadow: 0 1px 3px #0001; color: var(--ink)
+}
+.tools { gap: 2px }
+.square { width: 31px; height: 31px; padding: 0; color: var(--dim) }
+.primary { background: var(--primary); color: var(--primary-foreground); padding: 7px 11px; margin-left: 5px }
+button.primary:not(:disabled):hover { background: var(--primary); color: var(--primary-foreground); filter: brightness(1.09) }
+.workbench { border-radius: var(--radius); border: 1px solid var(--line); background: var(--paper); overflow: hidden }
+.work { display: grid; grid-template-columns: minmax(0,1fr) clamp(228px,32%,288px) }
+.canvas {
+  position: relative; isolation: isolate; overflow: hidden;
+  background-color: color-mix(in srgb, var(--background) 65%, var(--paper));
+  background-image: radial-gradient(circle, color-mix(in srgb,var(--dim) 25%,transparent) .8px,transparent 1px);
+  background-size: 16px 16px; background-position: center;
+  min-height: var(--height);
+}
+.canvas.over { box-shadow: inset 0 0 0 2px var(--mint); background-color: var(--tint) }
+.canvasHead { position: absolute; top: 12px; left: 18px; right: 12px }
+.canvasHead button { font-size: 11.5px; color: var(--dim); padding: 5px 7px; gap: 5px }
+.count { font: 11px var(--mono); background: var(--soft); color: var(--dim); border-radius: 5px; padding: 2px 5px }
+.board { position: absolute; inset: 51px 0 15px }
+.links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1 }
+.links path { fill: none; stroke-width: 1.65; stroke: color-mix(in srgb,var(--dim) 48%,var(--paper)) }
+.links .live { stroke: var(--tone); stroke-width: 2.4 }
+.links .broken { stroke: var(--amber); stroke-dasharray: 4 4 }
+.violet { --tone: color-mix(in srgb, var(--chart-4) 80%, var(--ink)) }
+.ocean { --tone: var(--blue) }
+.teal { --tone: var(--mint) }
+.gold { --tone: var(--amber) }
+.tile {
+  display: inline-grid; place-items: center; flex: none; border-radius: 8px; width: 31px; height: 31px;
+  color: var(--tone); background: color-mix(in srgb, var(--tone) 12%,var(--paper))
+}
+.tile svg { width: 18px; height: 18px }
+.node {
+  position: absolute; width: clamp(162px,41%,224px); min-height: 69px;
+  justify-content: flex-start; gap: 10px; padding: 11px 12px; text-align: left;
+  border: 1px solid color-mix(in srgb,var(--line) 93%,var(--ink)); border-radius: 10px;
+  box-shadow: 0 3px 7px #00000009, 0 1px 2px #00000009; background: var(--paper);
+  touch-action: none; user-select: none; cursor: grab; font-size: 13px
+}
+.node:not(:disabled):hover { border-color: var(--tone); background: var(--paper) }
+.node[aria-pressed=true] {
+  background: color-mix(in srgb, var(--tone) 5%,var(--paper));
+  border-color: var(--tone); box-shadow: 0 0 0 3px color-mix(in srgb,var(--tone) 16%,transparent)
+}
+.node.dragging { cursor: grabbing; z-index: 3; box-shadow: 0 6px 24px #0002 }
+.node .clip,.node small { display: block }
+.node small { margin-top: 3px; font-size: 11.5px }
+.node .corner { position: absolute; top: 8px; right: 8px; color: var(--dim); line-height: 0 }
+.corner svg { width: 12px; height: 12px }
+.socket {
+  width: 9px; height: 9px; position: absolute; right: -5px; top: calc(50% - 4.5px);
+  border: 2px solid var(--paper); background: var(--tone); border-radius: 50%;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone) 45%,var(--paper))
+}
+.root {
+  width: clamp(146px,36%,196px); padding: 15px; display: flex; align-items: stretch;
+  flex-direction: column; gap: 0; border-color: color-mix(in srgb,var(--mint) 52%,var(--line));
+  background: linear-gradient(140deg,var(--tint),var(--paper) 80%)
+}
+.root .socket { right: auto; left: -5px }
+.root .kicker { color: var(--mint); font-size: 10px; letter-spacing: .7px; gap: 5px }
+.root b { display: block; font-size: 16px; letter-spacing: -.35px; margin: 9px 0 0 }
+.root .machines { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 12px; gap: 6px; font-size: 12px; font-weight: 500 }
+.machines svg { color: var(--dim); width: 14px }
+.node.bad { border-color: var(--amber) }
+.bad small,.warn { color: var(--amber) }
+.empty { position: absolute; left: 5%; width: 43%; top: 50%; transform: translateY(-50%); white-space: normal; border: 1px dashed var(--line); background: var(--paper); min-height: 78px }
+.inspector { display: flex; flex-direction: column; gap: 16px; padding: 17px; border-left: 1px solid var(--line); min-width: 0 }
+.inspector .top { gap: 11px }
+.inspector .top .tile { width: 36px; height: 36px; border-radius: 10px }
+.inspector .top .tile svg { width: 21px; height: 21px }
+.inspector .top h2 { line-height: 1.28 }
+.inspector .top small { font-size: 11.5px; margin-top: 2px }
+.field { display: grid; gap: 6px; font-size: 12px; font-weight: 560; min-width: 0 }
+.inspector select,.find {
+  background: var(--paper); border: 1px solid var(--line); border-radius: 6px; width: 100%;
+  padding: 7px; font-size: 12px; font-weight: 450; min-width: 0
+}
+.inspector select:hover,.find:hover { border-color: var(--dim) }
+.scopeblock { border-top: 1px solid var(--line); padding-top: 13px; display: grid; gap: 6px }
+.scopeblock small { font-size: 11.5px }
+.scope { gap: 3px }
+.scope button { flex: 1; min-width: 0; padding: 5px 3px; border-color: var(--line); font-size: 11.5px }
+.scope [aria-pressed=true] { color: var(--mint); background: var(--tint); border-color: color-mix(in srgb,var(--mint) 48%,var(--line)) }
+.toggle { width: 32px; height: 18px; padding: 2px; border: 0; border-radius: 20px; flex: none; justify-content: flex-start; background: color-mix(in srgb,var(--dim) 62%,var(--paper)) }
+.toggle::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--paper) }
+.toggle[aria-checked=true] { background: var(--mint); justify-content: flex-end }
+button.toggle:not(:disabled):hover { background: var(--dim) }
+.smallbtn { color: var(--mint); font-size: 11.5px; padding: 2px 3px; gap: 4px }
+.smallbtn svg { width: 13px; height: 13px }
+.remove { margin-top: auto; color: var(--dim); border-color: var(--line); padding: 7px 5px }
+.remove:not(:disabled):hover { color: var(--destructive) }
+.tray { padding: 15px 17px 17px; border-top: 1px solid var(--line) }
+.trayTitle { gap: 10px; flex-wrap: wrap; margin-bottom: 12px }
+.trayTitle .sub { font-size: 11.5px }
+.trayTitle h3 { font-size: 13.5px }
+.trayTitle input { max-width: 144px; padding: 5px 8px }
+.modules { display: grid; grid-template-columns: repeat(auto-fit,minmax(137px,1fr)); gap: 8px }
+.libraryItem { cursor: grab; border-color: var(--line); justify-content: flex-start; padding: 9px; white-space: normal; text-align: left; gap: 7px }
+.libraryItem .tile { width: 26px; height: 26px; border-radius: 6px }
+.libraryItem .tile svg { width: 16px; height: 16px }
+.libraryItem > svg { margin-left: auto; width: 14px; color: var(--dim) }
+.libraryItem:hover { border-color: var(--tone) }
+.foot { margin-top: 10px; font-size: 11.5px; color: var(--dim); flex-wrap: wrap; gap: 4px }
+.foot button { font-size: 11.5px; color: var(--dim); padding: 4px; gap: 5px }
+.foot svg { width: 14px; height: 14px }
+.info { background: var(--soft); border-radius: 8px; padding: 11px; font-size: 12px; overflow-wrap: anywhere }
+.info strong { display: block; margin-bottom: 4px }
+.info.problem { background: color-mix(in srgb,var(--warning) 10%,var(--paper)) }
+.problem strong { display:flex; align-items:center; gap:6px }
+.problem .smallbtn { margin-top: 5px; color: var(--ink); padding: 4px 8px; background: var(--paper); border: 1px solid var(--line) }
+.inspector .jump { justify-content: flex-start; width: 100%; padding: 6px 0; text-align: left }
+.jump > svg { margin-left: auto }
+.source,.review { padding: 18px; min-width: 0 }
+.source { background: color-mix(in srgb,var(--background) 55%,var(--paper)) }
+.source .row { flex-wrap: wrap; gap: 5px }
+.source button { background: var(--paper); padding: 5px 8px; font-size: 11.5px; border-color: var(--line) }
+.source [aria-pressed=true] { color: var(--mint); border-color: var(--mint) }
+pre { margin: 8px 0 13px; font: 12px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2 }
+.file { font: 11.5px var(--mono); color: var(--dim); margin-top: 18px }
+.mark { color: var(--mint); font-weight: 600; background: var(--tint) }
+.review>p { margin: 4px 0 18px }
+.summary { border-top: 1px solid var(--line); padding: 12px 0 }
+.summary .scopeblock { margin-top: 8px }
+.change { display: flex; gap: 7px; margin-top: 7px; align-items: baseline; flex-wrap: wrap; font-size: 12px }
+.change span { color: var(--dim) }
+.change code { font: 11.5px var(--mono); color: var(--mint); overflow-wrap: anywhere }
+.change s { color: var(--dim) }
+@media (min-width: 930px) {
+  .work { grid-template-columns: minmax(0,1fr) 276px }
+  .canvas { min-height: max(452px,var(--height)) }
+  .node { font-size: 14px; padding: 14px }
+  .root { padding: 18px }
+  .root b { font-size: 18px }
+  .node small { font-size: 12px }
+  .inspector { gap: 22px; padding: 22px }
+  .inspector .field,.inspector select { font-size: 13px }
+  .tray { padding: 18px 22px 22px }
+  .modules { gap: 12px }
+  .libraryItem { padding: 11px 12px; font-size: 13px; gap: 10px }
+}
+@media (max-width: 650px) {
+  .mast { flex-wrap: wrap; gap: 9px }
+  .path { flex: 1 }
+  .tabbar { order: 3; flex: 1 0 100% }
+  .tabbar button { flex: 1 }
+  .work { display: flex; flex-direction: column }
+  .node { width: 44%; padding: 9px 8px; gap: 7px; font-size: 12.5px; min-height: 59px }
+  .root { width: 39%; padding: 11px }
+  .root .kicker { font-size: 9px; letter-spacing: .4px }
+  .root .kicker svg { display: none }
+  .root b { font-size: 14px }
+  .node .tile { width: 26px; height: 26px }
+  .node small { font-size: 11px }
+  .node .corner { top: 6px; right: 6px }
+  .inspector { border: 0; border-top: 1px solid var(--line); gap: 12px; padding: 14px }
+  .inspector .scopeblock { padding-top: 9px }
+  .tray { padding: 14px }
+  .trayTitle .sub { display: none }
+  .trayTitle input { width: 120px }
+  .canvasHead { left: 12px; right: 7px }
+  .board { inset: 44px 0 12px }
+  .source,.review { padding: 14px }
+  .foot { font-size: 11px }
+  .primary { padding-inline: 8px }
+  .primary svg { display: none }
+  .libraryItem { padding: 8px }
+}
+@media (max-width: 425px) {
+  .path .slash,.path .folderName { display:none }
+  .path { gap: 4px }
+  .path h1 { font-size: 14px }
+  .root .machines { font-size: 11px; gap: 4px }
+  .modules { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .libraryItem { gap: 5px; font-size: 11.5px }
+  .libraryItem .tile { width: 21px; height: 23px }
+  .root .machines svg { display: none }
+}
+@media (max-width: 345px) {
+  .node .tile,.node .corner,.libraryItem .tile { display: none }
+  .node { padding: 7px }
+  .path .logo { display:none }
+}
+</style>
+</head>
+<body>
+<main id="demo"></main>
+<script>
+const $ = selector => document.querySelector(selector);
+const app = $('#demo');
+const icons = {
+  graph:'<circle cx="5" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="12" r="3"/><path d="M8 5h3v14H8m3-7h5"/>',
+  code:'<path d="m7 6-6 6 6 6m10-12 6 6-6 6M14 3l-4 18"/>',
+  layers:'<path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>',
+  server:'<rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M7 7h1m-1 10h1"/>',
+  sliders:'<path d="M3 6h8m4 0h6M3 12h3m4 0h11M3 18h11m4 0h3"/><circle cx="13" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/>',
+  play:'<path d="m8 4 12 8-12 8z" fill="currentColor"/><path d="M4 6v12"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+  shell:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/>',
+  box:'<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M8 5l9 5"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
+  sync:'<path d="M20 9A8 8 0 0 0 6 6l-3 3m0-6v6h6M4 15a8 8 0 0 0 14 3l3-3m0 6v-6h-6"/>',
+  undo:'<path d="M4 4v6h6m-6 0a8 8 0 1 1 1 7"/>',
+  redo:'<path d="M20 4v6h-6m6 0a8 8 0 1 0-1 7"/>',
+  down:'<path d="m6 9 6 6 6-6"/>',
+  add:'<path d="M5 12h14M12 5v14"/>',
+  remove:'<path d="M5 12h14"/><circle cx="12" cy="12" r="9"/>',
+  arrange:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="8.5" width="7" height="7" rx="1.5"/>',
+  arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
+  shared:'<path d="M10 14a5 5 0 0 0 7 .1l3-3a5 5 0 1 0-7-7l-2 2m3 4a5 5 0 0 0-7 0l-3 3a5 5 0 1 0 7 7l2-2"/>',
+  cancel:'<path d="m6 6 12 12M6 18 18 6"/>',
+  warning:'<path d="M12 3 2 21h20zM12 9v5m0 3v.1"/>'
+};
+const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icons[name]}</svg>`;
+const mark = `<svg class="logo" aria-hidden="true" viewBox="0 0 40 40"><rect width="40" height="40" fill="var(--ink)" rx="6"/><path fill="var(--paper)" d="M8 8h6v11h4v-2h4v-2h4V8h6v24h-6V21h-4v2h-4v2h-4v7H8z"/></svg>`;
+const escapeText = str => String(str).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const tile = id => `<span class="tile ${catalog[id].tone}">${icon(catalog[id].icon)}</span>`;
+const field = (name, value, label, choices) => ({name, value, label, choices});
+const show = v => typeof v === 'boolean' ? (v ? 'On' : 'Off') : v;
+
+// All names, values and Nix snippets are local design examples.
+const catalog = {
+  essentials: {
+    name: 'Essentials', icon: 'sliders', tone: 'violet', kind: 'System defaults',
+    fields: [field('zone','UTC','Time zone',['UTC','Europe/London','Europe/Berlin','America/New_York']),
+             field('git',true,'Install Git')],
+    summary: v => [v.zone, v.git && 'Git'].filter(Boolean).join(' · '),
+    lines: v => ({zone:`time.timeZone = "${v.zone}";`, git:`programs.git.enable = ${v.git};`})
+  },
+  jellyfin: {
+    name: 'Jellyfin', icon: 'play', tone: 'ocean', kind: 'Media streaming',
+    fields: [field('path','/var/lib/jellyfin','Data directory',['/var/lib/jellyfin','/srv/jellyfin','/mnt/media/jellyfin']),
+             field('firewall',false,'Open firewall')],
+    summary: v => v.firewall ? 'Direct access on' : 'Port 8096',
+    lines: v => ({enable:'services.jellyfin.enable = true;',path:`services.jellyfin.dataDir = "${v.path}";`,firewall:`services.jellyfin.openFirewall = ${v.firewall};`})
+  },
+  caddy: {
+    name: 'Caddy', icon: 'globe', tone: 'teal', kind: 'Web server',
+    fields: [field('host','media.home.arpa','Site address',['media.home.arpa','tv.home.arpa','watch.home.arpa']),
+             field('target','Jellyfin','Destination',['Jellyfin','Static page'])],
+    summary: v => v.host,
+    lines: v => ({enable:'services.caddy.enable = true;',route:`services.caddy.virtualHosts."${v.host}".extraConfig = ''\n  ${v.target === 'Jellyfin' ? 'reverse_proxy 127.0.0.1:8096' : 'respond "Hello"'}\n'';`})
+  },
+  ssh: {
+    name: 'SSH access', icon: 'shell', tone: 'violet', kind: 'Remote login',
+    fields: [field('port','22','SSH port',['22','2222','2200']),field('password',false,'Password login')],
+    summary: v => `Port ${v.port}`,
+    lines: v => ({enable:'services.openssh.enable = true;',port:`services.openssh.ports = [ ${v.port} ];`,password:`services.openssh.settings.PasswordAuthentication = ${v.password};`})
+  },
+  containers: {
+    name: 'Containers', icon: 'box', tone: 'ocean', kind: 'Container runtime',
+    fields: [field('engine','Podman','Runtime',['Podman','Docker']),field('prune',false,'Automatic pruning')],
+    summary: v => v.engine,
+    lines: v => ({runtime:`virtualisation.${v.engine.toLowerCase()} = {\n  enable = true;\n  autoPrune.enable = ${v.prune};\n};`})
+  },
+  maintenance: {
+    name: 'Maintenance', icon: 'clock', tone: 'gold', kind: 'Nix store cleanup',
+    fields: [field('period','weekly','Garbage collection',['daily','weekly','monthly']),field('optimise',true,'Optimise store')],
+    summary: v => `Run ${v.period}`,
+    lines: v => ({gc:`nix.gc = { automatic = true; dates = "${v.period}"; };`,optimise:`nix.settings.auto-optimise-store = ${v.optimise};`})
+  },
+  sync: {
+    name: 'Syncthing', icon: 'sync', tone: 'teal', kind: 'File sync',
+    fields: [field('user','syncthing','Run as',['syncthing','mira']),field('ports',false,'Open default ports')],
+    summary: v => `User · ${v.user}`,
+    lines: v => ({enable:'services.syncthing.enable = true;',user:`services.syncthing.user = "${v.user}";`,ports:`services.syncthing.openDefaultPorts = ${v.ports};`})
+  }
+};
+const ids = Object.keys(catalog);
+const base = {
+  defaults: Object.fromEntries(ids.map(id => [id,Object.fromEntries(catalog[id].fields.map(f => [f.name,f.value]))])),
+  configs: [
+    {name:'Media server', machines:['Atlas','Orion'], parts:{essentials:{},jellyfin:{},caddy:{}}},
+    {name:'Backup server', machines:[], parts:{essentials:{},ssh:{},maintenance:{}}},
+    {name:'Workstation', machines:['Vega'], parts:{essentials:{},containers:{}}},
+    {name:'Empty draft', machines:[], parts:{}}
+  ]
+};
+const clone = value => JSON.parse(JSON.stringify(value));
+let data = clone(base), index = 0, selected = 'jellyfin', mode = 'graph', shared = false;
+let previousMode = "graph";
+let historyBack = [], historyNext = [], positions = {}, query = '';
+const current = () => data.configs[index];
+const members = c => Object.keys(c.parts);
+const values = (c,id,state=data) => ({...state.defaults[id],...c.parts[id]});
+const consumers = id => data.configs.filter(c => id in c.parts);
+const problem = c => 'caddy' in c.parts && !('jellyfin' in c.parts) && values(c,'caddy').target === 'Jellyfin';
+const names = list => list.map(c=>c.name).join(', ');
+const snapshot = () => clone({data,index,selected,shared});
+function restore(from,to) {
+  if (!from.length) return;
+  to.push(snapshot());
+  ({data,index,selected,shared}=from.pop());
+  positions = {};
+  query = '';
+}
+function checkpoint() {
+  historyBack.push(snapshot());
+  if (historyBack.length > 80) historyBack.shift();
+  historyNext = [];
+}
+function choose(id) {
+  selected = id;
+  shared = false;
+}
+function include(id) {
+  if (!catalog[id] || id in current().parts) return;
+  checkpoint();
+  current().parts[id] = {};
+  choose(id);
+  positions[index] = {};
+  query = '';
+  mode = 'graph';
+}
+function remove() {
+  checkpoint();
+  delete current().parts[selected];
+  positions[index] = {};
+  choose(problem(current()) ? 'caddy' : members(current())[0] || 'root');
+}
+function change(name,value) {
+  checkpoint();
+  if (shared) data.defaults[selected][name] = value;
+  else current().parts[selected][name] = value;
+}
+
+function options(list,active) {
+  return list.map((name,i) => `<option value="${i}" ${active === i?'selected':''}>${name}</option>`).join('');
+}
+function action(what,symbol,label,disabled=false) {
+  return `<button class="square" data-act="${what}" aria-label="${label}" title="${label}" ${disabled?'disabled':''}>${icon(symbol)}</button>`;
+}
+function mast() {
+  return `<header class="mast">
+    <div class="path">${mark}<span class="folderName sub">Homelab</span><span class="slash">/</span>
+      <div class="choice"><h1 class="clip">${current().name}</h1>${icon('down')}
+        <select id="config" aria-label="Configuration">${options(data.configs.map(c => c.name),index)}</select>
+      </div>
+    </div>
+    <nav class="tabbar" aria-label="Editor view">
+      <button data-act="graph" aria-pressed="${mode==='graph'}">${icon('graph')}Compose</button>
+      <button data-act="nix" aria-pressed="${mode==='nix'}">${icon('code')}View Nix</button>
+    </nav>
+    <div class="tools">${action('undo','undo','Undo',!historyBack.length)}${action('redo','redo','Redo',!historyNext.length)}
+      <button class="primary" data-act="review">${mode==='review' ? 'Close review'+icon('cancel') : 'Review'+icon(data.configs.some(problem)?'warning':'arrow')}</button>
+    </div>
+  </header>`;
+}
+function rootCard(c) {
+  const n = members(c).length;
+  return `<button class="node root teal" data-node="root" aria-pressed="${selected==='root'}" aria-label="Inspect ${c.name}">
+    <span class="socket"></span>
+    <span class="row kicker">${icon('layers')}Configuration</span>
+    <b class="clip">${c.name}</b><small>${n} module${n===1?'':'s'}</small>
+    <span class="row machines">${icon('server')}${c.machines.join(' · ')||'Unassigned'}</span>
+  </button>`;
+}
+function card(c,id) {
+  const m = catalog[id], used = consumers(id), bad = id === 'caddy' && problem(c);
+  const corner = bad ? icon('warning') : used.length>1 ? icon('shared') : '';
+  return `<button class="node ${m.tone}${bad?' bad':''}" data-node="${id}" aria-pressed="${selected===id}" aria-label="Edit ${m.name}"
+    title="${used.length>1?'Shared by '+names(used):'Edit '+m.name}">
+    ${tile(id)}
+    <span class="clip">${m.name}<small class="clip">${bad?'Missing Jellyfin':m.summary(values(c,id))}</small></span>
+    <span class="corner">${corner}</span><span class="socket"></span>
+  </button>`;
+}
+const compact = () => window.matchMedia('(max-width:650px)').matches;
+function canvas(c) {
+  const list = members(c);
+  return `<section class="canvas" aria-label="Module canvas">
+    <div class="canvasHead between">
+      <span class="row"><span class="kicker">Modules</span><span class="count">${list.length}</span></span>
+      <button data-act="arrange" title="Restore automatic layout">${icon('arrange')}Auto arrange</button>
+    </div>
+    <div class="board">
+      <svg aria-hidden="true" class="links"></svg>
+      ${list.map(id=>card(c,id)).join('')}
+      ${list.length?'':'<button class="empty" data-act="find">+ Add your first module</button>'}
+      ${rootCard(c)}
+    </div>
+  </section>`;
+}
+function issue() {
+  return `<div class="info problem" role="status"><strong>${icon('warning')} Caddy needs Jellyfin</strong>
+    Add Jellyfin or choose a static page in Caddy.
+    <button data-add="jellyfin" class="smallbtn">${icon('add')}Add Jellyfin</button></div>`;
+}
+function inspector(c) {
+  if (selected==='root') {
+    return `<aside class="inspector"><div class="row top"><span class="tile teal">${icon('layers')}</span>
+      <div><h2>${c.name}</h2><small>Configuration</small></div></div>
+      <div><h3>Included modules</h3>
+        ${members(c).map(id=>`<button data-pick="${id}" class="jump">${tile(id)}${catalog[id].name}${icon('arrow')}</button>`).join('')||'<small>Add modules from the library.</small>'}
+      </div>
+      ${problem(c)?issue():''}
+      <div class="info"><strong>Assigned machines</strong>${c.machines.join(' and ')||'None yet. You can compose without a machine.'}</div>
+    </aside>`;
+  }
+  const id = selected, m = catalog[id], local = c.parts[id], users = consumers(id);
+  const fields = m.fields.map(f=>{
+    const overridden = f.name in local;
+    const v = shared ? data.defaults[id][f.name] : values(c,id)[f.name];
+    const label = `<label for="f-${f.name}">${f.label}</label>`;
+    const reset = overridden && !shared ? `<button class="smallbtn" data-revert="${f.name}" title="Return to shared value">${icon('undo')}Inherit</button>`:'';
+    const control = f.choices ?
+      `<div class="between">${label}${reset}</div><select id="f-${f.name}" data-field="${f.name}">${options(f.choices,f.choices.indexOf(v))}</select>`:
+      `<div class="between">${label}<div class="row">${reset}<button id="f-${f.name}" data-toggle="${f.name}" role="switch" class="toggle" aria-label="${f.label}" aria-checked="${v}"></button></div></div>`;
+    const note = overridden ? `<small>${shared?'Local override in '+c.name+' · '+show(local[f.name]):'Shared value · '+show(data.defaults[id][f.name])}</small>`:'';
+    return `<div class="field">${control}${note}</div>`;
+  }).join('');
+  const scopeText = shared ? `Used by ${names(users)}. Local overrides stay in place.` :
+    users.length>1 ? `Doesn’t change ${names(users.filter(u=>u!==c))}.` : `Edits here apply only to ${c.name}.`;
+  return `<aside class="inspector" aria-label="Module settings">
+    <div class="row top">${tile(id)}<div><h2>${m.name}</h2><small>${m.kind}</small></div></div>
+    <div class="scopeblock">
+      <span class="kicker">Edit scope</span>
+      <div class="scope">
+        <button data-act="local" aria-pressed="${!shared}">Only here</button>
+        <button data-act="shared" aria-pressed="${shared}">Shared · ${users.length}</button>
+      </div>
+      <small>${scopeText}</small>
+    </div>
+    ${fields}
+    ${problem(c)?issue():''}
+    <button data-act="remove" class="remove" aria-label="Remove ${m.name} from ${c.name}">${icon('remove')}Remove from ${c.name}</button>
+  </aside>`;
+}
+function choices(c) {
+  const list = ids.filter(id=>!(id in c.parts));
+  const visible = list.filter(id=>(catalog[id].name+' '+catalog[id].kind).toLowerCase().includes(query.trim().toLowerCase()));
+  return visible.map(id=>`<button data-add="${id}" draggable="true" class="libraryItem ${catalog[id].tone}" title="Add ${catalog[id].name}" aria-label="Add ${catalog[id].name}">${tile(id)}${catalog[id].name}${icon('add')}</button>`).join('') ||
+    `<small>${list.length?'No matching modules. Try a different search.':'All sample modules are included.'}</small>`;
+}
+function library(c) {
+  return `<section class="tray" aria-label="Module library">
+    <div class="trayTitle"><div class="row"><h3>Module library</h3><span class="sub">${mode==='graph'?'Click or drag to add':'Click to add'}</span></div>
+      <input class="find" type="search" id="search" aria-label="Search modules" placeholder="Search modules" value="${escapeText(query)}">
+    </div>
+    <div class="modules">${choices(c)}</div>
+  </section>`;
+}
+function source(c) {
+  const list = members(c);
+  const file = id => Object.keys(c.parts[id]).length ? `./local/${id}.nix` : `../modules/${id}.nix`;
+  const imports = list.map(id=>`    <span class="${selected===id?'mark':''}">${file(id)}</span>`).join('\n');
+  let detail = '';
+  if (selected!=='root') {
+    const m = catalog[selected];
+    const snippet = Object.values(m.lines(values(c,selected))).join('\n').replaceAll('\n','\n  ');
+    detail = `<div class="file">${file(selected)}</div><pre>{ ... }:\n{\n  ${escapeText(snippet)}\n}</pre>`;
+  }
+  return `<section class="source">
+    <div class="row">${list.map(id=>`<button data-pick="${id}" aria-pressed="${selected===id}">${catalog[id].name}</button>`).join('')}</div>
+    <div class="file">${c.name.toLowerCase().replaceAll(' ','-')}/default.nix</div>
+    <pre>{ ... }:\n{\n  imports = [\n${imports}\n  ];\n}</pre>${detail}
+    <small>Illustrative Nix for ${c.name}. Local files include this configuration’s overrides. No evaluation has run.</small>
+  </section>`;
+}
+function review() {
+  const diff = (label,old,v) => `<div class="change"><span>${label}</span><s>${show(old)}</s> → <code>${show(v)}</code></div>`;
+  const rows = data.configs.map((c,i)=>{
+    const old = base.configs[i];
+    const changes = ids.map(id=>{
+      const m = catalog[id], has = id in c.parts, had = id in old.parts;
+      if (has!==had) {
+        const detail = has ? m.fields.map(f=>f.label+' · '+show(values(c,id)[f.name])).join(' / ') : '';
+        return `<div class="change"><code>${has?'+ Add':'− Remove'} ${m.name}</code><span>${detail}</span></div>`;
+      }
+      if (!has) return '';
+      const before = values(old,id,base), next = values(c,id);
+      return m.fields.map(f=>{
+        const local = f.name in c.parts[id];
+        if (before[f.name]!==next[f.name]) {
+          return diff(m.name+' · '+f.label+(local?' (local)':' (shared)'),before[f.name],next[f.name]);
+        }
+        return local ? `<div class="change"><span>${m.name} · ${f.label}</span><code>Local override · ${show(next[f.name])}</code></div>` : '';
+      }).join('');
+    }).join('');
+    if (!(changes || problem(c))) return '';
+    return `<div class="summary">
+      <div class="between"><h3>${c.name}</h3><span class="sub">${c.machines.join(' · ')||'Unassigned'}</span></div>
+      ${changes}
+      ${problem(c)?`<button class="warn" data-fix="${i}">${icon('warning')}Caddy needs Jellyfin · Resolve${icon('arrow')}</button>`:''}
+    </div>`;
+  }).join('');
+  const definitions = ids.map(id => catalog[id].fields.map(f=>{
+    const from = base.defaults[id][f.name], to = data.defaults[id][f.name];
+    return from===to?'':diff(catalog[id].name+' · '+f.label,from,to);
+  }).join('')).join('');
+  return `<section class="review">
+    <h2>Review changes</h2>
+    <p class="sub">Compare the proposed settings with the original examples.</p>
+    ${definitions?`<div class="summary"><h3>Shared module defaults</h3>${definitions}</div>`:''}
+    ${rows||`<div class="info">${definitions?'No configuration values changed.':'No settings or modules have changed. Moving cards leaves the result unchanged.'}</div>`}
+    <p class="sub">Sample only. No files written or machines changed.</p>
+  </section>`;
+}
+function render(focus) {
+  const c = current();
+  app.innerHTML = mast()+`<div class="workbench">
+    ${mode==='review'?review():`<div class="work">${mode==='graph'?canvas(c):source(c)}${inspector(c)}</div>${library(c)}`}
+  </div><footer class="between foot">
+    <span class="row">${icon('layers')}Interactive concept · Sample data only</span>
+    <button data-act="reset">${icon('undo')}Reset example</button>
+  </footer>`;
+  layout();
+  if (focus) $(focus)?.focus({preventScroll:true});
+}
+
+// Position is just a canvas preference. Only membership changes the imports.
+function place(el,x,y) {
+  const area = $('.board');
+  el.style.left = Math.round(x*(area.clientWidth-el.offsetWidth))+'px';
+  el.style.top = Math.round(y*(area.clientHeight-el.offsetHeight))+'px';
+}
+function layout() {
+  const board = $('.board');
+  if (!board) return;
+  const nodes = board.querySelectorAll('.node');
+  const count = nodes.length-1;
+  $('.canvas').style.setProperty('--height',Math.max(compact()?292:364,(compact()?69:90)*count+(compact()?62:70))+'px');
+  const inset = compact()?12:20;
+  nodes.forEach((el,i)=>{
+    const key = el.dataset.node, manual = positions[index]?.[key];
+    const pad = inset/(board.clientWidth-el.offsetWidth);
+    const y = ((i+.5)*board.clientHeight/Math.max(count,1) - el.offsetHeight/2)/(board.clientHeight-el.offsetHeight);
+    const normal = key==='root' ? [1-pad,.5] : [pad,y];
+    place(el,...(manual||normal));
+  });
+  draw();
+}
+function draw() {
+  const area = $('.board').getBoundingClientRect();
+  function socket(el) {
+    const box = el.querySelector('.socket').getBoundingClientRect();
+    return [box.left+box.width/2-area.left,box.top+box.height/2-area.top];
+  }
+  const [end,mid] = socket($('.root'));
+  $('.links').innerHTML = Array.from(document.querySelectorAll('.node:not(.root)')).map(el=>{
+    const id = el.dataset.node, [x,y] = socket(el), d = Math.max(26,(end-x)*.54);
+    const style = id==='caddy' && problem(current()) ? 'broken' : selected===id||selected==='root' ? 'live' : '';
+    return `<path class="${catalog[id].tone} ${style}" d="M${x} ${y} C${x+d} ${y}, ${end-d} ${mid}, ${end} ${mid}"/>`;
+  }).join('');
+}
+let moving = null, skipClick = false;
+app.onpointerdown = e=>{
+  skipClick = false;
+  const el = e.target.closest('[data-node]');
+  if (!el || e.button!==0 || !e.isPrimary) return;
+  el.setPointerCapture(e.pointerId);
+  moving = {el,x:e.clientX,y:e.clientY,left:el.offsetLeft,top:el.offsetTop,pointer:e.pointerId};
+};
+app.onpointermove = e=>{
+  if (!moving || moving.pointer!==e.pointerId) return;
+  const {el,x,y,left,top} = moving;
+  const dx=e.clientX-x, dy=e.clientY-y;
+  if (!skipClick && Math.hypot(dx,dy)<5) return;
+  skipClick = true;
+  el.classList.add('dragging');
+  const bound = v=>Math.min(.99,Math.max(.01,v));
+  const pos = [bound((left+dx)/($('.board').clientWidth-el.offsetWidth)),
+               bound((top+dy)/($('.board').clientHeight-el.offsetHeight))];
+  (positions[index]??={})[el.dataset.node] = pos;
+  place(el,...pos);
+  draw();
+};
+app.onpointercancel = app.onpointerup = e=>{
+  if (moving && moving.pointer===e.pointerId) {
+    moving.el.classList.remove('dragging');
+    moving = null;
+  }
+};
+let dragged = null;
+app.ondragstart = e=>{
+  dragged = e.target.closest('.libraryItem')?.dataset.add;
+  if (!dragged) return;
+  e.dataTransfer.effectAllowed='copy';
+  e.dataTransfer.setData('text/plain',dragged);
+};
+app.ondragover = e=>{
+  const dest = e.target.closest('.canvas');
+  if (!dragged || !dest) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect='copy';
+  dest.classList.add('over');
+};
+app.ondragleave = e=>{
+  const dest = e.target.closest('.canvas');
+  if (dest && !dest.contains(e.relatedTarget)) dest.classList.remove('over');
+};
+app.ondragend = ()=>{ dragged=null; $('.canvas')?.classList.remove('over') };
+app.ondrop = e=>{
+  e.preventDefault();
+  if (dragged && e.target.closest('.canvas')) {
+    include(dragged);
+    dragged=null;
+    render();
+  }
+};
+const focusModule = () => mode==='graph' ? `[data-node="${selected}"]` : `[data-pick="${selected}"]`;
+app.onclick = e=>{
+  const b = e.target.closest('button');
+  if (!b || (skipClick && e.detail)) return;
+  const {act,node,pick,add,toggle,revert,fix} = b.dataset;
+  let focus = act ? `[data-act="${act}"]` : null;
+  if (node || pick) {
+    choose(node||pick);
+    focus = focusModule();
+  } else if (add) {
+    include(add);
+    focus = focusModule();
+  } else if (toggle) {
+    const v = shared ? data.defaults[selected] : values(current(),selected);
+    change(toggle,!v[toggle]);
+    focus = '#f-'+toggle;
+  } else if (revert) {
+    checkpoint();
+    delete current().parts[selected][revert];
+    focus = '#f-'+revert;
+  } else if (fix!==undefined) {
+    index = Number(fix);
+    choose('caddy');
+    mode = 'graph';
+    focus = focusModule();
+  } else if (act==='find') {
+    $('#search').focus();
+    return;
+  } else if (act==='remove') {
+    remove();
+    focus = selected==='root'?'[data-act="graph"]':focusModule();
+  } else if (act==='graph'||act==='nix') mode=act;
+  else if (act==='review') {
+    if (mode==='review') mode=previousMode;
+    else { previousMode=mode; mode='review' }
+  }
+  else if (act==='undo') restore(historyBack,historyNext);
+  else if (act==='redo') restore(historyNext,historyBack);
+  else if (act==='shared'||act==='local') shared=act==='shared';
+  else if (act==='arrange') positions[index]={};
+  else if (act==='reset') {
+    data=clone(base);
+    index=0;
+    choose('jellyfin');
+    historyBack=[]; historyNext=[]; positions={}; query=''; mode='graph';
+  } else return;
+  render(focus);
+};
+app.onchange = e=>{
+  const el = e.target;
+  if (el.id==='config') {
+    index = el.selectedIndex;
+    choose(members(current())[0]||'root');
+    query = '';
+    mode = 'graph';
+  } else if (el.dataset.field) {
+    const f = catalog[selected].fields.find(f=>f.name===el.dataset.field);
+    change(f.name,f.choices[el.selectedIndex]);
+  } else return;
+  render('#'+el.id);
+};
+app.oninput = e=>{
+  if (e.target.id!=='search') return;
+  query = e.target.value;
+  $('.modules').innerHTML = choices(current());
+};
+window.addEventListener('resize',layout);
+window.addEventListener('keydown',e=>{
+  if (e.target.matches('select,input')) return;
+  if (e.key==='Escape' && mode!=='graph') {
+    mode='graph';
+    render(focusModule());
+  }
+  if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='z') {
+    e.preventDefault();
+    $(e.shiftKey?'[data-act="redo"]':'[data-act="undo"]').click();
+  }
+});
+render();
+</script>
+</body>
+</html>
