@@ -22,6 +22,12 @@ trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
 
 revision=$(git rev-parse HEAD)
+mkdir "$root/scripts"
+cp scripts/preview-desktop.sh "$root/scripts/"
+echo '# Uncommitted change' >>"$root/scripts/preview-desktop.sh"
+if GIT_DIR=$(git rev-parse --absolute-git-dir) GIT_WORK_TREE="$root" \
+    bash "$root/scripts/preview-desktop.sh" >"$root/dirty.log" 2>&1; then exit 1; fi
+grep -q 'launcher differs from the committed revision' "$root/dirty.log"
 start=$SECONDS
 for i in 0 1; do
     bash scripts/preview-desktop.sh >"$root/$i.log" 2>&1 &
@@ -69,6 +75,9 @@ done
 status=0
 GDK_BACKEND=invalid timeout -k 8s 180s bash scripts/preview-desktop.sh >"$root/fail.log" 2>&1 || status=$?
 [[ $status == 1 ]] && grep -q '^Atlas desktop launch failed' "$root/fail.log" || exit 1
+grep -Fqx 'Atlas server started. Opening GTK.' "$root/fail.log"
+# The listening socket belongs to the native process, even if its tree was removed.
+if pgrep -f "^$TMPDIR/haenix-desktop\.[[:alnum:]]+/haenix-browser\.[[:alnum:]]+/server " >/dev/null; then exit 1; fi
 if compgen -G "$TMPDIR/haenix-desktop.*" >/dev/null; then exit 1; fi
 [[ $(cat "$sample/haenix.json") == persistent && $(cat "$XDG_CONFIG_HOME/haenix/theme") == light ]]
 # Model the unlocked directory left after a supervisor is forcibly lost.
@@ -77,4 +86,8 @@ touch "$TMPDIR/haenix-desktop.abandoned/owner"
 if bash scripts/preview-desktop.sh >"$root/refused.log" 2>&1; then exit 1; fi
 grep -q 'Discard the review guest' "$root/refused.log"
 test -f "$TMPDIR/haenix-desktop.abandoned/owner"
+mv "$TMPDIR/haenix-desktop.abandoned/owner" "$TMPDIR/haenix-desktop.abandoned/.remnant"
+if bash scripts/preview-desktop.sh >"$root/partial.log" 2>&1; then exit 1; fi
+grep -q 'Discard the review guest' "$root/partial.log"
+test -f "$TMPDIR/haenix-desktop.abandoned/.remnant"
 echo "Independent GTK sessions, normal exit, cancellation, failed launch and leftover detection passed."

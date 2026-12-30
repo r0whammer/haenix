@@ -7,7 +7,8 @@ Use the locked shell on x86-64 Ubuntu with a graphical session or WSLg. Run from
 Run `bash scripts/preview-desktop.sh` from a trusted Git checkout on graphical
 Ubuntu or WSLg. The launcher prints the full commit and time to a connected
 GTK 4 window. It builds the committed sources at `HEAD` with the locked flake.
-Uncommitted edits are excluded. Check the printed revision before reviewing.
+Uncommitted edits are excluded. The launcher refuses to run if its own
+contents differ from that commit. Check the printed revision before reviewing.
 
 Open **Atlas → System**, change **UTC** to **Europe/Berlin** and choose
 **Review changes** then **Review files**. Expect three file entries. Open

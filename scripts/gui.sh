@@ -79,6 +79,7 @@ coproc native { exec "$tmp/server" "$project" "$tmp/assets" "$tmp/session" 0 "$@
 pid=${native_PID:?Missing server process}
 read -r -t 30 url <&"${native[0]}" || { echo "Unable to start Haenix." >&2; exit 1; }
 [[ ${url:-} =~ ^http://127\.0\.0\.1:[0-9]+/$ ]] || { echo "No local address." >&2; exit 1; }
+if [[ ${1:-} == --guided-preview ]]; then echo "Guided preview server started."; fi
 if $system_browser; then
   "${launch[@]}" "$url" "$themeFile" "$tmp/session" <&"${native[0]}"
 else

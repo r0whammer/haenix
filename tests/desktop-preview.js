@@ -1,4 +1,4 @@
-// WebKit DOM interop for the disposable Atlas exercise. The Blood tests check permissions.
+// WebKit DOM and HTTP interop. Exercise the grants of this actual GTK session.
 (async () => {
   const find = selector => document.querySelector(selector);
   const button = (area, label) => [...document.querySelectorAll(area + " button")]
@@ -31,6 +31,26 @@
   const diff = find("#edit-review details[open] pre").textContent;
   if (!/^- .*mkDefault "UTC";/m.test(diff) || !/^\+ .*mkDefault "Europe\/Berlin";/m.test(diff) ||
       button("#edit-review", "Accept and save")) return false;
+  const approval = find("#edit-review code").textContent.match(/^Plan ([a-f0-9]{64})$/)?.[1];
+  if (!approval) return false;
+  const draft = (path, value) => JSON.stringify({ machine: "atlas", changes: [{ path, value }] });
+  // Use the approval just displayed, so a stale plan cannot mask a write grant.
+  for (const [route, payload, expected] of [
+    ["review", { action: "save", request: draft("time.timeZone", "Europe/Berlin"), approval }, "denied"],
+    ["review", { action: "review", request: draft("users.owen.role", "admin"), approval: "" }, "invalid"],
+    ["options", { action: "expression", source: "true" }, "denied"],
+    ["compute", { machine: "atlas", action: "evaluate" }, "denied"],
+    ["compute", { machine: "atlas", action: "build" }, "denied"],
+    ["switch", { machine: "atlas", action: "approve", digest: approval }, "denied"],
+  ]) {
+    const headers = { Authorization: "Bearer " + key };
+    const data = JSON.stringify(payload);
+    if (route === "options") headers["Content-Type"] = "application/json";
+    else headers["X-Haenix-" + route] = data;
+    const reply = await fetch("/api/" + route, { method: "POST", headers, redirect: "error",
+      body: route === "options" ? data : undefined });
+    if (!reply.ok || (await reply.json()).code !== expected) return false;
+  }
   button("#edit-review", "Cancel review").click();
   if (find("#edit-review details") || zone().value !== "Europe/Berlin") return false;
   const confirm = window.confirm;

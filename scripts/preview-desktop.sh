@@ -3,16 +3,26 @@
 set -euo pipefail
 umask 077
 [[ $# == 0 ]] || { echo "Usage: bash scripts/preview-desktop.sh" >&2; exit 2; }
-cd "$(dirname "$0")/.."
+launcher=$(realpath -e -- "$0")
+cd "$(dirname "$launcher")/.."
 start=$SECONDS
 revision=$(git rev-parse --verify 'HEAD^{commit}')
+if ! git cat-file blob "$revision:scripts/preview-desktop.sh" | cmp -s - "$launcher"; then
+    echo "Desktop launcher differs from the committed revision. Use a clean launcher." >&2
+    exit 1
+fi
 base=$(realpath -e -- "${TMPDIR:-/tmp}")
+shopt -s nullglob dotglob
 for prior in "$base"/haenix-desktop.*; do
-    [[ -d $prior && -O $prior && ! -L $prior && -f $prior/owner ]] || continue
+    [[ -d $prior && -O $prior && ! -L $prior ]] || continue
+    # An empty directory may be between mktemp and flock. Partial cleanup
+    # can leave any subset of the files, including data without an owner file.
+    remaining=("$prior"/*)
+    (( ${#remaining[@]} )) || continue
     # Only the supervisor holds the directory lock. Never adopt or delete another session.
     status=0
     flock -n -E 75 "$prior" true || status=$?
-    if [[ $status != 75 && -f $prior/owner ]]; then
+    if [[ $status != 75 && -d $prior ]]; then
         echo "Unclean desktop exit. Discard the review guest before retrying." >&2
         exit 1
     fi
@@ -47,10 +57,12 @@ cp scripts/sample.blood src/
 cp tests/fixtures/combined.json .
 echo "Disposable Atlas desktop at $revision. Guided plans only."
 export XDG_STATE_HOME="$state" HAENIX_DISPOSABLE_PREVIEW=1 GSETTINGS_BACKEND=memory
-# Keep native diagnostics private. Only relay a fixed readiness message after sign-in.
+# Keep native diagnostics private. Only relay fixed startup messages.
 setsid nix develop --no-update-lock-file -c bash -eu -s 9<&- > >(
     while IFS= read -r line; do
-        if [[ $line == "Haenix connected. Close the window to stop the server." ]]; then
+        if [[ $line == "Guided preview server started." ]]; then
+            echo "Atlas server started. Opening GTK."
+        elif [[ $line == "Haenix connected. Close the window to stop the server." ]]; then
             echo "GTK 4 / WebKitGTK 6.0 ready after $((SECONDS-start))s. Close the window to discard."
         fi
     done
