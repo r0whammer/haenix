@@ -15,6 +15,11 @@ directory and a new empty mode 0600 file in a private temporary directory
 outside the project and Nix store. The launcher owns cleanup. Omit the port
 or pass zero to let the kernel choose one. Explicit ports start at 1024.
 
+The disposable desktop launcher uses `--guided-preview` alone. It permits
+typed plans and file review, denies every `/api/options` request (including
+expression editing), and rejects combinations with any other flag.
+Ordinary `--allow-plan` sessions keep their existing custom Nix previews.
+
 Startup reads up to 1 MiB of regular, non-symlink `haenix.json`, uses
 `haenix.project.open` and `haenix.project.preview` for managed projects and
 input previews, and freezes the project basename and up to 256 machine

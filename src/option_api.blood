@@ -15,6 +15,7 @@ priv struct OptionView {
 }
 
 priv fn options_request(mut state: Browser, raw: str) -> str needs { std.sys.Fs } {
+    if state.scope.guided_preview { return "{\"code\":\"denied\"}" }
     let invalid = "{\"code\":\"invalid\"}"
     let req = try { std.json.decode<Action>(raw)? } catch { _ => return invalid }
     if req.action == "search" {

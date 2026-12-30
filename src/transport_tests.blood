@@ -16,6 +16,52 @@ test "launcher privileges are explicit and independent from evaluation" {
     assert builder.build && builder.trusted && !builder.plan && !builder.writable && !builder.admin
 }
 
+test "a guided preview reviews Atlas but cannot authorize other operations" {
+    let .Some(scope) = permissions(["--guided-preview"]) else { assert false; return }
+    assert scope.guided_preview && scope.plan && !scope.writable && !scope.admin && !scope.options
+    assert !scope.trusted && !scope.build && !scope.browser_host
+    for extra in ["--allow-plan", "--allow-write", "--allow-admin", "--allow-options", "--trust-evaluation", "--allow-build", "--browser-host"] {
+        assert permissions(["--guided-preview", extra.clone()]) is .None
+        assert permissions([extra.clone(), "--guided-preview"]) is .None
+    }
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Clock.Test } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let initial = haenix.project.plan_initial(root, input, .Create)?
+        haenix.project.create_project(root, input, .Create, initial.approval)?
+        let state = Browser { root: root.clone(), scope }
+        refresh(mut state)?
+        let req = FileRequest { action: "review", approval: "",
+            request: "{\"machine\":\"atlas\",\"changes\":[{\"path\":\"time.timeZone\",\"value\":\"Europe/Berlin\"}]}" }
+        let plan = std.json.decode<Files>(files(mut state, std.json.encode(req)))?
+        assert plan.code == "ok" && !plan.writable && plan.changes.len() == 3 && plan.approval.len == 64
+        assert plan.effects[0].summary.contains("from UTC to Europe/Berlin")
+        let denied = "{\"code\":\"denied\"}"
+        req.approval = plan.approval.clone()
+        for action in ["save", "resume"] {
+            req.action = action.clone()
+            assert files(mut state, std.json.encode(req)) == denied
+        }
+        req.action = "review"
+        req.request = "{\"machine\":\"atlas\",\"changes\":[{\"path\":\"users.owen.role\",\"value\":\"admin\"}]}"
+        assert files(mut state, std.json.encode(req)) == "{\"code\":\"invalid\"}"
+        let expression = "{\"action\":\"expression\",\"source\":\"true\"}"
+        assert options_request(mut state, expression) == denied
+        for action in ["evaluate", "build"] {
+            assert haenix.compute.request(mut state.compute, "{\"machine\":\"atlas\",\"action\":\"$action\"}") == denied
+        }
+        let switch = "{\"machine\":\"atlas\",\"action\":\"approve\",\"digest\":\"${plan.approval}\"}"
+        assert haenix.switching.response(mut state.switches, mut state.runtime, switch) == denied
+        assert current(state) && std.sys.Fs.read_text("$root/haenix.json")? == input
+        // The ordinary planning grant still supports the options editor.
+        let .Some(normal) = permissions(["--allow-plan"]) else { assert false; return }
+        state.scope = normal
+        assert options_request(mut state, expression).contains("\"value\":\"true\"")
+    }
+}
+
 test "one bare read requires the exact origin, authority and session" {
     let host = "127.0.0.1:8080"
     let first = "POST /api/machines HTTP/1.1\r\n"
