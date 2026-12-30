@@ -51,6 +51,8 @@ The full suite also generates `edge-7` in a temporary project. It checks that a 
 
 ## Open a graphical workspace
 
+For a [disposable desktop preview](docs/graphical.md#disposable-desktop-preview), run `bash scripts/preview-desktop.sh` in graphical Ubuntu. It opens Atlas from the current Git commit in GTK and lets you review guided changes without saving.
+
 For a [writable manual review](docs/graphical.md#manual-review), run `bash scripts/review.sh desktop` or `bash scripts/review.sh browser` in Ubuntu. Both open the same private Atlas sample. Use `bash scripts/review.sh desktop setup` to try the new-project guide in a separate directory. The review shortcuts never switch a system.
 
 Open [**All options**](docs/options.md) to search NixOS and Home Manager settings, build values with guided fields or blocks, and review custom paths and whole Nix modules. Saving custom Nix to another trusted project requires `--allow-plan --allow-write --allow-options`.
