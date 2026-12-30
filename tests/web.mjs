@@ -40,7 +40,7 @@ try {
         window.addEventListener("haenix-select", event => window.selections.push(event.detail.machine));
       });
       await page.goto(origin);
-      const field = page.getByLabel("Session key");
+      const field = page.getByLabel("Access key");
       async function connect(token) {
         await page.locator("#key:enabled").waitFor();
         // Keep credentials out of Playwright's action logs on failure.
@@ -59,14 +59,14 @@ try {
       }
       if (attempt === 3) {
         const click = name => page.getByRole("button", { name, exact: true }).click();
-        await click("New project");
+        await click("New workspace");
         await page.locator("#setup-machine").fill("atlas");
         await click("Choose services");
         await page.locator("#setup-service").selectOption("https-local");
         await click("Review files");
         await checkSetup(page, root, "atlas");
         await page.locator("#setup-trust").check();
-        await click("Save project");
+        await click("Save workspace");
         await page.getByRole("heading", { name: "atlas", exact: true }).waitFor();
         const before = readProject(root, "atlas");
         assert.match(before.generated, /time\.timeZone = lib\.mkDefault "UTC";/);
@@ -104,7 +104,7 @@ try {
       await page.keyboard.press("Escape");
       assert.ok(await page.locator("#toggle").evaluate(el => el === document.activeElement));
       assert.deepEqual(JSON.parse(payload).changes, []);
-      assert.equal(await page.locator("#pending").textContent(), "0 pending project files");
+      assert.equal(await page.locator("#pending").textContent(), "0 pending workspace files");
       assert.equal(await page.locator("#changes li").count(), 0);
       await page.locator('#action[aria-controls="compute"]').press("Enter");
       assert.ok(await page.locator("#compute").evaluate(el => el === document.activeElement));
@@ -229,7 +229,7 @@ try {
         assert.ok(await page.locator("#toggle").isDisabled());
         assert.equal(await page.evaluate(() => window.selections.at(-1)), "");
       }
-      await page.getByRole("button", { name: "Disconnect" }).click();
+      await page.getByRole("button", { name: "Close workspace" }).click();
       assert.ok(await page.evaluate(() => window.disconnected));
       assert.equal(await page.locator("#name").textContent(), "");
       assert.ok(await field.evaluate(el => el === document.activeElement));

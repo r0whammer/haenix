@@ -115,19 +115,19 @@ try {
     await route.continue();
   }, { times: 1 });
   await connect(key);
-  await loc("#status[role=status]").filter({ hasText: /Reading project/ }).waitFor();
+  await loc("#status[role=status]").filter({ hasText: /Reading workspace/ }).waitFor();
   assert.ok(await loc("#auth button").isDisabled());
   // Release the request before the app's ten second network timeout.
   assert.ok(await loc("#status").isVisible());
   resume();
-  await button("New project").waitFor();
+  await button("New workspace").waitFor();
   await activate(loc("#setup-cancel"));
   assert.ok(await focused(loc("#start-setup")));
   assert.ok(await loc("#machines").isDisabled() && await loc("#toggle").isDisabled());
   await matrix("empty");
   await page.setViewportSize({ width: 390, height: 800 });
   await activate(loc("#start-setup"));
-  await activate(button("New project"));
+  await activate(button("New workspace"));
   await tabTo(loc("#setup-machine"));
   await page.keyboard.type("Bad name");
   await activate(button("Choose services"));
@@ -143,12 +143,12 @@ try {
   await press("ArrowDown");
   assert.equal(await loc("#setup-service").inputValue(), "https-local");
   await activate(button("Review files"));
-  await button("Save project").waitFor();
-  assert.ok(await button("Save project").isDisabled());
+  await button("Save workspace").waitFor();
+  assert.ok(await button("Save workspace").isDisabled());
   await matrix("guide review");
   await tabTo(loc("#setup-trust"));
   await press("Space");
-  await activate(button("Save project"));
+  await activate(button("Save workspace"));
   await page.getByRole("heading", { name: machine, exact: true }).waitFor();
   assert.equal(await loc(".nodes button:visible").count(), 3);
   assert.ok(await loc("#home[aria-current=page]").isVisible());

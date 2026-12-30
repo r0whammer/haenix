@@ -1,6 +1,6 @@
 # Local machine workspace
 
-For automatic sign-in, use the [graphical launchers](graphical.md#browser). The manual launcher below is for choosing your own tab or port. A session is a temporary connection to one local project. The session key grants this tab the permissions selected in the terminal. No account is required.
+For a folder picker and automatic access, use [Run native GUI](graphical.md#start-with-a-workspace). The manual launcher below is for choosing your own tab or port. A session is a temporary connection to one local project. The session key grants this tab the permissions selected in the terminal. No account is required.
 
 On Ubuntu x86-64 with flake-enabled Nix, start from the Haenix checkout root.
 Use a Linux checkout under WSL. Select an empty directory, a standalone flake for [adoption](setup.md), or a trusted [native project](decisions/native-projects.md) such as `tests/fixtures/combined`.
@@ -22,7 +22,7 @@ project=$(mktemp -d)
 nix develop -c bash scripts/web.sh "$project" 0 --allow-plan --allow-write
 ```
 
-On an empty directory, open **New project**. Select the evaluation machine and review the initial files before accepting. Subsequent edits use **Review files** and **Accept and save**. Saving changes only the approved project files. Changes to account roles or new accounts also require `--allow-admin`. A handwritten flake may need explicit imports. Review these manually.
+On an empty directory, open **New workspace**. Select the evaluation machine and review the initial files before accepting. Subsequent edits use **Review files** and **Accept and save**. Saving changes only the approved project files. Changes to account roles or new accounts also require `--allow-admin`. A handwritten flake may need explicit imports. Review these manually.
 
 The [All options editor](options.md) supports search, guided fields, blocks and complete Nix modules. Saving these definitions requires `--allow-options` in addition to planning and writing. Only give this grant to someone trusted to author arbitrary Nix, including privileged settings.
 
@@ -43,7 +43,7 @@ It does not need a CDN, the wireframes or a browser extension.
 1. Wait for the loopback address. Open that exact `http://127.0.0.1:PORT/`
    address in a current browser on the same computer. Keep the terminal open.
 2. Open the printed session file in a trusted local viewer without autosave
-   or history. Copy its 64 characters into **Session key** and press Enter.
+   or history. Copy its 64 characters into **Access key** and press Enter.
    Clear the clipboard. Keep this file private and out of the checkout,
    shell commands, logs and URLs. The server authorizes anyone with the key
    who can send requests locally.
@@ -51,7 +51,7 @@ It does not need a CDN, the wireframes or a browser extension.
    machines discovered from their native modules. **Refresh** requests the current
    server snapshot again. A save also refreshes the snapshot. Restart to
    pick up external changes.
-4. **Disconnect** clears the page and its in-memory key. Reload also requires
+4. **Close workspace** clears the page and its in-memory key. Reload also requires
    reauthentication. Closing a tab leaves the process available to other
    tabs. Press Ctrl+C in the launching terminal to shut down, invalidate the
    session and remove temporary files. A forced kill may leave files in

@@ -27,7 +27,7 @@ priv fn refresh(mut state: Browser) needs { std.sys.Fs } fails { Invalid, std.sy
     if input == "" {
         if view.kind != "empty" && view.kind != "standalone" { fail .Input }
         json = std.json.encode(Workspace {
-            version: 1, project: std.path.file_name(root) ?? "", machines: [], branch: "",
+            version: 1, project: haenix.project.display_name(root), machines: [], branch: "",
             changes: .None, manualFlake: false, details: [], reason: view.readOnlyReason ?? "",
             writable: scope.writable, admin: scope.admin, trusted: scope.trusted,
         })

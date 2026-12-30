@@ -114,14 +114,14 @@ async function compute(page, action, result) {
 
 async function project() {
   await session("new", ["--allow-plan","--allow-write"], async (page, click) => {
-    await click("New project");
+    await click("New workspace");
     await page.locator("#setup-machine").fill("studio");
     await click("Choose services");
     await page.locator("#setup-service").selectOption("https-local");
     await click("Review files");
     await checkSetup(page, out + "/new", "studio");
     await page.locator("#setup-trust").check();
-    await click("Save project");
+    await click("Save workspace");
     await page.getByRole("heading", {name:"studio", exact:true}).waitFor();
     assert.match(readProject(out + "/new", "studio").generated, /networking\.hostName = "studio";/);
   });

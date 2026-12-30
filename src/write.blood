@@ -105,6 +105,16 @@ priv fn write(root: str, approval: str, recovering: bool, initial: Option<str>) 
 
 priv fn publish(root: str, approval: str, recovering: bool, proposal: Option<str>, baseline: Option<str>) needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
     check_root(root)?
+    if std.os.target() is .Windows {
+        // Windows cannot flock a directory. Exclusive journal creation reserves
+        // a new write. Recovery must lock that same file and recheck its digest.
+        if !recovering && !start_for(root, approval, proposal, baseline)? { return }
+        if read(root, PENDING)? is .None { fail .Stale }
+        let journal = std.sys.Fs.open("$root/$PENDING", .ReadNonBlockNoFollow)?
+        defer std.sys.Fs.close_quiet(move journal)
+        std.sys.Fs.lock(journal, .ExclusiveNonBlocking)?
+        return finish(root, approval, proposal, baseline)?
+    }
     let dir = std.sys.Fs.open(root, .ReadNonBlockNoFollow)?
     defer std.sys.Fs.close_quiet(move dir)
     std.sys.Fs.lock(dir, .ExclusiveNonBlocking)?

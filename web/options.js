@@ -1,4 +1,4 @@
-// Host bindings for the native catalog, expression reader and reviewed project writes.
+// Host bindings for the native catalog, expression reader and reviewed workspace writes.
 ;(() => {
   const root = byId("options");
   const rail = byId("all-options");
@@ -350,7 +350,7 @@
       }
       busy = true;
       page.inert = true;
-      note.textContent = action === "review" ? "Checking project files…" : "Saving reviewed files…";
+      note.textContent = action === "review" ? "Checking workspace files…" : "Saving reviewed files…";
       if (action === "save") interrupted = { revision: data.revision, approval, options: structuredClone(draft) };
       let result;
       try {
@@ -361,12 +361,12 @@
       if (life.signal.aborted) return;
       if (result.code !== "ok") {
         const message = result.message || ({
-          stale: "The project changed. Reopen it before reviewing again.",
+          stale: "The workspace changed. Reopen it before reviewing again.",
           conflict: "Check the Nix files. Saving requires a supported machine module and flake.lock.",
           denied: "This launch does not allow the requested operation.",
           pending: "A save was interrupted. Resume the original reviewed change.",
-          pending_conflict: "A guarded file changed. Keep this session open, reconcile the files with the accepted plan, then resume to check again.",
-        })[result.code] || "Unable to verify the operation. Check the local project.";
+          pending_conflict: "A guarded file changed. Keep this workspace open, reconcile the files with the accepted plan, then resume to check again.",
+        })[result.code] || "Unable to verify the operation. Check the local workspace.";
         if (interrupted && ["pending", "pending_conflict", "unknown"].includes(result.code)) {
           target.replaceChildren(el("small", "Plan " + interrupted.approval),
             button("Resume accepted save", () => publish("resume")));
@@ -401,10 +401,10 @@
         life.abort();
         rail.removeAttribute("data-unsaved");
         window.dispatchEvent(new CustomEvent("haenix-saved", { detail: { machine, digest: null } }));
-        if (!root.hidden && machine === machines.value) open("Saved. Check the project before using these settings.");
+        if (!root.hidden && machine === machines.value) open("Saved. Check the workspace before using these settings.");
       }
     }
-    const staleNotice = "This project changed. Copy any values you need, then discard this draft to reload the accounts and definitions.";
+    const staleNotice = "This workspace changed. Copy any values you need, then discard this draft to reload the accounts and definitions.";
     let outdated = false;
     function reload() {
       life.abort();

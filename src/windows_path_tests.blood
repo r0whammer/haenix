@@ -1,0 +1,10 @@
+namespace haenix.project
+
+test "desktop paths must name a folder below a Windows drive root" {
+    assert windows_root("C:\\Users\\Ada\\Nix files")
+    assert windows_root("d:\\Café")
+    for path in ["", "/", "C:", "C:\\", "C:relative", "C:\\a\\..", "C:\\a\\.\\b",
+        "\\\\server\\share", "\\\\?\\C:\\x", "\\\\.\\device", "C:\\x:y", "C:\\x ", "C:\\x/y"] {
+        assert !windows_root(path)
+    }
+}

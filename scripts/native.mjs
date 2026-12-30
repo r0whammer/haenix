@@ -1,0 +1,179 @@
+// GTK, file chooser and WebKit bindings. The page never supplies a path.
+import Gtk from "gi://Gtk?version=4.0";
+import WebKit from "gi://WebKit?version=6.0";
+import Gio from "gi://Gio";
+import GLib from "gi://GLib";
+import System from "system";
+
+const [bundle, smoke] = ARGV;
+const read = path => new TextDecoder().decode(GLib.file_get_contents(path)[1]);
+const welcome = read("web/welcome.html")
+  .replace("@APP_CSS@", () => read("web/app.css")).replace("@MARK@", () => read("web/mark.svg"));
+const state = GLib.get_user_state_dir() + "/haenix";
+const config = GLib.get_user_config_dir() + "/haenix";
+GLib.mkdir_with_parents(state, 0o700);
+GLib.mkdir_with_parents(config, 0o700);
+let recent = [], theme = "system";
+try {
+  const paths = JSON.parse(read(state + "/recent.json"));
+  if (Array.isArray(paths)) recent = paths.filter(p => typeof p === "string" && p.startsWith("/")).slice(0, 5);
+} catch { /* First launch or an unreadable preference. */ }
+try {
+  const value = read(config + "/theme");
+  if (["dark", "light"].includes(value)) theme = value;
+} catch { /* Follow the system theme. */ }
+const app = new Gtk.Application({
+  application_id: "org.haenix.Desktop", flags: Gio.ApplicationFlags.NON_UNIQUE,
+});
+let child, url, key, folder, timer, busy = false, failed = !!smoke;
+const unavailable = "Could not open this folder. Check the workspace layout and file permissions.";
+function stop() {
+  if (timer) GLib.source_remove(timer);
+  timer = 0;
+  const proc = child;
+  child = url = key = folder = null;
+  if (proc) proc.force_exit();
+}
+app.connect("shutdown", stop);
+app.connect("activate", () => {
+  const settings = Gtk.Settings.get_default();
+  if (settings.gtk_xft_dpi <= 0) settings.gtk_xft_dpi = 96 * 1024;
+  const view = new WebKit.WebView({ network_session: WebKit.NetworkSession.new_ephemeral() });
+  const win = new Gtk.ApplicationWindow({
+    application: app, title: "Haenix", default_width: 1240, default_height: 840, child: view,
+  });
+  let error = "", closing = false;
+  function save(path, value) {
+    try { GLib.file_set_contents(path, value); }
+    catch { printerr("Could not save Haenix preferences."); }
+  }
+  function home(message = "") {
+    stop();
+    closing = false;
+    busy = false;
+    if (message && smoke) { printerr(message); app.quit(); return; }
+    error = message;
+    view.load_html(welcome, "about:blank");
+  }
+  function run(script) {
+    view.evaluate_javascript(script + "\n;void 0", -1, null, null, null, (v, result) => {
+      try { v.evaluate_javascript_finish(result); }
+      catch { if (smoke) { printerr("WebKit could not run a desktop check."); app.quit(); } }
+    });
+  }
+  function showRecent() {
+    run("showRecent(" + [recent, theme, error].map(v => JSON.stringify(v)).join(",") + ")");
+    error = "";
+  }
+  win.connect("close-request", () => {
+    if (!url || busy || closing) return false;
+    closing = true;
+    run("haenixRequestClose()");
+    return true;
+  });
+  function open(action, access, path) {
+    folder = path;
+    const random = Gio.File.new_for_path("/dev/urandom").read(null);
+    const bytes = random.read_bytes(32, null).get_data();
+    random.close(null);
+    if (bytes.length !== 32) return home(unavailable);
+    key = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+    const proc = child = Gio.Subprocess.new(
+      [bundle + "/server", folder, bundle + "/assets", "--desktop", action, access],
+      Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+    proc.get_stdin_pipe().write_all(bytes, null);
+    proc.get_stdin_pipe().close(null);
+    timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 30, () => {
+      timer = 0;
+      home(unavailable);
+      return GLib.SOURCE_REMOVE;
+    });
+    const input = new Gio.DataInputStream({ base_stream: proc.get_stdout_pipe() });
+    input.read_line_async(GLib.PRIORITY_DEFAULT, null, (stream, result) => {
+      if (child !== proc) return;
+      try {
+        const [address] = stream.read_line_finish_utf8(result);
+        if (!/^http:\/\/127\.0\.0\.1:[0-9]{1,5}\/$/.test(address)) {
+          return home(action === "new" ? "Choose an empty folder for a new workspace." :
+            action === "import" ? "Choose a folder with a standalone flake.nix and no existing Haenix machines." : unavailable);
+        }
+        proc.wait_async(null, () => { if (child === proc) home(unavailable); });
+        url = address;
+        view.load_uri(url);
+      } catch { home(unavailable); }
+    });
+  }
+  view.connect("decide-policy", (_, decision, type) => {
+    if (type === WebKit.PolicyDecisionType.RESPONSE) return false;
+    if (type === WebKit.PolicyDecisionType.NAVIGATION_ACTION &&
+        decision.get_navigation_action().get_request().get_uri() === (url ?? "about:blank") &&
+        (!url || key)) return false;
+    decision.ignore();
+    return true;
+  });
+  view.connect("web-process-terminated", () => { failed = true; app.quit(); });
+  const manager = view.get_user_content_manager();
+  manager.connect("script-message-received::haenix", (_, value) => {
+    if (!value.is_string() || view.get_uri() !== (url ?? "about:blank")) return;
+    const message = value.to_string();
+    try {
+      if (!url) {
+        if (busy) return;
+        if (message === "home") {
+          showRecent();
+          if (smoke) run(read("tests/native-window.js"));
+          return;
+        }
+        const match = /^(new|open|import|clear|recent[0-4]):(read|edit)$/.exec(message);
+        if (!match) return;
+        const [, action, access] = match;
+        if (action === "clear") {
+          recent = [];
+          save(state + "/recent.json", "[]");
+          return showRecent();
+        }
+        busy = true;
+        if (action.startsWith("recent")) {
+          const path = recent[Number(action[6])];
+          if (!path || (smoke && path !== smoke)) return home(unavailable);
+          return open("recent", access, path);
+        }
+        if (smoke) return open(action, access, smoke);
+        const dialog = new Gtk.FileDialog({
+          title: action === "new" ? "Choose an empty folder" :
+            action === "import" ? "Choose the folder containing flake.nix" : "Choose a Haenix workspace",
+        });
+        dialog.select_folder(win, null, (picker, result) => {
+          let path;
+          try { path = picker.select_folder_finish(result).get_path(); }
+          catch { busy = false; showRecent(); return; }
+          try { if (path) open(action, access, path); else home(unavailable); }
+          catch { home(unavailable); }
+        });
+      } else if (message === "ready" && key) {
+        run("haenixOpen('" + key + "','" + theme + "')");
+        key = null;
+      } else if (message === "opened" && busy) {
+        if (timer) GLib.source_remove(timer);
+        timer = 0;
+        busy = false;
+        recent = [folder, ...recent.filter(p => p !== folder)].slice(0, 5);
+        save(state + "/recent.json", JSON.stringify(recent));
+        if (smoke) run(read("tests/native-window.js"));
+      } else if (message === "close" && closing) app.quit();
+      else if (message === "stay") closing = false;
+      else if (message === "close") home();
+      else if (message === "failed") home(unavailable);
+      else if (smoke && message === "passed") { failed = false; app.quit(); }
+      else if (["dark", "light", "system"].includes(message)) {
+        theme = message;
+        save(config + "/theme", theme);
+      }
+    } catch { home(unavailable); }
+  });
+  manager.register_script_message_handler("haenix", null);
+  home();
+  win.present();
+});
+const result = app.run([]);
+System.exit(failed ? 1 : result);

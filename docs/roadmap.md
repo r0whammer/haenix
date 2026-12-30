@@ -92,6 +92,10 @@ on suitable builders and report missing coverage explicitly.
 
 ## Integration status
 
+The [desktop welcome screen](graphical.md#start-with-a-workspace) opens
+local folders on Windows x64 and Ubuntu x86-64. Both hosts use the Blood core
+for setup and guided changes. The Windows build does not include a Nix runtime.
+
 Start with the [writable review sample](graphical.md#manual-review). The [workflow lab](workflow.md) records browser and disposable guest acceptance. The [catalog assessment](research/catalog.md) covers Immich, Nextcloud and Tailscale.
 
 The [GTK desktop and browser launchers](graphical.md) share the machine hub, editor and review workflow. [All options](options.md) combines a catalog of the locked inputs with guided fields, expression blocks, custom paths and whole modules. The graphical parity test exercises both WebKit and Chromium.

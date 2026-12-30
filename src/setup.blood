@@ -94,8 +94,8 @@ priv fn handle(root: str, raw: str, allow_write: bool) -> str needs { std.sys.Fs
 pub fn request(root: str, raw: str, allow_write: bool) -> str needs { std.sys.Fs } {
     if raw.len > 4096 { return problem("Setup request too large.") }
     try { handle(root, raw, allow_write)? } catch {
-        haenix.project.Conflict.Stale => problem("The proposal or project changed. Review a new plan."),
-        haenix.project.Conflict.Ownership => problem("Conflicting project or machine module. Reopen and check the Nix files."),
-        _ => problem("Setup failed. Inspect the project for unsafe paths or interrupted writes before retrying."),
+        haenix.project.Conflict.Stale => problem("The proposal or workspace changed. Review a new plan."),
+        haenix.project.Conflict.Ownership => problem("Conflicting workspace or machine module. Reopen and check the Nix files."),
+        _ => problem("Setup failed. Inspect the workspace for unsafe paths or interrupted writes before retrying."),
     }
 }

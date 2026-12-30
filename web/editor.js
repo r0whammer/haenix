@@ -56,7 +56,7 @@
         header.className = "people-heading";
         header.append(node("h3", "People & homes"), account);
         group.append(header, node("p", "Role and groups affect the system account. The shell also configures Home Manager. Removing a home program leaves personal data in place."),
-          node("p", "Effective values include handwritten settings in the saved project. Review covers all edited accounts."));
+          node("p", "Effective values include handwritten settings in the saved workspace. Review covers all edited accounts."));
       }
       if (!profiles.has(key)) {
         const profile = node("section");

@@ -1,9 +1,15 @@
 const byId = id => document.getElementById(id);
 const automatic = document.body.dataset.launch;
 const browserHost = automatic === "windows";
+const nativeHost = automatic === "native";
+function notifyDesktop(message) {
+  if (window.chrome?.webview) window.chrome.webview.postMessage(message);
+  else window.webkit.messageHandlers.haenix.postMessage(message);
+}
 // CSS handles the live palette, including OS changes while System is selected.
 byId("theme").addEventListener("change", ({ target }) => {
-  if (browserHost && session) signalHost(target.value);
+  if (nativeHost && session) notifyDesktop(target.value);
+  else if (browserHost && session) signalHost(target.value);
   else if (window.haenixSetTheme) window.haenixSetTheme(target.value);
   else window.webkit?.messageHandlers?.haenixTheme?.postMessage(target.value);
 });
@@ -12,7 +18,7 @@ const input = byId("key");
 const machines = byId("machines");
 const refresh = byId("refresh");
 const status = byId("status");
-if (automatic) status.textContent = "Opening your local project…";
+if (automatic) status.textContent = "Opening your local workspace…";
 const encoder = new TextEncoder();
 let hub, session, request, snapshot;
 const drafts = new Map();
@@ -44,7 +50,7 @@ async function signalHost(event) {
 function connectBrowser() {
   const launcher = window.opener;
   if (!launcher) {
-    status.textContent = "Open this project again with Run web GUI to reconnect.";
+    status.textContent = "Reopen the workspace from the Haenix launcher.";
     return;
   }
   async function receive(event) {
@@ -95,15 +101,16 @@ function disconnect(message) {
   byId("workspace").hidden = byId("disconnect").hidden = true;
   byId("login").hidden = !!automatic;
   status.textContent = message;
+  if (nativeHost && message) notifyDesktop("failed");
   if (!automatic) input.focus();
 }
 
 const errors = [
   "",
-  "Key rejected or expired. Use the current session file or restart Haenix.",
-  "Offline or unable to read the project. Check the terminal and restart Haenix if the server stopped.",
+  "Key rejected or expired. Reopen the workspace.",
+  "Unable to read the workspace. Reopen the folder and try again.",
   "Incompatible server. Restart Haenix from this checkout and reload the page.",
-  "Invalid project response. Check the selected project and restart Haenix.",
+  "Unable to open this workspace. Check the folder and try again.",
 ];
 
 function select(index) {
@@ -135,7 +142,7 @@ function renderOverrides() {
   byId("overrides").textContent = saved?.summary ?? "Overrides unknown";
   byId("override-detail").textContent = saved?.description ??
     (snapshot.trusted ? "Saved time zone unknown. Open System to check the saved settings."
-      : "Saved overrides unknown. Trusted evaluation is disabled for this project.");
+      : "Saved overrides unknown. Trusted evaluation is disabled for this workspace.");
 }
 
 window.addEventListener("haenix-settings", ({ detail }) => {
@@ -302,7 +309,7 @@ function renderProject(data) {
   byId("branch").textContent = label(data.branch) ? data.branch : "Branch unavailable";
   byId("reason").textContent = data.reason ?? "";
   const files = data.details ? data.changes : undefined;
-  byId("pending").textContent = files ? files.length + " pending project file" + (files.length === 1 ? "" : "s")
+  byId("pending").textContent = files ? files.length + " pending workspace file" + (files.length === 1 ? "" : "s")
     : "Pending changes unavailable";
   byId("changes").replaceChildren(...(files ?? []).map(path => {
     const item = document.createElement("li");
@@ -315,7 +322,7 @@ function renderProject(data) {
 async function read() {
   const opening = !snapshot;
   refresh.disabled = form.querySelector("button").disabled = true;
-  status.textContent = "Reading project…";
+  status.textContent = "Reading workspace…";
   request?.abort();
   const controller = request = new AbortController();
   try {
@@ -349,6 +356,7 @@ async function read() {
       window.scrollTo(0, 0);
     }
     window.setupConnected?.(data);
+    if (opening && nativeHost) notifyDesktop("opened");
   } catch {
     if (!controller.signal.aborted) disconnect(errors[hub.view(0, 0, 0)]);
   } finally {
@@ -378,7 +386,7 @@ function openEditor(section) {
   // The optional editor owns its contents and unhides itself when ready.
   if (editor.hidden) {
     overview.hidden = false;
-    status.textContent = "Editor unavailable for this project.";
+    status.textContent = "Editor unavailable for this workspace.";
     return;
   }
   const current = ["jellyfin", "caddy"].includes(section) ? "services" : section;
@@ -428,9 +436,14 @@ window.addEventListener("keydown", event => {
   else if (!review.hidden) { showReview(false); reviewOpener.focus(); }
 });
 refresh.onclick = read;
-byId("disconnect").onclick = () => disconnect(automatic
-  ? "Disconnected. Close this window or tab and relaunch Haenix to reopen the project."
-  : "Disconnected. Stop Haenix in the terminal to expire the key.");
+byId("disconnect").onclick = () => {
+  if (nativeHost) {
+    disconnect("");
+    notifyDesktop("close");
+  } else disconnect(automatic
+    ? "Workspace closed. You can close this window."
+    : "Workspace closed. Stop Haenix in the terminal to expire the key.");
+};
 window.addEventListener("pagehide", () => disconnect(""));
 
 try {
@@ -440,7 +453,22 @@ try {
   byId("fallback").hidden = true;
   input.disabled = form.querySelector("button").disabled = false;
   if (browserHost) connectBrowser();
+  if (nativeHost) {
+    // The window close button uses the same draft confirmations as the header.
+    window.haenixRequestClose = () => {
+      byId("disconnect").click();
+      if (session) notifyDesktop("stay");
+    };
+    window.haenixOpen = (key, theme) => {
+      delete window.haenixOpen;
+      byId("theme").value = theme;
+      session = key;
+      read();
+    };
+    notifyDesktop("ready");
+  }
 } catch {
+  if (nativeHost) notifyDesktop("failed");
   byId("fallback").textContent = "WebAssembly unavailable. Restart Haenix to rebuild the assets and use a current browser.";
   if (automatic) status.textContent = byId("fallback").textContent;
 }

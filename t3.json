@@ -2,6 +2,11 @@
   "$schema": "https://t3.codes/schema/t3.json",
   "scripts": [
     {
+      "name": "Run native GUI",
+      "command": "./scripts/native.cmd",
+      "icon": "play"
+    },
+    {
       "name": "Haenix · Quality (WSL)",
       "command": "wsl.exe -d Ubuntu --exec bash -lc 'nix develop --no-update-lock-file .#quality -c bash scripts/quality.sh'",
       "icon": "lint"

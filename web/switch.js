@@ -16,7 +16,7 @@
     rollbackPending: "Rollback dispatched. Wait for the generation and service checks before acting.",
     rollbackFailed: "Rollback failed. Check recovery status and the target logs before acting.",
     rollbackHistorical: "Rollback was previously verified. Current generation and service health are unconfirmed.",
-    restored: "Previous generation restored and service health verified. The saved project is unchanged.",
+    restored: "Previous generation restored and service health verified. The saved workspace is unchanged.",
     expired: "Approval expired. Request a fresh review.",
     cancelled: "Switch cancelled. Review the target and build again.",
     waiting: "Waiting for a current observation of the reviewed starting generation.",

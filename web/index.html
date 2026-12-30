@@ -29,14 +29,14 @@
 </defs></svg>
 <header>
   <strong><img src="/mark.svg" alt="" width="32" height="32">Haenix</strong>
-  <span class="local" title="Haenix connects to a project on this computer. No account is required.">On this computer</span>
+  <span class="local" title="Your workspace is stored on this computer.">On this computer</span>
   <label for="theme" class="theme-label">Theme</label>
   <select id="theme" aria-label="Color theme" title="Color theme">
     <option value="system">System</option>
     <option value="light">Light</option>
     <option value="dark">Dark</option>
   </select>
-  <button id="disconnect" title="Clear this tab’s access and discard unsaved edits" hidden>Disconnect</button>
+  <button id="disconnect" title="Close this workspace" hidden>Close workspace</button>
 </header>
 <main>
   <section id="login" aria-labelledby="welcome">
@@ -54,13 +54,13 @@
         <path fill="currentColor" d="m98 53 6-3 16 8 14-7-16-8 6-3 28 14-6 3-7-4-14 7 7 4-6 3z"/>
       </svg>
       <h1 id="welcome">Open your workspace</h1>
-      <p>Haenix runs on this computer. The key lets this tab open the project you selected in the terminal. You don’t need an account.</p>
+      <p>Haenix runs on this computer. The key lets this tab open the workspace you selected in the terminal. You don’t need an account.</p>
     </div>
     <form id="auth" autocomplete="off" method="post">
-      <label for="key">Session key</label>
+      <label for="key">Access key</label>
       <p id="hint">Paste the 64 characters from the private file listed in the terminal. The key expires when you stop Haenix.</p>
       <input id="key" type="password" autocomplete="off" required minlength="64" maxlength="64" pattern="[a-f0-9]{64}" aria-describedby="hint" disabled>
-      <button class="primary" disabled>Connect to project <span aria-hidden="true">→</span></button>
+      <button class="primary" disabled>Open workspace <span aria-hidden="true">→</span></button>
       <p id="fallback">If the controls stay disabled, enable JavaScript and restart Haenix to rebuild the web assets.</p>
     </form>
   </section>
@@ -72,7 +72,7 @@
         <select id="machines" aria-label="Machine"></select>
       </div>
       <div class="tools">
-        <button id="start-setup" hidden>Project setup</button>
+        <button id="start-setup" hidden>Workspace setup</button>
         <button id="refresh">Refresh</button>
         <button id="toggle" aria-controls="inspector" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg> View Nix</button>
       </div>
@@ -110,11 +110,11 @@
         </div>
         <div id="feature">
           <div class="spread">
-            <div><small>Project preview</small><h2 id="draft" hidden></h2><h2 id="pending"></h2></div>
+            <div><small>Workspace preview</small><h2 id="draft" hidden></h2><h2 id="pending"></h2></div>
             <button id="action" class="primary" aria-controls="review" aria-expanded="false"><b id="action-label">Review changes</b> <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></button>
           </div>
           <div id="review" hidden tabindex="-1">
-            <h2>Project file review</h2>
+            <h2>Workspace file review</h2>
             <ul id="changes"></ul>
             <p id="manual">The flake also needs manual review.</p>
             <p>File review alone does not validate or activate a system.</p>
@@ -133,7 +133,7 @@
             <li>Review</li><li>Validate</li><li>Switch</li><li>Verify</li>
           </ol>
           <nav id="deployment-links" class="spread" aria-label="Deployment panels" tabindex="-1">
-            <button aria-controls="review">Project files</button>
+            <button aria-controls="review">Workspace files</button>
             <button aria-controls="compute">Validation</button>
             <button aria-controls="switch-panel">Switch review</button>
             <button aria-controls="operations">History</button>
@@ -155,7 +155,7 @@
       <section id="operations" tabindex="-1" aria-label="Operation history"></section>
       <section id="recovery-panel" tabindex="-1" aria-label="Recovery"></section>
       <p id="reason"></p>
-      <p>The snapshot may be stale. Restart Haenix to load external changes or select another project.</p>
+      <p>Reopen the workspace to load external changes.</p>
     </div>
     <aside id="inspector" aria-label="Nix inspector" tabindex="-1" hidden>
       <div class="spread"><h2>Nix sources</h2><button id="close">Close</button></div>

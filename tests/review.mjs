@@ -60,7 +60,7 @@ export async function saveReviewed(page, root, review = page.locator("#edit-revi
   chmodSync(journal, 0);
   try {
     await click("Resume accepted save");
-    await review.getByText(/Could not verify the project|Unable to verify the operation/).waitFor();
+    await review.getByText(/Could not verify the workspace|Unable to verify the operation/).waitFor();
     await review.getByText(plan, { exact: true }).waitFor();
     assert.equal(readFileSync(generated, "utf8"), before);
   } finally {

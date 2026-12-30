@@ -16,7 +16,7 @@ a running system or approval to write. **Cancel review** aborts the
 browser request and keeps the draft. It makes no claim about server task
 termination. Editing invalidates the preview. **Discard draft** restores
 the machine’s saved controls after confirmation. Navigation retains drafts
-by machine in memory. Disconnect asks before discarding pending work across
+by machine in memory. **Close workspace** asks before discarding pending work across
 machines. The browser may show its own warning on reload or close. Forced
 session termination clears all panels.
 
@@ -36,7 +36,7 @@ host supplies the `hub` Wasm exports, a hidden section with id `editor`
 and an authenticated `editorRequest(machine, changes, signal)` adapter.
 Dispatch `haenix-edit` on window with `detail.machine` and `detail.section`.
 Dispatch `haenix-disconnect` when leaving the session to forget all panels.
-Each session serves one project. Disconnect before changing projects.
+Each session serves one project. Use **Close workspace** before changing folders.
 
 * Dispatch `haenix-select` with `{machine}` when the hub selects a machine.
   The editor emits `haenix-draft` on window for the selection and subsequent

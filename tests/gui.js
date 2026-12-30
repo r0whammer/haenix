@@ -26,7 +26,7 @@
   if (find("#inspector").hidden) return false;
   find("#close").click();
   await until(() => find("#action").getAttribute("aria-controls") === "compute");
-  if (find("#pending").textContent !== "0 pending project files" ||
+  if (find("#pending").textContent !== "0 pending workspace files" ||
       !find("#review").hidden || find("#changes li")) return false;
   find("#action").click();
   if (document.activeElement !== find("#compute")) return false;

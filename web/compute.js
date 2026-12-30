@@ -64,7 +64,7 @@
         denied: "Request denied. Refresh the operation.",
         unavailable: "Saved inputs or the Nix environment are unavailable.",
         built: "Build passed. No machine was activated.",
-        disconnected: "Connection lost. Reconnect to check the operation before retrying.",
+        disconnected: "Could not read the operation. Refresh its status before retrying.",
       };
       notice.dataset.code = v.code;
       notice.textContent = messages[v.code] || messages.unavailable;
@@ -74,16 +74,16 @@
       if (!v.snapshot) {
         if (v.code === "unavailable") {
           notice.textContent = "No saved snapshot is ready to validate.";
-          body.append(node("p", "Validation needs a saved flake, lock file, generated module and local module. Check the project files and finish any interrupted save first."));
+          body.append(node("p", "Validation needs a saved flake, lock file, generated module and local module. Check the workspace files and finish any interrupted save first."));
         }
-        return action("status", v.code === "disconnected" ? "Reconnect" : "Refresh checks");
+        return action("status", "Refresh checks");
       }
       const pending = ["queued", "building"].includes(v.code);
       body.append(node("p", (v.trusted ? "Trusted Nix" : "Untrusted · checks disabled") +
         " · Offline · Locked inputs only · Saved files only"),
         node("code", "Snapshot " + v.snapshot));
-      if (!v.trusted) body.append(node("p", "Only enable evaluation for trusted projects that are safe to copy to the Nix store. Reopen with --trust-evaluation to run checks."));
-      else if (!v.build) body.append(node("p", "Building is unavailable for this target or session. Evaluation does not require a build."));
+      if (!v.trusted) body.append(node("p", "Evaluation is off. Only evaluate trusted workspaces that are safe to copy to the Nix store."));
+      else if (!v.build) body.append(node("p", "Building is unavailable for this machine. Evaluation does not require a build."));
       if (v.action) body.append(node("p", "Operation #" + v.serial + " · " + v.action));
       for (const d of v.diagnostics) {
         body.append(node("p", (d.optionPath ? d.optionPath + " · " : "") + d.message + " " + d.action));

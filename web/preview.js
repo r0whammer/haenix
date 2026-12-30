@@ -16,7 +16,7 @@ async function editorRequest(machine, changes, signal) {
   if (response.status === 400 && edits.length && response.headers.get("content-type") === "application/json") {
     return { loginError: await response.json(), diagnostics: [], digest: null, diff: "" };
   }
-  if (!response.ok) throw new Error("Preview unavailable. Check the selection and reconnect.");
+  if (!response.ok) throw new Error("Preview unavailable. Reopen the workspace and try again.");
   const data = await response.json();
   if (!signal.aborted && !edits.length && Array.isArray(data.fields)) {
     const { fields, inspector, diagnostics } = data;

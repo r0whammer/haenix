@@ -1,6 +1,6 @@
-# Project setup
+# Workspace setup
 
-Use a disposable directory on Ubuntu. Start with a preview from the repository root.
+Choose **Create workspace** or **Import existing flake** from the [welcome screen](graphical.md#start-with-a-workspace). For the manual web launcher, use a disposable directory on Ubuntu. Start with a preview from the repository root.
 
 ```bash
 project=$(mktemp -d)
@@ -8,7 +8,7 @@ nix develop -c bash scripts/web.sh "$project" 0 --allow-plan
 ```
 
 Connect with the [private session key](web.md). An empty machine list opens
-the guide. For an existing project select **Project setup** in the hub.
+the guide. For an existing project select **Workspace setup** in the hub.
 The terminal selects one canonical directory for this session. Restart with
 another directory to change the selection. Only start a writable session
 in a trusted, stable directory you control. To enable saving, stop the preview
@@ -23,7 +23,7 @@ nix develop -c bash scripts/web.sh "$project" 0 --allow-plan --allow-write
 The guide uses [static metadata](project-opening.md). It never evaluates Nix,
 executes Git, changes an index or activates a system.
 
-- **New project** is available for an empty directory, optionally with Git
+- **New workspace** is available for an empty directory, optionally with Git
   metadata. Creation includes a pinned Nixpkgs flake.
 - **Adopt existing flake** adds one evaluation machine
   beside a standalone flake. Haenix cannot infer arbitrary inputs, outputs,
@@ -53,7 +53,7 @@ and client trust in its internal CA. Configure accounts separately.
 
 **Back** retains fields. **Pause** returns to the hub and **Resume setup**
 restores the form in this tab. Cancel, disconnect or reload discards the
-draft. None of these actions writes a project. Once you submit **Save project**,
+draft. None of these actions writes a project. Once you submit **Save workspace**,
 disconnecting cannot undo it. If the connection fails, inspect the directory
 and check for [interrupted writes](decisions/0003-project-writes.md) before retrying.
 

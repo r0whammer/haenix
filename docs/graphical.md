@@ -1,6 +1,46 @@
 # Graphical workspaces
 
-Use the locked shell on x86-64 Ubuntu with a graphical session or WSLg. Run from the Haenix checkout root. Replace the fixture with a trusted project directory to inspect your own machines.
+## Start with a workspace
+
+From a trusted checkout, choose **Run native GUI** or run `./scripts/native.cmd`.
+The same command launches the build for the host. The first build downloads tools.
+
+- **Windows x64** uses Windows PowerShell, the .NET Framework compiler, 7-Zip
+  in its standard location, Visual Studio 2022 C++ Build Tools, the Windows SDK
+  and the WebView2 Runtime. The script verifies pinned Blood, LLVM and WebView2
+  SDK archives and caches them under `%LOCALAPPDATA%\Haenix\tools`.
+  The app and its companion files live together under `%LOCALAPPDATA%\Haenix\builds`.
+  Both the window and the Blood backend run on Windows. WSL and Nix are unnecessary.
+  Use local drive folders. The picker does not accept UNC shares or drive roots.
+- **Graphical Ubuntu x86-64** uses Nix with flakes enabled and the locked
+  GTK 4 and WebKit packages. The launcher removes the temporary build on exit.
+  Other operating systems and architectures are unsupported.
+
+Choose an action on the welcome screen. **Create workspace** starts in an empty
+folder. **Open workspace** reads an existing [supported layout](project-opening.md).
+**Import existing flake** adds machine modules alongside a standalone flake after
+review. Check the suggested imports yourself. Arbitrary NixOS layouts and hardware
+discovery are outside this guide. New machines use evaluation-only hardware.
+
+Select **Open read-only** before choosing a folder to withhold writes. Otherwise
+you can review and accept guided file changes. Opening a folder never authorizes
+administrator changes, custom Nix edits, evaluation, builds or activation.
+The native picker omits the options catalog. For explicit extra capabilities
+use the Ubuntu launchers below with a trusted folder.
+
+**Close workspace** returns to the welcome screen and stops that folder’s worker.
+Only saved edits survive. The last five successful folder paths are kept on this
+computer in `%LOCALAPPDATA%\Haenix\recent.txt` or `$XDG_STATE_HOME/haenix/recent.json`
+(default `~/.local/state/haenix/recent.json`). **Clear recent list** removes history
+without modifying the folders. Reopening checks the folder again.
+
+Run `./scripts/native.cmd -SmokeTest` to create a private workspace, review and save
+a time zone edit, close it and verify the edit after reopening read-only.
+It supplies a disposable path in place of
+the OS picker. On Windows `./scripts/native.cmd -BuildOnly` prints the executable path.
+
+The following sample and single-folder commands run from the checkout root
+on graphical x86-64 Ubuntu or WSLg.
 
 ## Disposable browser preview
 
@@ -56,7 +96,7 @@ normal close, cancellation, launch failure and a simulated abandoned session.
 
 ## Manual review
 
-In T3 Code, **Run web GUI** and **Run native GUI** open the same persistent Atlas project. **Try project setup** opens a separate folder in the desktop app. The equivalent Ubuntu commands run the locked shell for you.
+These Ubuntu review commands open the same persistent Atlas sample in either host. The setup command opens a separate empty folder.
 
 ```bash
 bash scripts/review.sh browser
@@ -95,11 +135,11 @@ On WSL this opens your default Windows browser with your usual profile and point
 
 Windows PowerShell interop, a registered HTTP browser and Windows access to WSL localhost are required. Use a trusted browser profile. To keep the project separate from your regular extensions, or if Windows cannot reach Ubuntu, run `HAENIX_BROWSER=isolated bash scripts/review.sh browser`. This is also the default outside WSL. The isolated launcher uses Chromium, Playwright and a cursor theme from the locked flake.
 
-## What a session means
+## Single-folder launchers
 
 One launch gives a window or tab temporary access to one local project. It needs no online account. The header shows whether you can save. The launcher supplies a new private key automatically. The saved project remains on disk after the key expires. Unsaved edits live only in the current tab.
 
-Keep the launching terminal open. Use **Refresh** inside the workspace to read the current snapshot. After a browser reload or **Disconnect**, relaunch Haenix to reconnect. Closing the desktop window or isolated browser tab stops the server. The Windows tab asks the launcher to stop when you close it or disconnect. If the browser crashes or the terminal stays open, press Ctrl+C there to revoke access.
+Keep the launching terminal open. Use **Refresh** inside the workspace to read the current snapshot. After a browser reload or **Close workspace**, relaunch Haenix to reconnect. Closing the desktop window or isolated browser tab stops the server. The Windows tab asks the launcher to stop when you close it or disconnect. If the browser crashes or the terminal stays open, press Ctrl+C there to revoke access.
 
 ## Shared workspace
 

@@ -83,7 +83,7 @@ priv fn snapshot(root: str, plan: haenix.access.Response, scope: Permissions) ->
     let branch = view.branch ?? ""
     if branch.len > 255 || branch.contains("\n") || branch.contains("\r") { branch = "" }
     std.json.encode(Workspace {
-        version: 1, project: std.path.file_name(root) ?? "", machines: names, details,
+        version: 1, project: haenix.project.display_name(root), machines: names, details,
         branch: if view.detached { "Detached HEAD" } else { branch },
         changes: if plan.ok { .Some(plan.paths.clone()) } else { .None },
         manualFlake: plan.ok && plan.manual, reason: view.readOnlyReason ?? "",
@@ -106,12 +106,19 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.s
     let root = std.sys.Env.arg(0) ?? ""
     let assets = std.sys.Env.arg(1) ?? ""
     let path = std.sys.Env.arg(2) ?? ""
-    let port = std.num.parse_u16(std.sys.Env.arg(3) ?? "0") ?? 1
+    // Native hosts bind a fresh port and send key material through stdin.
+    let native = path == "--desktop"
+    let port = if native { 0u16 } else { std.num.parse_u16(std.sys.Env.arg(3) ?? "0") ?? 1 }
     let flags: Vec<str> = []
     for index in 4..11 {
         if std.sys.Env.arg(index) is .Some(flag) { flags.push(flag.clone()) }
     }
-    let .Some(scope) = permissions(flags) else { fail .Input }
+    let scope = if native {
+        if flags.len() != 1 { fail .Input }
+        let view = try { haenix.project.open(root)? } catch { _ => fail .Input }
+        desktop_scope(std.sys.Env.arg(3) ?? "", view.kind, flags[0])
+    } else { permissions(flags) }
+    let .Some(scope) = scope else { fail .Input }
     if (port > 0 && port < 1024) || std.sys.Env.arg(11) is .Some { .. } { fail .Input }
     let state = Browser { root: root.clone(), scope, assets: assets.clone() }
     refresh(mut state)?
@@ -119,7 +126,7 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.s
     let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(port), std.sys.ListenOptions { backlog: 16 })?
     defer { std.sys.Net.close_quiet(move listener) }
     let host = "127.0.0.1:${std.sys.Net.local_port(listener)?}"
-    let token = session(path)?
+    let token = if native { desktop_key()? } else { session(path)? }
     std.sys.Stdio.write_out("http://$host/\n")?
     while true {
         let client = std.sys.Net.accept(listener)?

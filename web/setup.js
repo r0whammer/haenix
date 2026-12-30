@@ -3,13 +3,19 @@
 ;(() => {
   const panel = byId("setup"), start = byId("start-setup"), workspace = byId("workspace");
   let controller, paused = false, connected = false;
+  byId("disconnect").addEventListener("click", event => {
+    if (controller && byId("setup-machine")?.value && !confirm("Discard unfinished workspace setup?")) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
 
   function clear() {
     controller?.abort();
     panel.replaceChildren();
     panel.hidden = true;
     paused = false;
-    start.textContent = "Project setup";
+    start.textContent = "Workspace setup";
   }
   window.addEventListener("haenix-disconnect", () => {
     clear();
@@ -47,10 +53,10 @@
       <form autocomplete="off" method="post">
         <small></small>
         <article>
-          <h1 tabindex="-1">Project</h1>
-          <p>Only the folder selected in the terminal is available. Restart with another folder to change projects.</p>
-          <h2>Read-only preview</h2>
-          <p id="setup-info">Reading project files…</p>
+          <h1 tabindex="-1">Workspace</h1>
+          <p>Review the selected folder and choose which machine to configure.</p>
+          <h2>Folder preview</h2>
+          <p id="setup-info">Reading workspace files…</p>
           <p id="setup-reason"></p>
           <p>No Nix code runs here. Flake outputs, custom inputs and hardware imports cannot be inferred.</p>
           <label hidden>Existing machine<select id="setup-existing"></select></label>
@@ -106,7 +112,7 @@
     const trust = byId("setup-trust"), machine = byId("setup-machine"), service = byId("setup-service");
     const existing = byId("setup-existing"), version = byId("setup-version");
     let view, proposal, step = 0;
-    form.querySelector("small").textContent = snapshot.project + "  /  Project → Machine → Services → Review";
+    form.querySelector("small").textContent = snapshot.project + "  /  Workspace → Machine → Services → Review";
     function leave(keep) {
       if (keep) {
         trust.checked = false;
@@ -131,7 +137,7 @@
       back.hidden = pause.hidden = index === 0;
       next.hidden = index === 0 ? !view?.action : index === 3 && !view.writable;
       next.disabled = index === 3;
-      next.textContent = [view?.action, "Choose services", "Review files", "Save project"][index];
+      next.textContent = [view?.action, "Choose services", "Review files", "Save workspace"][index];
       pages[index].querySelector("h1").focus();
     }
 
@@ -199,9 +205,9 @@
           result.machine + "/generated.nix and ./machines/" + result.machine + "/local.nix to the intended nixosSystem modules." : "";
         trust.parentElement.hidden = !result.writable;
         show(3);
-        if (!result.writable) alert.textContent = "Preview only. Restart with --allow-plan --allow-write to save.";
+        if (!result.writable) alert.textContent = "Preview only. Reopen with saving enabled to write these files.";
       } catch {
-        if (!signal.aborted) alert.textContent = saving ? "Save outcome unknown. Reopen before retrying." : "Review failed. Check the session.";
+        if (!signal.aborted) alert.textContent = saving ? "Save outcome unknown. Reopen before retrying." : "Review failed. Check the folder and try again.";
       } finally {
         fields.forEach(control => { control.disabled = false; });
         if (step === 3) next.disabled = !trust.checked;
@@ -223,10 +229,10 @@
       for (const name of view.machines) existing.add(new Option(name, name));
       existing.parentElement.hidden = !existing.length;
       if (existing.length) existing.value = machines.value;
-      view.action = existing.length ? "Open machine" : { empty: "New project", standalone: "Adopt existing flake" }[view.kind];
+      view.action = existing.length ? "Open machine" : { empty: "New workspace", standalone: "Adopt existing flake" }[view.kind];
       show(0);
     } catch {
-      if (!signal.aborted) alert.textContent = "Unable to inspect this project. Check the session and folder.";
+      if (!signal.aborted) alert.textContent = "Unable to inspect this workspace. Check the folder and try again.";
     }
   }
 })();

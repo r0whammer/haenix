@@ -19,8 +19,32 @@ priv fn hash(text: str) -> str {
 }
 
 priv fn check_root(root: str) needs { std.sys.Fs } fails { Conflict, std.sys.IoError } {
-    if !root.starts_with("/") || root == "/" || std.sys.Fs.resolve(root)? != root ||
-        !(std.sys.Fs.lstat(root)?.kind is .Dir) { fail .UnsafePath }
+    if std.os.target() is .Windows {
+        // Local drive paths only. Reject drive roots, UNC, device and relative paths.
+        if !windows_root(root) { fail .UnsafePath }
+        let parent = root[0..2].clone()
+        for part in root[3..].clone().split("\\") {
+            parent.push("\\$part")
+            if !(std.sys.Fs.lstat(parent)?.kind is .Dir) { fail .UnsafePath }
+        }
+    } else if !root.starts_with("/") || root == "/" { fail .UnsafePath }
+    if std.sys.Fs.resolve(root)? != root || !(std.sys.Fs.lstat(root)?.kind is .Dir) { fail .UnsafePath }
+}
+
+priv fn windows_root(root: str) -> bool {
+    if root.len < 4 || root.byte(1) != ':' || root.byte(2) != 92 { return false }
+    let c = root.byte(0)
+    if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z') { return false }
+    for part in root[3..].clone().split("\\") {
+        if part == "" || part.ends_with(".") || part.ends_with(" ") ||
+            part.contains(":") || part.contains("/") { return false }
+    }
+    true
+}
+
+pub fn display_name(root: str) -> str {
+    if std.os.target() is .Windows { return std.path.file_name_in(.Windows, root) ?? "" }
+    std.path.file_name(root) ?? ""
 }
 
 // Paths originate only from the renderer and fixed project names.

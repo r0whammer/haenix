@@ -2,6 +2,18 @@
 
 Haenix is an early-stage project for creating, understanding, and deploying NixOS and Home Manager configurations. The goal is to let people manage machines without having to learn Nix first, while keeping every configuration readable and usable with standard Nix tools.
 
+## Open Haenix
+
+Choose **Run native GUI** in T3 Code or run `./scripts/native.cmd` from the checkout root.
+On Windows x64 it builds and starts Haenix.exe with WebView2. On Ubuntu x86-64
+it uses the locked GTK and WebKit build. See [desktop requirements](docs/graphical.md#start-with-a-workspace).
+
+A **workspace** is the folder holding the Nix configurations for your machines.
+Create one in an empty folder, open a supported workspace or import a standalone
+flake. Pick a machine, change a setting and choose **Review changes** → **Review files**
+→ **Accept and save**. **Close workspace** returns to your recent folders.
+Saving updates files only. No account, session key or running NixOS machine is required.
+
 ## Try the CLI
 
 Run `haenix open /absolute/path/to/project` to [read native project declarations](docs/project-opening.md) without evaluating Nix. `haenix inspect MACHINE` evaluates selected settings in a trusted flake. Use `haenix plan ROOT` to preview file changes and `haenix mcp ROOT --read-only` for [scoped stdio access](docs/mcp.md). These commands never activate a system.
@@ -18,7 +30,7 @@ bash tests/check.sh
 
 The expected version is `haenix 0.1.0`. No arguments shows help. Invalid arguments return status 2. Run the complete suite directly with `nix develop -c bash tests/check.sh`. It requires Git and checks both handwritten and generated flakes, the bounded Blood subprocess adapter, the CLI and a freestanding WebAssembly example in Node.
 
-The shell preserves the official Blood 0.0.23 executable and requires the host glibc loader. Native Windows and NixOS development hosts remain unverified. See the [toolchain notes](docs/research/blood.md) for details.
+The shell preserves the official Blood 0.0.23 executable and requires the host glibc loader. The CLI and Nix evaluation instructions target Ubuntu. The native Windows editor uses the same Blood version. See the [toolchain notes](docs/research/blood.md) for details.
 
 ## Inspect a machine
 
@@ -54,7 +66,7 @@ For a [disposable browser preview](docs/graphical.md#disposable-browser-preview)
 
 For a [disposable desktop preview](docs/graphical.md#disposable-desktop-preview), run `bash scripts/preview-desktop.sh` in graphical Ubuntu. It opens Atlas from the current Git commit in GTK and lets you review guided changes without saving.
 
-For a [writable manual review](docs/graphical.md#manual-review), run `bash scripts/review.sh desktop` or `bash scripts/review.sh browser` in Ubuntu. Both open the same private Atlas sample. Use `bash scripts/review.sh desktop setup` to try the new-project guide in a separate directory. The review shortcuts never switch a system.
+For a [writable manual review](docs/graphical.md#manual-review), run `bash scripts/review.sh desktop` or `bash scripts/review.sh browser` in Ubuntu. Both open the same private Atlas sample. Use `bash scripts/review.sh desktop setup` to try the new workspace guide in a separate directory. The review shortcuts never switch a system.
 
 Open [**All options**](docs/options.md) to search NixOS and Home Manager settings, build values with guided fields or blocks, and review custom paths and whole Nix modules. Saving custom Nix to another trusted project requires `--allow-plan --allow-write --allow-options`.
 

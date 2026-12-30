@@ -9,6 +9,20 @@ No Clan source, assets or templates are vendored. Design references and extracti
 
 Before importing any source, record its exact revision, paths, local changes and applicable license here. Preserve copyright headers and include all required license texts. Recheck transitive dependencies and asset licenses separately.
 
+## Windows development build
+
+- The [Blood v0.0.23 Windows x86-64 archive](https://github.com/anomalyco/blood/releases/tag/v0.0.23)
+  uses the same MIT license. Keep the archive’s three notices beside the build.
+- [Microsoft.Web.WebView2 1.0.4443.33](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4443.33)
+  provides the unmodified Core and WinForms assemblies under `lib/net462` and
+  `runtimes/win-x64/native/WebView2Loader.dll`. The package’s BSD three-clause
+  `LICENSE.txt` credits Microsoft Corporation. The build copies it as
+  `WebView2-LICENSE.txt`. The Evergreen Runtime is installed separately.
+- [LLVM 22.1.8](https://github.com/llvm/llvm-project/releases/tag/llvmorg-22.1.8)
+  supplies the build-time Clang and LLD tools under
+  [Apache 2.0 with LLVM exceptions](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/llvm/LICENSE.TXT).
+  The build uses LLD’s wasm-ld invocation name. No LLVM tools ship in the app folder.
+
 ## Graphical option catalog
 
 [The catalog expression](nix/options.nix) evaluates the unmodified inputs pinned in [flake.lock](flake.lock). [The packaging script](scripts/catalog.sh) extracts option descriptions, types, defaults and examples, plus names and available package descriptions. Keep the generated `CATALOG-NOTICES.txt` with `options.jsonl` and `names.tsv` when copying the catalog. Both the private cache and the application bundle include the upstream MIT texts and additional credits.

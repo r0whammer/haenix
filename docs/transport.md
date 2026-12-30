@@ -6,6 +6,20 @@ automatically. For manual access open the exact printed loopback URL and paste
 the contents of the session file into the password field. Keep the file private.
 Stop the launcher to revoke access. Restart to load changed project data.
 
+## Native folder picker
+
+The GTK and Windows hosts load the bundled welcome screen without a server.
+Only the native host selects a folder, using an OS chooser or a local history index.
+It starts one child with `server ROOT ASSETS --desktop ACTION ACCESS` and passes
+32 random bytes via a private stdin pipe. The host accepts only the child’s
+loopback URL and hands off its in-memory key once. The existing HTTP checks
+still apply. Close stops the child. A forced host termination can leave an
+orphan worker.
+
+Blood checks the requested layout and accepts only `read` or `edit`. Both allow
+planning. Only edit permits reviewed guided saves. The native mode rejects
+additional flags. It cannot select an evaluation or activation worker.
+
 ## Startup and scope
 
 Build with `blood build haenix.transport.main -o "$out/server"` in the locked

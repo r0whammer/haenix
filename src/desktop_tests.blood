@@ -1,0 +1,20 @@
+namespace haenix.transport
+
+test "desktop picker requires the requested layout and explicit write access" {
+    for pair in [["new", "empty"], ["open", "haenix"], ["import", "standalone"]] {
+        for kind in ["empty", "haenix", "standalone", "unsupported"] {
+            if kind != pair[1] {
+                assert desktop_scope(pair[0], kind, "edit") is .None
+                continue
+            }
+            let .Some(scope) = desktop_scope(pair[0], kind, "edit") else { assert false; return }
+            assert scope.plan && scope.writable && !scope.admin && !scope.trusted
+            assert !scope.build && !scope.options && !scope.browser_host
+            let .Some(recent) = desktop_scope("recent", kind, "read") else { assert false; return }
+            assert recent.plan && !recent.writable
+        }
+    }
+    assert desktop_scope("recent", "unsupported", "edit") is .None
+    assert desktop_scope("open", "haenix", "--allow-admin") is .None
+    assert desktop_scope("unknown", "haenix", "edit") is .None
+}

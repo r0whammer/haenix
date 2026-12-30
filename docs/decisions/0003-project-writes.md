@@ -27,10 +27,12 @@ review invalidates approval. The digest alone grants no authority.
 1. Keep the original review outside the project. Use `create_project` for
    first writes and `save_edit(root, original, proposed, accepted, writable)`
    for edits after explicit acceptance. Cancelling discards the review.
-2. The [writer](../../src/write.blood) locks the directory and recomputes
+2. The [writer](../../src/write.blood) locks the directory on Linux and recomputes
    the plan. It creates `.haenix/pending.json` exclusively for a nonempty
    write. This version 2 journal contains paths and hashes, never source.
-   Keep it local and out of commits.
+   On Windows, exclusive creation reserves the write and both publication
+   and recovery lock the journal file before verifying its digest. Keep it
+   local and out of commits.
 3. Preflight the whole set. Create new files exclusively. Publish updates
    through a sibling temporary file after rechecking the original hash.
    Verify every published file and the reviewed set of machines before
@@ -45,7 +47,8 @@ review invalidates approval. The digest alone grants no authority.
 ## Trust boundary
 
 Use trusted local directories with cooperative writers. The lock serializes
-Haenix writers. Component checks reject symlinks and special files. A hostile
+Haenix writers on the same platform. Do not edit the same folder concurrently
+from Windows and WSL. Component checks reject symlinks and special files. A hostile
 concurrent writer can still race path checks. Publication is atomic per
 updated file. Power-loss durability across the tree is unverified. Saving
 never stages files, runs Nix, updates existing pins or activates a system.

@@ -75,14 +75,14 @@
         if (state === "confirmed" && !data.available)
           body.append(element("p", "Previous generation unavailable. It may have been garbage-collected."));
         if (data.reviewed)
-          body.append(element("p", "Previous → reviewed project · " + counts(data.reviewed)));
+          body.append(element("p", "Previous → reviewed workspace · " + counts(data.reviewed)));
       }
       if (code === "restored" || code === "preview" || code === "requested") {
         body.append(element("strong", code === "restored" ? "Remaining changes" :
           `Restore ${machine} from generation ${active} to ${generation}`));
-        body.append(element("p", data.saved ? "Generation " + generation + " → saved project · " + counts(data.saved)
-          : "Current saved project comparison unavailable. Revalidate the saved project."));
-        body.append(element("p", "System rollback leaves project files, Git history and persistent data in place. Services may write data on startup. Application data restoration requires separate approval."));
+        body.append(element("p", data.saved ? "Generation " + generation + " → saved workspace · " + counts(data.saved)
+          : "Current saved workspace comparison unavailable. Revalidate the saved workspace."));
+        body.append(element("p", "System rollback leaves workspace files, Git history and persistent data in place. Services may write data on startup. Application data restoration requires separate approval."));
       }
       if (code === "eligible" || code === "cancelled") button("Preview rollback", "preview");
       if (code === "preview") button("Request rollback approval", "request");

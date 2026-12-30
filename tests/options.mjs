@@ -118,7 +118,7 @@ try {
   assert.deepEqual(await panel.locator(".opt-detail details summary").allTextContents(), ["machines/atlas/generated.nix"]);
   assert.deepEqual(readProject(root, "atlas"), before);
   await saveReviewed(page, root, panel);
-  await panel.getByText(/Saved\. Check the project/).waitFor();
+  await panel.getByText(/Saved\. Check the workspace/).waitFor();
   assert.equal(previews, 1, "Saving options must not request a hidden trusted preview");
   await openSystem();
   assert.equal(previews, 2, "Reopening settings loads the new snapshot");

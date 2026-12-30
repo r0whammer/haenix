@@ -10,7 +10,7 @@
   button { background: #b3d59a; color: #000; border: 0; font: inherit; padding: .6rem 1rem; cursor: pointer }
 </style>
 <h1>HAENIX</h1>
-<p id="message">Open your local project in a new tab. No account or password required.</p>
+<p id="message">Open your local workspace in a new tab. No account or password required.</p>
 <button type="button">Open workspace</button>
 <script>
   // This private file is deleted on connection. The key never enters a URL.
@@ -32,7 +32,7 @@
         tab.postMessage({ haenixKey: key }, origin);
         key = "";
         button.remove();
-        message.textContent = "Opening your project…";
+        message.textContent = "Opening your workspace…";
       } else if (event.data === "haenix-connected") {
         message.textContent = "Your workspace is open. You can close this tab.";
         window.close();
@@ -41,7 +41,7 @@
     setTimeout(() => {
       key = "";
       button.remove();
-      message.textContent = "This launch has expired. Run Haenix again to reopen your project.";
+      message.textContent = "This launch has expired. Run Haenix again to reopen your workspace.";
     }, 90000);
     openProject();
   })();
