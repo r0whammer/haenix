@@ -12,6 +12,9 @@ Use [engineering checks](docs/engineering/README.md) and the [T3 Code guide](doc
 
 The implementing agent automatically runs the [review loop](docs/engineering/README.md#issue-review-loop)
 in the issue session. Do not wait for a webhook or create new T3 threads.
+On authorized PRs, maintain one [PR status label](docs/engineering/README.md#pr-status-labels)
+throughout the loop. Clear stale handoff labels before pushing a revision.
+Never change GitHub for local-only work.
 
 1. Run local checks and commit locally. Spawn two independent native read-only subagents
    with fresh context for the same base and head. One reviews correctness
