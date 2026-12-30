@@ -42,8 +42,17 @@ git cat-file blob "$revision:flake.lock" >"$state/tools/flake.lock"
 5040ce73fa5b6ed74ad91f7f1f8d5a4531c265871d22e8618f5122f79dcf5e51  flake.lock
 PINS
 ) || { echo "Review the changed preview toolchain before running Atlas." >&2; exit 1; }
-tools=$(nix build --no-update-lock-file --no-link --print-out-paths "path:$state/tools#previewTools")
-weston=$(nix build --no-update-lock-file --no-link --print-out-paths "path:$state/tools#previewDisplay")
+# Parallel sessions can contend for Nix's shared evaluation cache and
+# print private host paths. Keep the launcher's output limited to status.
+build_tool() {
+    nix build --no-eval-cache --no-update-lock-file --no-link --print-out-paths \
+        "path:$state/tools#$1" 2>/dev/null || {
+        echo "Cannot build $1. Check Nix and the pinned inputs." >&2
+        return 1
+    }
+}
+tools=$(build_tool previewTools)
+weston=$(build_tool previewDisplay)
 nix-store --query --requisites "$tools" >"$state/closure"
 git archive "$revision" package.blood src web scripts tests/preview-browser.mjs tests/fixtures/combined >"$state/source.tar"
 
