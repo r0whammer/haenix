@@ -10,7 +10,7 @@ priv fn evidence() -> Repository {
         pullRequests: Count { totalCount: 0 },
         issue: Issue {
             number: 48, state: "OPEN", updatedAt: "revision-1", closing: Count { totalCount: 0 },
-            labels: Labels { totalCount: 1, nodes: [ready.clone()] },
+            labels: Labels { totalCount: 2, nodes: [Label { name: "P0" }, ready.clone()] },
             blockedBy: Dependencies { totalCount: 1, nodes: [Dependency { state: "CLOSED" }] },
             events: Events { nodes: [Event { id: "event-48", actor: owner, kind: "LabeledEvent", label: ready }] },
         },
@@ -52,6 +52,21 @@ test "GitHub approval binds the label event, actor, issue, repository and base" 
     assert !verified(r, b, g)
 }
 
+test "GitHub admission requires exactly one priority alongside opt-in" {
+    let b = approved()
+    let g = b.grants[0]
+    let r = evidence()
+    for name in ["P0", "P1", "P2"] {
+        r.issue.labels.nodes[0].name = name.clone()
+        assert verified(r, b, g)
+    }
+    r.issue.labels = Labels { totalCount: 1, nodes: [Label { name: "agent:ready" }] }
+    assert !verified(r, b, g)
+    r = evidence()
+    r.issue.labels.nodes[1].name = "P1"
+    assert !verified(r, b, g)
+}
+
 test "GitHub admission denies conflicting labels, incomplete pages and duplicate work" {
     let b = approved()
     let g = b.grants[0]
@@ -71,12 +86,12 @@ test "GitHub admission denies conflicting labels, incomplete pages and duplicate
     r.pullRequests.totalCount = 1
     assert !verified(r, b, g)
     r = evidence()
-    r.issue.labels.totalCount = 2
+    r.issue.labels.totalCount = 3
     assert !verified(r, b, g)
-    for name in ["risk:critical", "human:decision", "agent:working", "agent:blocked"] {
+    for name in ["P0", "P1", "agent:ready", "risk:critical", "human:decision", "agent:working", "agent:blocked"] {
         r = evidence()
         r.issue.labels.nodes.push(Label { name: name.clone() })
-        r.issue.labels.totalCount = 2
+        r.issue.labels.totalCount = 3
         assert !verified(r, b, g)
     }
 }

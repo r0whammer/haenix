@@ -12,7 +12,7 @@ prepare_batch() {
     mkdir "$tmp/$1"
     cat > "$tmp/$1/batch.json" <<EOF
 {"repository":"r0whammer/haenix","expires":$(($(date +%s)+600)),
- "remaining_seconds":20,"remaining_cents":0,"open_prs":0,"grants":[
+ "remaining_seconds":20,"cap_cents":0,"budget_events":[],"remaining_cents":0,"open_prs":0,"grants":[
  {"issue":48,"maintainer":"r0whammer","ready":true,"low_risk":true,"blockers":0,"scope":"isolation-probe","seconds":10,"max_cost_cents":0},
  {"issue":49,"maintainer":"r0whammer","ready":true,"low_risk":true,"blockers":0,"scope":"isolation-probe","seconds":10,"max_cost_cents":0}]}
 EOF
@@ -27,6 +27,38 @@ prepare_batch unknown
 sed -i 's/"remaining_cents":0,//' "$tmp/unknown/batch.json"
 refuse unknown 48
 [[ ! -e $tmp/unknown/claim-48 ]]
+for field in cap_cents budget_events max_cost_cents; do
+    prepare_batch "$field"
+    sed -i -E "s/,\"$field\":(0|\\[\\])//g" "$tmp/$field/batch.json"
+    refuse "$field" 48
+    [[ ! -e $tmp/$field/pinned && ! -e $tmp/$field/claim-48 ]]
+done
+prepare_batch ledger
+sed -i 's/"cap_cents":0,"budget_events":\[\]/"cap_cents":5,"budget_events":[{"kind":"reserve","issue":7,"cents":5},{"kind":"settle","issue":7,"cents":3}]/' "$tmp/ledger/batch.json"
+refuse ledger 48
+[[ ! -e $tmp/ledger/pinned && ! -e $tmp/ledger/claim-48 ]]
+sed -i 's/"remaining_cents":0/"remaining_cents":2/' "$tmp/ledger/batch.json"
+sed -i 's/"max_cost_cents":0/"max_cost_cents":1/g' "$tmp/ledger/batch.json"
+refuse ledger 48
+[[ ! -e $tmp/ledger/pinned && ! -e $tmp/ledger/claim-48 ]]
+sed -i 's/"max_cost_cents":1/"max_cost_cents":0/g' "$tmp/ledger/batch.json"
+
+# Deliberately give the supervisor synthetic credential paths, environment
+# and open descriptors. The fixed probe checks these channels inside bwrap.
+(
+    export HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/config" SSH_AUTH_SOCK="$tmp/agent"
+    export GH_TOKEN=synthetic GITHUB_TOKEN=synthetic GIT_ASKPASS="$tmp/askpass"
+    export KUBECONFIG="$tmp/kube" AWS_SHARED_CREDENTIALS_FILE="$tmp/cloud"
+    mkdir -p "$HOME/.ssh" "$XDG_CONFIG_HOME/gh"
+    touch "$HOME/.ssh/id_ed25519" "$XDG_CONFIG_HOME/gh/hosts.yml" "$SSH_AUTH_SOCK" \
+        "$GIT_ASKPASS" "$KUBECONFIG" "$AWS_SHARED_CREDENTIALS_FILE"
+    exec 7<"$HOME/.ssh/id_ed25519" 42<"$XDG_CONFIG_HOME/gh/hosts.yml"
+    [[ -e /proc/self/fd/7 && -e /proc/self/fd/42 ]]
+    bash scripts/pilot.sh "$tmp/gate" "$tmp/ledger" 48 --rehearse
+)
+[[ -f $tmp/ledger/claim-48/done ]]
+printf 'isolated\n' | cmp - "$tmp/ledger/claim-48/result"
+echo "Budget replay and synthetic credential isolation passed."
 prepare_batch race
 refuse race 50
 [[ ! -e $tmp/race/claim-50 ]]
@@ -128,7 +160,7 @@ EOF
 chmod 700 "$tmp/gh"
 cat > "$tmp/response" <<'EOF'
 {"id":"R_kgDOWiM6Vw","owner":{"id":"U_kgDOBdsTrg"},"main":{"target":{"oid":"0123456789012345678901234567890123456789"}},"pullRequests":{"totalCount":0},
- "issue":{"number":48,"state":"OPEN","updatedAt":"revision-1","labels":{"totalCount":1,"nodes":[{"name":"agent:ready"}]},
+ "issue":{"number":48,"state":"OPEN","updatedAt":"revision-1","labels":{"totalCount":2,"nodes":[{"name":"agent:ready"},{"name":"P1"}]},
  "blockedBy":{"totalCount":0,"nodes":[]},"closing":{"totalCount":0},
  "events":{"nodes":[{"id":"event-48","actor":{"id":"U_kgDOBdsTrg"},"kind":"LabeledEvent","label":{"name":"agent:ready"}}]}}}
 EOF
