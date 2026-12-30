@@ -29,8 +29,9 @@ if GIT_DIR=$(git rev-parse --absolute-git-dir) GIT_WORK_TREE="$root" \
     bash "$root/scripts/preview-desktop.sh" >"$root/dirty.log" 2>&1; then exit 1; fi
 grep -q 'launcher differs from the committed revision' "$root/dirty.log"
 start=$SECONDS
+themes=(dark light)
 for i in 0 1; do
-    bash scripts/preview-desktop.sh >"$root/$i.log" 2>&1 &
+    HAENIX_TEST_THEME=${themes[i]} bash scripts/preview-desktop.sh >"$root/$i.log" 2>&1 &
     pids+=("$!")
 done
 for i in 0 1; do
@@ -48,7 +49,6 @@ for i in 0 1; do
         if [[ $(cat "$dir/owner") == "$pid" ]]; then dirs[i]=$dir; fi
     done
     dir=${dirs[i]}
-    [[ $(cat "$dir/config/haenix/theme") == dark ]]
     if (( i == 0 )); then (cd "$dir/source" && "$dir/seed" "$root/expected"); fi
     diff -qr "$root/expected" "$dir/atlas"
     cmp "$dir/source/combined.json" "$dir/atlas/haenix.json"
@@ -57,6 +57,9 @@ for i in 0 1; do
     pgrep -g "${groups[i]}" -x server >/dev/null
 done
 [[ ${dirs[0]} != "${dirs[1]}" && ${groups[0]} != "${groups[1]}" ]]
+for i in 0 1; do
+    [[ $(cat "${dirs[i]}/config/haenix/theme") == "${themes[i]}" ]]
+done
 echo "Both GTK windows reviewed and discarded the Berlin draft after $((SECONDS-start))s."
 touch "${dirs[0]}/config/haenix/theme.release"
 wait "${pids[0]}"

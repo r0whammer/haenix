@@ -17,7 +17,7 @@
   if (!window.webkit?.messageHandlers?.haenixTheme || find("#machines").value !== "atlas" ||
       !find("#all-options").hidden || !find("#browse-options").hidden ||
       find("#theme").value !== "system") return false;
-  choose(find("#theme"), "dark");
+  choose(find("#theme"), previewTheme);
   find("#config [data-edit=system]").click();
   const zone = () => [...document.querySelectorAll("#editor .edit-row")]
     .find(row => row.querySelector("code")?.textContent === "time.timeZone")?.querySelector("select");

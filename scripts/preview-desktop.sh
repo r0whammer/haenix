@@ -6,6 +6,8 @@ umask 077
 launcher=$(realpath -e -- "$0")
 cd "$(dirname "$launcher")/.."
 start=$SECONDS
+# Local replacement refs must not substitute different sources for the printed commit.
+export GIT_NO_REPLACE_OBJECTS=1
 revision=$(git rev-parse --verify 'HEAD^{commit}')
 if ! git cat-file blob "$revision:scripts/preview-desktop.sh" | cmp -s - "$launcher"; then
     echo "Desktop launcher differs from the committed revision. Use a clean launcher." >&2
