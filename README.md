@@ -50,6 +50,8 @@ The full suite also generates `edge-7` in a temporary project. It checks that a 
 
 ## Open a graphical workspace
 
+For a [disposable browser preview](docs/graphical.md#disposable-browser-preview), run `bash scripts/preview.sh` in a trusted Ubuntu Wayland or WSLg session with Bubblewrap. Try Atlas opens the committed sample in private Chromium and allows reviewed guided saves until you close it.
+
 For a [disposable desktop preview](docs/graphical.md#disposable-desktop-preview), run `bash scripts/preview-desktop.sh` in graphical Ubuntu. It opens Atlas from the current Git commit in GTK and lets you review guided changes without saving.
 
 For a [writable manual review](docs/graphical.md#manual-review), run `bash scripts/review.sh desktop` or `bash scripts/review.sh browser` in Ubuntu. Both open the same private Atlas sample. Use `bash scripts/review.sh desktop setup` to try the new-project guide in a separate directory. The review shortcuts never switch a system.

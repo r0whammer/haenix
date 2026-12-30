@@ -2,6 +2,31 @@
 
 Use the locked shell on x86-64 Ubuntu with a graphical session or WSLg. Run from the Haenix checkout root. Replace the fixture with a trusted project directory to inspect your own machines.
 
+## Disposable browser preview
+
+For **Try Atlas**, use a reviewed, committed checkout on disposable x86-64
+Ubuntu with Nix, Bubblewrap, `setpriv`, unprivileged user namespaces and
+Wayland or WSLg. Run `bash scripts/preview.sh` as an ordinary user. Compare
+the printed commit with the authorized revision. The trusted supervisor
+checks its own bytes against `HEAD` and checks the toolchain files against
+pinned hashes. Review those files and renew the pins together when updating
+the toolchain. Only the two pinned flake files go to the host Nix evaluator.
+
+The compiler, application and a fresh sandboxed Chromium profile run in
+private Linux namespaces. The supervisor supplies a Git archive, read-only
+tool dependencies and Ubuntu runtime libraries, a private writable sample
+and a nested Weston display. The browser and server share private loopback.
+They have no host home, checkout, Nix daemon, Windows browser or external
+network. The [guided sample grant](transport.md#startup-and-scope) permits
+reviewed saves. Inspect the printed scratch project during the session.
+
+Close the tab or press Ctrl+C to remove the sample and preferences. A
+forced supervisor loss can leave a private temporary directory behind.
+The host supervisor, kernel and compositor remain trusted. Use a clean,
+credential-free guest for unfamiliar revisions and discard it after the
+exercise. Never run an unreviewed supervisor or authorize a supervised
+exercise based on an automated check alone.
+
 ## Disposable desktop preview
 
 Run `bash scripts/preview-desktop.sh` from a trusted Git checkout on graphical

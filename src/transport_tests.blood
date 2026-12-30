@@ -61,6 +61,34 @@ test "a guided preview reviews Atlas but cannot authorize other operations" {
     }
 }
 
+test "the writable sample permits guided saves without custom Nix or operational authority" {
+    let .Some(scope) = permissions(["--guided-sample"]) else { assert false; return }
+    assert scope.guided_preview && scope.plan && scope.writable && !scope.options && !scope.admin
+    assert !scope.trusted && !scope.build && !scope.browser_host
+    for extra in ["--guided-preview", "--allow-plan", "--allow-write", "--allow-admin", "--allow-options",
+        "--trust-evaluation", "--allow-build", "--browser-host"] {
+        assert permissions(["--guided-sample", extra.clone()]) is .None
+        assert permissions([extra.clone(), "--guided-sample"]) is .None
+    }
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let _ = seed_browser_project(root, "combined")?
+        let state = Browser { root: root.clone(), scope }
+        refresh(mut state)?
+        assert options_request(mut state, "{\"action\":\"expression\",\"source\":\"true\"}") == "{\"code\":\"denied\"}"
+        let req = FileRequest { action: "review", approval: "",
+            request: "{\"machine\":\"atlas\",\"changes\":[{\"path\":\"time.timeZone\",\"value\":\"Europe/Berlin\"}]}" }
+        let plan = std.json.decode<Files>(files(mut state, std.json.encode(req)))?
+        assert plan.writable && plan.changes.len() == 1
+        req.action = "save"
+        req.approval = plan.approval.clone()
+        assert files(mut state, std.json.encode(req)) == "{\"code\":\"ok\"}"
+        assert haenix.project.load(root)?.contains("Europe/Berlin")
+    }
+}
+
 test "one bare read requires the exact origin, authority and session" {
     let host = "127.0.0.1:8080"
     let first = "POST /api/machines HTTP/1.1\r\n"

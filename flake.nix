@@ -40,6 +40,23 @@
             makeWrapper ${pkgs.gjs}/bin/gjs "$out/bin/haenix-window" --add-flags -m
           '';
         };
+        # Trusted tools for Try Atlas. Only this closure enters the private
+        # namespaces. Neither the checkout nor a Nix daemon is needed inside.
+        previewDisplay = pkgs.weston;
+        previewTools = pkgs.writeShellScript "haenix-preview-tools" ''
+          export PATH=${pkgs.lib.makeBinPath [
+            blood pkgs.bash pkgs.coreutils pkgs.gnutar pkgs.gnused pkgs.gnugrep
+            pkgs.clang pkgs.lld pkgs.nodejs
+          ]}
+          export BLOOD_CC=${pkgs.clang}/bin/clang
+          export HAENIX_WASM_CC=${pkgs.clang.cc}/bin/clang
+          export BLOOD_WASM_LD=${pkgs.lld}/bin/wasm-ld
+          export FONTCONFIG_FILE=${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}
+          export XCURSOR_PATH=${pkgs.adwaita-icon-theme}/share/icons
+          export HAENIX_DRIVER=${pkgs.playwright-driver}/index.mjs
+          export HAENIX_CHROMIUM=${pkgs.chromium}/bin/chromium
+          exec bash "$@"
+        '';
         browser = pkgs.chromium;
         cursors = pkgs.adwaita-icon-theme;
         chromium = pkgs.writeShellScriptBin "chromium" ''

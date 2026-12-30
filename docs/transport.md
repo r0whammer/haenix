@@ -15,9 +15,13 @@ directory and a new empty mode 0600 file in a private temporary directory
 outside the project and Nix store. The launcher owns cleanup. Omit the port
 or pass zero to let the kernel choose one. Explicit ports start at 1024.
 
-The disposable desktop launcher uses `--guided-preview` alone. It permits
-typed plans and file review, denies every `/api/options` request (including
-expression editing), and rejects combinations with any other flag.
+The disposable desktop launcher uses `--guided-preview` for typed plans
+and file review. The [Try Atlas launcher](graphical.md#disposable-browser-preview)
+uses `--guided-sample` to also allow confirmed guided saves in its private
+sample. Each flag must appear alone. Both deny every `/api/options` request,
+including expression editing, and withhold setup writes, administrator
+grants, evaluation, builds and activation. The launcher supplies the
+disposable root. The flag by itself does not isolate a project.
 Ordinary `--allow-plan` sessions keep their existing custom Nix previews.
 
 Startup reads up to 1 MiB of regular, non-symlink machine sources with

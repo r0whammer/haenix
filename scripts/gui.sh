@@ -30,7 +30,9 @@ case $frontend in
   browser)
     # A WSLg Chromium window has its own browser profile and cursor theme.
     # Keep it for automation and as an explicit alternative on WSL.
-    if [[ -z ${HAENIX_BROWSER_SMOKE:-} && ${HAENIX_BROWSER:-} != isolated ]] &&
+    if [[ ${1:-} == --guided-sample ]]; then
+      launch=(node scripts/browser.mjs "${HAENIX_DRIVER:?}" "${HAENIX_CHROMIUM:?}")
+    elif [[ -z ${HAENIX_BROWSER_SMOKE:-} && ${HAENIX_BROWSER:-} != isolated ]] &&
         grep -qi microsoft /proc/sys/kernel/osrelease; then
       system_browser=true
       set -- "$@" --browser-host
@@ -47,14 +49,14 @@ case $frontend in
   *) exit 2 ;;
 esac
 build=("$tmp")
-if [[ ${1:-} == --guided-preview ]]; then build+=(--no-catalog); fi
+if [[ ${1:-} == --guided-preview || ${1:-} == --guided-sample ]]; then build+=(--no-catalog); fi
 bash scripts/web-build.sh "${build[@]}"
 # The private launcher supplies access. Only the manual web server asks
 # someone to find their session file.
 mode=$frontend
 if $system_browser; then mode=windows; fi
 sed -i "s/<body>/<body data-launch=\"$mode\">/; s/<section id=\"login\"/<section hidden id=\"login\"/" "$tmp/assets/index.html"
-if [[ ${1:-} == --guided-preview ]]; then
+if [[ ${1:-} == --guided-preview || ${1:-} == --guided-sample ]]; then
   sed -i 's/<button id="\(all-options\|browse-options\)"/<button hidden id="\1"/g' "$tmp/assets/index.html"
 fi
 # Restore the preference before first paint, outside the project and browser profile.
@@ -79,7 +81,7 @@ coproc native { exec "$tmp/server" "$project" "$tmp/assets" "$tmp/session" 0 "$@
 pid=${native_PID:?Missing server process}
 read -r -t 30 url <&"${native[0]}" || { echo "Unable to start Haenix." >&2; exit 1; }
 [[ ${url:-} =~ ^http://127\.0\.0\.1:[0-9]+/$ ]] || { echo "No local address." >&2; exit 1; }
-if [[ ${1:-} == --guided-preview ]]; then echo "Guided preview server started."; fi
+if [[ ${1:-} == --guided-preview || ${1:-} == --guided-sample ]]; then echo "Guided preview server started."; fi
 if $system_browser; then
   "${launch[@]}" "$url" "$themeFile" "$tmp/session" <&"${native[0]}"
 else

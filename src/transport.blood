@@ -12,8 +12,9 @@ priv struct Permissions {
 }
 
 priv fn permissions(flags: Vec<str>) -> Option<Permissions> {
-    // A disposable review can plan typed changes only. Never combine it with other grants.
+    // Both disposable launchers are restricted to guided edits. Grants cannot be combined.
     if flags == ["--guided-preview"] { return .Some(Permissions { plan: true, guided_preview: true }) }
+    if flags == ["--guided-sample"] { return .Some(Permissions { plan: true, guided_preview: true, writable: true }) }
     let p = Permissions {}
     for flag in flags {
         match flag {
@@ -324,7 +325,7 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
                     }
                 }
                 if parts.before == "setup" {
-                    let reply = haenix.setup.request(state.root, parts.after, state.scope.writable)
+                    let reply = haenix.setup.request(state.root, parts.after, state.scope.writable && !state.scope.guided_preview)
                     if reply.starts_with("{\"saved\":true,") {
                         try { refresh(mut state)? } catch { _ => return respond(fd, "409 Conflict", "text/plain", b"Reload")? }
                     }
