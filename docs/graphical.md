@@ -2,6 +2,32 @@
 
 Use the locked shell on x86-64 Ubuntu with a graphical session or WSLg. Run from the Haenix checkout root. Replace the fixture with a trusted project directory to inspect your own machines.
 
+## Disposable desktop preview
+
+Run `bash scripts/preview-desktop.sh` from a trusted Git checkout on graphical
+Ubuntu or WSLg. The launcher prints the full commit and time to a connected
+GTK 4 window. It builds the committed sources at `HEAD` with the locked flake.
+Uncommitted edits are excluded. Check the printed revision before reviewing.
+
+Open **Atlas → System**, change **UTC** to **Europe/Berlin** and choose
+**Review changes** then **Review files**. Expect three file entries. Open
+`machines/atlas/generated.nix` and compare the old and new defaults. Choose
+**Cancel review** and **Discard draft**, then confirm UTC returns.
+The [guided preview](transport.md#startup-and-scope) withholds saves,
+administrator changes, custom Nix, project evaluation, builds and activation.
+
+Close the window or press Ctrl+C in its terminal to stop the session. Each
+launch has a private project, theme and build directory under `$TMPDIR`
+(default `/tmp`). The persistent sample and the browser shortcut are separate.
+After a forced supervisor loss, processes and session data can survive.
+The next launch checks the same temporary directory for abandoned sessions
+and refuses to reuse them. Discard the review guest on forced loss or
+cleanup failure. The launcher provides no sandbox or remote access.
+
+Run `bash tests/desktop-preview.sh` from the committed checkout to exercise
+two WebKit windows, compare all files with fresh Atlas output and check
+normal close, cancellation, launch failure and a simulated abandoned session.
+
 ## Manual review
 
 In T3 Code, **Run web GUI** and **Run native GUI** open the same persistent Atlas project. **Try project setup** opens a separate folder in the desktop app. The equivalent Ubuntu commands run the locked shell for you.

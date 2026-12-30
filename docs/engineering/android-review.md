@@ -103,9 +103,10 @@ incomplete. Keep merges manual.
 
 [Try Atlas](../../scripts/preview.sh) launches a browser. The existing
 [desktop review shortcut](../../scripts/review.sh) persists edits and grants
-writes and custom Nix. Add a separate plan-only desktop command. Seed
-[Atlas](../../tests/fixtures/combined.json) in a fresh guest directory with
-private preferences. Use the [GTK launcher](../../scripts/gui.sh) and keep
+writes and custom Nix. Use [the disposable desktop preview](../graphical.md#disposable-desktop-preview)
+at the pinned commit for a guided review. It seeds
+[Atlas](../../tests/fixtures/combined.json) with private preferences and
+opens the [GTK launcher](../../scripts/gui.sh). Keep
 the [loopback listener and key](../transport.md#limits-and-verification)
 inside that guest. Never forward the Haenix port.
 

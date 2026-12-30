@@ -6,7 +6,11 @@ shift
 project=$(realpath -e -- "${1:?Supply a project directory}")
 shift
 cd "$(dirname "$0")/.."
-tmp=$(mktemp -d /tmp/haenix-browser.XXXXXXXX)
+base=/tmp
+if [[ ${HAENIX_DISPOSABLE_PREVIEW:-} == 1 && $frontend == desktop ]]; then
+  base=${XDG_STATE_HOME:?Missing disposable preview state}
+fi
+tmp=$(mktemp -d "$base/haenix-browser.XXXXXXXX")
 pid=
 cleanup() {
   if [[ -n ${pid:-} ]]; then
@@ -20,7 +24,7 @@ trap 'exit 130' INT TERM HUP
 system_browser=false
 case $frontend in
   desktop)
-    host=$(nix build --no-link --print-out-paths .#desktop)
+    host=$(nix build --no-update-lock-file --no-link --print-out-paths .#desktop)
     launch=("$host/bin/haenix-window" scripts/desktop.mjs)
     ;;
   browser)
@@ -42,12 +46,17 @@ case $frontend in
     ;;
   *) exit 2 ;;
 esac
-bash scripts/web-build.sh "$tmp"
+build=("$tmp")
+if [[ ${1:-} == --guided-preview ]]; then build+=(--no-catalog); fi
+bash scripts/web-build.sh "${build[@]}"
 # The private launcher supplies access. Only the manual web server asks
 # someone to find their session file.
 mode=$frontend
 if $system_browser; then mode=windows; fi
 sed -i "s/<body>/<body data-launch=\"$mode\">/; s/<section id=\"login\"/<section hidden id=\"login\"/" "$tmp/assets/index.html"
+if [[ ${1:-} == --guided-preview ]]; then
+  sed -i 's/<button id="\(all-options\|browse-options\)"/<button hidden id="\1"/g' "$tmp/assets/index.html"
+fi
 # Restore the preference before first paint, outside the project and browser profile.
 themeDir=${XDG_CONFIG_HOME:-$HOME/.config}/haenix
 if [[ ${HAENIX_DISPOSABLE_PREVIEW:-} == 1 ]]; then
@@ -67,7 +76,7 @@ touch "$tmp/session"
 # The first line is the address. An authenticated Windows tab can then
 # signal that it connected, changed its theme or closed over the same pipe.
 coproc native { exec "$tmp/server" "$project" "$tmp/assets" "$tmp/session" 0 "$@"; }
-pid=$native_PID
+pid=${native_PID:?Missing server process}
 read -r -t 30 url <&"${native[0]}" || { echo "Unable to start Haenix." >&2; exit 1; }
 [[ ${url:-} =~ ^http://127\.0\.0\.1:[0-9]+/$ ]] || { echo "No local address." >&2; exit 1; }
 if $system_browser; then
