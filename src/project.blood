@@ -83,7 +83,8 @@ pub fn load(root: str) -> str needs { std.sys.Fs } fails { Conflict, std.sys.IoE
     let total: u64 = 0
     for name in inventory(root)? {
         let .Some(text) = read(root, "machines/$name/generated.nix")? else { fail .Ownership }
-        if read(root, "machines/$name/local.nix")? is .None { fail .Ownership }
+        let .Some(local) = read(root, "machines/$name/local.nix")? else { fail .Ownership }
+        if !haenix.options.screened_module(local) { fail .InvalidInput }
         total += text.len
         if total > 1048576 { fail .InvalidInput }
         let machine = try { haenix.source.project_machine(name, text)? } catch { _ => fail .InvalidInput }
@@ -166,6 +167,7 @@ priv fn plan_for(root: str, proposal: Option<str>, baseline: Option<str>) -> (Pl
         } else if path == "flake.nix" && source != file.source {
             manual = .Some(file.source.clone())
         }
+        if path.ends_with("/local.nix") && !haenix.options.screened_module(target) { fail .InvalidInput }
         let start = fingerprint(old)
         let end = if target == source { start.clone() } else { hash(target) }
         if start != end {

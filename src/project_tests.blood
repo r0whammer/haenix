@@ -82,6 +82,9 @@ test "a direct service boolean remains a boolean and a computed zone is preserve
             "imports = [ (if config.lab.media then { services.jellyfin.openFirewall = true; } else {}) ];",
             "services.jellyfin.enable = false; networking.firewall.allowedTCPPorts = [ 8096 ];",
             "services.jellyfin.enable = false; imports = [ { networking.firewall.enable = false; } ];",
+            "services.jellyfin.enable = false; imports = [ (lib.optionalAttrs true { services.jellyfin.openFirewall = true; }) ];",
+            "services.jellyfin.enable = false; imports = [ { imports = [] ++ [ { services.jellyfin.openFirewall = true; } ]; } ];",
+            "services.jellyfin.enable = false; imports = [ ({ lib, ... }: lib.mkMerge [ { networking.firewall.enable = false; } ]) ];",
         ] {
             let custom = std.text.replace(source, "services.jellyfin.enable = true;", form)
             let _ = haenix.syntax.parse_source(custom)?
@@ -153,7 +156,7 @@ test "resume partial native scaffold only with original approval and intact file
         let extra = "$root/machines/extra/generated.nix"
         std.sys.write_text(extra, "mine")?
         assert try { resume_initial(root, input, plan.approval)?; false } catch { Conflict.Stale => true, _ => ? }
-        assert interrupted(root, plan.approval) && !std.sys.Fs.exists("$root/flake.lock")?
+        assert interrupted(root, plan.approval) == .Some(true) && !std.sys.Fs.exists("$root/flake.lock")?
         assert std.sys.Fs.read_text(extra)? == "mine"
         std.sys.Fs.remove(extra)?
         resume_initial(root, input, plan.approval)?

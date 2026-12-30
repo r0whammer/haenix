@@ -50,6 +50,20 @@ pub fn contains_credential(node: haenix.syntax.Node) -> bool {
     false
 }
 
+// Check the exact module bytes before accepting overrides or staging a
+// validation snapshot. Empty and comment-only overrides have no bindings.
+pub fn screened_module(text: str) -> bool {
+    let tree = try { haenix.syntax.parse_source(text)? } catch {
+        _ => {
+            for line in text.split("\n") {
+                if line.trim() != "" && !line.trim().starts_with("#") { return false }
+            }
+            return true
+        },
+    }
+    !contains_credential(tree)
+}
+
 pub fn problem(entry: Entry) -> str {
     if entry.user != "" && !haenix.managed.valid_login(entry.user) {
         return "Choose a Home Manager account on this machine."

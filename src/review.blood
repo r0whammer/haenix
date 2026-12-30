@@ -1,7 +1,11 @@
 namespace haenix.project
 
-pub fn interrupted(root: str, accepted: str) -> bool needs { std.sys.Fs } {
-    try { check_root(root)?; accepted != "" && fingerprint(read(root, PENDING)?) == accepted } catch { _ => false }
+// A read failure gives no evidence that an accepted journal is gone.
+pub fn interrupted(root: str, accepted: str) -> Option<bool> needs { std.sys.Fs } {
+    try {
+        check_root(root)?
+        .Some(accepted != "" && fingerprint(read(root, PENDING)?) == accepted)
+    } catch { _ => .None }
 }
 
 // Planning grants no authority to publish a draft, including account edits.

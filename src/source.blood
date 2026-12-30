@@ -111,10 +111,20 @@ priv fn simple_service(set: haenix.syntax.Node, machine: bool, mut custom_networ
         let _ = simple_service(set.c[set.c.len() - 2], false, mut custom_network)?
         return simple_service(set.c[set.c.len() - 1], false, mut custom_network)?
     }
-    if set.k != "set" { return direct }
+    // External paths remain outside the static model. Opaque inline calls
+    // can return any service or firewall settings, even inside a nested import.
+    if set.k == "note" || set.k == "path" || set.k == "spath" { return direct }
+    if set.k != "set" {
+        custom_network = true
+        return direct
+    }
     for b in set.c {
-        if !machine && key(b) == "imports" && b.c[1].k == "list" {
-            for item in b.c[1].c { let _ = simple_service(item, false, mut custom_network)? }
+        if !machine && contributes(b, ["imports"], 0) {
+            if key(b) != "imports" || b.c[1].k != "list" {
+                custom_network = true
+            } else {
+                for item in b.c[1].c { let _ = simple_service(item, false, mut custom_network)? }
+            }
             continue
         }
         if contributes(b, ["config", "services", "jellyfin"], 0) { fail .Unsupported }

@@ -27,6 +27,16 @@ test "native credential bindings stop opening, preview and review before returni
         let safe = std.text.replace(original, "  imports =", "  services.lab.passwordFile = \"/run/credentials/lab\";\n  imports =")
         std.sys.write_text(path, safe)?
         assert load(root)? == input
+        let local = "$root/machines/atlas/local.nix"
+        let override = "{ services.lab.apiKey = \"$marker\"; }"
+        std.sys.write_text(local, override)?
+        let refused = open(root)?
+        assert refused.kind == "unsupported" && !std.json.encode(refused).contains(marker)
+        assert try { let _ = preview(root)?; false } catch { Conflict.InvalidInput => true, _ => ? }
+        assert try { let _ = review_edit(root, input, next)?; false } catch { Conflict.InvalidInput => true, _ => ? }
+        assert std.sys.Fs.read_text(local)? == override
+        std.sys.write_text(local, "{ services.lab.apiKeyFile = \"/run/credentials/lab\"; }")?
+        assert load(root)? == input
     }
 }
 

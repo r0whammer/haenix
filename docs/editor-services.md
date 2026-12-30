@@ -31,7 +31,9 @@ settings require manual review. For example, a separate declaration of
 `openFirewall` makes the simple toggle unsafe. An explicit TCP port list
 containing only 8080 can stay in place. A machine with its own firewall
 policy can open without Jellyfin. The editor checks that policy again
-when you propose enabling the service.
+when you propose enabling the service. Inline module calls and computed
+nested import lists can supply arbitrary settings, so they also prevent
+guided Jellyfin edits and exposure summaries.
 
 **Check the exposure before review.** With `lan`, clearing a route changes
 the opening from HTTPS 443 to direct HTTP 8096. Local mode relies on

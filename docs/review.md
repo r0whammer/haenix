@@ -35,7 +35,9 @@ For an interrupted save in guided settings or **All options**, keep the
 session open, correct the filesystem problem and choose **Resume accepted
 save**. If a guarded file changed, Haenix refuses to continue. While the
 journal matches the accepted plan, the session keeps the original draft
-and approval. Preserve any hand edits and reconcile the files with the
+and approval. If the journal temporarily cannot be read, the session keeps
+those details until it can check the journal again. Restore access without
+replacing the journal, then retry. Preserve any hand edits and reconcile the files with the
 reviewed versions. Choose **Resume accepted save** again to retry. Each
 attempt checks write permission, the original input and proposal, the
 approval and every guarded file before completing the remaining changes.

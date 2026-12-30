@@ -25,10 +25,12 @@ existing `haenix.json` and `.haenix/ownership.json` stay untouched and are
 ignored. Check for changes made only in the old input before archiving it.
 A directory with only the old input must be rendered with the earlier
 version first. Finish an interrupted write with the version that started it.
-Keep credentials outside the project. Before opening a machine module the
-reader checks the entire syntax tree for literal strings assigned to common
-credential names. This includes unrecognized inline imports. A match blocks
-opening, preview and publication. This check cannot detect every secret,
+Keep credentials outside the project. Before opening a machine, the
+reader checks both `generated.nix` and `local.nix` for literal strings
+assigned to common credential names, including unrecognized inline imports.
+Validation repeats this check on the exact module bytes before staging.
+A match or an unparseable override blocks opening and publication. Empty
+overrides and overrides containing only line comments remain readable. This check cannot detect every secret,
 including arbitrary comments or computed values. Use runtime file references.
 
 The previous renderer omitted credential

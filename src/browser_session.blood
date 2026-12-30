@@ -82,7 +82,10 @@ priv fn file_action(mut state: Browser, req: FileRequest, proposed: str, effects
     if req.action == "review" {
         state.reviewed = ""
         if state.pending != "" {
-            if haenix.project.interrupted(state.root, state.pending) { return "{\"code\":\"pending\"}" }
+            let .Some(matches) = haenix.project.interrupted(state.root, state.pending) else {
+                return "{\"code\":\"unknown\"}"
+            }
+            if matches { return "{\"code\":\"pending\"}" }
             state.pending = ""
         }
         if !current(state) { return "{\"code\":\"stale\"}" }
@@ -114,8 +117,13 @@ priv fn file_action(mut state: Browser, req: FileRequest, proposed: str, effects
     }
     if problem != "" {
         // A guard can change after the journal is written, even on the first save.
-        // Only the exact accepted journal permits another explicit resume.
-        if haenix.project.interrupted(state.root, req.approval) {
+        // On an indeterminate read keep the acceptance. Resume still verifies
+        // the exact journal, the original proposal and every guard under lock.
+        let .Some(matches) = haenix.project.interrupted(state.root, req.approval) else {
+            state.pending = req.approval.clone()
+            return "{\"code\":\"unknown\"}"
+        }
+        if matches {
             state.pending = req.approval.clone()
             if problem == "unavailable" { return "{\"code\":\"pending\"}" }
             return "{\"code\":\"pending_conflict\"}"

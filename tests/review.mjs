@@ -56,6 +56,17 @@ export async function saveReviewed(page, root, review = page.locator("#edit-revi
     chmodSync(directory, mode);
   }
   const receipt = readFileSync(journal, "utf8");
+  const journalMode = statSync(journal).mode & 0o777;
+  chmodSync(journal, 0);
+  try {
+    await click("Resume accepted save");
+    await review.getByText(/Could not verify the project|Unable to verify the operation/).waitFor();
+    await review.getByText(plan, { exact: true }).waitFor();
+    assert.equal(readFileSync(generated, "utf8"), before);
+  } finally {
+    chmodSync(journal, journalMode);
+  }
+  assert.equal(readFileSync(journal, "utf8"), receipt);
   const edited = "# hand edit\n" + original;
   writeFileSync(local, edited);
   try {

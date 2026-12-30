@@ -114,9 +114,19 @@ test "interrupted browser saves keep only the matching approval across a refused
         std.sys.set_file_mode(fd, mode.to_u32())?
         assert reply == "{\"code\":\"pending\"}"
         let receipt = std.sys.Fs.read_text(journal)?
-        assert state.pending == plan.approval && haenix.project.interrupted(root, plan.approval)
+        assert state.pending == plan.approval && haenix.project.interrupted(root, plan.approval) == .Some(true)
         request.action = "resume"
         let retry = std.json.encode(request)
+        let journal_fd = std.sys.Fs.open(journal, .ReadNonBlockNoFollow)?
+        defer std.sys.Fs.close_quiet(move journal_fd)
+        let journal_mode = std.sys.Fs.stat_fd(journal_fd)?.mode
+        std.sys.set_file_mode(journal_fd, 0u32)?
+        let unreadable = files(mut state, retry)
+        let status = haenix.project.interrupted(root, plan.approval)
+        std.sys.set_file_mode(journal_fd, journal_mode.to_u32())?
+        assert status is .None && unreadable == "{\"code\":\"unknown\"}"
+        assert state.pending == plan.approval && std.sys.Fs.read_text(journal)? == receipt
+        assert std.sys.Fs.read_text(generated)? == plan.changes[0].before
         let before = std.sys.Fs.read_text(local)?
         std.sys.write_text(local, "# hand edit\n$before")?
         assert files(mut state, retry) == "{\"code\":\"pending_conflict\"}"
