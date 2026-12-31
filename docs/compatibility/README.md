@@ -99,3 +99,49 @@ matrix. No overall percentage follows from these counts.
    PR. Distinguish preview, evaluation, build, activation and recovery. Track
    upstream changes separately from product progress. A closed historical
    issue does not certify the current GUI.
+
+## Feature checks
+
+The [matrix](matrix.md) doubles as the test plan for the graphical composer.
+Each row has a stable ID and a **Today** cell. An em dash (`—`) skips the
+workflow in both reports. Any other value requires a passing observation
+under that ID in **each** lane. The verifier rejects missing checks,
+duplicate IDs, failed observations and evidence left behind after a row
+was deleted or marked unimplemented. Keep each row on a single line with
+five columns. Split unrelated claims before marking a feature implemented.
+
+Run these sequentially from the root on Ubuntu x86-64. They are also part
+of the existing core, browser and quality jobs.
+
+```bash
+nix develop -c bash tests/check.sh
+nix develop -c bash tests/workflow/check.sh
+nix develop --no-update-lock-file .#quality -c bash tests/quality.sh
+```
+
+- **Unit** exercises the [Blood model](../../src/compatibility_tests.blood),
+  every preset, invalid choices, inheritance, ownership, assignments and a
+  reviewed save. For just this test run
+  `nix develop -c env BLOOD_NO_VERDICT_CACHE=1 blood test -k 'composer compatibility unit'`.
+- **End to end** drives [Chromium](../../tests/workflow/browser.mjs) through
+  two configurations, seven cards, two assigned hosts and an unassigned
+  label. It restarts read-only, compares the inspected fields, proposed
+  and saved bytes, and [evaluates the exports](../../tests/workflow/compatibility.nix)
+  using the locked NixOS modules. The [Blood verifier](../../tests/workflow/compatibility.blood)
+  compares the observations. The union of generated option paths across
+  the sample must exactly match the implemented entries in `paths.json`.
+- **Quality** compares the pinned catalog with the reviewed baseline.
+  This catches catalog drift independently of the UI examples.
+
+The two workflow reports list IDs after verification succeeds. They count
+workflows, not individual Blood test functions or catalog entries. A pass
+covers a representative example of the shipped behavior. It does not certify
+every value combination, platform or future task in that row. For example,
+S09 checks a Caddy proxy and static response. D03 stays skipped because the
+editor itself cannot evaluate an entire system. A01 and H01 stay skipped while
+the account editor and optional Home Manager integration are only design work.
+
+When implementing a feature, update **Today**, add both observations, and
+extend the browser scenario and pinned projection for new controls. Update
+the path assessments and baseline in the same change. If a feature regresses,
+keep its checks active while fixing it.

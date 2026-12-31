@@ -15,6 +15,8 @@ if grep -Fq HAENIX_TEST_MARKER "$out/blood.log"; then
 fi
 cat "$out/blood.log"
 if (( status != 0 )); then exit "$status"; fi
+source tests/compatibility-status.sh
+compatibility_status unit
 blood build -o "$out/haenix"
 bash tests/mcp.sh "$out/haenix"
 

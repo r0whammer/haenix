@@ -40,7 +40,7 @@ async function session(name, flags, work) {
         }
       });
       await page.goto(origin);
-      if (name === "new") {
+      if (flags.includes("--composer")) {
         await page.locator("#key:enabled").evaluate((el, key) => el.value = key, read("key"));
         await page.locator("#key").press("Enter");
         await page.locator("#composer .mast").waitFor();
@@ -119,7 +119,98 @@ async function compute(page, action, result, machine = "atlas") {
   await step("advance", result);
 }
 
+// Exercise the real composer twice against one private library. The Blood
+// verifier checks these DOM observations alongside the evaluated exports.
+async function compatibility() {
+  const seen = {};
+  const name = "assigned";
+  const flags = ["--composer", "--allow-plan", "--allow-write"];
+  await session(name, flags, async page => {
+    const ui = page.locator("#composer #library:not([inert])");
+    const at = selector => ui.locator(selector);
+    const press = selector => at(selector).click();
+    const add = id => press(".modules [data-add=" + id + "]");
+    const choose = (field, value) => at("[data-field=" + field + "]").selectOption(value);
+    async function create(action, value) {
+      await press("[data-act=" + action + "]");
+      await at("dialog input").fill(value);
+      await press("dialog .primary");
+      await at("dialog").waitFor({state:"detached"});
+      await ui.waitFor();
+    }
+    await create("rename", "Main");
+    await at(".find").fill("syncthing");
+    seen.search = await at(".modules [data-add]").evaluateAll(items => items.map(b => b.dataset.add));
+    await at(".find").fill("");
+    await add("caddy");
+    await at(".problem").waitFor();
+    await press("[data-act=review]");
+    await at(".review").waitFor();
+    seen.blocked = await at(".review #trust").count() === 0;
+    await press(".review [data-jump=caddy]");
+    await choose("site", "tv.home.arpa");
+    await add("jellyfin");
+    await choose("dataDir", "/srv/jellyfin");
+    await choose("firewall", "On");
+    await add("essentials");
+    await press("[data-scope=shared]");
+    await choose("zone", "Europe/Berlin");
+    await press("[data-scope=local]");
+    await choose("zone", "Europe/London");
+    await choose("git", "Off");
+    await add("ssh");
+    await choose("port", "2222");
+    await add("containers");
+    await choose("runtime", "Docker");
+    await add("maintenance");
+    await choose("optimise", "Off");
+    await add("sync");
+    await choose("syncPorts", "On");
+    await press("[data-act=undo]");
+    seen.undone = await at("[data-field=syncPorts]").inputValue();
+    await press("[data-act=redo]");
+    seen.redone = await at("[data-field=syncPorts]").inputValue();
+    await create("new", "Backup");
+    await add("essentials");
+    await add("maintenance");
+    await add("containers");
+    await add("caddy");
+    await choose("target", "Static page");
+    await press(".tabbar [data-view=assignments]");
+    for (const host of ["atlas", "orion", "spare"]) await create("register", host);
+    await press('[data-to="0"][data-assign="0"]');
+    await press('[data-to="0"][data-assign="1"]');
+    await press("[data-act=review]");
+    await at("#trust").waitFor();
+    seen.beforeApproval = !existsSync(out + "/assigned/haenix.nix");
+    seen.saveDisabled = await at("[data-act=save]").isDisabled();
+    write("proposed.nix", await at(".review pre").textContent());
+    await at("#trust").check();
+    await press("[data-act=save]");
+    await at(".metaLine").filter({hasText:"Saved haenix.nix"}).waitFor();
+  });
+  await session(name, ["--composer", "--allow-plan"], async page => {
+    const at = selector => page.locator("#composer " + selector);
+    seen.reopened = await at(".rename").textContent();
+    seen.fields = [];
+    for (const id of ["essentials", "jellyfin", "caddy", "ssh", "containers", "maintenance", "sync"]) {
+      await at("[data-tab=settings]").click();
+      await at(".rowLink[data-pick=" + id + "]").click();
+      await at(".inspector select").first().waitFor();
+      seen.fields.push(...await at(".inspector select").evaluateAll(items => items.map(b => b.dataset.field)));
+    }
+    await at("[data-act=preview]").click();
+    seen.preview = await at(".preview b").allTextContents();
+    await at(".tabbar [data-view=map]").click();
+    seen.route = await at(".connection").first().textContent();
+    await at(".tabbar [data-view=assignments]").click();
+    seen.assignments = await at(".cell.assigned").evaluateAll(items => items.map(b => b.getAttribute("aria-label")));
+    write("observed.json", JSON.stringify(seen));
+  });
+}
+
 async function project() {
+  await compatibility();
   await session("new", ["--composer","--allow-plan","--allow-write"], async (page, click) => {
     assert.equal(await page.locator("#setup, #workspace, #editor, [data-act=flake]").count(), 0);
     await page.locator("[data-act=rename]").click();

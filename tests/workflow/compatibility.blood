@@ -1,0 +1,54 @@
+namespace haenix.project
+
+@derive(std.Json)
+priv struct EvaluatedLibrary {
+    covered: bool, exports: Vec<str>, zone: str, inherited: str, overridden: str,
+    git: bool, backupGit: bool, ports: Vec<u64>, password: bool, sshFirewall: bool,
+    media: bool, folder: str, mediaFirewall: bool, sync: bool, syncFirewall: bool,
+    caddy: bool, webFirewall: bool, global: str, proxy: str, staticReply: str,
+    docker: bool, podman: bool, optimise: bool, backupOptimise: bool,
+}
+
+@derive(std.Json)
+priv struct BrowserLibrary {
+    search: Vec<str>, blocked: bool, route: str, fields: Vec<str>, preview: Vec<str>,
+    assignments: Vec<str>, beforeApproval: bool, saveDisabled: bool, reopened: str,
+    undone: str, redone: str,
+}
+
+// Run in the private workflow checkout after a real browser edit and restart.
+test "composer compatibility e2e evidence matches the workflow matrix" {
+    provide { std.sys.SystemFs } {
+        let nix = std.json.decode<EvaluatedLibrary>(std.sys.Fs.read_text("evaluated.json")?)?
+        let ui = std.json.decode<BrowserLibrary>(std.sys.Fs.read_text("observed.json")?)?
+        let proposed = std.sys.Fs.read_text("proposed.nix")?
+        let matrix = std.sys.Fs.read_text("matrix.md")?
+        let saved = std.sys.Fs.read_text("assigned/haenix.nix")?
+        let lib = decode_library(saved)?
+        verify_matrix(matrix, [
+            proof("S01", nix.zone == "Europe/London" && nix.inherited == "Europe/Berlin"),
+            proof("S02", !nix.git && nix.backupGit),
+            proof("S04", nix.ports == [2222]),
+            proof("S05", nix.mediaFirewall && nix.syncFirewall && !nix.webFirewall),
+            proof("S07", nix.media && nix.folder == "/srv/jellyfin"),
+            proof("S08", nix.sync && nix.syncFirewall),
+            // The NixOS Caddy module appends its own logging directives.
+            proof("S09", ui.blocked && ui.route.contains("Jellyfin") && nix.caddy && nix.global.starts_with("auto_https disable_redirects\n") &&
+                nix.proxy == "tls internal\nreverse_proxy 127.0.0.1:8096" && nix.staticReply == "tls internal\nrespond \"Hello\""),
+            proof("S12", nix.docker && nix.podman),
+            proof("S17", !nix.password && !nix.sshFirewall),
+            proof("N01", lib.configs.len() == 2 && lib.configs[0].modules.len() == 7 &&
+                lookup(lib.defaults, "zone") == .Some("Europe/Berlin") && lookup(lib.configs[1].overrides, "zone") is .None),
+            proof("N02", nix.overridden == "Asia/Tokyo" && nix.zone == "Europe/London"),
+            proof("N03", ui.search == ["sync"]),
+            proof("N04", ui.fields == ["zone", "git", "dataDir", "firewall", "site", "target", "port", "runtime", "optimise", "syncPorts"] &&
+                ui.preview.len() == 10 && ui.preview[0].starts_with("Europe/London")),
+            proof("N05", saved == proposed && library_source(lib) == proposed),
+            proof("N07", ui.reopened == "Main" && ui.route.contains("tv.home.arpa")),
+            proof("N09", nix.covered && nix.exports == ["atlas", "orion"]),
+            proof("N12", !nix.optimise && nix.backupOptimise),
+            proof("D01", ui.assignments == ["Main for atlas", "Main for orion"] && describe(lib, lib.configs[0]).machines == ["atlas", "orion"]),
+            proof("D02", ui.undone == "Off" && ui.redone == "On" && ui.beforeApproval && ui.saveDisabled && proposed == saved),
+        ])
+    }
+}

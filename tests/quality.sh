@@ -2,6 +2,7 @@
 # Exercise the failure path in a disposable index. Never write a credential.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+bash docs/compatibility/report.sh check
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/scripts" "$tmp/.github/workflows"

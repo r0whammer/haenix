@@ -25,6 +25,12 @@ nix develop --no-update-lock-file -c bash tests/workflow/ci.sh
 | parity | Same plan and authorization behavior across CLI, terminal, stdio MCP and the Chromium browser API |
 | browser | Disposable Chromium edits, rejection of stale plans, clean-clone evaluation and unchanged fixtures. The wrapper reports elapsed seconds and suppresses raw session logs. |
 
+The [compatibility test plan](../compatibility/README.md#feature-checks)
+ties each shipped workflow to core and browser evidence. Keep the matrix,
+both checks and option ledger together when adding a feature. The quality
+job checks the catalog baseline. The browser wrapper reports only workflow
+IDs and results from the compatibility exercise.
+
 Stage new public files intentionally so Git-based checks see them. Never stage
 secrets. Nix may copy tracked files to the store before scanning starts.
 Gitleaks is a backstop and this scan excludes history and untracked files.

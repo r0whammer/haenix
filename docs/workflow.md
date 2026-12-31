@@ -12,6 +12,12 @@ The workflow builds the CLI, native server and Blood/Wasm bundle. It launches lo
 
 ## Browser acceptance
 
+The [compatibility exercise](compatibility/README.md#feature-checks) uses a
+separate empty library. Chromium configures every built-in card and saves
+two configurations, then reopens the folder with writes disabled. A pinned
+NixOS evaluation checks the assigned exports and the generated option paths.
+The following unassigned example and machine API exercises run separately.
+
 1. In the composition editor, name a configuration **Media server** and add Caddy. Resolve its missing destination by adding Jellyfin. Review and save without assigning a machine. Evaluate the exported module with the locked NixOS inputs and verify the route. Use the authenticated API in a separate disposable two-user Atlas project to compare allowed and denied CLI, MCP and browser plans.
 2. Evaluate the saved project. Its handwritten module requires a proxy, so the initial evaluation must fail. Change the default time zone to Berlin, set the Jellyfin route to `media.home.arpa` and add htop to Owen's profile. Review without writing. An external whitespace edit must invalidate the accepted plan and leave every other file unchanged.
 3. Reopen, repeat the edits, compare the browser's actual draft digest with the CLI and MCP and approve the replacement bytes. The saved evaluation should now succeed. Blood compares the entire changed Nix module and checks that inspection attributes London to the handwritten module.

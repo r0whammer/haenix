@@ -5,7 +5,7 @@ umask 077
 [[ $# == 0 || ( $# == 1 && $1 == --approve-vm ) ]] || exit 2
 out=$(mktemp -d /tmp/haenix-workflow.XXXXXXXX)
 trap 'rm -rf -- "$out"' EXIT
-mkdir "$out"/{new,candidate}
+mkdir "$out"/{new,candidate,assigned}
 cp -R tests/fixtures/combined "$out/project"
 cp -r src package.blood "$out/"
 cp tests/workflow/seed.blood "$out/src/"
@@ -19,6 +19,13 @@ nix flake archive --no-update-lock-file --json ./tests/fixtures/combined >/dev/n
 driver=$(nix build --no-link --print-out-paths .#playwright)
 browser=$(nix build --no-link --print-out-paths .#chromium)
 node tests/workflow/browser.mjs "$out" "$driver/index.mjs" "$browser/bin/chromium"
+nix eval --offline --impure --no-write-lock-file --json --file tests/workflow/compatibility.nix \
+  --apply "f: f $out/assigned" >"$out/evaluated.json"
+cp docs/compatibility/matrix.md "$out/"
+cp tests/workflow/compatibility.blood "$out/src/"
+(cd "$out" && BLOOD_NO_VERDICT_CACHE=1 blood test -k "composer compatibility e2e")
+source tests/compatibility-status.sh
+compatibility_status e2e
 nix eval --offline --impure --no-write-lock-file --json --expr '
   let
     lib = import '"$out"'/new/haenix.nix;
