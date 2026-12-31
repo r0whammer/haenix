@@ -30,6 +30,7 @@
       };
     in {
       packages.${system} = {
+        inherit (pkgs) lix;
         desktop = pkgs.stdenvNoCC.mkDerivation {
           name = "haenix-window";
           dontUnpack = true;
@@ -61,7 +62,7 @@
           ];
         };
         default = pkgs.mkShellNoCC {
-          packages = [ blood pkgs.clang pkgs.lld pkgs.nodejs pkgs.nix ];
+          packages = [ blood pkgs.clang pkgs.lld pkgs.nodejs pkgs.nix pkgs.jq ];
           BLOOD_CC = "${pkgs.clang}/bin/clang";
           HAENIX_WASM_CC = "${pkgs.clang.cc}/bin/clang";
           BLOOD_WASM_LD = "${pkgs.lld}/bin/wasm-ld";
