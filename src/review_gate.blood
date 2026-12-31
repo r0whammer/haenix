@@ -1,0 +1,99 @@
+namespace haenix.review_gate
+
+// Private projection built by the installed adapter. Never accept a snapshot
+// or a verdict supplied by a PR, workflow, comment or artifact.
+@derive(std.Json)
+priv struct Job { name: str, run: u64, attempt: u64, head: str, result: str }
+@derive(std.Json)
+priv struct Run {
+    id: u64, attempt: u64, workflow: u64, path: str, event: str, actor: str,
+    number: u64, branch: str, base: str, head: str, result: str, jobs: Vec<Job>,
+}
+@derive(std.Json)
+priv struct Opinion {
+    actor: str, kind: str, permission: str, state: str, edited: bool, head: str, body: str,
+}
+@derive(std.Json)
+priv struct Snapshot {
+    repository: str, number: u64, branch: str, base: str, head: str, author: str,
+    contributors: Vec<str>, workflows: str, mergeable: bool, draft: bool,
+    unresolved: u64, opinions: Vec<Opinion>, run: Run,
+}
+@derive(std.Json)
+priv struct Signer { id: str, fingerprint: str }
+@derive(std.Json)
+priv struct Evidence {
+    author: str, branch: str, base: str, head: str, risk: str, human: str,
+    correctness: Signer, security: Signer, evaluator: Signer,
+}
+
+priv fn ci(s: Snapshot) -> bool {
+    let r = s.run
+    // Pin the entire workflow directory and Actions workflow, not job names alone.
+    if s.workflows != "99d7aca734c4a11dfefc707ca8cac2f22d294b95" ||
+        r.id == 0 || r.attempt == 0 || r.workflow != 472333283 ||
+        r.path != ".github/workflows/quality.yml" || r.event != "pull_request" ||
+        r.number != s.number || r.branch != s.branch || r.base != s.base ||
+        r.head != s.head || r.result != "success" || r.jobs.len() != 4 { return false }
+    for name in ["Haenix / quality", "Haenix / core", "Haenix / parity", "Haenix / browser"] {
+        let found = false
+        for job in r.jobs {
+            if job.name != name { continue }
+            if found || job.run != r.id || job.attempt != r.attempt ||
+                job.head != s.head || job.result != "success" { return false }
+            found = true
+        }
+        if !found { return false }
+    }
+    true
+}
+
+priv fn independent(s: Snapshot, actor: str) -> bool {
+    actor != "" && actor != s.author && actor != s.run.actor && !s.contributors.contains(actor)
+}
+
+priv fn distinct(a: Signer, b: Signer) -> bool {
+    a.id != b.id && a.fingerprint != b.fingerprint
+}
+
+priv fn reviewers(s: Snapshot, e: Evidence) -> bool {
+    if e.base != s.base || e.head != s.head || e.branch != s.branch ||
+        e.author != s.author || (e.risk != "routine" && e.risk != "critical") { return false }
+    for signer in [e.correctness.clone(), e.security.clone(), e.evaluator.clone()] {
+        if !independent(s, signer.id) || signer.fingerprint == "" || signer.id == e.human { return false }
+    }
+    distinct(e.correctness, e.security) && distinct(e.correctness, e.evaluator) &&
+        distinct(e.security, e.evaluator)
+}
+
+priv fn decision(s: Snapshot, e: Evidence) -> str {
+    if s.repository != "R_kgDOWiM6Vw" || s.author == "" || s.number == 0 ||
+        s.run.actor == "" || !s.mergeable || s.base.len() != 40 || s.head.len() != 40 ||
+        s.base == s.head || s.contributors.contains("") { return "blocked: incomplete identity or revision" }
+    if !ci(s) { return "blocked: CI" }
+    if s.unresolved != 0 { return "blocked: unresolved threads" }
+    let signed = false
+    for review in s.opinions {
+        if review.state != "APPROVED" { return "blocked: review objection" }
+        if review.actor == e.human && independent(s, review.actor) && review.kind == "User" &&
+            (review.permission == "WRITE" || review.permission == "MAINTAIN" || review.permission == "ADMIN") &&
+            !review.edited && review.head == s.head &&
+            review.body == "Haenix security APPROVE r0whammer/haenix#${s.number} ${s.base} ${s.head}" {
+            signed = true
+        }
+    }
+    if !reviewers(s, e) { return "blocked: independent evidence" }
+    if e.risk == "critical" && !signed { return "blocked: human security" }
+    if s.draft { return "blocked: draft" }
+    "pass"
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let result = try {
+        let snapshot = std.sys.Fs.read_regular_bounded_nofollow("snapshot", 262144)?.to_str()?
+        let receipts = std.sys.Fs.read_regular_bounded_nofollow("verified", 8192)?.to_str()?
+        decision(std.json.decode<Snapshot>(snapshot)?, std.json.decode<Evidence>(receipts)?)
+    } catch { _ => "blocked: malformed evidence" }
+    std.sys.Stdio.write_out("$result\n")?
+    if result != "pass" { std.sys.Process.exit(1) }
+}

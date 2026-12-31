@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Process boundary tests. Only private, ephemeral test keys and stubbed HTTP.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cp scripts/review-{gate.sh,gate.graphql,receipts.sh} "$tmp/"
+blood build haenix.review_gate.main -o "$tmp/review-gate"
+cd "$tmp"
+export FIXTURE=$tmp
+export PATH="$tmp:$PATH"
+base=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+previous=0000000000000000000000000000000000000000
+nonce=$(printf '1%.0s' {1..64})
+mkdir case
+printf 'task %s %s %s U_author critical %s\n' "$base" "$head" "$previous" "$nonce" >case/request
+echo '{"human":"U_human"}' >roster.json
+for role in correctness security evaluator stranger; do
+    ssh-keygen -q -t ed25519 -N '' -C test -f "$role"
+    key=$(cut -d' ' -f1,2 "$role.pub")
+    jq --arg role "$role" --arg key "$key" '.[$role] = {id:("U_" + $role),key:$key}' roster.json >next
+    mv next roster.json
+done
+sign() {
+    printf 'haenix-v1 r0whammer/haenix main %s %s U_%s %s findings=0\n' \
+        "$(cat case/request)" "$1" "$1" "$3" |
+        ssh-keygen -Y sign -q -n haenix-review-v1 -f "$2" >"case/$1.sig"
+}
+deny() {
+    if "$@" >rejected 2>&1; then echo 'Unexpected approval' >&2; exit 1; fi
+}
+real_git=$(command -v git)
+export real_git
+cat >git <<'EOF'
+#!/usr/bin/env bash
+if [[ $1 == check-ref-format ]]; then exec "$real_git" "$@"; fi
+[[ $1 == ls-remote ]] || exit 1
+cat "$FIXTURE/refs"
+EOF
+cat >curl <<'EOF'
+#!/usr/bin/env bash
+cat >/dev/null
+case ${!#} in
+    */graphql) cat "$FIXTURE/pr";;
+    */attempts/2/jobs*) cat "$FIXTURE/jobs";;
+    */actions/runs\?*) cat "$FIXTURE/runs";;
+    *) exit 1;;
+esac
+EOF
+chmod +x git curl
+printf '%s\trefs/heads/main\n' "$base" >refs
+pre=(bash review-receipts.sh pre-push "$tmp/case" "$base" "$head")
+deny "${pre[@]}"
+sign correctness correctness PASS
+deny "${pre[@]}"
+sign security stranger PASS
+deny "${pre[@]}"
+sign security security FIX
+deny "${pre[@]}"
+sign security security PASS
+cp roster.json original
+jq '.security.key = .correctness.key' original >roster.json
+sign security correctness PASS
+deny "${pre[@]}"
+cp original roster.json
+sign security security PASS
+cp case/request initial
+sed "s/$base/cccccccccccccccccccccccccccccccccccccccc/" initial >case/request
+deny bash review-receipts.sh pre-push "$tmp/case" cccccccccccccccccccccccccccccccccccccccc "$head"
+sed "s/$head/cccccccccccccccccccccccccccccccccccccccc/" initial >case/request
+deny bash review-receipts.sh pre-push "$tmp/case" "$base" cccccccccccccccccccccccccccccccccccccccc
+cp initial case/request
+printf '%s\trefs/heads/main\n' "$head" >refs
+deny "${pre[@]}"
+printf '%s\trefs/heads/main\n' "$base" >refs
+"${pre[@]}"
+deny "${pre[@]}"
+
+jq -n --arg b "$base" --arg h "$head" '
+    {data:{repository:{id:"R_kgDOWiM6Vw",main:{target:{oid:$b}},
+      workflows:{oid:"99d7aca734c4a11dfefc707ca8cac2f22d294b95"},
+      collaborators:{totalCount:1,edges:[{permission:"WRITE",node:{id:"U_human"}}]},
+      pullRequest:{number:8,state:"OPEN",isDraft:false,mergeable:"MERGEABLE",
+        baseRefName:"main",headRefName:"task",baseRefOid:$b,headRefOid:$h,
+        headRepository:{id:"R_kgDOWiM6Vw"},author:{id:"U_author"},autoMergeRequest:null,
+        reviewThreads:{totalCount:0,nodes:[]},latestOpinionatedReviews:{totalCount:1,nodes:[
+          {author:{__typename:"User",id:"U_human"},state:"APPROVED",lastEditedAt:null,commit:{oid:$h},
+           body:("Haenix security APPROVE r0whammer/haenix#8 " + $b + " " + $h)}]},
+        commits:{totalCount:1,nodes:[{commit:{authors:{totalCount:1,nodes:[{user:{id:"U_author"}}]},
+          committer:{user:{id:"U_author"}}}}]}}}}}' >./pr
+jq -n --arg b "$base" --arg h "$head" '
+    {total_count:1,workflow_runs:[{id:123,run_attempt:2,workflow_id:472333283,
+      path:".github/workflows/quality.yml",event:"pull_request",actor:{node_id:"U_author"},
+      head_sha:$h,status:"completed",conclusion:"success",pull_requests:[{number:8,
+        base:{sha:$b,ref:"main",repo:{id:1512258135}},head:{sha:$h,ref:"task",repo:{id:1512258135}}}]}]}' >runs
+jq -n --arg h "$head" '{total_count:4,jobs:[("quality","core","parity","browser") |
+    {name:("Haenix / " + .),run_id:123,run_attempt:2,head_sha:$h,status:"completed",conclusion:"success"}]}' >./jobs
+check() { bash review-gate.sh 8 "$base" "$head" "$tmp/case" <<<synthetic; }
+deny check
+sign evaluator evaluator PASS
+check
+refuse_change() {
+    cp "$1" original
+    jq "$2" original >"$1"
+    deny check
+    cp original "$1"
+}
+refuse_change pr '.data.repository.pullRequest.latestOpinionatedReviews.nodes[0].author.id="U_author"'
+refuse_change pr '.data.repository.collaborators.edges[0].permission="READ"'
+refuse_change pr '.data.repository.pullRequest.reviewThreads.totalCount=101'
+refuse_change pr '.data.repository.pullRequest.autoMergeRequest={enabledAt:"now"}'
+refuse_change pr '.data.repository.pullRequest.baseRefOid="stale"'
+refuse_change pr '.data.repository.pullRequest.headRefOid="stale"'
+refuse_change pr '.errors=[{}]'
+refuse_change runs '.total_count=2'
+refuse_change jobs '.jobs[3].conclusion="failure"'
+refuse_change jobs '.jobs[3].conclusion="skipped"'
+refuse_change jobs '.jobs[3].run_attempt=1'
+refuse_change jobs 'del(.jobs[3])'
+refuse_change roster.json '.human="U_stranger"'
+touch case/STOP
+deny check
+echo 'Review gate process checks passed.'

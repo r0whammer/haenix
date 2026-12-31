@@ -15,6 +15,7 @@ if grep -Fq HAENIX_TEST_MARKER "$out/blood.log"; then
 fi
 cat "$out/blood.log"
 if (( status != 0 )); then exit "$status"; fi
+bash tests/review-gate.sh
 blood build -o "$out/haenix"
 bash tests/mcp.sh "$out/haenix"
 bash tests/sources.sh "$out/haenix"
