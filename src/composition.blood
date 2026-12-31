@@ -119,7 +119,7 @@ priv fn valid_library(lib: Library) -> bool {
     if lib.defaults.len() != initial_library().defaults.len() || !valid_settings(lib.defaults, .None) { return false }
     let hosts = Set.new<str>()
     for m in lib.machines {
-        if !haenix.render.valid_name(m.name) || hosts.contains(m.name) { return false }
+        if !valid_machine_address(m.name) || hosts.contains(m.name) { return false }
         hosts.insert(m.name.clone())
         if m.config != "" && !known_config(lib, m.config) { return false }
     }
@@ -158,7 +158,7 @@ priv fn replace_setting(items: Vec<Setting>, key: str, value: str) -> Vec<Settin
 priv struct ComposeAction {
     action: str, revision: u64 = 0, config: u64 = 0, module: str = "",
     field: str = "", value: str = "", shared: bool = false, approval: str = "",
-    machine: str = "", account: Option<Account> = .None,
+    machine: str = "", assignment: str = "", account: Option<Account> = .None,
 }
 
 priv fn amend(mut lib: Library, req: ComposeAction) -> bool {
@@ -188,7 +188,9 @@ priv fn amend(mut lib: Library, req: ComposeAction) -> bool {
             if lib.machines[j].config == old { lib.machines[j].config = req.value.clone() }
         }
     } else if req.action == "register" {
-        lib.machines.push(Assignment { name: req.value.clone() })
+        let name = std.text.ascii_lower_str(req.value)
+        if registration_error(lib, name) != "" || req.assignment != "" && !known_config(lib, req.assignment) { return false }
+        lib.machines.push(Assignment { name, config: req.assignment.clone() })
     } else if req.action == "assign" {
         for j in 0..lib.machines.len() {
             if lib.machines[j].name != req.value { continue }

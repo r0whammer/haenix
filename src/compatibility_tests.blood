@@ -85,9 +85,9 @@ test "composer compatibility unit evidence matches the workflow matrix" {
         assert amend(mut lib, ComposeAction { action: "add", module: "essentials", config: 1 })
         assert amend(mut lib, ComposeAction { action: "set", module: "essentials", field: "zone", value: "Europe/London", shared: true })
         assert amend(mut lib, ComposeAction { action: "set", module: "essentials", field: "zone", value: "Asia/Tokyo" })
-        for name in ["atlas", "orion"] {
-            assert amend(mut lib, ComposeAction { action: "register", value: name.clone() })
-            assert amend(mut lib, ComposeAction { action: "assign", value: name.clone() })
+        for name in ["atlas", "server.home.arpa"] {
+            let config = lib.configs[0].name.clone()
+            assert amend(mut lib, ComposeAction { action: "register", value: name.clone(), assignment: config })
         }
         let assigned = describe(lib, lib.configs[0])
         let login = Account { name: "alice", full: "Alice O'Neil", role: "member", shell: "bash",
@@ -108,7 +108,7 @@ test "composer compatibility unit evidence matches the workflow matrix" {
         let result = decode_library(library_source(lib))?
         assert result == lib
         let atlas = describe_scope(result, result.configs[0], "atlas")
-        let orion = describe_scope(result, result.configs[0], "orion")
+        let orion = describe_scope(result, result.configs[0], "server.home.arpa")
         let restored = result.clone()
         assert amend(mut restored, ComposeAction { action: "inherit-user", machine: "atlas", value: "alice" })
         assert amend(mut restored, ComposeAction { action: "inherit", machine: "atlas", module: "jellyfin", field: "firewall" })
@@ -149,7 +149,7 @@ test "composer compatibility unit evidence matches the workflow matrix" {
             proof("N07", reopened.configs[0].name == "Test"),
             proof("N09", decode_library(library_source(lib))? == lib && source.contains("machines = builtins.mapAttrs")),
             proof("N12", setting(empty, c, "optimise") == "On" && source.contains("auto-optimise-store")),
-            proof("D01", assigned.machines == ["atlas", "orion"] && describe(lib, lib.configs[1]).machines.len() == 0),
+            proof("D01", result.machines[1].name == "server.home.arpa" && assigned.machines == ["atlas", "server.home.arpa"] && describe(lib, lib.configs[1]).machines.len() == 0),
             proof("D02", reviewed && state.baseline == library_source(reopened)),
         ])
     }

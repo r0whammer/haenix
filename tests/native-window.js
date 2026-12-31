@@ -32,6 +32,7 @@
       if (!part("[data-account=alice]") || part("[data-home=alice]")) throw new Error("plain account");
       part("[data-zoom=fleet]").click();
       if (!part(".topology.fleet")) throw new Error("fleet zoom");
+      if (!part('[data-machine="server.home.arpa"]')) throw new Error("missing machine assignment");
       part("[data-act=review]").click();
       await wait(() => part("pre"));
       if (part("#trust") || part("[data-act=save]")) throw new Error("read-only approval");
@@ -76,6 +77,11 @@
     part("#account-name").value = "alice";
     part("#account-save").click();
     await wait(() => part("[data-account=alice]"));
+    part("[data-act=register]").click();
+    part("dialog [name=entry]").value = "server.home.arpa";
+    part("dialog [name=assignment]").selectedIndex = 1;
+    part("dialog .primary").click();
+    await wait(() => part(".cell.assigned"));
     await save();
     find("#disconnect").click();
   } catch { send("failed"); }

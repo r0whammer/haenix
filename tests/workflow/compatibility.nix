@@ -14,7 +14,7 @@ let
     }).config;
   a = evaluate library.machines.atlas integration;
   # This machine explicitly detached its only home. It must work without HM.
-  o = evaluate library.machines.orion {};
+  o = evaluate library.machines."server.home.arpa" {};
   home = a.home-manager.users.alice;
   b = evaluate library.configurations.Backup {};
   override = evaluate library.machines.atlas { imports = [ integration ]; time.timeZone = "Asia/Tokyo"; };

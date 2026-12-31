@@ -174,3 +174,31 @@ test "machine settings survive reassignment, validate routes and clear with the 
     assert amend(mut lib, ComposeAction { action: "remove", module: "caddy" })
     assert !blocked(lib) && lib.configs[0].targets.len() == 0
 }
+
+test "machine registration accepts dotted hosts and literal addresses without relaxing path names" {
+    let label = "abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0"
+    let longest = "$label.$label.$label.abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxy"
+    assert label.len == 63 && longest.len == 253
+    for address in ["atlas", "server.home.arpa", "3d-printer.room2", longest.clone(),
+        "192.0.2.1", "2001:db8::42", "::1", "::", "2001:db8:1:2:3:4:5:6", "::ffff:192.0.2.128"] {
+        std.r#test.assert_msg(valid_machine_address(address), "Rejected $address")
+    }
+    for invalid in ["", ".atlas", "host.", "two..dots", "-host", "host-.home", "a.-b.test", "a_b.home",
+        "ssh://host", "user@server.home.arpa", "host:22", "10.0.0.256", "192.0.2", "127.00.0.1",
+        "fe80::1%eth0", "[::1]", "2001::db8::1", "2001:::1", "1:2:3:4:5:6:7", "1:2:3:4:5:6:7:8::",
+        "2001:db8::zz", "2001:db8::12345", "::ffff:192.0.2.300", "${label}a.test", "${longest}a"] {
+        std.r#test.assert_msg(!valid_machine_address(invalid), "Accepted $invalid")
+    }
+    assert !haenix.render.valid_name("server.home.arpa")
+    let lib = initial_library()
+    let config = lib.configs[0].name.clone()
+    assert !amend(mut lib, ComposeAction { action: "register", value: "broken", assignment: "Unknown" })
+    assert amend(mut lib, ComposeAction { action: "register", value: "Server.Home.Arpa", assignment: config.clone() })
+    assert !amend(mut lib, ComposeAction { action: "register", value: "server.home.arpa" })
+    assert amend(mut lib, ComposeAction { action: "register", value: "2001:DB8::2" })
+    assert amend(mut lib, ComposeAction { action: "register", value: "192.0.2.10" })
+    let reopened = decode_library(library_source(lib))?
+    assert reopened.machines[0].name == "server.home.arpa" && reopened.machines[0].config == config
+    assert reopened.machines[1].name == "2001:db8::2" && reopened.machines[1].config == ""
+    assert reopened.machines[2].name == "192.0.2.10" && reopened == lib
+}

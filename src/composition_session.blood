@@ -240,6 +240,10 @@ priv fn compose_request(root: str, mut state: Composition, req: ComposeAction, w
     if req.action == "read" { return composition_response(state, writable, false, false) }
     if state.revision != req.revision { fail .Stale }
     let lib = state.history[state.cursor].clone()
+    if req.action == "register" {
+        let issue = registration_error(lib, std.text.ascii_lower_str(req.value))
+        if issue != "" { return "{\"error\":\"$issue\"}" }
+    }
     let after = library_source(lib)
     if req.action == "review" || req.action == "save" {
         let before = state.baseline.clone()

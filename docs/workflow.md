@@ -18,7 +18,7 @@ two configurations. It creates a plain account and a managed home, edits
 one machine's Jellyfin setting on the map and detaches the profile there.
 It reopens the folder with writes disabled. The pinned evaluator checks the
 assigned exports and generated paths, importing Home Manager for Atlas
-and using plain NixOS for Orion.
+and using plain NixOS for `server.home.arpa`.
 The following unassigned example and machine API exercises run separately.
 
 1. In the composition editor, name a configuration **Media server** and add Caddy. Resolve its missing destination by adding Jellyfin. Review and save without assigning a machine. Evaluate the exported module with the locked NixOS inputs and verify the route. Use the authenticated API in a separate disposable two-user Atlas project to compare allowed and denied CLI, MCP and browser plans.

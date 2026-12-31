@@ -32,7 +32,10 @@ const moduleCount = c => c.parts.length+' module'+(c.parts.length===1?'':'s');
 const catalog = id => data.catalog.find(p=>p.id===id);
 const part = id => current().parts.find(p=>p.id===id);
 const messages = {
-  invalid:"Check your entry. Use unique configuration names of up to 48 letters, numbers, spaces, dots, dashes or underscores. Machine names must be lowercase host names. A folder holds up to 32 configurations and 64 machines.",
+  invalid:"Check your entry. Use unique configuration names of up to 48 letters, numbers, spaces, dots, dashes or underscores. A folder holds up to 32 configurations and 64 machines.",
+  address:"Enter a hostname such as server.home.arpa, or a valid IP address. Leave out the username, port and protocol.",
+  duplicateMachine:"This machine is already in this folder. Choose it in Assignments to change its configuration.",
+  machineLimit:"This folder already has 64 machines.",
   stale:"The draft or folder changed. Reopen the folder before saving. Your changes have not been written.",
   denied:"Saving needs write access and a fresh review.",
   unavailable:"Could not verify the file. Reopen the folder and check its contents."
@@ -142,7 +145,7 @@ function shelf() {
       ${named('new','New configuration')}
     </div>
     <div class="hostButtons"><div class="kicker">Machines</div>
-      ${data.machines.map((m,i)=>`<button class="item" data-host="${i}" title="${escapeText(m.config||'Unassigned')}">
+      ${data.machines.map((m,i)=>`<button class="item" data-host="${i}" title="${escapeText(m.name)} · ${escapeText(m.config||'Unassigned')}">
         ${icon('server')}<span class="clip">${m.name}</span></button>`).join('')||'<small>None registered</small>'}
       ${named('register','Add machine')}
     </div>
@@ -669,8 +672,17 @@ function nameDialog(action) {
   const dialog=document.createElement('dialog');
   dialog.innerHTML=`<form>
     <h2>${machine?'Add machine':rename?'Rename configuration':'New configuration'}</h2>
-    <label>${machine?'Host name':'Configuration name'}<input name="entry" required maxlength="${machine?63:48}" autocomplete="off"></label>
-    <small>${machine?'Start with a lowercase letter. Use lowercase letters, digits and internal hyphens. This adds a name without connecting to the machine.':'Choose a unique name using letters, numbers, spaces, dots, dashes or underscores.'}</small>
+    ${machine?`<label>Hostname or IP address
+      <input name="entry" required autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="server.home.arpa" aria-describedby="address-hint"></label>
+      <small id="address-hint">Use a short name, a dotted hostname or an IP address. Haenix saves it in lowercase.</small>
+      <label>Configuration <span class="sub">(optional)</span>
+        <select name="assignment"><option value="">Unassigned</option>
+          ${data.configs.map(c=>`<option value="${title(c)}">${title(c)}</option>`).join('')}
+        </select>
+      </label>
+      <small>This adds the machine to the draft without connecting to it. You can change its assignment later.</small>`:
+      `<label>Configuration name<input name="entry" required maxlength="48" autocomplete="off"></label>
+       <small>Choose a unique name using letters, numbers, spaces, dots, dashes or underscores.</small>`}
     <div class="error" role="alert"></div>
     <div class="between"><button type="button" data-act="cancel">Cancel</button>
       <button class="primary">${machine?'Add machine':rename?'Rename':'Create'}</button></div>
@@ -682,7 +694,9 @@ function nameDialog(action) {
   dialog.addEventListener('close',()=>dialog.remove());
   dialog.querySelector('form').onsubmit=e=>{
     e.preventDefault();
-    requestChange(action,{value:input.value.trim()},()=>{
+    const fields={value:input.value.trim()};
+    if (machine) fields.assignment=dialog.querySelector('[name=assignment]').value;
+    requestChange(action,fields,()=>{
       dialog.close();
       if (action==='new') openConfig(data.configs.length-1);
       if (machine) view='assignments';

@@ -71,7 +71,7 @@ design work. The columns can describe different parts of the same feature.
 
 | ID and task | Today | Add a module | Needs new UI | Evidence or requirement |
 | --- | --- | --- | --- | --- |
-| D01 Assignments | Up to 32 configurations and 64 machine names per folder. One configuration per host, reusable across hosts. | — | Connect a real host, verify identity, discover capabilities and show local differences. | [Assignments](../composition.md), [target checks](../targets.md) |
+| D01 Assignments | Register a short name, dotted hostname, IPv4 or IPv6 address offline. Assign now or later. Up to 32 configurations and 64 machines per folder. | — | Connect a real host, verify identity, discover capabilities and show local differences. | [Assignments](../composition.md), [target checks](../targets.md) |
 | D02 Review | Compose and Settings share drafts. Undo, redo, map, declared preview, source review and approved local save. | More choice checks | Explain effects across all hosts, inspect file diffs and recover interrupted multi-file writes. | [Composer tests](../../src/composition_tests.blood) |
 | D03 Evaluation | — | Known card constraints | Evaluate the merged system, locate conflicts, show effective values and distinguish evaluation errors from warnings. | Missing Jellyfin check. [Native diagnostics](../diagnostics.md) |
 | D04 Build and simulate | — | — | Build an unsaved snapshot, inspect changes, boot a disposable VM, verify services and cancel safely. | [Staged checks](../validation.md), [#63](https://github.com/r0whammer/haenix/issues/63) |
