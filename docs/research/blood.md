@@ -46,3 +46,8 @@ in [the inspector harness](../../tests/inspector.sh) failed with
 and a `fixture` entry declaring Fs, Process and Stdio. Using
 `haenix.editor.main` with the CLI's Env, Stdio, Process and Fs signature
 built and ran the same fixture. The cause has not been isolated.
+
+The same diagnostic recurred on Ubuntu x86-64 with Blood 0.0.23 for
+`blood build haenix.pilot.authority` despite a passing `blood check` and
+the same four capabilities. Moving the entry to `haenix.authority.main`
+in its own namespace allowed the reservation rehearsal to build and run.

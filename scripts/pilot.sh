@@ -71,17 +71,30 @@ flock -u 9
 
 # Bind only the fixed probe's interpreter and runtime libraries.
 # No host checkout, inherited environment, sockets or network interfaces.
-env -i PATH=/usr/bin:/bin /usr/bin/timeout -s KILL "$seconds" \
+(
+# Bubblewrap can pass arbitrary open files through exec. Replace standard
+# streams at the subshell boundary and close everything else before timeout.
+for descriptor in /proc/self/fd/*; do
+    fd=${descriptor##*/}
+    [[ $fd =~ ^[0-9]+$ ]] || exit 1
+    if (( fd > 2 )); then exec {fd}<&-; fi
+done
+exec env -i PATH=/usr/bin:/bin /usr/bin/timeout -s KILL "$seconds" \
     /usr/bin/prlimit --as=134217728:134217728 --cpu=5:5 --fsize=4096:4096 --core=0:0 -- \
     /usr/bin/bwrap --unshare-all --die-with-parent --new-session \
-    --clearenv --cap-drop ALL --proc /proc --tmpfs /tmp \
+    --clearenv --cap-drop ALL --chdir / --proc /proc --tmpfs /tmp \
     --ro-bind /bin/dash /bin/dash \
     --ro-bind /lib64/ld-linux-x86-64.so.2 /lib64/ld-linux-x86-64.so.2 \
     --ro-bind /lib/x86_64-linux-gnu/libc.so.6 /lib/x86_64-linux-gnu/libc.so.6 \
     -- /bin/dash -ec '
         test -z "${PILOT_SENTINEL+x}"
-        for path in /home /root /run /nix /etc /usr /bin/git /bin/ssh; do
+        test -z "${GH_TOKEN+x}${GITHUB_TOKEN+x}${SSH_AUTH_SOCK+x}${GIT_ASKPASS+x}"
+        test -z "${HOME+x}${XDG_CONFIG_HOME+x}${KUBECONFIG+x}${AWS_SHARED_CREDENTIALS_FILE+x}"
+        test "$PWD" = /
+        for path in /home /root /run /nix /etc /usr /bin/git /bin/ssh /bin/gh /bin/nixos-rebuild \
+                    /batch.json /tmp/* /tmp/.[!.]* /tmp/..?* /proc/self/fd/[3-9] /proc/self/fd/??*; do
             test ! -e "$path"
+            test ! -L "$path"
         done
         while read -r name rest; do
             case "$name" in *: ) test "$name" = lo: ;; esac
@@ -89,7 +102,8 @@ env -i PATH=/usr/bin:/bin /usr/bin/timeout -s KILL "$seconds" \
         echo isolated
         read -r signal
         test "$signal" = finish
-    ' 8<&- 9<&- < <(exec 8<&- 9<&-; sleep 2; echo finish 2>/dev/null || true) > "$claim/result" &
+    '
+) < <(exec 8<&- 9<&-; sleep 2; echo finish 2>/dev/null || true) > "$claim/result" 2>/dev/null &
 worker=$!
 trap 'kill -TERM "$worker" 2>/dev/null || true; wait "$worker" || true' EXIT
 while kill -0 "$worker" 2>/dev/null; do

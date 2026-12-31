@@ -13,34 +13,22 @@ priv struct Grant {
 @std.Json(deny_unknown_fields: true)
 priv struct Batch {
     repository: str, expires: u64, remaining_seconds: u64, remaining_cents: u64,
+    cap_cents: u64, budget_events: Vec<BudgetEvent>,
     open_prs: u64, grants: Vec<Grant>,
     main_sha: str = "",
 }
 
-// Reserve worst-case charges, never estimates. Subtract only after comparison.
-priv fn within_budget(batch: Batch) -> bool {
-    let available = batch.remaining_cents
-    for g in batch.grants {
-        if g.max_cost_cents > available { return false }
-        available = available - g.max_cost_cents
-    }
-    true
-}
-
 // Reserve the whole batch up front so simultaneous claims cannot overspend.
 priv fn allowance(batch: Batch, issue: str, now: u64) -> u64 {
-    if batch.repository != "r0whammer/haenix" || batch.open_prs >= 8 || !within_budget(batch) ||
+    if batch.repository != "r0whammer/haenix" || batch.open_prs >= 8 ||
         batch.expires <= now || batch.expires - now > 86400 ||
-        batch.grants.len() > 4 || batch.grants.len() + batch.open_prs > 8 { return 0 }
+        batch.grants.len() > 4 || batch.grants.len() + batch.open_prs > 8 || !within_budget(batch) { return 0 }
     let total = 0u64
     let approved = 0u64
-    let seen: Vec<u64> = []
     for g in batch.grants {
         if g.issue == 0 || g.maintainer != "r0whammer" || !g.ready || !g.low_risk ||
             g.blockers != 0 || g.scope != "isolation-probe" || g.seconds == 0 ||
             g.max_cost_cents != 0 || g.seconds > 5400 || g.seconds > batch.expires - now { return 0 }
-        for prior in seen { if prior == g.issue { return 0 } }
-        seen.push(g.issue)
         total = total + g.seconds
         if issue == "${g.issue}" { approved = g.seconds }
     }
@@ -80,7 +68,8 @@ pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process } 
 
 priv fn sample() -> Batch {
     Batch { repository: "r0whammer/haenix", expires: 10000, remaining_seconds: 60, remaining_cents: 0,
-        open_prs: 0, grants: [Grant { issue: 48, maintainer: "r0whammer", ready: true,
+        cap_cents: 0, budget_events: [], open_prs: 0,
+        grants: [Grant { issue: 48, maintainer: "r0whammer", ready: true,
             blockers: 0, low_risk: true, scope: "isolation-probe", seconds: 30, max_cost_cents: 0 }] }
 }
 
@@ -91,8 +80,10 @@ test "pilot requires aggregate headroom and never authorizes paid probe work" {
     b.grants[0].max_cost_cents = 7
     b.grants[1].max_cost_cents = 4
     b.remaining_cents = 10
+    b.cap_cents = 10
     assert !within_budget(b)
     b.remaining_cents = 11
+    b.cap_cents = 11
     assert within_budget(b)
     assert allowance(b, "48", 100) == 0
     b.grants[1].max_cost_cents = 18446744073709551615u64

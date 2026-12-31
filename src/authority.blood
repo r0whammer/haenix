@@ -1,0 +1,6 @@
+namespace haenix.authority
+
+pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+    if haenix.pilot.decide() is .Some(result) { std.sys.Stdio.write_out("$result\n")? }
+    else { std.sys.Process.exit(1) }
+}
