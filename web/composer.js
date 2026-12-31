@@ -11,11 +11,16 @@ sheet.href="/composer.css";
 shadow.append(sheet,app);
 const $ = selector => app.querySelector(selector);
 let data, index, selected, shared, view, mode, previousMode, previousView, positions, error, busy, folder, query;
-const current = () => data.configs[index];
+let machineScope='', zoom=1;
+const levels=['Fleet','Composition','Details'];
+const target = (c,name) => data.targets?.find(t=>t.machine===name && t.name===c.name);
+const current = () => {
+  const base=data.configs[index];
+  return (base && machineScope && target(base,machineScope)) || base;
+};
 const members = c => c.parts.map(p=>p.id);
-const targets = c => c.machines;
+const targets = c => c.machine?[c.machine]:c.machines;
 const problem = c => c.problem;
-const route = c => c.destination ? { host:c.site, target:c.destination, proxy:c.proxy, missing:c.problem } : null;
 const visuals = {
   essentials:['sliders','violet'], jellyfin:['play','ocean'], caddy:['globe','teal'],
   ssh:['shell','violet'], containers:['box','ocean'], maintenance:['clock','gold'], sync:['sync','teal']
@@ -37,6 +42,7 @@ const icons = {
   editor:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
   matrix:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 10h18M10 3v18"/>',
   folder:'<path d="M3 6h6l2 2h10v11H3zM3 10h18"/>',
+  home:'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>',
   screen:'<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4M8 21h8"/>',
   check:'<path d="m5 12 4 4L19 6"/>',
   preview:'<path d="M7 4v16l12-8z"/>',
@@ -55,6 +61,7 @@ const icons = {
   redo:'<path d="M20 4v6h-6m6 0a8 8 0 1 0-1 7"/>',
   down:'<path d="m6 9 6 6 6-6"/>',
   add:'<path d="M5 12h14M12 5v14"/>',
+  minus:'<path d="M5 12h14"/>',
   remove:'<path d="M5 12h14"/><circle cx="12" cy="12" r="9"/>',
   arrange:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="8.5" width="7" height="7" rx="1.5"/>',
   arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
@@ -97,31 +104,18 @@ function canvas(c) {
     </div>
     <div class="board">
       <svg aria-hidden="true" class="links"></svg>
-      ${route(c)?.proxy && !problem(c)?'<button class="edgeLabel" data-route="caddy" title="Edit the Caddy destination" aria-label="Caddy proxies to Jellyfin, edit destination">Proxies to</button>':''}
+      ${c.proxy && !problem(c)?'<button class="edgeLabel" data-route="caddy" title="Edit the Caddy destination" aria-label="Caddy proxies to Jellyfin, edit destination">Proxies to</button>':''}
       ${list.map(id=>card(c,id)).join('')}
-      ${list.length?'':'<button class="empty" data-act="find">+ Add your first module</button>'}
+      ${list.length?'':machineScope?'<button class="empty" data-act="base">Edit configuration to add modules</button>':'<button class="empty" data-act="find">+ Add your first module</button>'}
       ${rootCard(c)}
     </div>
   </section>`;
 }
 function issue() {
   return `<div class="info problem" role="status"><strong>${icon('warning')} Caddy needs Jellyfin</strong>
-    Add Jellyfin or choose a static page in Caddy.
-    <button data-add="jellyfin" class="smallbtn">${icon('add')}Add Jellyfin</button></div>`;
-}
-function connections() {
-  return data.configs.map((c,i)=>{
-    const link=route(c);
-    if (!link) return '';
-    return `<div class="routeGroup">
-      <button data-open="${i}" class="routeTitle">${title(c)}${icon('arrow')}</button>
-      <div class="connection ${link.missing?'unresolved':''}">
-        <button data-jump="caddy" data-i="${i}">${tile('caddy')}<span>Caddy<small>${link.host}</small></span></button>
-        <div class="direction"><span>${link.proxy?'Proxies to':'Serves'}</span><i></i></div>
-        ${link.proxy?`<button data-jump="${link.missing?'caddy':'jellyfin'}" data-i="${i}">${tile('jellyfin')}<span>Jellyfin<small>${link.missing?'Missing · Resolve':'Port 8096'}</small></span></button>`:'<div class="pageNode">'+icon('code')+'Static page</div>'}
-      </div>
-    </div>`;
-  }).join('');
+    Add Jellyfin to the configuration or choose a static page in Caddy.
+    ${machineScope?'<button data-act="base" class="smallbtn">Edit configuration</button>':
+      `<button data-add="jellyfin" class="smallbtn">${icon('add')}Add Jellyfin</button>`}</div>`;
 }
 
 function mast() {
@@ -154,26 +148,36 @@ function shelf() {
     </div>
   </aside>`;
 }
+function scopePicker() {
+  const base=data.configs[index];
+  return `<label class="scoping"><span class="kicker">Edit scope</span>
+    <select id="scope" aria-label="Edit scope">
+      <option value="">Configuration · all machines</option>
+      ${base.machines.map(name=>`<option value="${escapeText(name)}" ${machineScope===name?'selected':''}>
+        ${escapeText(name)} only${target(base,name)?.hasOverrides?' · edited':''}</option>`).join('')}
+    </select></label>`;
+}
 function editorHeader(c) {
   return `<header class="doc">
-    <div class="between">
+    <div class="between docHead">
       <div class="heading">
         <div class="row path">Configuration ${data.dirty?'<span class="draft">Draft</span>':''}</div>
-        <button class="rename" data-act="rename" title="Rename configuration">${title(c)}${icon('pencil')}</button>
-        <div class="sub">${c.machines.length?'Assigned to '+c.machines.join(' · '):'No machines assigned'}</div>
+        ${machineScope?`<h2 class="rename">${title(c)}</h2>`:`<button class="rename" data-act="rename" title="Rename configuration">${title(c)}${icon('pencil')}</button>`}
+        <div class="sub">${machineScope?'Editing '+escapeText(machineScope)+' only':c.machines.length?'Assigned to '+c.machines.join(' · '):'No machines assigned'}</div>
       </div>
+      ${scopePicker()}
       <button class="outline" data-act="preview">${mode==='preview'?icon('editor')+'Edit':icon('preview')+'Preview'}</button>
     </div>
-    <nav class="tabs" aria-label="Editor tabs">${[['settings','Settings'],['graph','Compose'],['nix','View Nix'],['assign','Assign']].map(([key,name])=>
+    <nav class="tabs" aria-label="Editor tabs">${[['settings','Settings'],['graph','Compose'],['users','Users'],['nix','View Nix'],['assign','Assign']].map(([key,name])=>
       `<button data-tab="${key}" aria-pressed="${mode===key}">${name}${key==='graph'&&c.problem?icon('warning'):''}</button>`).join('')}
     </nav>
   </header>`;
 }
-function choices() {
-  const available=data.catalog.filter(m=>!part(m.id)&&m.name.toLowerCase().includes(query.toLowerCase()));
-  return available.map(m=>`<button data-add="${m.id}" draggable="true" class="libraryItem ${visuals[m.id][1]}"
+function choices(filter=query) {
+  const available=data.catalog.filter(m=>!part(m.id)&&m.name.toLowerCase().includes(filter.toLowerCase()));
+  return available.map(m=>`<button data-add="${m.id}" draggable="${view==='editor'}" class="libraryItem ${visuals[m.id][1]}"
     aria-label="Add ${m.name}">${tile(m.id)}${m.name}${icon('add')}</button>`).join('')||
-    `<small>${query?'No matching modules.':'All modules are included.'}</small>`;
+    `<small>${filter?'No matching modules.':'All modules are included.'}</small>`;
 }
 function library() {
   return `<section class="tray" aria-label="Module library">
@@ -183,12 +187,13 @@ function library() {
 }
 function fieldControl(control) {
   const currentValue=shared?control.shared:control.value;
+  const inherited=control.shared;
   return `<div class="field">
     <div class="between"><label for="opt-${control.key}">${control.label}</label>
       ${!shared&&control.local?`<button class="smallbtn" data-inherit="${control.key}">Inherit</button>`:''}</div>
     <select data-field="${control.key}" id="opt-${control.key}">${control.choices.map(v=>
       `<option ${currentValue===v?'selected':''}>${escapeText(v)}</option>`).join('')}</select>
-    ${control.local?`<small>${shared?'Local override · '+escapeText(control.value):'Shared value · '+escapeText(control.shared)}</small>`:''}
+    ${control.local?`<small>${shared?'Local override · '+escapeText(control.value):(machineScope?'Configuration':'Shared value')+' · '+escapeText(inherited)}</small>`:''}
   </div>`;
 }
 function inspector(c) {
@@ -197,20 +202,22 @@ function inspector(c) {
     <div class="row top"><span class="tile teal">${icon('layers')}</span><h2>${title(c)}</h2></div>
     <div><h3>Included modules</h3>
     ${c.parts.map(p=>`<button data-pick="${p.id}" class="jump">${tile(p.id)}${catalog(p.id).name}${icon('arrow')}</button>`).join('')||
-    '<small>Add a module from the library to get started. You can name and save this configuration before assigning any machines.</small>'}</div>
+    (machineScope?'<small>Edit the configuration to add modules.</small>':'<small>Add a module from the library to get started. You can name and save this configuration before assigning any machines.</small>')}</div>
     ${c.problem?issue():''}
     <button class="outline" data-tab="assign">Assign machines ${icon('arrow')}</button>
   </aside>`;
   return `<aside class="inspector" aria-label="Module settings">
     <div class="row top">${tile(item.id)}<div><h2>${catalog(item.id).name}</h2><small>${escapeText(item.summary)}</small></div></div>
-    <div class="scopeblock"><span class="kicker">Edit scope</span><div class="scope">
+    ${machineScope?`<div class="scopeblock"><span class="kicker">${escapeText(machineScope)} only</span>
+      <small>Inherits from ${title(c)}. Changes here affect only this machine.</small></div>`:
+    `<div class="scopeblock"><span class="kicker">Edit scope</span><div class="scope">
       <button data-scope="local" aria-pressed="${!shared}">Only here</button>
       <button data-scope="shared" aria-pressed="${shared}">Shared · ${item.sharedBy.length}</button></div>
-      <small>${shared?'Used by '+escapeText(item.sharedBy.join(', '))+'. Local overrides stay in place.':'Edits apply only to '+title(c)+'.'}</small></div>
+      <small>${shared?'Used by '+escapeText(item.sharedBy.join(', '))+'. Local overrides stay in place.':'Edits apply only to '+title(c)+'.'}</small></div>`}
     ${item.fields.map(fieldControl).join('')}
     ${c.problem?issue():c.proxy&&['caddy','jellyfin'].includes(selected)?
       `<button class="relation" data-pick="${selected==='caddy'?'jellyfin':'caddy'}">${icon('globe')}Caddy ${icon('arrow')} Jellyfin</button>`:''}
-    <button class="remove" data-act="remove">${icon('remove')}Remove module</button>
+    ${machineScope?'':`<button class="remove" data-act="remove">${icon('remove')}Remove module</button>`}
   </aside>`;
 }
 function settingsView(c) {
@@ -218,8 +225,34 @@ function settingsView(c) {
     ${data.catalog.map(m=>`<div class="rowLine between">
       <button class="rowLink" data-pick="${m.id}" ${part(m.id)?'':'disabled'}>${tile(m.id)}
       <span>${m.name}<small>${part(m.id)?escapeText(part(m.id).summary):'Not included'}</small></span></button>
-      <button role="switch" class="toggle" aria-label="${m.name}" aria-checked="${!!part(m.id)}" data-membership="${m.id}"></button>
+      ${machineScope?'':`<button role="switch" class="toggle" aria-label="${m.name}" aria-checked="${!!part(m.id)}" data-membership="${m.id}"></button>`}
     </div>`).join('')}
+  </section>`;
+}
+function openAccount(name,homeTab) {
+  showComposerAccount({app,view:current(),choices:data.choices,requestChange,escapeText,icon},name,homeTab);
+}
+function userRows(c) {
+  return c.users.map(u=>{
+    const name=escapeText(u.name);
+    const origin=machineScope?(c.localUsers.includes(u.name)?(c.inheritedUsers.includes(u.name)?'Overridden':'Machine only'):'Inherited'):'';
+    return `<div class="between rowLine userRow">
+      <button class="rowLink" data-account="${name}">
+        <span class="tile ocean avatar" aria-hidden="true">${name.slice(0,2).toUpperCase()}</span>
+        <span>${name}${u.full?' · '+escapeText(u.full):''}
+          <small>${[u.role==='admin'?'Admin (wheel)':'Member',u.shell,...u.groups,origin].filter(Boolean).map(escapeText).join(' · ')}</small></span>
+      </button>
+      ${u.home?`<button class="profileLink" data-home="${name}">${icon('home')}Home Manager${icon('arrow')}</button>`:'<small>Account only</small>'}
+    </div>`;
+  }).join('');
+}
+function usersView(c) {
+  return `<section class="details users">
+    <div class="between"><h3>Users</h3><button class="primary" data-act="add-user">${icon('add')}Add user</button></div>
+    <p class="sub">${c.machine?'Changes here apply only to '+escapeText(c.machine)+'. Editing an inherited user replaces the whole account and its profile.':
+      'Machines inherit these NixOS accounts. You can enable Home Manager separately for each user.'}</p>
+    ${userRows(c)||'<div class="info">No users yet. Add an account to set its login shell, groups and role.</div>'}
+    <p class="sub">Set up credentials or authorized keys separately before relying on a login.</p>
   </section>`;
 }
 function previewView(c) {
@@ -228,7 +261,8 @@ function previewView(c) {
     <small>These are the values declared in this library. Hardware and other NixOS modules may change the result. No evaluation has run.</small>
     ${c.problem?issue():''}
     ${c.parts.map(p=>`<div class="rowLine"><button data-pick="${p.id}">${tile(p.id)}${catalog(p.id).name}</button>
-      ${p.fields.map(f=>`<div class="between"><span>${f.label}</span><b>${escapeText(f.value)} · ${f.local?'Local':'Shared'}</b></div>`).join('')}</div>`).join('')||'<p>No modules included.</p>'}
+      ${p.fields.map(f=>`<div class="between"><span>${f.label}</span><b>${escapeText(f.value)} · ${machineScope?(f.local?'Machine':'Inherited'):(f.local?'Local':'Shared')}</b></div>`).join('')}</div>`).join('')||'<p>No modules included.</p>'}
+    ${c.users.length?'<h3>Users</h3>'+userRows(c):''}
   </section>`;
 }
 function assignView(c) {
@@ -246,39 +280,157 @@ function sourceView() {
     <pre>${escapeText(data.source)}</pre></section>`;
 }
 function editorView(c) {
-  const tabs={nix:sourceView,settings:settingsView,preview:previewView,assign:assignView};
+  const tabs={users:usersView,nix:sourceView,settings:settingsView,preview:previewView,assign:assignView};
   return `<div class="editor">${shelf()}<div class="document">${editorHeader(c)}
-    ${mode==='graph'?`<div class="work">${canvas(c)}${inspector(c)}</div>${library()}`:tabs[mode](c)}
+    ${mode==='graph'?`<div class="work">${canvas(c)}${inspector(c)}</div>${machineScope?'':library()}`:tabs[mode](c)}
     </div></div>`;
 }
+function tally(c) {
+  const users=c.users||[], homes=users.filter(u=>u.home).length;
+  return `${moduleCount(c)} · ${users.length} account${users.length===1?'':'s'} · ${homes} managed home${homes===1?'':'s'}`;
+}
+function exposure(c) {
+  if (!c?.exposure) return '<small>Firewall data unavailable</small>';
+  return `<span class="exposure">${c.exposure.length?'Requested · '+escapeText(c.exposure.join(' · ')):'No firewall openings declared'}</span>`;
+}
+function configCard(c,i) {
+  return `<button class="mapNode bundle ocean" data-config="${i}" aria-pressed="${i===index&&!machineScope}">
+    <span class="tile">${icon('layers')}</span><span class="kicker">Configuration</span>
+    <b>${title(c)}</b><span class="tally">${tally(c)}</span>
+    ${c.problem?'<small class="warn">Caddy needs Jellyfin</small>':''}
+    ${!targets(c).length?exposure(c):''}
+    <span class="row">${!zoom?'Explore modules':machineScope?'Edit configuration':'Open editor'}${icon('arrow')}</span>
+  </button>`;
+}
+function machineCards(c,i) {
+  return c.machines.map(name=>{
+    const t=target(c,name), active=machineScope===name;
+    return `<button class="mapNode machine ocean" data-machine="${escapeText(name)}" data-group="${i}" aria-pressed="${active}">
+      <span class="row"><span class="tile">${icon('server')}</span><b>${escapeText(name)}</b></span>
+      ${active?'<span class="draft">Editing</span>':''}
+      ${!zoom&&t?`<span>${t.parts.map(p=>catalog(p.id).name).join(' · ')||'No modules'}</span>
+        <small>${tally(t)}</small>${t.destination?`<small>${escapeText(t.site)} → ${escapeText(t.destination)}</small>`:''}`:''}
+      ${exposure(t)}
+      ${t?.problem?'<small class="warn">Caddy needs Jellyfin</small>':''}
+      ${t?.hasOverrides?'<small class="override">Machine overrides</small>':''}
+    </button>`;
+  }).join('')||'<button class="outline" data-view="assignments">Assign machines</button>';
+}
+function fleetMap() {
+  const free=data.machines.filter(m=>!m.config);
+  return `<div class="topology fleet"><svg aria-hidden="true" class="links"></svg>
+    ${data.configs.map((c,i)=>`${configCard(c,i)}<div class="mapGroup">${machineCards(c,i)}</div>`).join('')}
+    ${free.length?`<span class="kicker">Unassigned</span><div class="mapGroup">${free.map(m=>
+      `<button class="mapNode" data-view="assignments">${icon('server')}${escapeText(m.name)}</button>`).join('')}</div>`:''}
+  </div>`;
+}
+function mapModule(p) {
+  const local=machineScope && p.fields.some(f=>f.local);
+  return `<button class="mapNode ${visuals[p.id][1]}" data-source="${p.id}" data-jump="${p.id}" aria-pressed="${selected===p.id}">
+    ${tile(p.id)}<span>${catalog(p.id).name}<small>${escapeText(p.id==='caddy'?current().site:p.summary)}</small>
+    ${local?'<small class="override">Machine override</small>':''}</span>
+  </button>`;
+}
+function connection(c) {
+  return `<div class="connection ${c.problem?'unresolved':''}">
+    ${mapModule(part('caddy'))}
+    <span class="direction">${c.proxy?'Proxies to':'Serves'}</span>
+    ${c.problem?'<span class="missing">Missing Jellyfin</span>':c.proxy?mapModule(part('jellyfin')):
+      `<button class="mapNode" data-pick="caddy">${icon('code')}${escapeText(c.destination)}</button>`}
+  </div>`;
+}
+function accountCards(c) {
+  if (!c.users?.length) return '';
+  return `<span class="kicker">Users</span>${c.users.map(u=>{
+    const name=escapeText(u.name);
+    return `<div class="accountBranch">
+      <button class="mapNode ocean" data-source="user:${name}" data-account="${name}">
+        <span class="tile avatar" aria-hidden="true">${escapeText(u.name.slice(0,2).toUpperCase())}</span>
+        <span>${name}<small>${escapeText(u.role)} · ${escapeText(u.shell)}</small>
+        ${c.machine&&c.localUsers.includes(u.name)?`<small class="override">${c.inheritedUsers.includes(u.name)?'Machine override':'Machine only'}</small>`:''}</span>
+      </button>
+      ${u.home?`<button class="homeLink violet" data-home="${name}" aria-label="Home Manager for ${name}">${icon('home')}Home Manager</button>`:
+        '<span class="homeLink">Account only</span>'}
+    </div>`;
+  }).join('')}`;
+}
+function compositionMap(c) {
+  const modules=c.parts.filter(p=>p.id!=='jellyfin'||!c.proxy);
+  return `<div class="topology composition"><svg aria-hidden="true" class="links"></svg>
+    <div class="mapGroup sources">
+      <span class="kicker">Modules</span>
+      ${modules.map(p=>p.id==='caddy'?connection(c):mapModule(p)).join('')||'<small>No modules included</small>'}
+      ${!c.destination?'<small>Add Caddy to the configuration to show a service route.</small>':''}
+      ${accountCards(c)}
+    </div>
+    ${configCard(c,index)}
+    <div class="mapGroup targets"><span class="kicker">Machines</span>${machineCards(data.configs[index],index)}</div>
+  </div>`;
+}
+function detailMap(c) {
+  const linked=selected==='caddy'||(selected==='jellyfin'&&c.proxy);
+  const others=c.parts.filter(p=>p.id!==selected&&!(linked&&c.proxy&&['caddy','jellyfin'].includes(p.id)));
+  return `<div class="detailMap">
+    <div class="mapGroup detailsPane">
+      <button class="smallbtn" data-act="back-to-map">← ${title(c)}</button>
+      <span class="kicker">${machineScope?'Editing '+escapeText(machineScope):'Configuration'}</span>
+      ${linked?connection(c):part(selected)?mapModule(part(selected)):''}
+      ${others.length?`<span class="kicker">Other modules</span><div class="row">
+        ${others.map(p=>`<button class="outline" data-jump="${p.id}">${catalog(p.id).name}</button>`).join('')}</div>`:''}
+      ${accountCards(c)}
+      <span class="kicker">Applies to</span>
+      <div class="row">${targets(c).map(name=>
+        `<button class="outline" data-machine="${escapeText(name)}" data-group="${index}">${icon('server')}${escapeText(name)}</button>`).join('')||'<small>Unassigned</small>'}</div>
+      ${exposure(c)}
+    </div>${inspector(c)}
+  </div>`;
+}
 function mapView() {
-  return `<section class="overview">
-    <div class="between panelTitle"><div><h2>Machine map</h2><small>Choose a configuration to compose it.</small></div>
-      <button class="outline" data-view="assignments">Edit assignments ${icon('arrow')}</button></div>
-    <div class="between kicker"><span>Configurations</span><span>Machines</span></div>
-    <div class="map">
-      <div class="mapSide">${data.configs.map((c,i)=>`
-        <button data-open="${i}" class="mapNode ${i===index?'active':''}">
-          ${icon('layers')}<span class="clip">${title(c)}<small>${moduleCount(c)} · ${c.machines.length} assigned</small></span>
-        </button>`).join('')}</div>
-      <div class="routes"><svg aria-hidden="true" class="links"></svg></div>
-      <div class="mapSide">${data.machines.map((m,i)=>`<button class="mapNode ${m.config===current().name?'active':''}" data-host="${i}">
-        ${icon('server')}<span>${m.name}<small>${escapeText(m.config||'Unassigned')}</small></span></button>`).join('')||named('register','Add machine')}</div>
-    </div><div class="serviceMap"><h3>Service connections</h3>
-      ${connections()||'<small>Add Caddy to a configuration to see its destination.</small>'}</div>
+  const c=current(), base=data.configs[index];
+  return `<section class="atlas" aria-label="Machine map">
+    <div class="between mapHead">${!zoom?'<div><h2>Machine map</h2><small>Declared services and firewall openings</small></div>':
+      `<div class="heading"><select id="config" aria-label="Configuration">${data.configs.map((item,i)=>
+        `<option value="${i}" ${i===index?'selected':''}>${title(item)}</option>`).join('')}</select>
+        <small>${base.machines.length?'Assigned to '+escapeText(base.machines.join(' · ')):'No machines assigned'}</small></div>
+        ${scopePicker()}`}</div>
+    <div class="between mapBar">
+      <nav class="tabbar zoom" aria-label="Map zoom">
+        ${action('zoom-out','minus','Zoom out',!zoom)}
+        ${levels.map((level,i)=>`<button data-zoom="${level.toLowerCase()}" aria-pressed="${zoom===i}">${level}</button>`).join('')}
+        ${action('zoom-in','add','Zoom in',zoom===2)}
+      </nav>
+      ${!zoom?`<button data-view="assignments">Edit assignments ${icon('arrow')}</button>`:
+        `<button data-tab="nix">${icon('code')}View Nix</button>`}
+    </div>
+    ${[fleetMap,compositionMap,detailMap][zoom](c)}
+    ${zoom?`<div class="between mapActions"><span class="kicker">Add to ${escapeText(machineScope||c.name)}</span>
+      <div class="row"><button class="outline" data-act="add-user">${icon('add')}Add user</button>
+        ${machineScope?'':`<button class="outline" data-act="add-module" aria-controls="map-modules" aria-expanded="false">${icon('add')}Add module</button>`}</div></div>
+      ${machineScope?'':'<div id="map-modules" hidden></div>'}`:''}
+    <small class="mapNote">Firewall openings come from this draft. Reachability hasn’t been tested.</small>
   </section>`;
 }
 function drawMap() {
-  const svg=$('.routes svg');
+  const svg=$('.topology .links');
   if (!svg) return;
-  const box=svg.getBoundingClientRect(), w=box.width;
-  const mid=el=>{const r=el.getBoundingClientRect();return r.top+r.height/2-box.top};
-  svg.innerHTML=data.machines.map((m,i)=>{
-    const config=data.configs.findIndex(c=>c.name===m.config);
-    if (config<0) return '';
-    const y=mid($(`.map [data-open="${config}"]`)), end=mid($(`.map [data-host="${i}"]`));
-    return `<path class="${config===index?'live teal':''}" d="M0 ${y} C${w*.55} ${y} ${w*.45} ${end} ${w} ${end}"/>`;
-  }).join('');
+  const box=svg.getBoundingClientRect(), paths=[];
+  function connect(from,to,tone,start=.5,end=.5) {
+    const a=from.getBoundingClientRect(), b=to.getBoundingClientRect();
+    const x=a.right-box.left, y=a.top-box.top+a.height*start;
+    const u=b.left-box.left, v=b.top-box.top+b.height*end;
+    const mid=(x+u)/2;
+    // On narrow screens the targets sit below the configuration.
+    const line=x<=u ? `M${x} ${y} C${mid} ${y} ${mid} ${v} ${u} ${v}` :
+      `M${a.left-box.left+a.width/2} ${a.bottom-box.top} v12 H${u-12} V${v} H${u}`;
+    paths.push(`<path class="${tone} live" d="${line}"/>`);
+  }
+  const sources=app.querySelectorAll('.topology [data-source]');
+  for (const root of app.querySelectorAll('.topology [data-config]')) {
+    const machines=app.querySelectorAll(`.topology [data-group="${root.dataset.config}"]`);
+    sources.forEach((el,i)=>connect(el,root,visuals[el.dataset.source]?.[1]||'ocean',.5,(i+1)/(sources.length+1)));
+    machines.forEach((el,i)=>connect(root,el,machineScope&&el.dataset.machine!==machineScope?'muted':'ocean',(i+1)/(machines.length+1)));
+  }
+  svg.innerHTML=paths.join('');
 }
 function assignments() {
   return `<section class="overview"><h2>Assignments</h2>
@@ -296,13 +448,20 @@ function assignments() {
 }
 function review() {
   return `<section class="review">
-    <h2>Review changes</h2><p class="sub">${data.exists?'Update':'Create'} haenix.nix in ${escapeText(folder)}. This saves NixOS modules only.</p>
+    <h2>Review changes</h2><p class="sub">${data.exists?'Update':'Create'} haenix.nix in ${escapeText(folder)}. Saving updates this file only.</p>
     ${data.configs.map((c,i)=>`<div class="summary">
       <div class="between"><button class="routeTitle" data-open="${i}">${title(c)}${icon('arrow')}</button>
         <span class="sub">${c.machines.join(', ')||'Unassigned'}</span></div>
         <small>${c.parts.map(p=>catalog(p.id).name).join(' · ')||'No modules'}</small>
+        <small>${tally(c)}</small>
+        ${data.targets.filter(t=>t.name===c.name&&t.hasOverrides).map(t=>
+          `<small>${escapeText(t.machine)} · Machine overrides · ${tally(t)}</small>
+          ${t.users.filter(u=>t.localUsers.includes(u.name)).map(u=>
+            `<small class="override">${escapeText(t.machine)} · ${escapeText(u.name)} · ${t.inheritedUsers.includes(u.name)?'Replaces shared account':'Machine only'} · ${u.role==='admin'?'Admin (wheel)':'Member'} · ${escapeText([u.shell,...u.groups].join(' · '))} · ${u.home?'Home Manager':'Account only'}</small>`).join('')}
+          ${t.problem?`<button class="warn" data-jump="caddy" data-i="${i}" data-target="${escapeText(t.machine)}">${escapeText(t.machine)} needs Jellyfin · Resolve ${icon('arrow')}</button>`:''}`).join('')}
         ${c.problem?`<button class="warn" data-jump="caddy" data-i="${i}">Caddy needs Jellyfin · Resolve ${icon('arrow')}</button>`:''}
     </div>`).join('')}
+    ${[...data.configs,...data.targets].some(c=>c.users.some(u=>u.home))?'<p class="info">Import the Home Manager NixOS module in any system that uses a managed profile. The library leaves your flake unchanged.</p>':''}
     ${data.changes.length?`<h3>What will change</h3><ul class="changes">${data.changes.map(note=>`<li>${escapeText(note)}</li>`).join('')}</ul>`:''}
     ${data.before?`<details><summary>Saved file</summary><pre>${escapeText(data.before)}</pre></details>`:''}
     <h3>Proposed file</h3><pre>${escapeText(data.source)}</pre>
@@ -416,8 +575,12 @@ app.ondragend = ()=>{ dragged=null; $('.canvas')?.classList.remove('over') };
 
 function drawEditor(focus) {
   if (!data) return;
-  if (!current()) index=0;
-  if (selected!=='root' && !part(selected)) { selected=current().parts[0]?.id||'root'; shared=false; }
+  if (!data.configs[index]) { index=0; machineScope=''; }
+  if (machineScope && current()===data.configs[index]) machineScope='';
+  if ((selected!=='root'||(view==='map'&&zoom===2)) && !part(selected)) {
+    selected=current().parts[0]?.id||'root';
+    shared=false;
+  }
   const html=view==='map'?mapView():view==='assignments'?assignments():view==='review'?review():editorView(current());
   app.innerHTML=mast()+`<div role="alert" class="error">${escapeText(error)}</div>
     <div class="workbench">${html}</div>
@@ -428,7 +591,8 @@ function drawEditor(focus) {
     </footer>`;
   $('.matrix')?.style.setProperty('--machines',data.machines.length);
   layout();
-  if (focus) $(focus)?.focus({preventScroll:true});
+  const active=focus && $(focus);
+  (active||$('.zoom [aria-pressed=true]'))?.focus({preventScroll:true});
 }
 function focusPart(id) {
   selected=id;
@@ -436,12 +600,17 @@ function focusPart(id) {
   mode='graph';
   view='editor';
 }
-function openConfig(i) {
+function chooseConfig(i,machine='') {
+  machineScope=machine;
+  shared=false;
   if (index!==i) {
     query='';
     index=i;
-    focusPart(current().parts[0]?.id||'root');
+    selected=current().parts[0]?.id||'root';
   }
+}
+function openConfig(i,machine='') {
+  chooseConfig(i,machine);
   mode='graph';
   view='editor';
 }
@@ -461,7 +630,7 @@ async function requestChange(action, fields={}, done=()=>{}) {
   const send=async()=>{
     const response=await fetch('/api/compose',{
       method:'POST', mode:'same-origin', redirect:'error', credentials:'omit',cache:'no-store',
-      headers:{Authorization:'Bearer '+key,'X-Haenix-Compose':JSON.stringify(request)},
+      headers:{Authorization:'Bearer '+key,'X-Haenix-Compose':JSON.stringify(request).replace(/[^\x00-\x7f]/g,ch=>'\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0'))},
       signal:saving?undefined:AbortSignal.timeout(15000)
     });
     if (!response.ok) throw new Error('Composer unavailable');
@@ -476,11 +645,13 @@ async function requestChange(action, fields={}, done=()=>{}) {
     if (key!==session) return;
     if (result.error) {
       if (!data) throw new Error('Library unavailable');
-      report(messages[result.error]||messages.unavailable);
+      report(result.error==='invalid'&&action.endsWith('-user')?
+        'Check for a duplicate or reserved username, unsupported full name or repeated variable.':messages[result.error]||messages.unavailable);
       if (saving) $('[data-act=save]').disabled=true;
       return;
     }
     error='';
+    if (machineScope && result.configs[index]?.name!==data.configs[index]?.name) machineScope='';
     data=result;
     done();
     app.inert=false;
@@ -521,11 +692,13 @@ function nameDialog(action) {
   input.select();
 }
 function membership(id,adding) {
+  if (machineScope) return;
   return requestChange(adding?'add':'remove',{module:id},()=>{
     positions[index]={};
     query='';
     shared=false;
     selected=adding?id:current().problem?'caddy':current().parts[0]?.id||'root';
+    if (view==='map') zoom=2;
     if (mode!=='settings') mode='graph';
   });
 }
@@ -544,25 +717,53 @@ app.onclick=e=>{
   let focus=a?`[data-act="${a}"]`:null;
   if (d.view) {
     view=d.view;
+    if (view==='map') { zoom=1; shared=false; }
     focus=`.tabbar [data-view="${view}"]`;
   } else if (d.tab) {
+    view='editor';
     mode=d.tab;
     focus=`[data-tab="${mode}"]`;
+  } else if (d.zoom) return magnify(levels.findIndex(level=>level.toLowerCase()===d.zoom));
+  else if (a==='zoom-in'||a==='zoom-out') return magnify(zoom+(a==='zoom-in'?1:-1));
+  else if (a==='back-to-map') return magnify(1);
+  else if (d.config!==undefined) {
+    if (zoom&&!machineScope) openConfig(+d.config);
+    else { chooseConfig(+d.config); zoom=1; }
+  } else if (d.machine) {
+    chooseConfig(+d.group,d.machine);
+    if (!zoom) zoom=1;
+    focus=`[data-machine="${CSS.escape(d.machine)}"]`;
+  } else if (a==='base') {
+    chooseConfig(index);
+    focus='#scope';
+  } else if (a==='add-user') return openAccount('',false);
+  else if (d.account||d.home) return openAccount(d.account||d.home,!!d.home);
+  else if (a==='add-module'&&!machineScope) {
+    const tray=$('#map-modules');
+    tray.hidden=!tray.hidden;
+    b.setAttribute('aria-expanded',String(!tray.hidden));
+    tray.innerHTML=tray.hidden?'':`<div class="modules">${choices('')}</div>`;
+    return;
+  } else if (view==='map'&&(d.jump||d.pick)) {
+    selected=d.jump||d.pick;
+    shared=false;
+    zoom=2;
+    focus=`[data-jump="${selected}"]`;
   } else if (d.open!==undefined) openConfig(+d.open);
   else if (d.host!==undefined) {
     const m=data.machines[+d.host], i=data.configs.findIndex(c=>c.name===m.config);
     if (i<0) view='assignments';
-    else {openConfig(i);mode='preview';previousMode='graph'}
+    else {openConfig(i,m.name);mode='preview';previousMode='graph'}
   } else if (d.jump) {
-    openConfig(+d.i);
+    openConfig(+d.i,d.target);
     focusPart(d.jump);
   } else if (d.pick||d.node||d.route) {
     focusPart(d.pick||d.node||d.route);
     focus=`[data-node="${selected}"]`;
   } else if (d.add) return membership(d.add,true);
   else if (d.membership) return membership(d.membership,!part(d.membership));
-  else if (d.scope) { shared=d.scope==='shared'; focus=`[data-scope="${d.scope}"]`; }
-  else if (d.inherit) return requestChange('inherit',{module:selected,field:d.inherit});
+  else if (d.scope&&!machineScope) { shared=d.scope==='shared'; focus=`[data-scope="${d.scope}"]`; }
+  else if (d.inherit) return requestChange('inherit',{module:selected,field:d.inherit,machine:machineScope,shared:false});
   else if (d.assign!==undefined) return requestChange('assign',{value:data.machines[+d.assign].name,config:Number(d.to??index)});
   else if (a==='remove') return membership(selected,false);
   else if (a==='arrange') positions[index]={};
@@ -579,22 +780,65 @@ app.onclick=e=>{
     if (view==='review') view=previousView;
   });
   else if (a==='cancel') return $('.dialog').close();
-  else if (a==='rename'||a==='new'||a==='register') return nameDialog(a);
+  else if ((a==='rename'&&!machineScope)||a==='new'||a==='register') return nameDialog(a);
   else return;
   drawEditor(focus);
+  if (view==='map'&&(d.jump||d.pick)) $('.inspector').scrollIntoView({block:'nearest'});
 };
 app.onchange=e=>{
   const el=e.target;
+  if (el.id==='scope') {
+    chooseConfig(index,el.value);
+    return drawEditor('#scope');
+  }
+  if (el.id==='config') {
+    chooseConfig(+el.value);
+    zoom=1;
+    return drawEditor('#config');
+  }
   if (el.id==='trust') $('[data-act=save]').disabled=!el.checked;
-  if (el.dataset.field) requestChange('set',{module:selected,field:el.dataset.field,value:el.value,shared});
+  if (el.dataset.field) requestChange('set',{module:selected,field:el.dataset.field,value:el.value,machine:machineScope,shared:!machineScope&&shared});
 };
 app.oninput=e=>{
   if (!e.target.matches('.find')) return;
   query=e.target.value;
   $('.modules').innerHTML=choices();
 };
+function magnify(level) {
+  if (view!=='map'||busy||level<0||level>=levels.length||level===zoom) return;
+  zoom=level;
+  drawEditor('.zoom [aria-pressed=true]');
+}
+// A continuous wheel or pinch gesture should advance one level at a time.
+let wheelAt=-Infinity, pinch=0;
+const mapGesture=e=>!busy&&view==='map'&&e.target.closest('.atlas')&&!e.target.closest('input,select,textarea');
+app.addEventListener('wheel',e=>{
+  if (!(e.ctrlKey||e.metaKey)||!e.deltaY||!mapGesture(e)) return;
+  e.preventDefault();
+  const now=performance.now();
+  if (now-wheelAt<260) return;
+  wheelAt=now;
+  magnify(zoom+(e.deltaY<0?1:-1));
+},{passive:false});
+const span=([a,b])=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+app.addEventListener('touchstart',e=>{
+  pinch=e.touches.length===2&&mapGesture(e)?span(e.touches):0;
+},{passive:true});
+app.addEventListener('touchmove',e=>{
+  if (!pinch||e.touches.length!==2||view!=='map') return;
+  e.preventDefault();
+  const delta=span(e.touches)-pinch;
+  if (Math.abs(delta)>42) {
+    pinch=0;
+    magnify(zoom+(delta>0?1:-1));
+  }
+},{passive:false});
 app.onkeydown=e=>{
-  if ($('dialog')||e.target.matches('input,select')||busy) return;
+  if ($('dialog')||e.target.matches('input,select,textarea')||busy) return;
+  if (view==='map'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&['+','=','-'].includes(e.key)) {
+    e.preventDefault();
+    return magnify(zoom+(e.key==='-'?-1:1));
+  }
   if (e.key==='Escape') {
     e.preventDefault();
     if (view==='review') view=previousView;
@@ -616,12 +860,15 @@ window.addEventListener('haenix-disconnect',()=>{
   app.replaceChildren();
   host.hidden=true;
   data=null;
+  machineScope='';
 });
 window.addEventListener('resize',layout);
+document.fonts?.ready.then(drawMap);
 sheet.addEventListener('load',layout);
 return async project=>{
   folder=project.project;
   data=null;index=0;selected='';shared=false;
+  machineScope='';zoom=1;wheelAt=-Infinity;pinch=0;
   view=previousView='editor';mode=previousMode='graph';
   positions={};query=error='';
   await requestChange('read');

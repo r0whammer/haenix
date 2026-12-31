@@ -1,0 +1,121 @@
+#account-dialog {
+  --account-pad: clamp(14px, 3.5vw, 22px);
+  --account-home: color-mix(in srgb, var(--chart-4) 82%, var(--ink));
+  width: min(568px, 100vw - 24px);
+  max-width: none;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 18px 70px #0003;
+  overflow-wrap: anywhere;
+}
+#account-dialog > form {
+  display: flex; flex-direction: column; gap: 0; padding: 0; border: 0;
+  width: 100%; max-height: inherit; overflow: auto; overscroll-behavior: contain
+}
+#account-dialog header, #account-dialog footer { flex: none; padding-inline: var(--account-pad) }
+#account-dialog header { padding-top: var(--account-pad); border-bottom: 1px solid var(--line) }
+#account-dialog .between { flex-wrap: wrap }
+#account-dialog h2 { font-size: 19px; letter-spacing: -.45px }
+#account-dialog .account-target {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 550;
+  color: var(--blue); background: color-mix(in srgb, var(--blue) 8%, var(--paper));
+  border-radius: 6px; padding: 4px 8px
+}
+#account-dialog .account-target svg { width: 14px }
+#account-dialog #account-scope { margin-top: 6px }
+#account-dialog [role=tablist] { display: flex; gap: 18px; margin-top: 12px }
+#account-dialog [role=tab] {
+  background: transparent; color: var(--dim); padding: 7px 2px 10px; font-size: 13px;
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px
+}
+#account-dialog [role=tab]:hover { color: var(--ink) }
+#account-dialog [aria-selected=true] { color: var(--blue); border-color: currentColor }
+#account-dialog #account-home-tab[aria-selected=true] { color: var(--account-home) }
+
+#account-dialog .account-body {
+  padding: var(--account-pad); min-height: 144px; overflow: auto;
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 17px
+}
+#account-dialog #account-details:not([hidden]), #account-dialog #account-settings { display: grid; gap: 16px }
+#account-dialog .account-pair { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px }
+#account-dialog .account-pair > div { display: grid; align-content: start; gap: 5px }
+#account-dialog .account-pair label { font-size: 12px; font-weight: 600 }
+#account-dialog .account-pair .sub { font-weight: 400 }
+#account-dialog input:not([type=checkbox]), #account-dialog select {
+  min-width: 0; width: 100%; padding: 8px 9px; min-height: 36px; font-size: 13px; font-weight: 450;
+  border-radius: 7px; border: 1px solid var(--line); background-color: var(--paper)
+}
+#account-dialog input:not(:read-only):hover, #account-dialog select:enabled:hover { border-color: var(--dim) }
+#account-dialog input[readonly] { background: var(--soft); color: var(--dim) }
+#account-dialog #account-name { font-family: var(--mono) }
+#account-dialog #account-role, #account-dialog #account-shell { text-transform: capitalize }
+#account-dialog fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0 }
+#account-dialog legend { padding: 0; margin-bottom: 7px; font-weight: 600; font-size: 13px }
+#account-dialog input[type=checkbox] {
+  width: 16px; height: 16px; flex: none; margin: 0; padding: 0; accent-color: var(--blue); cursor: pointer
+}
+#account-dialog .account-checks { display: flex; flex-wrap: wrap; gap: 6px }
+#account-dialog .account-checks label:not([hidden]), #account-dialog .account-enable label {
+  display: flex; align-items: center; gap: 7px; cursor: pointer
+}
+#account-dialog .account-checks label {
+  font-size: 12px; padding: 7px 10px; border-radius: 7px; border: 1px solid var(--line)
+}
+#account-dialog .account-checks label:hover { background: var(--soft) }
+#account-dialog .account-checks label:has(:checked) {
+  border-color: color-mix(in srgb, var(--blue) 52%, var(--line));
+  background: color-mix(in srgb, var(--blue) 7%, var(--paper))
+}
+#account-dialog .account-checks + small { margin-top: 6px }
+#account-dialog .account-enable {
+  padding: 12px 14px; border-radius: 9px; display: flex; flex-wrap: wrap; align-items: center;
+  gap: 5px 10px; background: color-mix(in srgb, var(--account-home) 6%, var(--paper))
+}
+#account-dialog .account-enable label { font-weight: 600 }
+#account-dialog .account-enable input { accent-color: var(--account-home) }
+#account-dialog #account-configure { color: var(--account-home); padding: 2px 5px; margin-left: auto }
+#account-dialog #account-configure[hidden] { display: none }
+#account-dialog .account-enable small { flex-basis: 100% }
+#account-dialog #account-settings:disabled { opacity: .65; pointer-events: none }
+#account-dialog #account-packages {
+  overflow: auto; max-height: 116px; padding: 3px; margin: 5px -3px 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(135px, 100%),1fr))
+}
+#account-dialog #account-packages label { font-family: var(--mono) }
+#account-dialog [data-account-variable] {
+  margin-top: 8px; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 8px
+}
+#account-dialog [data-remove-variable] { color: var(--dim) }
+#account-dialog #account-add-variable { margin-top: 9px }
+
+#account-dialog footer { border-top: 1px solid var(--line); padding-block: 13px }
+#account-dialog #account-privilege { margin-bottom: 10px }
+#account-dialog .account-warning { color: var(--amber); font-weight: 550 }
+#account-dialog .error:empty { display: none }
+#account-dialog .account-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6px }
+#account-dialog .account-actions button { min-height: 36px; margin-left: 0 }
+#account-dialog #account-remove, #account-dialog #account-inherit { margin-right: auto }
+#account-dialog #account-remove, #account-dialog #account-confirm,
+#account-dialog [data-remove-variable]:hover { color: var(--destructive) }
+#account-dialog #account-inherit { color: var(--blue) }
+#account-dialog dialog {
+  width: min(395px, 100vw - 32px); max-width: none; padding: 0; border: 0;
+  border-radius: var(--radius); color: var(--ink); background: var(--paper)
+}
+#account-dialog dialog::backdrop { background: #0006 }
+#account-dialog dialog form { width: 100%; padding: var(--account-pad); gap: 14px }
+
+@media (max-width: 460px) {
+  #account-dialog .account-pair { grid-template-columns: minmax(0,1fr); gap: 10px }
+  #account-dialog .account-enable { padding: 11px }
+  #account-dialog .account-actions button { padding-inline: 7px }
+  #account-dialog #account-remove, #account-dialog #account-inherit { width: 100%; justify-content: flex-start }
+  #account-dialog [data-account-variable] { gap: 5px }
+  #account-dialog [data-account-variable] select { padding-inline: 4px }
+}
+@media (max-height: 520px) {
+  #account-dialog .account-body { flex: none; overflow: visible }
+}

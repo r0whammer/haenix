@@ -1,13 +1,15 @@
 {
   "nixpkgs": "c6886d43ba48ee635b6fdd0959ce725b4d72efd2",
   "homeManager": "b6cc56a63aff4bbf35f9b147820d3ff55a4acdce",
-  "sha256": "e3a9755f04b7fb30dd0e9cd6bc54902960be5a636157f6d89f32e681a7827133",
+  "sha256": "5dd69b9dcec61ab5dc68be59d58897d424f83cf7a386627c3bfa405b0000e83f",
   "systems": [
     {
       "system": "home",
       "total": 5785,
       "byStatus": {
-        "ui": 12,
+        "choice": 7,
+        "fixed": 1,
+        "ui": 4,
         "unassessed": 5773
       }
     },
@@ -15,12 +17,13 @@
       "system": "nixos",
       "total": 24478,
       "byStatus": {
-        "choice": 10,
-        "fixed": 4,
-        "module": 4,
+        "choice": 14,
+        "editable": 1,
+        "fixed": 5,
+        "module": 5,
         "preset": 6,
-        "ui": 11,
-        "unassessed": 24443
+        "ui": 6,
+        "unassessed": 24441
       }
     }
   ]

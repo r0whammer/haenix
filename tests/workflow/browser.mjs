@@ -126,6 +126,7 @@ async function compatibility() {
   const name = "assigned";
   const flags = ["--composer", "--allow-plan", "--allow-write"];
   await session(name, flags, async page => {
+    page.setDefaultTimeout(15000);
     const ui = page.locator("#composer #library:not([inert])");
     const at = selector => ui.locator(selector);
     const press = selector => at(selector).click();
@@ -170,6 +171,36 @@ async function compatibility() {
     seen.undone = await at("[data-field=syncPorts]").inputValue();
     await press("[data-act=redo]");
     seen.redone = await at("[data-field=syncPorts]").inputValue();
+    await press("[data-tab=users]");
+    async function startAccount(login) {
+      await press("[data-act=add-user]");
+      await at("#account-name").fill(login);
+    }
+    async function submitAccount(confirm=false) {
+      await press("#account-save");
+      if (confirm) await press("#account-confirm");
+      await at("#account-dialog").waitFor({state:"detached"});
+      await ui.waitFor();
+    }
+    await startAccount("bob");
+    seen.homeDefault = await at("#account-home").isChecked();
+    await submitAccount();
+    await startAccount("alice");
+    await at("#account-full").fill("Alice Müller");
+    await at("#account-role").selectOption("admin");
+    await at("#account-shell").selectOption("fish");
+    await at("input[name=groups][value=audio]").check();
+    await at("#account-home").check();
+    await press("#account-configure");
+    for (const program of ["git","neovim","direnv","bash","zsh"]) {
+      await at("input[name=programs][value=" + program + "]").check();
+    }
+    await at("#account-search").fill("htop");
+    await at("input[name=packages][value=htop]").check();
+    await press("#account-add-variable");
+    await at("select[name=key]").selectOption("EDITOR");
+    await at("select[name=value]").selectOption("nvim");
+    await submitAccount();
     await create("new", "Backup");
     await add("essentials");
     await add("maintenance");
@@ -180,8 +211,43 @@ async function compatibility() {
     for (const host of ["atlas", "orion", "spare"]) await create("register", host);
     await press('[data-to="0"][data-assign="0"]');
     await press('[data-to="0"][data-assign="1"]');
+    await press(".tabbar [data-view=map]");
+    await press("[data-zoom=fleet]");
+    await press("[data-machine=orion]");
+    await press(".connection [data-jump=jellyfin]");
+    await choose("firewall","Off");
+    await press("[data-inherit=firewall]");
+    seen.resetFirewall = await at("[data-field=firewall]").inputValue();
+    await choose("firewall","Off");
+    await press("[data-zoom=composition]");
+    await press("[data-account=alice]");
+    await at("#account-role").selectOption("member");
+    await at("#account-shell").selectOption("zsh");
+    await at("#account-home").uncheck();
+    await submitAccount(true);
+    await press("[data-account=alice]");
+    await press("#account-inherit");
+    await press("#account-confirm");
+    await at("[data-home=alice]").waitFor();
+    await press("[data-home=alice]");
+    await press("#account-tab");
+    await at("#account-role").selectOption("member");
+    await at("#account-shell").selectOption("zsh");
+    await at("#account-home").uncheck();
+    await submitAccount(true);
+    await startAccount("guest");
+    await submitAccount();
+    await press("[data-account=guest]");
+    await press("#account-remove");
+    await press("#account-confirm");
+    await ui.locator("#account-dialog").waitFor({state:"detached"});
+    await ui.waitFor();
+    await press("[data-zoom=fleet]");
+    seen.atlasPorts = await at("[data-machine=atlas] .exposure").textContent();
+    seen.orionPorts = await at("[data-machine=orion] .exposure").textContent();
     await press("[data-act=review]");
     await at("#trust").waitFor();
+    seen.overrideReview = await at(".review .summary .override").first().textContent();
     seen.beforeApproval = !existsSync(out + "/assigned/haenix.nix");
     seen.saveDisabled = await at("[data-act=save]").isDisabled();
     write("proposed.nix", await at(".review pre").textContent());
@@ -203,6 +269,18 @@ async function compatibility() {
     seen.preview = await at(".preview b").allTextContents();
     await at(".tabbar [data-view=map]").click();
     seen.route = await at(".connection").first().textContent();
+    await at(".topology .links path").first().waitFor({state:"attached"});
+    seen.links = await at(".topology .links path").count();
+    await at("[data-zoom=composition]").press("-");
+    await at(".topology.fleet").waitFor();
+    await at("[data-zoom=fleet]").press("=");
+    await at(".topology.composition").waitFor();
+    await at("#scope").selectOption("orion");
+    seen.detached = await at("[data-home=alice]").count()===0 && await at("[data-account=alice]").count()===1;
+    await at("#scope").selectOption("atlas");
+    await at("[data-home=alice]").click();
+    seen.program = await at("input[name=programs][value=neovim]").isChecked();
+    await at("#account-cancel").click();
     await at(".tabbar [data-view=assignments]").click();
     seen.assignments = await at(".cell.assigned").evaluateAll(items => items.map(b => b.getAttribute("aria-label")));
     write("observed.json", JSON.stringify(seen));

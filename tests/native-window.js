@@ -29,6 +29,9 @@
       if (!part(".proxy") || !part("[data-node=essentials]")) throw new Error("reopen library");
       part("[data-view=map]").click();
       if (!part(".connection [data-jump=jellyfin]")) throw new Error("missing map connection");
+      if (!part("[data-account=alice]") || part("[data-home=alice]")) throw new Error("plain account");
+      part("[data-zoom=fleet]").click();
+      if (!part(".topology.fleet")) throw new Error("fleet zoom");
       part("[data-act=review]").click();
       await wait(() => part("pre"));
       if (part("#trust") || part("[data-act=save]")) throw new Error("read-only approval");
@@ -67,6 +70,12 @@
     await wait(() => part(".proxy"));
     await save();
     await add("essentials");
+    part("[data-tab=users]").click();
+    part("[data-act=add-user]").click();
+    if (part("#account-home").checked) throw new Error("unexpected managed profile");
+    part("#account-name").value = "alice";
+    part("#account-save").click();
+    await wait(() => part("[data-account=alice]"));
     await save();
     find("#disconnect").click();
   } catch { send("failed"); }

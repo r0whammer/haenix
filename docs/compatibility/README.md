@@ -12,8 +12,8 @@ It preserves the starting design discussion. Update the matrix and ledger
 as the product changes, leaving the dated snapshot intact.
 
 The starting point is the composer on branch revision `74f507849ad41fc4fc1576dfcbf40e26f70a2ab9`.
-This is a local source assessment. The [proposed editor](../wireframes/scoped-composer.html)
-earns no coverage. Use Git history to compare revisions and
+This is a local source assessment. The [design mockup](../wireframes/scoped-composer.html)
+itself earns no coverage. Use Git history to compare revisions and
 [GitHub](../engineering/github.md) for issue state, ownership and merged evidence.
 
 ## Reproduce the inventory
@@ -46,7 +46,14 @@ Home Manager** visible writable path templates. Seven composer cards with ten
 choice fields can generate **18 distinct NixOS paths** across all alternatives.
 Ten depend on a field, four come from including a card, and four are constants.
 Caddy combines two choices into one path. The runtime choice selects either
-the Docker or Podman path. The composer generates no Home Manager settings.
+the Docker or Podman path. The starting revision generated no Home Manager settings.
+
+The current composer also includes [users and optional profiles](../composition.md#add-users-and-optional-homes).
+Across all alternatives it can emit **25 NixOS paths** (14 choices, five
+module-driven paths, five constants and a display name) and **eight Home
+Manager paths** (seven choices and one constant). The integration point
+counts once in NixOS. The profile's options count separately in Home Manager.
+Machine overrides reuse the same paths.
 
 ### How to read a path
 
@@ -125,9 +132,11 @@ nix develop --no-update-lock-file .#quality -c bash tests/quality.sh
   `nix develop -c env BLOOD_NO_VERDICT_CACHE=1 blood test -k 'composer compatibility unit'`.
 - **End to end** drives [Chromium](../../tests/workflow/browser.mjs) through
   two configurations, seven cards, two assigned hosts and an unassigned
-  label. It restarts read-only, compares the inspected fields, proposed
+  label. It creates a plain user and a managed user, overrides an account
+  and a firewall setting, restores inheritance and detaches a home on only
+  one host. It restarts read-only, compares the inspected fields, proposed
   and saved bytes, and [evaluates the exports](../../tests/workflow/compatibility.nix)
-  using the locked NixOS modules. The [Blood verifier](../../tests/workflow/compatibility.blood)
+  with the pinned modules, both with and without Home Manager. The [Blood verifier](../../tests/workflow/compatibility.blood)
   compares the observations. The union of generated option paths across
   the sample must exactly match the implemented entries in `paths.json`.
 - **Quality** compares the pinned catalog with the reviewed baseline.
@@ -138,8 +147,9 @@ workflows, not individual Blood test functions or catalog entries. A pass
 covers a representative example of the shipped behavior. It does not certify
 every value combination, platform or future task in that row. For example,
 S09 checks a Caddy proxy and static response. D03 stays skipped because the
-editor itself cannot evaluate an entire system. A01 and H01 stay skipped while
-the account editor and optional Home Manager integration are only design work.
+editor itself cannot evaluate an entire system. A01 and H01 exercise account
+creation and optional integration. H02 stays skipped because there is no
+standalone Home Manager editor.
 
 When implementing a feature, update **Today**, add both observations, and
 extend the browser scenario and pinned projection for new controls. Update

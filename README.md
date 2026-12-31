@@ -9,7 +9,10 @@ On Windows x64 it builds and starts Haenix.exe with WebView2. On Ubuntu x86-64
 it uses the locked GTK and WebKit build. See [desktop requirements](docs/graphical.md#start-with-a-workspace).
 
 Choose **Create configuration** and pick an empty folder. In **Compose**, name
-your configuration and add modules such as Caddy and Jellyfin. **Review** shows
+your configuration and add modules such as Caddy and Jellyfin. Open **Users**
+to add a NixOS account. Home Manager is optional for each user. **Map** lets
+you zoom from the fleet to one service and choose whether a change applies
+to the configuration or one assigned machine. **Review** shows
 the proposed changes. **Accept and save** writes a [NixOS module library](docs/composition.md)
 to `haenix.nix`. You can do this before you have a machine. Saving changes files
 only. No account, session key or running NixOS machine is required.

@@ -98,7 +98,10 @@ workflows, pinned option coverage and the procedure for recording changes.
 The [native desktop](graphical.md#start-with-a-workspace) reopens local folders
 on Windows x64 and Ubuntu x86-64. New folders start in the
 [configuration editor](composition.md). The Blood core handles module composition,
-shared defaults, configuration overrides, assignments and reviewed saves.
+shared defaults, configuration and machine overrides, normal user accounts,
+optional integrated Home Manager profiles, assignments and reviewed saves.
+The map connects declared settings, routes and firewall openings to assigned
+machines. The editor offers a small set of programs, packages and variables.
 Assignments export NixOS modules. Hardware discovery, evaluation of this draft
 and deployment from the editor remain open. The graphical launchers accept empty folders and saved configuration libraries. The Windows build does not include a Nix runtime.
 

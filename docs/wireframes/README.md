@@ -3,7 +3,10 @@
 ## Zoomable map, users and machine overrides
 
 Open the [scoped composer mockup](scoped-composer.html) locally in a browser.
-This is a design proposal for the [current composer](../composition.md).
+The [current composer](../composition.md) implements the three map levels,
+per-machine edits and optional homes. This mockup preserves the original
+design. The app uses curated package and variable choices and confirms
+profile removal before clearing settings.
 The accounts, package results and machines are fictional. Edits live only
 in this page. The source view illustrates the selected scope. It does not
 evaluate code, write files, read a project or contact a machine.

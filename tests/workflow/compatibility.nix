@@ -3,32 +3,41 @@
 root:
 let
   library = import (root + "/haenix.nix");
-  pkgs = (builtins.getFlake (toString ../..)).inputs.nixpkgs;
-  inherit (pkgs) lib;
+  inherit (builtins.getFlake (toString ../..)) inputs;
+  inherit (inputs.nixpkgs) lib;
+  pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
+  integration = "${inputs.home-manager}/nixos";
   evaluate = module: extra:
     (lib.nixosSystem {
       system = "x86_64-linux";
       modules = [ module extra ];
     }).config;
-  a = evaluate library.machines.atlas {};
+  a = evaluate library.machines.atlas integration;
+  # This machine explicitly detached its only home. It must work without HM.
+  o = evaluate library.machines.orion {};
+  home = a.home-manager.users.alice;
   b = evaluate library.configurations.Backup {};
-  override = evaluate library.machines.atlas { time.timeZone = "Asia/Tokyo"; };
+  override = evaluate library.machines.atlas { imports = [ integration ]; time.timeZone = "Asia/Tokyo"; };
 
-  # Preserve actual path segments. Only the dynamic virtual host key is abstracted.
-  paths = prefix: attrs:
+  # Record the integration point once, then inventory each managed home
+  # against the separate Home Manager catalog. Session variables are one option.
+  paths = system: prefix: attrs:
     lib.concatMap (key:
       let
         value = attrs.${key};
-        path = prefix ++ [ (if prefix == [ "services" "caddy" "virtualHosts" ] then "<name>" else key) ];
+        named = prefix == [ "services" "caddy" "virtualHosts" ] || prefix == [ "users" "users" ];
+        path = prefix ++ [ (if named then "<name>" else key) ];
       in
-      if builtins.isAttrs value && !(value ? _type)
-      then paths path value
-      else [ [ "nixos" path ] ]
+      if path == [ "home-manager" "users" ] then
+        [ [ system path ] ] ++ lib.concatMap (paths "home" []) (builtins.attrValues value)
+      else if path != [ "home" "sessionVariables" ] && builtins.isAttrs value && !(lib.isDerivation value) && !(value ? _type)
+      then paths system path value
+      else [ [ system path ] ]
     ) (builtins.attrNames attrs);
   emitted = lib.concatMap (module:
-    lib.concatMap (part: paths [] (if builtins.isFunction part then part { inherit lib; } else part))
+    lib.concatMap (part: paths "nixos" [] (if builtins.isFunction part then part { inherit lib pkgs; } else part))
       module.imports
-  ) (builtins.attrValues library.configurations);
+  ) (builtins.attrValues library.configurations ++ builtins.attrValues library.machines);
   ledger = builtins.fromJSON (builtins.readFile ../../docs/compatibility/paths.json);
   current = builtins.filter (row: builtins.elem (builtins.elemAt row 2)
     [ "choice" "module" "fixed" "editable" ]) ledger;
@@ -38,6 +47,18 @@ in
 {
   covered = keys (lib.unique emitted) == keys expected;
   exports = builtins.attrNames library.machines;
+  plain = a.users.users.bob.isNormalUser && !(a.home-manager.users ? bob);
+  name = a.users.users.alice.description;
+  groups = a.users.users.alice.extraGroups;
+  shell = lib.getName a.users.users.alice.shell;
+  localShell = lib.getName o.users.users.alice.shell;
+  localAdmin = builtins.elem "wheel" o.users.users.alice.extraGroups;
+  localFirewall = o.services.jellyfin.openFirewall;
+  localPlain = o.users.users.alice.isNormalUser && !(o.users.users ? guest);
+  state = home.home.stateVersion;
+  programs = builtins.filter (p: home.programs.${p}.enable) [ "git" "neovim" "direnv" "bash" "zsh" ];
+  editor = home.home.sessionVariables.EDITOR;
+  hasHtop = builtins.elem "htop" (map lib.getName home.home.packages);
   zone = a.time.timeZone;
   inherited = b.time.timeZone;
   overridden = override.time.timeZone;

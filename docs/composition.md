@@ -28,7 +28,51 @@ The editor includes Essentials, Jellyfin, Caddy, SSH access, Containers,
 Maintenance and Syncthing. Each has a limited set of options. **Settings**
 and **Compose** edit the same draft. The folder can contain up to 32
 configurations and 64 machine names. Read-only mode allows trying changes in
-memory. Saving requires write access and a fresh review.
+memory. Saving requires write access and a fresh review. The generated file
+is limited to 64 KiB.
+
+## Explore the map and edit one machine
+
+Open **Map**. Use the level buttons, plus and minus buttons or keys, pinch,
+or hold Ctrl or Command while scrolling over the map.
+
+- **Fleet** shows configurations and their assigned machines. Compare services,
+  Caddy routes and the ports that Jellyfin and Syncthing request through the
+  pinned NixOS firewall options. Other modules may change the result. This
+  view cannot tell whether a service is listening or reachable.
+- **Composition** connects modules and users to the selected configuration,
+  including any Home Manager profiles. Select a machine to edit its copy.
+- **Details** opens the selected service's controls. With **atlas only**
+  selected, change Jellyfin's firewall setting. Zoom out to see the difference
+  on Atlas. Choose **Inherit** to follow the configuration again.
+
+**Edit scope** works in the editor and map. A machine inherits its configuration,
+which inherits the shared defaults. The machine can override individual fields.
+Module membership belongs to the configuration. Removing a module also drops
+its field overrides. A machine's overrides stay with the configuration and
+machine pair when reassigned and take effect again if you restore the assignment.
+
+## Add users and optional homes
+
+Choose **Users** in the editor or **Add user** on the map. Enter a unique
+lowercase login name. Optionally add a display name, change the login shell
+or choose supplementary groups. **Admin** adds the wheel group, which can
+grant sudo access. Review device group permissions as well. Haenix creates
+normal account declarations only. Provide authorized keys or credentials
+through a separate mechanism. Keep secrets out of this library.
+
+Leave **Enable Home Manager** off for a plain account. Turn it on for one user
+and choose **Edit profile** to enable programs, select packages and set
+`EDITOR`, `VISUAL` or `PAGER` from presets. Select a program or package
+separately if the command needs installing. Disabling a profile asks for
+confirmation and clears its settings from the draft while preserving the
+account. Undo is available until the folder closes.
+
+Editing an inherited account in machine scope replaces that whole account,
+including its profile. **Inherit account** removes this override. A machine
+can add and remove its own users. Removing a configuration account also
+removes it from machines that inherit it. A machine's explicit replacement
+remains in place as a machine-only user.
 
 ## Use the saved modules
 
@@ -41,6 +85,21 @@ one way to use the assignment above is
 }
 ```
 
+A machine with only plain accounts needs no Home Manager dependency.
+For a managed account, include the Home Manager NixOS module in the consuming
+system. For example, with a `home-manager` flake input in scope, pass both
+modules to `nixosSystem` as follows.
+
+```nix
+modules = [
+  home-manager.nixosModules.home-manager
+  (import ./haenix.nix).machines.atlas
+];
+```
+
+The composer emits `home.stateVersion = "26.05"` for managed profiles.
+Check that this is appropriate before using it with an existing home.
+
 You can also import `(import ./haenix.nix).configurations."Media server"`
 directly. Unassigned machine names have no module export. Check imports after
 renaming a configuration or clearing an assignment. Supply your own host
@@ -52,7 +111,7 @@ NixOS modules.
 ## File ownership
 
 Haenix creates one file in an empty folder. Its versioned Nix data contains
-shared defaults, included modules, local overrides and assignments. That same
+shared defaults, included modules, users, profiles, overrides and assignments. That same
 data drives the module exports. The editor parses the literal data without
 evaluating the folder and verifies that the complete file can be reproduced
 byte for byte. Keep custom Nix in separate modules. Unsupported hand edits
