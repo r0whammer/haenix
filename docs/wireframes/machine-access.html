@@ -64,11 +64,8 @@ nav {display:grid;gap:6px;align-content:start}
 nav .eyebrow {padding:5px 8px}
 nav button {background:transparent;justify-content:flex-start;padding:9px 8px;text-align:left;border-color:transparent}
 nav button[aria-current=true] {background:var(--tint);border-color:color-mix(in srgb,var(--blue) 23%,var(--line))}
-nav button svg {color:var(--dim)}
 nav button b {display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
-nav button small {font-size:11px;display:flex;align-items:center;gap:5px;font-weight:450}
-.dot {display:inline-block;width:6px;height:6px;border-radius:9px;background:var(--dim);flex:none}
-.connected {background:var(--green)}
+
 #hx article {border:1px solid var(--line);background:var(--panel);border-radius:var(--radius2);overflow:hidden}
 .content {padding:18px}
 .banner {padding:16px 18px;border-bottom:1px solid var(--line);gap:12px}
@@ -111,13 +108,128 @@ footer label select {width:auto;font-size:11px;min-height:28px;padding:3px 6px}
   .layout {grid-template-columns:1fr;gap:12px}
   nav {display:flex;overflow-x:auto;padding:2px}
   nav button {flex:none;max-width:148px;border-color:var(--line);padding:6px 9px}
-  nav .eyebrow,nav button svg,.crumbs span,.crumbs .divider {display:none}
-  .contents,.content,.banner,.bottom {padding:14px}
-  .banner h1 {font-size:18px} .tabs {padding:0 14px}
-  .tabs button {font-size:12px} .tabs {gap:12px}
+  nav .eyebrow,.crumbs span,.crumbs .divider {display:none}
+
   .ssh>label svg {display:none} .ssh {padding:11px}
   .wires {padding:9px}
 }
+
+/* The status glyph, short label and action remain visible without color. */
+#hx {
+  --bad:color-mix(in srgb,var(--destructive,light-dark(#b91c1c,#fa7774)) 85%,var(--ink));
+  --wait:color-mix(in srgb,var(--primary,light-dark(#284ac3,#7ea3ff)) 75%,var(--ink));
+  --caution:color-mix(in srgb,var(--amber) 82%,var(--ink));
+  --healthy:color-mix(in srgb,var(--green) 83%,var(--ink));
+  font-variant-numeric:tabular-nums
+}
+#hx .healthy {--tone:var(--healthy)}
+#hx .fault {--tone:var(--bad)}
+#hx .waiting {--tone:var(--wait)}
+#hx .caution {--tone:var(--caution)}
+#hx .quiet {--tone:var(--dim)}
+#hx .state {display:inline-flex;align-items:center;gap:5px;color:var(--tone);font-size:11.5px;line-height:1.4;font-weight:580}
+.state svg {width:14px;height:14px}
+.traffic {display:inline-flex;gap:2px;align-items:flex-end;height:13px;flex:none}
+.traffic i {border-radius:1px;background:currentColor;width:3px}
+.traffic i:nth-child(1){height:4px}
+.traffic i:nth-child(2){height:7px}
+.traffic i:nth-child(3){height:10px}
+.traffic i:nth-child(4){height:13px}
+.caution .traffic i:nth-child(n+3) {opacity:.22}
+@media(prefers-reduced-motion:no-preference){
+  .waiting .rotate {animation:spin 1.6s linear infinite;display:flex}
+  @keyframes spin {to{transform:rotate(360deg)}}
+}
+nav button[data-pick] {padding:10px;display:grid;grid-template-columns:1fr auto;gap:5px;text-align:left}
+nav button[data-pick] b {display:block;line-height:1.2}
+nav button .state {grid-column:1/-1}
+nav .loadmark {display:flex;color:var(--caution);align-items:center}
+nav .loadmark svg {width:15px;height:15px}
+.badge {background:color-mix(in srgb,var(--tone) 10%,var(--panel));padding:5px 8px;border-radius:6px}
+.banner .state {font-size:12px;flex:none}
+.banner h1 {font-size:19px}
+.tabs {gap:clamp(9px,2.6vw,22px)}
+.tabs button {flex:none}
+.stamp {font-family:var(--mono);font-size:11px;color:var(--dim)}
+.metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+button.metric {position:relative;display:grid;grid-template-columns:1fr;text-align:left;padding:10px 11px 0;gap:4px;overflow:hidden;border-radius:9px}
+.metric strong {letter-spacing:-.8px;font-size:23px;line-height:1.25;color:var(--ink)}
+.metric small,.metric .row {font-size:11px;font-weight:530;color:var(--dim)}
+.metric .row {gap:6px}
+.metric .row svg {width:14px;height:14px}
+.metric .trend {width:100%;height:34px;color:var(--signal)}
+.metric .trend path {vector-effect:non-scaling-stroke}
+.metric.attention {border-color:color-mix(in srgb,var(--caution) 50%,var(--line));background:color-mix(in srgb,var(--caution) 4%,var(--panel))}
+.attention strong {color:var(--caution)}
+.callout {display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:11px 12px;background:color-mix(in srgb,var(--tone) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--tone) 20%,var(--line));border-radius:8px}
+.callout>div {flex:1 1 145px}
+.callout>svg,.callout b {color:var(--tone)}
+.callout small {color:color-mix(in srgb,var(--ink) 80%,var(--dim));margin-top:2px}
+.callout button {min-height:29px;font-size:12px;padding:4px 8px}
+.connection {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.connection>div+div {border-left:1px solid var(--line);padding-left:12px}
+.connection b {font-size:12px}
+.connection small {font-size:11px;margin-bottom:3px}
+.scroll {overflow-x:auto}
+.procs td,.procs th {width:auto;text-align:right;padding:8px 5px;white-space:nowrap}
+.procs th {padding-block:3px;background:var(--soft)}
+.procs th button {border:0;background:transparent;width:100%;font-size:11px;padding:4px 0;gap:3px;justify-content:flex-end;min-height:27px;color:inherit}
+.procs :is(td,th):first-child,.procs :is(td,th):nth-child(3) {text-align:left}
+.procs :is(th,td):first-child {padding-left:8px}
+.procs th:first-child button,.procs th:nth-child(3) button {justify-content:flex-start}
+.procs td:nth-child(2),.procs td:nth-child(3) {color:var(--dim)}
+.procs [aria-sort]:not([aria-sort="none"]) {color:var(--blue)}
+.procs .bar {position:relative;isolation:isolate;font-family:var(--mono);font-size:11.5px}
+.bar:before {content:"";position:absolute;inset:5px auto 5px 0;background:color-mix(in srgb,var(--hue) 15%,transparent);width:var(--pct);z-index:-1;border-radius:4px}
+.procs .link {font-size:12px;text-align:left;justify-content:flex-start;font-weight:600;color:var(--ink);gap:4px}
+.procs .link svg {width:13px;height:13px}
+.procs .link[aria-expanded=true] svg {transform:rotate(90deg)}
+.procs .detail td {padding:10px;background:var(--soft);white-space:normal}
+.search {position:relative;flex:1}
+.search>svg {position:absolute;left:10px;top:11px;color:var(--dim)}
+#hx .search input {padding-left:33px}
+.procs .empty {text-align:center;padding:20px}
+.sshExtra summary {font-weight:590;cursor:pointer}
+.sshExtra[open] summary {margin-bottom:10px}
+.sshExtra .pair {grid-template-columns:repeat(2,minmax(0,1fr))}
+#hx .actionRow {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px}
+.sshForm .note {background:var(--soft);border-radius:8px;padding:10px}
+#hx select {text-overflow:ellipsis}
+#hx .actionRow .plain {color:var(--ink)}
+#hx .timestamp {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#hx .ghost {font-size:12px;font-weight:500}
+@media(max-width:580px) {
+  nav button[data-pick] {padding:8px;min-width:119px;max-width:155px}
+  .content,.banner,.bottom {padding:13px}
+  .tabs {gap:0;justify-content:space-between;padding:0 12px;overflow-x:auto}
+  .tabs button {font-size:11.5px;margin-right:8px}
+  .tabs button:last-child {margin-right:0}
+  .banner {gap:8px;flex-wrap:wrap}
+  .banner .icon {width:31px;height:31px}
+  .banner h1 {font-size:16px}
+  .banner .grow {flex:1 1 132px}
+  .banner .state {font-size:11px}
+  .metrics {gap:6px}
+  button.metric {padding:8px 7px 0}
+  .metric strong {font-size:20px}
+  .metric .row {gap:3px}
+  .metric small {font-size:10px}
+  .metric .trend {height:30px}
+  .callout>svg {display:none}
+  .connection {gap:6px}
+  .connection b,.connection .state,.connection small {font-size:11px}
+  .connection>div+div {padding-left:7px}
+  .procs th:nth-child(3),.procs td:nth-child(3) {display:none}
+  .procs .bar,.procs td,.procs .link {font-size:11px}
+  .procs td,.procs th {padding-inline:3px}
+  .procs td:first-child,.procs th:first-child {padding-left:3px}
+}
+@media(max-width:365px){
+  .metric .row svg,.banner .icon {display:none}
+  .tabs button {font-size:11px}
+  .connection>div+div {padding-left:5px}
+}
+fieldset#access {padding:0;margin:0;border:none}
 </style>
 </head>
 <body>
@@ -126,6 +238,14 @@ footer label select {width:auto;font-size:11px;min-height:28px;padding:3px 6px}
 // Design prototype. Every connection, observation and preview is fictional.
 const hx=document.querySelector('#hx');
 const paths={
+  alert:'M11 4 2 19q0 1 1 1h18q1 0 1-1L13 4q-1-2-2 0ZM12 9v4m0 3v.25',
+  lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3',
+  offline:'M3 3l18 18M3 8a14 14 0 0 1 1.5-1M9 5a14 14 0 0 1 12 3M6 12q1.5-1.5 3-1.8M15 10q1.5.5 3 2M9 16q3-2 6 0m-3 4h.1',
+  clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 6v6l4 2',
+  spinner:'M21 12a9 9 0 1 1-9-9',
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
+  ram:'M2 6h20v11H2zM5 10h2v3H5zm6 0h2v3h-2zm6 0h2v3h-2zM5 17v2m4-2v2m6-2v2m4-2v2',
+  drive:'M2 14 5 5h14l3 9v6H2zM2 14h20M6 17h.2M10 17h.2',
   server:'M4 3h16a1 1 0 0 1 1 1v6H3V4a1 1 0 0 1 1-1ZM3 14h18v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM7 6.5h.2M7 17.5h.2M11 7h6M11 18h6',
   folder:'M3 6a1 1 0 0 1 1-1h6l2 2h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 10h18',
   plus:'M12 5v14M5 12h14', next:'m9 6 6 6-6 6', arrow:'M4 12h16m-6-6 6 6-6 6',
@@ -147,23 +267,190 @@ const configSelect=m=>`<label class="field"><span>Configuration <span class="hin
 const title=(symbol,label,sub,extra='',tone='')=>`<div class="row banner"><span class="icon ${tone}">${icon(symbol)}</span><div class="grow"><h1>${label}</h1><small>${sub}</small></div>${extra}</div>`;
 const actions=(help,action)=>`<div class="between bottom"><div class="hint">${help}</div>${action}</div>`;
 const tag=(text,green=false)=>`<span class="tag ${green?'ok':''}">${text}</span>`;
-const access=m=>m.connected?'Connected':m.blocked?'Check identity':m.failed?'Unreachable':'Offline';
-let machines,active,previous,page,scenario,view,ran;
-function reset(){
-  machines=[
-    {host:'atlas.home.arpa',config:'Media server',connected:true,observed:true,reviewed:true,user:'admin',port:'22',identity:'SSH agent'},
-    {host:'orion.home.arpa',config:'Workstation'}
-  ];
-  active=-1;previous=0;page='new';scenario='Normal';view='files';ran=false;
+
+// Independent demo hosts. A pending attempt belongs to one machine and
+// advances only on a user action, so a cancelled attempt cannot finish later.
+const statuses={
+  good:['Connected','healthy','bars','Ready'],
+  slow:['Slow','caution','bars','High latency'],
+  pending:['Connecting…','waiting','spinner','Waiting for SSH'],
+  offline:['Offline','quiet','offline','Host unreachable'],
+  disconnected:['Disconnected','quiet','offline','Connection closed'],
+  missing:['No credentials','fault','key','SSH credentials missing'],
+  invalid:['Auth rejected','fault','lock','Invalid credentials'],
+  blocked:['Host key changed','fault','shield','Host identity changed']
+};
+const scenarios={
+  good:'Connected',cpu:'High CPU',memory:'High memory',disk:'Disk almost full',slow:'Slow connection',
+  pending:'Pending connection',offline:'Offline',disconnected:'Disconnected',missing:'No credentials',
+  invalid:'Invalid credentials',blocked:'Host key changed',limited:'Process access denied',changed:'Root disk changed'
+};
+const labels={
+  agent:'SSH agent',key:'Private key',password:'Password',cert:'OpenSSH certificate',
+  fido:'YubiKey / FIDO2 security key',mfa:'Keyboard-interactive / MFA'
+};
+const defaults={method:'agent',user:'admin',port:'22',jump:'Direct connection',timeout:'10',alive:'30'};
+const tabs={overview:'Overview',processes:'Processes',hardware:'Hardware',ssh:'SSH',preview:'Preview'};
+const time=()=>new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+let machines,active,previous,page,view,ran,sortKey,descending,filter,expanded,addScenario;
+function clearView(){
+  sortKey='cpu';descending=true;filter='';expanded=null;view='files';ran=false;
 }
-const sshFields=m=>`<div class="stack tight">
-  <div class="pair">
-    <label class="field">SSH user<input name="user" ${m.host?'required':''} value="${esc(m.user||'admin')}" maxlength="32" autocomplete="off"></label>
-    <label class="field">Port<input name="port" type="number" value="${esc(m.port||'22')}" min="1" max="65535" required></label>
-  </div>
-  <label class="field">Sign in with<select name="identity">${options(['SSH agent','Saved identity · Homelab'],m.identity||'SSH agent')}</select></label>
-  ${note('Haenix asks your local SSH agent or key manager to sign in. Credentials stay out of the configuration.','key')}
-</div>`;
+function host(host,config,scenario){
+  const m={host,config,scenario,step:0,get connected(){return ['good','slow'].includes(this.state)}};
+  simulate(m,scenario);
+  return m;
+}
+function reset(){
+  clearView();active=previous=0;page='overview';addScenario='good';
+  machines=[
+    host('atlas.home.arpa','Media server','cpu'),
+    host('cedar.home.arpa','Backup','slow'),
+    host('forge.home.arpa','Workstation','pending'),
+    host('orion.home.arpa','Workstation','missing'),
+    host('nova.home.arpa','Media server','invalid'),
+    host('vault.home.arpa','Backup','offline')
+  ];
+  machines[0].reviewed=true;
+  machines[1].ssh.method='cert';
+}
+function simulate(m,scenario){
+  m.scenario=scenario;
+  m.state=scenario in statuses?scenario:'good';
+  m.ssh=m.state==='missing'?null:(m.ssh||{...defaults});
+  m.stage=m.state==='pending'?'waiting':'';
+  if(m.connected) inspect(m);
+}
+function inspect(m){
+  const changed=m.scenario==='changed';
+  if(changed!==!!m.changed)m.reviewed=false;
+  m.observed=true;m.inspectedAt=time();m.changed=changed;
+  m.sampledAt=m.inspectedAt;m.load=m.scenario;m.step=0;
+}
+function latency(m){return (m.state==='slow'?[384,426,358]:[24,28,21])[m.step%3]}
+function status(m,extra=''){
+  const [label,tone,symbol]=statuses[m.state];
+  const bars='<span class="traffic" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
+  const glyph=symbol==='bars'?bars:symbol==='spinner'?`<span class="rotate">${icon('spinner')}</span>`:icon(symbol);
+  const text=m.stage==='verify'?'Verify host':m.stage==='prompt'?'Sign-in pending':label;
+  return `<span class="state ${tone} ${extra}">${glyph}${text}${m.connected?' · '+latency(m)+' ms':''}</span>`;
+}
+function accessAction(m){
+  if(m.connected)return btn('ssh','SSH settings','link','next');
+  if(m.state==='pending')return btn('resume',m.stage==='waiting'?'Check progress':'Continue','primary','next');
+  if(m.state==='offline'||m.state==='disconnected')return btn('retry','Reconnect','primary');
+  return btn('ssh',m.state==='missing'?'Set up SSH':m.state==='blocked'?'Review identity':'Edit sign-in','primary');
+}
+function explain(m){
+  const reason={
+    offline:'No reply from the SSH endpoint. Check the network, hostname and port. Your credentials haven’t been tested.',
+    disconnected:'You closed the SSH connection. Reconnect to refresh machine data.',
+    missing:'No sign-in method is configured. You can still assign a configuration. Reachability is unknown.',
+    invalid:'The SSH server replied but declined this sign-in. Check the username and the selected credential.',
+    blocked:'The saved fingerprint no longer matches. Access is blocked until the host identity is verified independently.',
+    pending:'Waiting for the SSH handshake or sign-in. No fresh data is available yet.',
+    slow:'The host is responding slowly. The last round trip took '+latency(m)+' ms.'
+  };
+  const [,tone,symbol,title]=statuses[m.state];
+  if(!reason[m.state])return '';
+  return `<div class="callout ${tone}">${icon(symbol==='bars'?'clock':symbol)}<div><b>${title}</b><small>${reason[m.state]}</small></div>
+    ${page==='ssh'?'':accessAction(m)}</div>`;
+}
+function connection(m){
+  const reach=m.connected||['invalid','blocked'].includes(m.state)||['verify','prompt'].includes(m.stage)?'Reachable':m.state==='offline'?'No reply':m.state==='pending'?'Checking…':'Unknown';
+  const auth=m.connected?'Verified':m.state==='invalid'?'Rejected':m.state==='missing'?'Missing':m.state==='blocked'?'Blocked':m.state==='pending'?'Pending':'Not checked';
+  const quality=m.connected?(m.state==='slow'?'Slow':'Good')+' · '+latency(m)+' ms':m.state==='pending'?'Pending':'Unavailable';
+  return `<div class="connection">
+     <div><small>Reachability</small><b>${reach}</b></div>
+     <div><small>Authentication</small><b class="state ${m.connected?'healthy':statuses[m.state][1]}">${auth}</b></div>
+     <div><small>SSH latency</small><b class="state ${m.connected||m.state==='pending'?statuses[m.state][1]:'quiet'}">${quality}</b></div>
+  </div>`;
+}
+
+const selectField=(name,label,choices,current)=>`<label class="field">${label}<select name="${name}">${options(choices,current)}</select></label>`;
+const menu=(choices,current)=>Object.entries(choices).map(([key,name])=>`<option value="${key}" ${current===key?'selected':''}>${name}</option>`).join('');
+const prompts={
+  password:['Password required','The native credential prompt would open now. This demo accepts no password.','Simulate password entry'],
+  fido:['Touch your security key','The selected security key would request a touch and, if required, a PIN through the local provider.','Simulate touch'],
+  mfa:['Complete sign-in','The server would send its challenges to the native SSH prompt. No verification code is needed here.','Simulate approval']
+};
+function methodFields(method,ssh={}){
+  const pick=(name,label,opts)=>selectField(name,label,opts,ssh[name]);
+  const key=pick('key','Key reference',['Homelab · Ed25519','Operations · ED25519-SK']);
+  const modes={
+    agent:pick('identity','Agent identity',['Default agent identity','Homelab · Ed25519','Operations · ED25519-SK'])+note('The local SSH agent handles signing. Agent forwarding stays off.','key'),
+    key:key+note('Use a local key reference. Unlock the key in a native prompt if needed.','lock'),
+    password:note('Ask in a native prompt after host verification. This demo never asks for or saves a password.','lock'),
+    cert:pick('certificate','User certificate',['Homelab · admin-cert.pub','Operations · ops-cert.pub'])+
+      pick('signer','Matching signing key',['Matching identity in SSH agent','Matching local private key'])+
+      note('The client needs the corresponding signing key as well as the certificate.','key'),
+    fido:pick('device','Security key identity',['YubiKey · ED25519-SK','Security key · ECDSA-SK'])+
+      note('Use a registered FIDO SSH key. Touch the device when prompted. Any PIN stays in the native prompt.','key'),
+    mfa:note('Answer server challenges in the native SSH prompt. This may include a password and a second factor.','shield')
+  };
+  return modes[method];
+}
+function sshFields(m){
+  const ssh=m.ssh||defaults;
+  return `<div class="stack sshForm">
+    <div class="pair">
+      <label class="field">SSH user<input name="user" value="${esc(ssh.user)}" required maxlength="32" pattern="[a-zA-Z0-9_.\\-]+" autocomplete="off" spellcheck="false"></label>
+      <label class="field">Port<input name="port" type="number" value="${esc(ssh.port)}" min="1" max="65535" required></label>
+    </div>
+    <label class="field">Sign in with<select name="method">${menu(labels,ssh.method)}</select></label>
+    <div class="stack tight" id="methodFields">${methodFields(ssh.method,ssh)}</div>
+    <details class="sshExtra section">
+      <summary>Advanced SSH options</summary>
+      <div class="stack">
+        ${selectField('jump','Jump host',['Direct connection','gateway.home.arpa','bastion.home.arpa'],ssh.jump)}
+        <div class="pair">
+          <label class="field">Timeout (s)<input type="number" required name="timeout" min="1" max="300" value="${esc(ssh.timeout)}"></label>
+          <label class="field">Keepalive (s)<input type="number" required name="alive" min="0" max="600" value="${esc(ssh.alive)}"></label>
+        </div>
+        <small>Set keepalive to 0 to turn it off. New host identities require verification.</small>
+      </div>
+    </details>
+  </div>`;
+}
+function configure(m){
+  if(m.state==='pending')return pending(m);
+  return `<form id="connect" autocomplete="off">
+    <div class="content stack">
+      <div class="between"><h2>SSH access</h2>${m.connected?btn('disconnect','Disconnect','plain','offline'):''}</div>
+      ${connection(m)}${explain(m)}
+      ${m.state==='blocked'?note('Compare the new fingerprint outside Haenix. Choose Connected in Demo state to simulate a trusted machine again.','shield'):sshFields(m)}
+    </div>
+    ${actions(m.ssh&&m.state!=='blocked'?btn('forget','Forget SSH settings','plain'):'Local to this client',m.state==='blocked'?'<button disabled>Connection blocked</button>':`<button class="primary">${m.connected?'Apply and reconnect':m.state==='offline'?'Retry connection':'Connect'}</button>`)}
+  </form>`;
+}
+function pending(m){
+  const prompt=prompts[m.ssh.method];
+  if(m.stage==='verify')return verify(m);
+  if(m.stage==='prompt'&&prompt)return `<div class="content stack">
+    <h2>${prompt[0]}</h2>${note(prompt[1],'key')}
+    <b>${esc(m.ssh.user)} · ${esc(m.host)}</b><small>${labels[m.ssh.method]} · Simulated sign-in</small>
+    </div>${actions(btn('cancelAttempt','Cancel','plain'),btn('approve',prompt[2],'primary'))}`;
+  return `<div class="content stack">
+    <div class="row">${status(m,'badge')}<b>Waiting for the SSH handshake</b></div>
+    ${note('This demo holds the connection open until you continue or cancel.','clock')}
+    ${table([['Destination',esc(m.host)+' · '+esc(m.ssh.port)],['Method',labels[m.ssh.method]],['Route',esc(m.ssh.jump)],['Timeout',esc(m.ssh.timeout)+' seconds']])}
+    </div>${actions(btn('cancelAttempt','Cancel connection','plain'),btn('advance','Continue demo','primary','arrow'))}`;
+}
+function verify(m){
+  return `<form id="verify"><div class="content stack">
+    <div class="stack tight"><h2>Verify machine identity</h2>
+      <div class="notice code">ED25519 · SHA256 · 8dLQ…3xvT (demo)</div>
+      <small>Compare the fingerprint with a trusted record from the machine console. This is an abbreviated example.</small>
+    </div>
+    <label class="row"><input type="checkbox" name="trust" required> I verified this machine’s identity</label>
+    <div class="section stack tight"><b>Read-only inspection</b>
+      <p class="hint">Use ${labels[m.ssh.method]} as ${esc(m.ssh.user)} to read system details, drivers, mounts, utilization and processes. No files will be changed.</p>
+    </div>
+   </div>
+   ${actions(btn('cancelAttempt','Cancel','plain'),'<button class="primary" disabled>Continue sign-in</button>')}
+   </form>`;
+}
+
 function register(){
   return title('server','Add machine','Homelab')+
   `<form id="add" autocomplete="off">
@@ -177,52 +464,135 @@ function register(){
           <span class="row">${icon('key')}<span><b>Connect over SSH</b><small>Optional · Read hardware and system details</small></span></span>
           <input class="switch" type="checkbox" name="ssh" role="switch" aria-label="Connect over SSH" aria-controls="access">
         </label>
-        <div id="access" hidden>${sshFields({})}</div>
+        <fieldset id="access" disabled hidden>${sshFields({})}</fieldset>
       </section>
       <div id="error" role="alert" class="warn" hidden></div>
     </div>
-    ${actions('<span id="help">Assign a configuration now and connect later. No machine data will be read.</span>','<button class="primary" type="submit" id="submit">Add machine</button>')}
+    ${actions('<span id="help">Assign now and connect later. No machine data will be read.</span>','<button class="primary" type="submit" id="submit">Add machine</button>')}
   </form>`;
 }
-function configure(m){
-  return title('key','Connect over SSH',esc(m.host))+
-   `<form id="connect" autocomplete="off">
-    <div class="content stack">${sshFields(m)}
-      ${m.blocked?'<div class="notice warn">The host key changed. Verify the new identity independently before trying again. Hardware and deployment are paused.</div>':
-        m.failed?'<div class="notice warn">No response from this address. Check the network and SSH port. Your assignment is saved.</div>':''}
-    </div>
-    ${actions(btn('overview','Keep offline','plain'),'<button class="primary">Check identity</button>')}
-   </form>`;
+
+// These are small, fixed samples, unrelated to the local machine or its
+// desired configuration. CPU is the share of the whole machine, memory is RSS.
+const pressure={
+  cpu:['High CPU',m=>`ffmpeg is using ${tasks(m).find(p=>p.name==='ffmpeg').cpu.toFixed(1)}% of total CPU.`],
+  memory:['High memory',m=>`jellyfin is using ${mib(tasks(m).find(p=>p.name==='jellyfin').rss)} of memory.`],
+  disk:['Disk almost full',m=>`${Math.round((100-sample(m).disk)*10.24)} GiB free across mounted filesystems.`]
+};
+function sample(m){
+  const i=m.step%3;
+  return {
+    cpu:m.load==='cpu'?[92,88,95][i]:[28,37,24][i],
+    memory:m.load==='memory'?[94,91,96][i]:[53,55,52][i],
+    disk:m.load==='disk'?96:62
+  };
 }
-function verify(m){
-  return title('shield','Verify machine',esc(m.host))+
-   `<form id="verify"><div class="content stack">
-    <div class="stack tight"><b>Host key · ED25519</b>
-      <div class="notice code">SHA256 · 8dLQ…3xvT &nbsp; (demo)</div>
-      <small>Compare the fingerprint with a trusted record from the machine console. This demo uses an abbreviated example.</small>
-    </div>
-    <label class="row"><input type="checkbox" name="trust" required> I verified this machine’s identity</label>
-    <div class="section stack tight"><b>Read-only inspection</b>
-      <p class="hint">Sign in as ${esc(m.user)} on port ${esc(m.port)} to read system details, drivers, storage and mounts. No files will be changed.</p>
-    </div>
-   </div>
-   ${actions(btn('overview','Keep offline','plain'),'<button class="primary" disabled>Connect and inspect</button>')}
-   </form>`;
+function resourceFlag(m){
+  if(!m.connected)return '';
+  const s=sample(m);
+  return s.cpu>=85?'cpu':s.memory>=90?'memory':s.disk>=90?'disk':'';
+}
+function tasks(m){
+  const s=sample(m);
+  return [
+    ['ffmpeg',2841,'jellyfin',s.cpu-18.2,680,'Running','jellyfin.service'],
+    ['jellyfin',921,'jellyfin',8.2,s.memory>=90?17760:3216,'Running','jellyfin.service'],
+    ['syncthing',733,'mira',4.1,486,'Running','syncthing.service'],
+    ['nix-daemon',568,'root',1.9,722,'Sleeping','nix-daemon.service'],
+    ['caddy',865,'caddy',1.3,115,'Sleeping','caddy.service'],
+    ['sshd',1890,'admin',0.4,14,'Sleeping','sshd.service'],
+    ['journald',373,'root',0.1,36,'Sleeping','systemd-journald.service'],
+    ['systemd',1,'root',0.1,17,'Sleeping','init.scope']
+  ].map(([name,pid,user,cpu,rss,state,unit])=>({name,pid,user,cpu,rss,state,unit}));
+}
+const mib=n=>n>=1024?(n/1024).toFixed(1)+' GiB':n+' MiB';
+const refresh=m=>m.connected?btn('refresh','Refresh','link ghost','reset'):'';
+const stale=m=>m.connected?'':`<div class="notice">Last sample · ${m.sampledAt}. Refresh is paused until you reconnect.</div>`;
+function spark(key,value){
+  const data={
+    cpu:[15,18,17,30,24,21,28,19,24,20,28,35,29,21,19,28,20,21,16,25,18],
+    memory:[42,43,43,44,43,48,45,44,44,46,47,46,49,49,49,51,48,51,50,51,53],
+    disk:[59,59,59,59,59,60,60,60,60,60,60,60,60,61,61,61,61,61,61,62,62]
+  }[key];
+  if(value>=85)data.splice(10,11,...(key==='cpu'?[54,78,86,80,88,92,77,86,90,92,88]:[58,65,78,82,82,82,87,88,89,90,92]));
+  data.push(value);
+  const path=data.map((v,i)=>(i?'L':'M')+(i*120/(data.length-1)).toFixed(1)+' '+(37-v*.34).toFixed(1)).join(' ');
+  return `<svg class="trend" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="fill-${key}" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".28"/><stop offset="1" stop-color="currentColor" stop-opacity=".02"/></linearGradient></defs>
+    <path d="${path} V40H0Z" stroke="none" fill="url(#fill-${key})"/><path d="${path}"/></svg>`;
+}
+function metrics(m){
+  const s=sample(m),hot=resourceFlag(m);
+  const rows=[
+    ['cpu','CPU','chip','8 cores','--blue'],
+    ['memory','Memory','ram',(s.memory*32/100).toFixed(1)+' / 32 GiB','--violet'],
+    ['disk','Storage','drive',Math.round(s.disk*1024/100)+' / 1,024 GiB','--healthy']
+  ];
+  return `<section class="stack tight">
+    <div class="between"><div class="timestamp"><h2>Resource usage</h2><span class="stamp">5 min · ${m.sampledAt}</span></div>${refresh(m)}</div>
+    ${stale(m)}
+    <div class="metrics">${rows.map(([key,label,glyph,detail,color])=>
+      `<button class="metric ${hot===key?'attention':''}" data-do="${key}" style="--signal:var(${hot===key?'--caution':color})" title="${key==='disk'?'View hardware':'View processes by '+label}">
+        <span class="row">${icon(glyph)}${label}</span><strong>${s[key]}%</strong>
+        <small>${detail}</small>${spark(key,s[key])}</button>`).join('')}</div>
+    ${hot?`<div class="callout caution">${icon('alert')}<div><b>${pressure[hot][0]}</b><small>${pressure[hot][1](m)}</small></div>
+      ${btn(hot,hot==='disk'?'View disks':'View processes','','arrow')}</div>`:''}
+  </section>`;
 }
 function overview(m){
+  const ready=m.config&&m.connected&&m.reviewed;
   return `<div class="content stack">
-      ${m.blocked?'<div class="notice warn">Host key changed. Automatic access is blocked.</div>':m.failed?'<div class="notice warn">Connection failed. Your assignment is still available.</div>':''}
+    ${explain(m)}
+    ${m.observed?metrics(m):note('Resource use and processes become available after the first successful inspection.','chip')}
+    <div class="section stack tight">
+      <div class="between"><h3>Connection</h3>${m.connected?accessAction(m):btn('ssh','SSH settings','link','next')}</div>
+      ${connection(m)}
+    </div>
+    <div class="section stack tight">
       ${configSelect(m)}
       ${m.config?`<div class="wires"><div class="node"><div class="row">${icon('layers')}<b>${m.config}</b></div><small>${software[m.config]}</small></div><div class="wire"></div>
         <div class="node active"><div class="row">${icon('server')}<b>${esc(m.host)}</b></div><small>${m.reviewed?'Hardware included':'Configuration assigned'}</small></div></div>`:''}
-      <div class="section between"><div><b>SSH access</b><small>${m.connected?esc(m.user)+' · Port '+esc(m.port)+' · '+esc(m.identity):'Optional for assignment'}</small></div>
-      ${m.connected?btn('disconnect','Disconnect'):btn('connect','Connect','primary','arrow')}</div>
-      <div class="section between"><div><b>Hardware</b><small>${m.observed?(m.connected?'Last inspected just now':'Last snapshot · Offline')+' · 8 cores · 32 GiB':'Connect to inspect this machine'}</small></div>
-      ${m.observed?btn('hardware',m.reviewed?'View details':'Review hardware','link','next'):tag('Unknown')}</div>
     </div>
-    ${actions(m.connected?(m.reviewed?(m.config?'A separate build and approval are required.':'Choose a configuration first.'):'Review hardware before planning deployment.'):'Live inspection and deployment need a verified connection.',
-        m.config&&m.connected&&m.reviewed?btn('plan','Review plan','primary','arrow'):'<button disabled>Deploy</button>')}`;
+    <div class="section between"><div><b>Hardware</b><small>${m.observed?'x86_64-linux · 8 cores · 32 GiB':'No inventory yet'}</small></div>
+      ${m.observed?btn('hardware',m.reviewed?'View details':'Review hardware','link','next'):tag('Unknown')}</div>
+  </div>
+  ${actions(m.connected?(m.reviewed?(m.config?'A separate build and approval are required.':'Choose a configuration first.'):'Review hardware before planning deployment.'):'Live inspection and deployment need a verified connection.',
+        ready?btn('plan','Review plan','primary','arrow'):'<button disabled>Deploy</button>')}`;
 }
+const columns={name:'Process',pid:'PID',user:'User',cpu:'CPU',rss:'Memory'};
+function processRows(m){
+  const query=filter.trim().toLowerCase();
+  const rows=tasks(m).filter(p=>[p.name,p.user,p.pid,p.unit].some(v=>String(v).toLowerCase().includes(query)));
+  rows.sort((a,b)=>{
+    const a1=a[sortKey],b1=b[sortKey];
+    return (descending?-1:1)*(typeof a1==='number'?a1-b1:a1.localeCompare(b1));
+  });
+  const bar=(n,text,hue)=>`<td class="bar" style="--pct:${n}%;--hue:var(--${hue})">${text}</td>`;
+  return `<div class="scroll"><table class="procs" aria-label="Process sample">
+    <thead><tr>${Object.entries(columns).map(([key,label])=>
+    `<th scope="col" aria-sort="${key===sortKey?descending?'descending':'ascending':'none'}"><button data-sort="${key}">${label}${sortKey===key?(descending?' ↓':' ↑'):''}</button></th>`).join('')}</tr></thead>
+    <tbody>${rows.map(p=>`<tr>
+      <td><button class="link" aria-expanded="${expanded===p.pid}" data-pid="${p.pid}">${icon('next')}${p.name}</button></td>
+      <td>${p.pid}</td><td>${p.user}</td>
+      ${bar(p.cpu,p.cpu.toFixed(1)+'%','blue')}${bar(p.rss/327.68,mib(p.rss),'violet')}</tr>
+      ${expanded===p.pid?`<tr class="detail"><td colspan="5"><b>${p.unit}</b> · ${p.state}<small>PID ${p.pid} · ${p.user} · ${p.rss} MiB resident</small></td></tr>`:''}`).join('')||
+     '<tr><td colspan="5" class="empty">No matching processes</td></tr>'}</tbody></table></div>
+     <div class="between"><small role="status">${rows.length} of ${tasks(m).length} sampled processes</small>${filter?btn('clear','Clear filter','link'):''}</div>`;
+}
+function processes(m){
+  if(m.load==='limited')return `<div class="content stack"><h2>Processes unavailable</h2>
+    <div class="notice warn">The SSH account lacks permission to read the process list. No process data was collected.</div>${explain(m)}
+    <div class="row">${accessAction(m)}</div></div>`;
+  if(!m.observed)return `<div class="content stack"><h2>No process sample</h2>${explain(m)}</div>`;
+  return `<div class="content stack">
+    <div class="between"><div class="timestamp"><h2>Processes</h2><span class="stamp">${m.sampledAt}</span></div>${refresh(m)}</div>
+    ${m.connected?'':explain(m)+stale(m)}
+    <label class="row search">${icon('search')}<input type="search" name="filter" placeholder="Process, PID, user or service" aria-label="Filter processes" value="${esc(filter)}"></label>
+    <div class="stack tight" id="results">${processRows(m)}</div>
+    ${note('CPU is a share of all cores. Memory is resident size. Select a process for details. Commands and environment variables are omitted.','shield')}
+    </div>`;
+}
+
 const table=rows=>'<table><tbody>'+rows.map(([a,b])=>`<tr><th scope="row">${a}</th><td>${b}</td></tr>`).join('')+'</tbody></table>';
 const disk=()=>`<div class="stack tight">
  <div class="between"><b>NVMe · 1 TiB</b><small>Observed mounts</small></div>
@@ -233,9 +603,9 @@ function hardware(m){
   if(!m.observed)return `<div class="content stack">
     <b>No hardware snapshot</b>
     <p class="hint">Connect once to read the platform, firmware, network devices, disks and current mounts. Your configuration stays assigned.</p>
-    <div class="row">${btn('connect','Connect over SSH','primary','arrow')}</div></div>`;
+    ${explain(m)}</div>`;
   return `<div class="content stack">
-    <div class="between"><b>${m.connected?'Inspected just now':'Last snapshot · Offline'}</b>${m.connected?btn('refresh','Refresh','link','reset'):btn('connect','Reconnect')}</div>
+    <div class="between"><b>${m.connected?'Inspected':'Last snapshot'} · ${m.inspectedAt}</b>${m.connected?btn('refresh','Refresh','link','reset'):accessAction(m)}</div>
     ${m.changed&&!m.reviewed?'<div class="notice warn">Root device changed. The previous hardware module stays untouched. Review the new device before continuing.</div>':''}
     ${table([['System','NixOS · x86_64-linux'],['Processor','AMD Ryzen · 8 cores'],['Memory','32 GiB'],['Firmware','UEFI'],['Network','enp3s0 · 1 GbE']])}
     ${disk()}
@@ -245,7 +615,7 @@ function hardware(m){
       ${table([['Host platform','x86_64-linux'],['Boot drivers','nvme · xhci_pci'],['Root filesystem',m.changed?'UUID ending 8d42 → a9f1':'ext4 · UUID ending 8d42'],['Partition changes','None']])}
       ${note('Existing hardware files stay untouched. Unknown devices require manual review.')}
     </div>
-   </div>${actions(m.reviewed?'Included in this machine’s draft.':'No changes to disk or the running system.',m.reviewed?btn('preview','Preview','primary','arrow'):m.connected?btn('use','Use in draft','primary','check'):btn('connect','Reconnect'))}`;
+   </div>${actions(m.reviewed?'Included in this machine’s draft.':'No changes to disk or the running system.',m.reviewed?btn('preview','Preview','primary','arrow'):m.connected?btn('use','Use in draft','primary','check'):accessAction(m))}`;
 }
 function preview(m){
   const model=m.reviewed&&m.observed;
@@ -270,90 +640,151 @@ function plan(m){
     ${note('This prototype cannot build, write files or deploy.','shield')}
   </div>${actions(btn('overview','Back to overview','link'),'<button disabled>Deploy</button>')}`;
 }
+
 function details(m){
-  return title('server',esc(m.host),m.config||'Unassigned',tag(access(m),m.connected),m.connected?'green':'')+
-    '<div class="tabs">'+['overview','hardware','preview'].map(k=>`<button data-do="${k}" aria-pressed="${page===k}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')+'</div>'+
-    ({overview,hardware,preview,plan})[page](m);
+  const sub=m.config||'Unassigned';
+  const content={overview,hardware,preview,processes,ssh:configure,plan};
+  return title('server',esc(m.host),sub+(m.observed?' · NixOS':''),status(m,'badge'),m.connected?'green':'')+
+    '<div class="tabs">'+Object.entries(tabs).map(([key,label])=>`<button data-do="${key}" aria-pressed="${page===key}">${label}</button>`).join('')+'</div>'+
+    content[page](m);
 }
 function draw(){
   const m=machines[active];
+  const prior=hx.querySelector('nav')?.scrollLeft||0;
   hx.innerHTML=`<header class="between">
     <div class="row crumbs">${icon('folder')}<span>Homelab</span><span class="divider">${icon('next')}</span>Machines</div>
-    ${page==='new'?'<button data-do="cancel" class="plain">Cancel</button>':'<button data-do="new">'+icon('plus')+'Add machine</button>'}</header>
+    ${page==='new'?btn('cancel','Cancel','plain'):'<button data-do="new">'+icon('plus')+'Add machine</button>'}</header>
     <div class="layout">
       <nav aria-label="Machines">
         <div class="eyebrow">Machines · ${machines.length}</div>
-        ${machines.map((x,i)=>`<button data-pick="${i}" aria-current="${active===i}" title="${esc(x.host)}">
-          ${icon('server')}<span><b>${esc(x.host)}</b><small><i class="dot ${x.connected?'connected':''}"></i>${access(x)}</small></span>
-        </button>`).join('')}
+        ${machines.map((x,i)=>{
+          const hot=resourceFlag(x);
+          return `<button data-pick="${i}" aria-current="${active===i}" title="${esc(x.host)}">
+          <b>${esc(x.host)}</b>
+          ${hot?`<span class="loadmark" role="img" aria-label="${pressure[hot][0]}" title="${pressure[hot][0]}">${icon('alert')}</span>`:''}
+          ${status(x)}</button>`;
+        }).join('')}
       </nav>
-      <article>${page==='new'?register():page==='connect'?configure(m):page==='verify'?verify(m):details(m)}</article>
+      <article>${page==='new'?register():details(m)}</article>
     </div>
     <footer class="between">
-      <label class="row">Demo connection<select name="scenario">${options(['Normal','Unreachable','Host key changed','Root disk changed'],scenario)}</select></label>
+      <label class="row">${m?'Demo state':'Demo connection'}<select name="scenario">${menu(m?scenarios:Object.fromEntries(Object.entries(scenarios).filter(([k])=>!['missing','disconnected'].includes(k))),m?m.scenario:addScenario)}</select></label>
       ${btn('reset','Reset demo','plain','reset')}
     </footer>
-    <small>Interactive prototype · All data is fictional. Nothing is sent, saved or deployed.</small>`;
+    <small>Interactive prototype · Simulated data only. Nothing is sent, saved or deployed.</small>`;
+  const rail=hx.querySelector('nav');
+  rail.scrollLeft=prior;
+  const picked=rail.querySelector('[aria-current=true]');
+  if(picked && rail.scrollWidth>rail.clientWidth){
+    const offset=picked.getBoundingClientRect().left-rail.getBoundingClientRect().left;
+    if(offset<0||offset+picked.offsetWidth>rail.clientWidth)rail.scrollLeft+=offset-6;
+  }
 }
-function attempt(m){
-  m.connected=false;m.blocked=scenario==='Host key changed';m.failed=scenario==='Unreachable';
-  page=m.failed||m.blocked?'connect':'verify';
+function start(m){
+  m.state='pending';m.stage='waiting';page='ssh';ran=false;
 }
-function inspect(m){
-  if(scenario==='Host key changed'||scenario==='Unreachable')return attempt(m);
-  m.connected=true;
-  const changed=scenario==='Root disk changed';
-  if(changed!==!!m.changed)m.reviewed=false;
-  m.changed=changed;m.observed=true;page='hardware';ran=false;
+function signIn(m){
+  if(m.scenario==='invalid'){
+    m.state='invalid';m.stage='';page='ssh';return;
+  }
+  m.state=m.scenario==='slow'?'slow':'good';
+  m.stage='';inspect(m);page=m.reviewed?'overview':'hardware';clearView();
 }
+function advance(m){
+  if(['offline','blocked'].includes(m.scenario)){
+    m.state=m.scenario;m.stage='';page='ssh';return;
+  }
+  if(['pending','disconnected','missing'].includes(m.scenario))m.scenario='good';
+  m.stage='verify';
+}
+function showTable(){
+  hx.querySelector('#results').innerHTML=processRows(machines[active]);
+}
+hx.addEventListener('input',e=>{
+  if(e.target.name==='filter'){filter=e.target.value;expanded=null;showTable()}
+});
 hx.addEventListener('change',e=>{
   const el=e.target,m=machines[active];
-  if(el.name==='scenario'){scenario=el.value;return}
+  if(el.name==='scenario'){
+    if(!m){addScenario=el.value;return}
+    simulate(m,el.value);
+    if(page==='plan')page='overview';
+    clearView();draw();return;
+  }
   if(el.name==='ssh'){
     hx.querySelector('#access').hidden=!el.checked;
-    hx.querySelector('#access input[name=user]').required=el.checked;
-    hx.querySelector('#access input[name=port]').disabled=!el.checked;
-    hx.querySelector('#help').textContent=el.checked?'Check the host identity before reading any details.':'Assign a configuration now and connect later. No machine data will be read.';
+    hx.querySelector('#access').disabled=!el.checked;
+    hx.querySelector('#help').textContent=el.checked?'Verify the host before signing in.':'Assign now and connect later. No machine data will be read.';
     hx.querySelector('#submit').textContent=el.checked?'Add and connect':'Add machine';
   }
+  if(el.name==='method')hx.querySelector('#methodFields').innerHTML=methodFields(el.value,m?.ssh||{});
   if(el.name==='trust')hx.querySelector('#verify .primary').disabled=!el.checked;
   if(el.name==='config'&&m){m.config=el.value;ran=false;draw()}
 });
 hx.addEventListener('submit',e=>{
   e.preventDefault();
   const form=e.target, f=new FormData(form);
-  if(form.id==='verify'){if(f.has('trust'))inspect(machines[active]);draw();return}
+  if(form.id==='verify'){
+    const m=machines[active];
+    if(!f.has('trust')||m.stage!=='verify')return;
+    if(prompts[m.ssh.method])m.stage='prompt';else signIn(m);
+    draw();return;
+  }
   if(form.id==='add'){
-    const host=f.get('host').trim().toLowerCase();
-    const duplicate=machines.some(m=>m.host===host);
-    if(!host||duplicate||!/^[a-z0-9.:-]+$/.test(host)||host.includes('..')){
+    const address=f.get('host').trim().toLowerCase();
+    const duplicate=machines.some(m=>m.host===address);
+    if(!address||duplicate||!/^[a-z0-9.:-]+$/.test(address)||address.includes('..')){
       const error=hx.querySelector('#error');error.hidden=false;
       error.textContent=duplicate?'That address is already in Machines.':'Enter a hostname or IP address.';return;
     }
-    active=machines.push({host,config:f.get('config')})-1;view='files';ran=false;
+    active=machines.push(host(address,f.get('config'),'missing'))-1;clearView();
+    if(!f.has('ssh')){page='overview';draw();return}
+    machines[active].scenario=addScenario;
   }
   const m=machines[active];
-  if(form.id==='connect'||f.has('ssh')){
-    m.user=f.get('user');m.port=f.get('port');m.identity=f.get('identity');attempt(m);
-  }else page='overview';
-  draw();
+  if(m.state==='blocked')return;
+  const {host:address,config,ssh,...fields}=Object.fromEntries(f);
+  m.ssh=fields;
+  if(form.id==='connect'&&['invalid','offline','disconnected','missing'].includes(m.scenario))m.scenario='good';
+  start(m);draw();
 });
 hx.addEventListener('click',e=>{
   const b=e.target.closest('button');
   if(!b||b.disabled)return;
   const action=b.dataset.do,m=machines[active];
-  if(b.dataset.pick!==undefined){active=Number(b.dataset.pick);page='overview';view='files';ran=false}
+  if(b.dataset.sort){
+    const key=b.dataset.sort;
+    descending=key===sortKey?!descending:['cpu','rss'].includes(key);
+    sortKey=key;showTable();hx.querySelector('[data-sort="'+key+'"]').focus({preventScroll:true});return;
+  }
+  if(b.dataset.pid){
+    const id=Number(b.dataset.pid);expanded=expanded===id?null:id;showTable();
+    hx.querySelector('[data-pid="'+id+'"]').focus({preventScroll:true});return;
+  }
+  if(b.dataset.pick!==undefined){active=Number(b.dataset.pick);page='overview';clearView()}
   else if(!action)return;
   else if(action==='reset')reset();
-  else if(action==='new'){previous=active;page='new';active=-1;ran=false}
+  else if(action==='new'){previous=active;page='new';active=-1;addScenario='good';clearView()}
   else if(action==='cancel'){active=previous;page='overview'}
-  else if(action==='disconnect'){m.connected=false;page='overview'}
-  else if(action==='use'){m.reviewed=true;page='overview';ran=false}
-  else if(action==='refresh')inspect(m);
+  else if(action==='disconnect'||action==='cancelAttempt'){simulate(m,'disconnected');page='overview'}
+  else if(action==='forget'&&m.state!=='blocked'){simulate(m,'missing');page='overview'}
+  else if(action==='resume')page='ssh';
+  else if(action==='retry')start(m);
+  else if(action==='advance'&&m.stage==='waiting')advance(m);
+  else if(action==='approve'&&m.stage==='prompt')signIn(m);
+  else if(action==='use'&&m.connected){m.reviewed=true;page='overview';ran=false}
+  else if(action==='refresh'&&m.connected){
+    m.step++;m.sampledAt=time();if(page==='hardware')m.inspectedAt=m.sampledAt;
+  }
   else if(action==='files'||action==='vm')view=action;
   else if(action==='run')ran=true;
-  else page=action;
+  else if(action==='clear'){filter='';expanded=null;draw();hx.querySelector('[name=filter]').focus();return}
+  else if(action==='cpu'||action==='memory'){page='processes';sortKey=action==='cpu'?'cpu':'rss';descending=true;filter='';expanded=null}
+  else if(action==='disk')page='hardware';
+  else if(action in tabs||action==='plan')page=action;
+  else return;
   draw();
+  if(action in tabs)hx.querySelector('[data-do="'+action+'"]')?.focus({preventScroll:true});
 });
 reset();draw();
 </script>

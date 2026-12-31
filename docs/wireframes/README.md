@@ -1,26 +1,56 @@
 # Haenix GUI wireframes
 
-## Machine access and hardware review
+## Machine details, access and hardware review
 
-Open [Machine access](machine-access.html) locally. The form starts with
-`server.home.arpa` and an example assignment. The [app](../composition.md#add-a-machine-offline)
-supports offline registration and assignment. SSH, inspection, hardware
-review and simulation in this page use fictional data only. The page makes
-no requests, writes no files and accepts no passwords or private keys.
+Open [Machine details](machine-access.html) locally. The prototype starts
+on Atlas. All readings, processes, connections and previews are fictional.
+It makes no network requests and accepts no passwords, PINs or private keys.
+The [app](../composition.md#add-a-machine-offline) supports offline registration
+and assignment. Live SSH and telemetry remain outside the shipped workflow.
 
-1. Choose **Add machine** with SSH off. Change the assignment. Look at
-   **Preview** to try a generic disposable VM without claiming any knowledge
-   of the actual disk layout.
-2. Choose **Connect**, select an SSH identity and check the simulated host
-   fingerprint. Inspect the detected mounts and platform. **Use in draft**
-   attaches reviewed hardware to this machine. Change its configuration
-   and confirm the hardware stays with it.
-3. Under **Preview**, compare the observed filesystems or simulate a VM boot
+### Inspect a machine
+
+- **Atlas** has a responsive SSH connection and high CPU usage. Choose its
+  CPU or memory chart to open **Processes** sorted by usage. Filter by process,
+  user, PID or service. Select a row for the service unit and resident memory.
+  Refresh advances a sample. Commands and environment variables stay hidden.
+- **Cedar** has a slow connection. **Forge** has a pending handshake. Open
+  Forge's **SSH** tab to complete or cancel the demo. Switching machines
+  keeps each machine's state separate.
+- **Orion** has no credentials. Its reachability is unknown. **Nova** replied
+  but rejected the sign-in. **Vault** did not reply. Each state has its own
+  label, icon and action. The assignment remains editable in every state.
+- Use **Demo state** to try a memory or storage warning, a rejected sign-in
+  or a denied process read. Disconnect from a connected machine and verify
+  that previous samples are dated and unavailable for refresh. Changing
+  the assignment alone does not change the observed processes.
+
+The demo flags CPU at 85% and memory or storage at 90%. These are illustrative
+thresholds. The connection bars represent simulated SSH round-trip time.
+The slow sample starts at 384 ms. A real implementation would need repeated
+samples and a policy for stale or noisy readings.
+
+### Connect and preview
+
+1. Choose **Add machine**. Keep SSH off to assign a configuration without
+   credentials. **Preview** allows a generic disposable VM without assuming
+   anything about the actual disk layout.
+2. Enable **Connect over SSH** during registration or choose **Set up SSH**
+   later. Try an agent, a local key reference, password, an OpenSSH user
+   certificate and matching signer, a YubiKey or another FIDO2 SSH key,
+   or keyboard-interactive challenges. Expand **Advanced SSH options** to
+   explore jump hosts, timeouts and keepalives. The design follows
+   [OpenSSH client settings](https://man.openbsd.org/ssh_config.5) and
+   [FIDO authenticator support](https://man.openbsd.org/ssh-keygen.1#FIDO_AUTHENTICATOR).
+3. Continue the pending handshake and verify the simulated host fingerprint.
+   Password, touch and MFA paths include a simulated local prompt. **Hardware**
+   shows the platform and mounts. **Use in draft** attaches reviewed hardware
+   to the machine across configuration changes.
+4. Under **Preview**, compare the observed filesystems or simulate a VM boot
    using replacement disks. **Review plan** stops before any build or activation.
-4. Set **Demo connection** to **Root disk changed** and refresh **Hardware**.
-   A changed device requires another review. Try **Unreachable** or **Host
-   key changed** on refresh. The assignment and last snapshot remain visible
-   while live actions are unavailable. Choose **Normal** to reconnect.
+5. Set **Demo state** to **Root disk changed** to invalidate the hardware
+   review. **Host key changed** blocks sign-in. Choose **Connected** to
+   simulate a trusted host again. **Reset demo** restores all six examples.
 
 ### Design boundaries
 
