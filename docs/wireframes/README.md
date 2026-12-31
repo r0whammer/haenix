@@ -1,5 +1,45 @@
 # Haenix GUI wireframes
 
+## Users, home profiles and packages
+
+Open [People and packages](people-and-packages.html) for an interactive design
+with a small sample of packages. All edits, stars, saved people and usage counts
+live in memory. Reload or choose **Reset demo** to restore the sample.
+The [current app](../composition.md#reuse-a-home-profile) supports one linked
+profile or an independent home per account. Its system package control is
+**Essentials → Install Git**. The following flows are proposals.
+
+- **Users** shows a map and a compact list. Select Maya and link **Design**
+  to try resolving two definitions of `EDITOR`. Open **Home settings** to see
+  how Terminal and Development both supply `ripgrep`. Unlink Terminal to
+  preview what Maya would lose. Guest can stay a plain account.
+- **Home profiles** shows the reverse links, including each configuration
+  and the machines it targets. Change a package or variable to see the
+  affected accounts in **Review**. This sample models configuration-level
+  users and leaves machine-specific replacements out of the map.
+- **Add user** can start with a saved person or reuse a user's settings.
+  Try copying Theo from Studio. The new account starts as a member with no
+  supplementary groups. Keep the links or take an independent copy.
+- **Packages** starts at everyone on the current configuration. Change
+  **Install for** to target one managed account or a shared profile.
+  Stars save shortcuts. The plus button adds to the draft. Type to search,
+  use the arrow keys and Enter to select, or press **/** to refocus.
+  Suggestions are opt-in. Review never installs anything.
+
+For a standalone copy with package names and available descriptions from the
+locked catalog, run the following from the repository root on Ubuntu.
+
+```bash
+nix develop -c bash docs/wireframes/pack-people.sh
+```
+
+Open the printed temporary HTML file in a modern browser. It includes
+the [catalog notices](../../THIRD_PARTY_NOTICES.md) and decompresses locally.
+Search ranks exact attributes, aliases, prefixes, substrings and description
+tokens, displaying up to 24 matches per page. These names are candidates.
+The wireframe does not evaluate derivations, verify licenses or check target
+compatibility. Generated copies stay outside Git.
+
 ## Machine details, access and hardware review
 
 Open [Machine details](machine-access.html) locally. The prototype starts

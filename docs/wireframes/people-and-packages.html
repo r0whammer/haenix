@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haenix · Users, home profiles and packages</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0}
+#hx{
+ --ink:var(--foreground,light-dark(#20242b,#f0f2f5));--dim:color-mix(in srgb,var(--muted-foreground,light-dark(#606a77,#acb2bf)) 82%,var(--ink));
+ --surface:var(--card,light-dark(#fff,#17191d));--soft:var(--muted,light-dark(#f5f6f9,#202229));
+ --line:var(--border,light-dark(#dfe2e8,#343841));--edge:1px solid var(--line);
+ --blue:light-dark(#235cc8,#8db3ff);--purple:light-dark(#7640b6,#c5a0ff);--teal:light-dark(#037d79,#62d6c2);
+ --orange:light-dark(#ad5612,#ffb575);--rose:light-dark(#ad446a,#ff99bd);--green:light-dark(#247854,#71d9a8);
+ --warn:light-dark(#905307,#ffc672);--red:light-dark(#bf3a46,#ff8a93);--radius2:var(--radius,12px);
+ --mono:var(--font-mono,Consolas,monospace);--tone:var(--blue);
+ --wash:color-mix(in srgb,var(--blue) 9%,var(--surface));
+ margin:auto;max-width:1072px;font:13px/1.45 var(--font-sans,"Segoe UI",system-ui,sans-serif);color:var(--ink);
+ overflow-wrap:anywhere;container-type:inline-size
+}
+#hx *{box-sizing:border-box;min-width:0}
+#hx :is(h1,h2,h3,p,pre){margin:0}
+#hx h1{font-size:23px;letter-spacing:-.85px;line-height:1.25;font-weight:660}
+#hx h2{font-size:16px;letter-spacing:-.35px;font-weight:630}
+#hx h3{font-size:13px;font-weight:620}
+#hx b,#hx strong{font-weight:615}
+#hx small,.dim{font-size:12px;color:var(--dim);font-weight:400}
+#hx small{display:block}
+#hx code,.mono{font:12px/1.45 var(--mono)}
+#hx button,#hx input,#hx select{font:inherit;color:inherit;border:0;margin:0}
+#hx button,#hx select,#hx input[type=checkbox]{cursor:pointer;accent-color:var(--blue)}
+#hx button{background:transparent;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-weight:540;gap:6px;padding:7px 10px;line-height:1.35;min-height:32px}
+#hx :is(button,select,input):focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#hx button:disabled{opacity:.45;cursor:default}
+#hx button:hover:not(:disabled){background:var(--soft)}
+#hx svg{flex-shrink:0;vertical-align:middle}
+#hx .primary{color:#fff;background:#3369db;padding-inline:14px}
+#hx .primary:hover:not(:disabled){background:#2459c4}
+#hx .outline{border:var(--edge);background:var(--surface)}
+#hx .icon{width:32px;padding:0;color:var(--dim);flex:none}
+#hx .quiet{color:var(--dim)}
+#hx .link{color:var(--blue);padding-inline:4px}
+#hx .link:hover{background:var(--wash)}
+.row,.bar,.stack,.wrap,.nav,.tabs,.token,.track,.actions{display:flex;align-items:center;gap:9px}
+.bar{justify-content:space-between}
+.wrap,.actions{flex-wrap:wrap;gap:7px}
+.stack{flex-direction:column;align-items:stretch;gap:13px}
+.grow{flex:1}
+.tight{gap:5px}
+#hx .cap{text-transform:uppercase;letter-spacing:1.2px;color:var(--dim);font-size:10px;font-weight:640}
+#hx .head{padding:7px 0 14px;gap:6px}
+.brand{font-size:15px;letter-spacing:-.4px}
+#hx .logo{border-radius:7px;flex-shrink:0}
+#hx .project{position:relative}
+#hx select{background:var(--surface);border:var(--edge);border-radius:8px;padding:7px 10px;min-height:35px;max-width:100%}
+#hx .project select{font-weight:560;border:none;padding:4px 2px;background:transparent}
+#hx option,#hx optgroup{background:var(--surface);color:var(--ink)}
+#hx .nav{border-bottom:var(--edge);gap:21px;overflow-x:auto}
+#hx .nav button{gap:7px;color:var(--dim);border-bottom:2px solid transparent;border-radius:0;padding:8px 1px 11px;white-space:nowrap;flex:none}
+#hx .nav .active{color:var(--blue);border-color:currentColor}
+#hx .nav button:hover{background:transparent;color:var(--ink)}
+#hx .count{background:var(--soft);font-size:11px;font-variant-numeric:tabular-nums;border-radius:5px;padding:1px 5px;font-weight:550}
+#hx .active .count{background:var(--wash)}
+#hx .sectionHead{margin:21px 0 16px;gap:10px;flex-wrap:wrap}
+#hx .sectionHead small{margin-top:4px}
+#hx .segment{display:inline-flex;background:var(--soft);border-radius:9px;padding:3px;gap:2px}
+#hx .segment button{color:var(--dim);padding:5px 9px;font-size:12px;min-height:27px;border-radius:6px}
+#hx .segment .active{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px #0002}
+.panel{background:var(--surface);border:var(--edge);border-radius:var(--radius2);padding:16px}
+#hx .subpanel{border:var(--edge);padding:12px;border-radius:10px}
+#hx .notice{background:var(--wash);border-radius:9px;font-size:12px;padding:11px 13px}
+#hx .warning{background:color-mix(in srgb,var(--warn) 9%,var(--surface));color:var(--warn)}
+#hx .conflict{color:var(--warn)}
+#hx .ok{color:var(--green)}
+#hx .error{color:var(--red)}
+#hx .foot{margin:15px 0 4px;padding-top:10px;gap:7px;border-top:var(--edge);color:var(--dim);font-size:11px}
+#hx .foot button{font-size:11px;padding:4px;min-height:24px}
+#hx .token{gap:5px;color:var(--tone);background:color-mix(in srgb,var(--tone) 10%,var(--surface));border-radius:6px;padding:4px 7px;min-height:23px;font-size:11.5px;font-weight:550}
+#hx button.token:hover{background:color-mix(in srgb,var(--tone) 16%,var(--surface))}
+#hx .avatar,#hx .symbol{width:34px;height:34px;display:grid;place-items:center;font-weight:640;font-size:12px;letter-spacing:-.35px;flex-shrink:0;border-radius:50%;background:color-mix(in srgb,var(--tone) 15%,var(--surface));color:var(--tone)}
+#hx .symbol{border-radius:10px}
+#hx .tiny{width:26px;height:26px;font-size:10px;border-radius:7px}
+#hx .portrait{width:44px;height:44px;font-size:15px}
+#hx .clip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hx .map{background:radial-gradient(circle,color-mix(in srgb,var(--dim) 20%,transparent) .85px,transparent 1.1px) center/15px 15px,color-mix(in srgb,var(--soft) 76%,transparent);padding:16px;border:var(--edge);border-radius:var(--radius2)}
+#hx .matrix{position:relative;display:grid;grid-template-columns:39% 43%;justify-content:space-between;align-items:stretch}
+#hx .col{display:flex;flex-direction:column;justify-content:space-around;gap:11px;position:relative}
+#hx .wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+#hx .maphead{margin-bottom:11px;display:grid;grid-template-columns:39% 43%;justify-content:space-between}
+#hx .maphead span{width:fit-content;background:var(--soft);padding:1px 4px;border-radius:4px}
+#hx .node{width:100%;border-radius:11px;display:flex;align-items:center;gap:8px;border:var(--edge);padding:10px 12px;background:var(--surface);min-height:62px;box-shadow:0 2px 4px #121d3606;position:relative;text-align:left;justify-content:flex-start}
+#hx .node:hover{background:var(--surface);border-color:var(--tone)}
+#hx .node.chosen{border-color:var(--blue);box-shadow:0 0 0 2px color-mix(in srgb,var(--blue) 17%,transparent)}
+#hx .node.bound{border-color:color-mix(in srgb,var(--tone) 52%,var(--line))}
+#hx .node .body{display:flex;flex-direction:column;gap:3px;flex:1;overflow:hidden}
+#hx .node small{font-size:11.5px}
+#hx .node .nodeTitle{font-weight:610}
+#hx button.toggle{color:var(--tone);width:29px;min-height:29px;padding:0;border:1px solid color-mix(in srgb,var(--tone) 29%,var(--line));border-radius:50%;flex-shrink:0}
+#hx .bound .toggle,#hx .toggle.chosen{color:var(--surface);background:var(--tone);border-color:transparent}
+#hx .toggle:hover:not(:disabled){background:color-mix(in srgb,var(--tone) 17%,var(--surface));color:var(--tone)}
+#hx .profileNode{padding:8px 10px 8px 8px;gap:3px}
+#hx .node .profileOpen{justify-content:flex-start;text-align:left;padding:2px;flex:1;gap:9px}
+#hx .mapHelp{display:flex;justify-content:center;text-align:center;margin:14px 0 0;gap:5px;color:var(--dim);font-size:12px}
+#hx .focus{padding:15px 2px 3px;display:grid;gap:11px}
+#hx .focus .bar{flex-wrap:wrap}
+#hx .listItem{padding:11px 0;display:flex;flex-wrap:wrap;align-items:center;gap:9px;border-bottom:var(--edge)}
+#hx .listItem:last-child{border-bottom:0}
+#hx .pick{justify-content:flex-start;gap:9px;padding:3px;text-align:left}
+#hx .listItem.picked{border-left:3px solid var(--blue);padding-left:10px}
+#hx .dot{width:7px;height:7px;display:inline-block;border-radius:50%;background:var(--tone);flex-shrink:0}
+#hx .flow{display:grid;grid-template-columns:minmax(180px,31%) minmax(0,1fr);align-items:start;gap:18px}
+#hx .flow .node{padding:10px;box-shadow:none}
+#hx .flow .chosen{background:var(--wash)}
+#hx .split{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+#hx .field{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:580}
+#hx .field input,#hx .field select,#hx .textInput{color:var(--ink);background:var(--surface);border:var(--edge);border-radius:8px;padding:9px 10px;font-size:13px;font-weight:410;width:100%}
+#hx .check{display:inline-flex;gap:7px;align-items:center;cursor:pointer;font-size:13px;padding:4px 0}
+#hx small.error:empty{display:none}
+#hx .check input{width:15px;height:15px}
+#hx .divider{border:0;border-top:var(--edge);width:100%;margin:0}
+#hx .actions{justify-content:flex-end}
+#hx .hm{background:color-mix(in srgb,var(--purple) 6%,var(--surface));border-radius:10px;padding:11px 13px}
+#hx .checktile{border:var(--edge);border-radius:8px;background:var(--surface);padding:9px 10px;justify-content:flex-start;text-align:left}
+#hx .checktile.on{background:color-mix(in srgb,var(--tone) 8%,var(--surface));border-color:var(--tone);color:var(--tone)}
+#hx .targets{padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--wash);border-radius:10px}
+#hx .targets select{font-weight:580}
+#hx .search{display:flex;align-items:center;gap:9px;padding:0 12px;border:var(--edge);background:var(--surface);border-radius:10px;color:var(--dim)}
+#hx .search:focus-within{border-color:var(--blue);box-shadow:0 0 0 2px var(--wash)}
+#hx .search input{flex:1;width:100%;padding:12px 0;outline:none;color:var(--ink);background:none;font-size:14px}
+#hx kbd{font:11px var(--mono);padding:2px 6px;border:var(--edge);border-radius:5px;background:var(--soft)}
+#hx .tabs{gap:4px;flex-wrap:wrap}
+#hx .tabs button{font-size:12px;padding:6px 9px;color:var(--dim)}
+#hx .tabs button.active{color:var(--blue);background:var(--wash)}
+#hx .tiles{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(199px,100%),1fr))}
+#hx .app{display:flex;flex-direction:column;gap:10px;position:relative;padding:13px;border:var(--edge);border-radius:11px;background:var(--surface)}
+#hx .app.added{border-color:color-mix(in srgb,var(--blue) 50%,var(--line));background:color-mix(in srgb,var(--blue) 3%,var(--surface))}
+#hx .app .symbol{width:37px;height:37px}
+#hx .app h3{margin-bottom:2px}
+#hx .star.on{color:var(--warn)}
+#hx .app .star{position:absolute;top:5px;right:5px}
+#hx .app .pair{display:flex;justify-content:space-between;align-items:center;gap:7px;margin-top:auto}
+#hx .app .info{text-align:left;display:block;padding:0;flex:1}
+#hx .app .info:hover{background:none;text-decoration:underline}
+#hx .app .add{border:var(--edge);min-height:29px;width:32px;padding:4px;flex:none;color:var(--blue)}
+#hx .app.added .add{color:var(--surface);background:var(--blue);border:0}
+#hx .app p{color:var(--dim);font-size:12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#hx .compact{display:flex;flex-direction:column;gap:0}
+#hx .compact .app{flex-direction:row;gap:10px;align-items:center;padding:10px 4px;border:0;border-bottom:var(--edge);border-radius:0;background:none}
+#hx .compact .info{order:2}
+#hx .compact .info h3{display:inline}
+#hx .compact .info p{display:block;white-space:nowrap;text-overflow:ellipsis}
+#hx .compact .star{position:static;order:3}
+#hx .compact .pair{order:4;margin:0}
+#hx .compact .pair code{display:none}
+#hx .results{max-height:473px;overflow:auto;scrollbar-gutter:stable;padding:3px}
+#hx .results .cursor{outline:2px solid var(--blue);outline-offset:-2px}
+#hx details summary{cursor:pointer;font-weight:550}
+#hx pre{background:var(--soft);border-radius:9px;padding:12px;white-space:pre-wrap;font-size:12px;font-family:var(--mono)}
+#hx .reviewRow{border-bottom:var(--edge);padding:9px 0}
+#hx .reviewRow:last-child{border:none}
+@container(max-width:600px){
+ #hx .brand,#hx .trail,#hx .less,#hx .head .sep,#hx .nav .count{display:none}
+ #hx .nav{gap:15px;justify-content:space-between}
+ #hx .nav button{font-size:12px;gap:4px}
+ #hx .flow{grid-template-columns:1fr}
+ #hx .flow>.stack:first-child{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+ #hx .flow .node{gap:6px;font-size:12px;padding:8px}
+ #hx .map{padding:10px}
+ #hx .matrix,#hx .maphead{grid-template-columns:41% 46%}
+ #hx .node{gap:5px;padding:7px;min-height:57px;font-size:12px}
+ #hx .node .avatar,#hx .node .symbol{width:26px;height:26px;font-size:10px;border-radius:8px}
+ #hx .node .symbol svg{width:15px}
+ #hx .node .profileOpen{gap:5px}
+ #hx .node .nodeTitle{white-space:normal;line-height:1.2}
+ #hx .node small{font-size:10.5px}
+ #hx .profileNode{padding:5px;gap:2px}
+ #hx .profileNode .symbol{display:none}
+ #hx button.toggle{width:25px;min-height:25px}
+ #hx .col{gap:8px}
+ #hx .maphead span{font-size:9px}
+ #hx .sectionHead{margin:16px 0 12px}
+ #hx .sectionHead h1{font-size:20px}
+ #hx .sectionHead .grow{flex-basis:100%}
+ #hx .sectionHead>.actions{flex:1;justify-content:space-between}
+ #hx .segment button{padding-inline:7px}
+ #hx .panel{padding:13px}
+ #hx .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ #hx .tiles .app{padding:10px;gap:7px}
+ #hx .tiles .pair code{font-size:10px}
+ #hx .tabs{gap:1px}
+ #hx .tabs button{padding:5px}
+ #hx .targets select{width:100%}
+ #hx .split{gap:9px}
+ #hx .foot{flex-wrap:wrap}
+}
+@container(max-width:390px){
+ #hx .nav svg,#hx .compact .pair .source,#hx .flow .node small,#hx .map .node .nonessential{display:none}
+ #hx .head{gap:3px}
+ #hx .head button{padding-inline:7px}
+ #hx .node .body{overflow:visible}
+ #hx .node .clip{overflow-wrap:anywhere}
+ #hx .formpair{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<main id="hx"></main>
+<script type="application/octet-stream" id="index"></script>
+<script type="text/plain" id="notices"></script>
+<script>
+'use strict';
+
+const root=document.querySelector('#hx');
+const escapeText=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const e=escapeText, uniq=xs=>[...new Set(xs)], flip=(xs,x)=>xs.includes(x)?xs.filter(y=>y!==x):[...xs,x];
+const number=(n,unit)=>n+' '+unit+(n===1?'':'s');
+const paths={
+ users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M17 3a4 4 0 0 1 0 8 M22 21v-2a4 4 0 0 0-3-3.9',
+ layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+ box:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
+ home:'M3 10l9-7 9 7v10H3z M10 20v-7h4v7',
+ laptop:'M4 17V5h16v12M2 18h20v2H2z',edit:'M4 16 16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4',
+ plus:'M5 12h14M12 5v14', check:'m5 12 4.5 4.5L20 6', x:'M6 6l12 12M6 18 18 6',
+ code:'m7 7-5 5 5 5M17 7l5 5-5 5M14 3l-4 18',
+ term:'M3 5h18v14H3zM7 9l3 3-3 3M13 15h4',
+ pen:'M3 21l3-11 10-5 4 4-5 10zM3 21l7-7M10 12a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0M15 4l2-2 5 5-2 2',
+ brush:'M8 13L17 3q2-2 4 0t-1 4l-9 8zM4 16a4 4 0 1 1 6 4q-3 2-8 1 2-2 2-5z',
+ link:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 1 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',
+ list:'M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1',
+ map:'M2 9h6v6H2zM16 3h6v6h-6zM16 15h6v6h-6zM8 12h4V6h4M12 12v6h4',
+ grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ star:'m12 2 3 6.5 7 1-5 5 1.2 7L12 18l-6.2 3.5L7 14.5l-5-5 7-1z',
+ search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6',
+ arrow:'m9 5 7 7-7 7',back:'M20 12H4m7-7-7 7 7 7',
+ undo:'M3 10h12a6 6 0 0 1 0 12h-4M9 4l-6 6 6 6',reset:'M4 10a8 8 0 1 1 1 7 M4 4v6h6',
+ clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 7v5l4 2',
+ review:'M5 3h14v18H5zM9 7h6M9 11h6m-6 4 2 2 4-4',alert:'M12 3 2 21h20zM12 9v5M12 17v.1',
+ globe:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M3 12h18M12 3Q5 12 12 21Q19 12 12 3',
+ play:'M5 3l15 9-15 9z', git:'M6 6a2 2 0 1 0 0-.1M5 8v9M7 19a2 2 0 1 0 0-.1M19 5a2 2 0 1 0 0-.1M17 7q0 7-12 7',
+ bolt:'M14 2 4 14h7l-1 8 10-12h-7z',copy:'M8 8h13v13H8zM3 16V3h13',book:'M3 5q4-2 9 1 5-3 9-1v15q-5-2-9 0-5-2-9 0zM12 6v14',
+};
+const icon=(name,size=16,filled=false)=>`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${filled?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
+const btn=(act,label,cls='',tip='',extra='')=>`<button type="button" class="${cls}" data-do="${e(act)}" ${tip?`title="${e(tip)}" aria-label="${e(tip)}"`:''} ${extra}>${label}</button>`;
+const option=(value,txt,selected)=>`<option value="${e(value)}" ${value===selected?'selected':''}>${e(txt)}</option>`;
+const segments=(pairs,val,key)=>`<div class="segment">${pairs.map(([k,l])=>btn(key+':'+k,l,k===val?'active':'','',`aria-pressed="${k===val}"`)).join('')}</div>`;
+const sym=(name,tone,tiny=false)=>`<span class="symbol ${tiny?'tiny':''}" style="--tone:var(--${tone})">${icon(name,tiny?15:20)}</span>`;
+const machineNames={Laptop:['atlas','cedar'],Studio:['orion']};
+const mkUser=(id,at,login,name,tone,links,extra={})=>({id,at,login,name,tone,links,hm:true,role:'Member',groups:[],shell:'Bash',pkgs:[],vars:{},programs:[],...extra});
+const mkProfile=(name,tone,ico,pkgs,vars,programs=[])=>({name,tone,ico,pkgs,vars,programs});
+const initial={
+ users:[mkUser('u1','Laptop','maya','Maya Chen','purple',['p1','p2'],{role:'Admin',shell:'Zsh',pkgs:['obsidian']}),
+  mkUser('u2','Laptop','eli','Eli Park','teal',['p1','p3'],{pkgs:['vlc']}),
+  mkUser('u3','Laptop','guest','Guest','orange',[],{hm:false}),
+  mkUser('u4','Studio','theo','Theo Davis','blue',['p2','p4'],{shell:'Fish',role:'Admin',groups:['audio'],pkgs:['htop']}),
+  mkUser('u5','Studio','maya','Maya Chen','purple',['p1','p2'],{shell:'Zsh'})],
+ profiles:{p1:mkProfile('Terminal','teal','term',['bat','fzf','ripgrep'],{PAGER:'less'},['bash']),
+  p2:mkProfile('Development','blue','code',['jq','ripgrep','fd'],{EDITOR:'nvim'},['git','neovim']),
+  p3:mkProfile('Design','rose','brush',['gimp','inkscape','krita'],{EDITOR:'vim'}),
+  p4:mkProfile('Writing','orange','pen',['pandoc','typst'],{VISUAL:'vim'})},
+ systems:{Laptop:['firefox','curl'],Studio:['firefox','htop','vlc']},
+ people:[mkUser('s1','','riley','Riley Ellis','rose',['p1','p3'],{shell:'Zsh'}),mkUser('s2','','sam','Sam Reed','orange',[],{hm:false})]
+};
+let data=structuredClone(initial), base=structuredClone(initial),historyLog=[],serial=10;
+let config='Laptop',uid='u1',pid='p2',tab='users',layout='map',target='system',prompt=null,form=null;
+let showing=false,notice='',returnTab='users',detailUser='',draftProfile=false;
+const user=id=>data.users.find(u=>u.id===id), selected=()=>user(uid), accounts=()=>data.users.filter(u=>u.at===config);
+const profile=id=>data.profiles[id],profiles=()=>Object.entries(data.profiles),usersOf=id=>data.users.filter(u=>u.hm&&u.links.includes(id));
+const who=u=>u.name||u.login;
+const avatar=u=>`<span class="avatar" style="--tone:var(--${u.tone})">${e(who(u).split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase())}</span>`;
+const bubble=id=>btn('profile:'+id,icon(profile(id).ico,13)+e(profile(id).name),'token','Open '+profile(id).name+' profile',`style="--tone:var(--${profile(id).tone})"`);
+const heading=(title,sub,tools='')=>`<div class="sectionHead bar"><div class="grow"><h1>${title}</h1><small>${sub}</small></div><div class="actions">${tools}</div></div>`;
+function effective(u){
+ const sources=Object.create(null),vars={},programs={};
+ if(u.hm)for(const p of [...u.links.map(profile),{...u,name:'Personal'}]){
+  for(const name of p.pkgs)(sources[name]??=[]).push(p.name);
+  for(const name of p.programs)(programs[name]??=[]).push(p.name);
+  for(const [k,v] of Object.entries(p.vars))(vars[k]??=[]).push([p.name,v]);
+ }
+ const conflict=Object.keys(vars).filter(k=>!u.vars[k]&&uniq(vars[k].map(x=>x[1])).length>1);
+ const values=Object.fromEntries(Object.entries(vars).filter(([k])=>!conflict.includes(k)).map(([k,v])=>[k,u.vars[k]||v[0][1]]));
+ return {sources,vars,programs,conflict,values};
+}
+function conflicts(){return data.users.filter(u=>effective(u).conflict.length)}
+function edit(msg,fn){
+ historyLog.push({old:structuredClone(data),msg});fn();notice='';prompt=null;draw();
+}
+function changeTab(t){form=null;prompt=null;showing=false;draftProfile=false;detailUser='';notice='';tab=t;draw()}
+function setScope(c){config=c;uid=accounts()[0].id;target='system';clearSearch();changeTab(tab==='profiles'?'profiles':tab==='packages'?'packages':'users')}
+function undo(){
+ const item=historyLog.pop();if(!item)return;data=item.old;
+ if(!user(uid))uid=accounts()[0].id;
+ if(!profile(pid))pid='p1';
+ if(target!=='system'&&!user(target)&&!profile(target))target='system';
+ if(detailUser&&!user(detailUser))detailUser='';
+ prompt=null;notice='Undid “'+item.msg+'”';draw()
+}
+function header(){
+ const lock=form||draftProfile;
+ return `<header class="bar head">
+ <div class="row tight"><div class="row"><svg class="logo" width="27" height="27" viewBox="0 0 40 40"><rect width="40" height="40" fill="#10160d"/><path fill="#b3d59a" d="M0 0h10v2H2v8H0zm30 0h10v10h-2V2h-8zM0 30h2v8h8v2H0zm38 0h2v10H30v-2h8z"/><path fill="#deedcb" d="M8 8h6v11h4v-2h4v-2h4V8h6v24h-6V21h-4v2h-4v2h-4v7H8z"/></svg><b class="brand">Haenix</b></div>
+ <span class="trail dim"> &nbsp;/&nbsp; Homelab &nbsp;/&nbsp;</span>
+ <label class="project"><select aria-label="Current configuration" id="config" ${lock?'disabled':''}>${Object.keys(machineNames).map(c=>option(c,c,config)).join('')}</select></label></div>
+ <div class="row tight">${btn('undo',icon('undo'),'icon','Undo last change',!historyLog.length||lock?'disabled':'')}
+ ${btn('review',icon('review')+'Review'+(historyLog.length?' · '+historyLog.length:''),historyLog.length?'primary':'outline','',lock?'disabled':'')}</div></header>
+ <nav class="nav" aria-label="Configuration sections">${[['users','users','Users',accounts().length],['profiles','layers','Home profiles',profiles().length],['packages','box','Packages',data.systems[config].length]].map(([key,i,l,n])=>btn('nav:'+key,icon(i)+l+`<span class="count">${n}</span>`,key===tab?'active':'','',`${key===tab?'aria-current="page"':''} ${lock?'disabled':''}`)).join('')}</nav>`
+}
+function draw(){
+ const view=form?accountForm():tab==='users'?peoplePage():tab==='profiles'?profilePage():tab==='packages'?packagePage():review();
+ root.innerHTML=header()+`<section>${notice?`<div class="notice bar" role="status" style="margin-top:12px">${e(notice)}${btn('dismiss',icon('x'),'icon','Dismiss')}</div>`:''}${view}</section>
+ <footer class="foot bar"><span>Interactive prototype · ${historyLog.length?number(historyLog.length,'draft change'):'Sample data'} · No deployment</span>
+ <div class="row tight">${btn('reset',icon('reset',13)+'Reset demo')}</div></footer>`;
+ if(document.getElementById('wires'))wires();
+ if(document.getElementById('results'))results();
+}
+
+function wires(){
+ const svg=document.getElementById('wires');if(!svg)return;
+ const rect=svg.getBoundingClientRect();
+ const pos=(key,out)=>{const b=document.getElementById(key).getBoundingClientRect();return [(out?b.right:b.left)-rect.left,b.top+b.height/2-rect.top]};
+ let lines='';
+ for(const u of [...accounts().filter(u=>u.id!==uid),selected()]){
+  const [x,y]=pos('user-'+u.id,true);
+  for(const id of u.links){
+   const [a,b]=pos('profile-'+id,false);
+   const dx=(a-x)*.52; const active=u.id===uid;
+   lines+=`<g style="color:var(--${profile(id).tone})" opacity="${active?1:.36}"><path d="M${x},${y} C${x+dx},${y} ${a-dx},${b} ${a},${b}" fill="none" stroke="currentColor" stroke-width="${active?2.3:1.6}" ${active?'':'stroke-dasharray="4 4"'}/><circle cx="${x}" cy="${y}" r="3" fill="currentColor"/><circle cx="${a}" cy="${b}" r="3" fill="currentColor"/></g>`;
+  }
+ }
+ svg.innerHTML=lines
+}
+new ResizeObserver(wires).observe(root);
+function mapView(){
+ const current=selected();
+ return `<div class="map">
+ <div class="maphead"><span class="cap">Accounts</span><span class="cap">Home profiles</span></div>
+ <div class="matrix"><svg id="wires" class="wires" aria-hidden="true"></svg>
+ <div class="col">${accounts().map(u=>btn('select:'+u.id,avatar(u)+`<span class="body"><span class="nodeTitle clip">${e(who(u))}</span><small>${u.hm?u.role+' · '+number(u.links.length,'link'):'Account only'}</small></span>`+(effective(u).conflict.length?`<span class="conflict">${icon('alert')}</span>`:u.id===uid?`<span class="nonessential" style="color:var(--blue)">${icon('arrow')}</span>`:''),'node '+(u.id===uid?'chosen':''),'Select '+who(u),`id="user-${u.id}" aria-pressed="${u.id===uid}"`)).join('')}</div>
+ <div class="col">${profiles().map(([id,p])=>{
+  const bound=current.links.includes(id),label=(bound?'Unlink ':'Link ')+p.name+(bound?' from ':' to ')+who(current);
+  return `<div class="node profileNode ${bound?'bound':''}" id="profile-${id}" style="--tone:var(--${p.tone})">
+   ${btn('profile:'+id,sym(p.ico,p.tone)+`<span class="body"><span class="nodeTitle clip">${e(p.name)}</span><small>${number(usersOf(id).length,'user')}<span class="less"> · ${number(p.pkgs.length,'package')}</span></small></span>`,'profileOpen','View '+p.name+' and its users')}
+   ${btn('toggle:'+id,icon(bound?'check':'plus',16),'toggle',label,`aria-pressed="${bound}"`)}</div>`
+ }).join('')}</div></div>
+ <div class="mapHelp">Select an account, then use + or ✓ to change its links.</div></div>`;
+}
+function userList(){
+ return `<div class="panel">${accounts().map(u=>`<div class="listItem ${u.id===uid?'picked':''}">
+ ${btn('select:'+u.id,avatar(u)+`<span>${e(who(u))}<small>${u.role} · ${e(u.login)}</small></span>`,'pick grow')}
+ <div class="wrap">${u.hm?u.links.map(bubble).join('')||'<small>Personal only</small>':'<small>Account only</small>'}
+ ${btn('edit:'+u.id,icon('edit',15),'icon','Edit '+who(u))}</div></div>`).join('')}</div>`
+}
+function variableConflicts(u,inForm=false){
+ const h=effective(u);
+ return h.conflict.map(k=>`<div class="notice warning stack"><b>${icon('alert',15)} Choose one value for ${k}</b>
+ <div class="wrap">${h.vars[k].map(([name,v])=>btn((inForm?'resolveForm':'resolve')+':'+k+':'+v,e(name)+' · '+e(v),'outline')).join('')}</div>
+ This choice applies only to ${e(who(u)||'this user')}. Shared profiles stay unchanged.</div>`).join('')
+}
+function linkQuestion(u){
+ if(!prompt)return '';
+ const p=profile(prompt);
+ if(!u.hm)return `<div class="notice stack"><b>Enable Home Manager for ${e(u.login)}?</b>Link ${e(p.name)} and manage this user's home settings. Other accounts stay unchanged.
+ <div class="actions">${btn('cancelPrompt','Cancel')+btn('applyLink:'+prompt,'Enable and link','primary')}</div></div>`;
+ const before=effective(u),after=effective({...u,links:flip(u.links,prompt)});
+ const lost=Object.keys(before.sources).filter(k=>!after.sources[k]);
+ const retained=p.pkgs.filter(k=>after.sources[k]);
+ const changed=Object.keys(before.values).filter(k=>before.values[k]!==after.values[k]);
+ const programs=Object.keys(before.programs).filter(k=>!after.programs[k]);
+ return `<div class="notice stack"><b>Unlink ${e(p.name)} from ${e(who(u))}?</b><div>
+ ${lost.length?'Removed from home · '+e(lost.join(', ')):'No packages leave this home.'}
+ ${retained.length?'<br>Still provided · '+e(retained.join(', ')):''}
+ ${programs.length?'<br>Removed program settings · '+e(programs.join(', ')):''}
+ ${changed.length?'<br>Changed variables · '+e(changed.join(', ')):''}</div>
+ <div class="actions">${btn('cancelPrompt','Cancel')+btn('applyLink:'+prompt,'Unlink profile','outline')}</div></div>`
+}
+function peoplePage(){
+ const u=selected(),h=effective(u);
+ const title=heading('Users',config+' · '+machineNames[config].join(' and '),
+  segments([['map',icon('map',15)+'Map'],['list',icon('list',15)+'List']],layout,'layout')+btn('newuser',icon('plus')+'Add user','primary'));
+ if(detailUser)return personalSettings(user(detailUser));
+ return title+(layout==='map'?mapView():userList())+`<section class="focus">
+ ${linkQuestion(u)}
+ <div class="bar"><div class="row tight"><h2>${e(who(u))}</h2><span class="dim">· ${e(u.login)} · ${u.role}</span></div>
+ <div class="row tight">${btn('edit:'+uid,icon('edit',14)+'Edit user','outline')}
+ ${u.hm?btn('personal:'+uid,'Home settings '+icon('arrow',14),'outline'):btn('enable','Enable Home Manager','outline')}</div></div>
+ ${u.hm?`<div class="wrap">${u.links.map(bubble).join('')||'<span class="dim">Personal settings only</span>'}${btn('editLinks',icon('plus',14)+'Link profiles','link')}</div>
+ ${variableConflicts(u)}
+ <div class="bar wrap"><span class="dim">${number(Object.keys(h.sources).length,'package')} · ${number(Object.keys(h.programs).length,'program')} · ${number(Object.keys(h.vars).length,'variable')}</span>
+ ${btn('target:'+uid,icon('box',15)+'Personal packages','link')}</div>`:
+ '<div class="dim">Home Manager is off. System packages are available to this account.</div>'}
+ </section>`
+}
+function breakdown(u){
+ const h=effective(u);
+ return `<div class="stack"><div><h3>Effective home</h3><small>Each package appears once, with every source listed.</small></div>
+ ${variableConflicts(u)}
+ <div>${[['Variables',h.vars],['Programs',h.programs],['Packages',h.sources]].map(([key,values])=>Object.keys(values).map(name=>`<div class="listItem">
+ <span class="grow"><small>${key}</small><code>${e(name)}${key==='Variables'?'='+e(h.values[name]||'?'):''}</code></span>
+ ${values[name].map(source=>`<span class="token">${e(Array.isArray(source)?source.join(' · '):source)}</span>`).join('')}</div>`).join('')).join('')||'<small>No home settings yet.</small>'}</div></div>`
+}
+const vars={EDITOR:['nvim','vim','nano','vi'],VISUAL:['nvim','vim','nano','vi'],PAGER:['less','more']};
+function settings(obj,id){
+ const shared=!!profile(id);
+ return `<div class="stack">
+ <div><div class="bar wrap"><h3>${shared?'Profile':'Personal'} packages</h3>${btn('target:'+id,icon('box',15)+'Browse packages','link')}</div>
+ <div class="wrap">${obj.pkgs.map(k=>`<code class="token">${e(k)}</code>`).join('')||'<small>No additions yet.</small>'}</div></div>
+ <hr class="divider"><div><h3>Program settings</h3><small>Enable Home Manager modules and their program defaults.</small>
+ <div class="wrap">${['git','neovim','direnv','bash','zsh'].map(k=>`<label class="check"><input type="checkbox" data-program="${k}" data-key="${id}" ${obj.programs.includes(k)?'checked':''}>${k}</label>`).join('')}</div></div>
+ <div><h3>Session variables</h3><div class="wrap" style="margin-top:8px">${Object.entries(vars).map(([k,list])=>`<label class="field grow">${k}
+ <select data-var="${k}" data-key="${id}">${option('',shared?'Unset':'Inherit',obj.vars[k]||'')+list.map(v=>option(v,v,obj.vars[k])).join('')}</select></label>`).join('')}</div></div></div>`
+}
+function personalSettings(u){
+ return heading(e(who(u))+' · Home',config+' / '+e(u.login),btn('backUser',icon('back')+'Users','outline'))+
+ `<div class="stack panel"><div class="bar wrap"><div class="wrap">${u.links.map(bubble).join('')||'No linked profiles'}</div>${btn('editLinks','Manage links','outline')}</div>
+ ${settings(u,u.id)}<hr class="divider">${breakdown(u)}</div>`
+}
+function profilePage(){
+ const p=profile(pid),uses=usersOf(pid);
+ if(draftProfile)return heading('New home profile','Shared within Homelab')+`<form id="profileForm" class="panel stack">
+ <label class="field">Profile name<input id="newTitle" maxlength="48" required placeholder="Data science"></label>
+ <label class="field">Start from<select id="fromProfile"><option value="">Empty profile</option>${profiles().map(([id,p])=>option(id,'Copy '+p.name,'')).join('')}</select></label><small id="issue" class="error" role="alert"></small>
+ <div class="actions">${btn('cancelProfile','Cancel')}<button class="primary">Create profile</button></div></form>`;
+ return heading('Home profiles','Shared across configurations in Homelab',btn('newprofile',icon('plus')+'New profile','primary'))+
+ `<div class="flow"><div class="stack">${profiles().map(([id,x])=>btn('profile:'+id,sym(x.ico,x.tone)+`<span class="body"><b>${e(x.name)}</b><small>${number(usersOf(id).length,'user')}</small></span>`,'node '+(pid===id?'chosen':''))).join('')}</div>
+ <div class="panel stack"><div class="row">${sym(p.ico,p.tone)}<div><h2>${e(p.name)}</h2><small>Changes reach ${number(uses.length,'linked account')}.</small></div></div>
+ <div><div class="bar"><h3>Linked users</h3>${btn('linkHere',icon('link',14)+'Link user','link')}</div>
+ ${showing?`<div class="notice stack"><small>Select an account to link this profile. Home Manager must be enabled.</small>
+ <div class="wrap">${data.users.filter(u=>u.hm&&!uses.includes(u)).map(u=>btn('linkUser:'+u.id,e(u.login)+' · '+u.at,'outline')).join('')||'No other managed users.'}</div>${btn('linkHere','Close','outline')}</div>`:''}
+ ${uses.map(u=>btn('jump:'+u.id,avatar(u)+`<span class="grow">${e(who(u))} · ${e(u.at)}<small>${e(u.login)} → ${machineNames[u.at].join(', ')}</small></span>`+(effective(u).conflict.length?icon('alert'):'')+icon('arrow',14),'pick','Open '+u.login+' on '+u.at,'style="display:flex;width:100%;margin:7px 0"')).join('')||'<small>No users linked yet.</small>'}</div>
+ <hr class="divider">${settings(p,pid)}</div></div>`
+}
+
+function startAccount(u){
+ form={existing:!!u,src:'blank',from:'',save:false,person:u?structuredClone(u):mkUser('u'+serial++,config,'','','purple',[],{hm:false})};
+ prompt=null;notice='';draw();document.getElementById('login')?.focus()
+}
+function seed(id){
+ const example=[...data.people,...data.users].find(u=>u.id===id);
+ const saved=form.src==='saved';
+ form.from=id;
+ form.person=mkUser(form.person.id,config,saved&&example?example.login:'',saved&&example?example.name:'',example?.tone||'purple',example?[...example.links]:[],{
+  hm:example?.hm||false,shell:example?.shell||'Bash',pkgs:[...(example?.pkgs||[])],vars:{...example?.vars},programs:[...(example?.programs||[])]});
+ draw()
+}
+function sourceBox(){
+ const list=form.src==='saved'?data.people:data.users;
+ return `<div class="stack"><div class="bar wrap"><b>Start from</b>
+ ${segments([['blank','Blank'],['saved',icon('star',14)+'Saved people'],['copy',icon('copy',14)+'Copy user']],form.src,'source')}</div>
+ ${form.src==='blank'?`<div class="wrap"><small>Suggested from this folder</small>${[...data.people,...data.users.filter(u=>u.at!==config)].filter(s=>!accounts().some(u=>u.login===s.login)).slice(0,3).map(s=>btn('suggest:'+s.id,avatar(s)+e(s.login),'outline','Use '+who(s)+' as a starting point')).join('')}</div>`:
+ `<div class="subpanel stack"><label class="field">${form.src==='saved'?'Saved person':'Copy settings from'}
+ <select id="from">${option('','Choose a person…',form.from)+list.map(u=>option(u.id,who(u)+' · '+u.login+(u.at?' / '+u.at:''),form.from)).join('')}</select></label>
+ <small>${form.src==='saved'?'Fill in identity, shell and optional home settings.':'Reuse shell, linked profiles and personal home settings. Enter a new login or reuse the same identity.'} Starts as a member with no extra groups. Credentials are never copied.</small>
+ ${form.src==='copy'&&form.from?btn('reuseId','Use the same name and login','link'):form.src==='saved'&&form.from?btn('forget','Remove from saved people','link'):''}</div>`}</div>`
+}
+function accountForm(){
+ const u=form.person,at=accounts().filter(x=>x.id!==u.id);
+ return heading(form.existing?'Edit '+e(who(u)):'Add user',config+' · Inherited by '+machineNames[config].join(' and '),btn('cancelForm',icon('x'),'icon','Cancel'))+
+ `<form id="personForm" class="panel stack">
+ ${form.existing?'':sourceBox()+'<hr class="divider">'}
+ <div class="split formpair"><label class="field">Username<input id="login" value="${e(u.login)}" maxlength="32" placeholder="riley" ${form.existing?'readonly':''} required autocomplete="off"></label>
+ <label class="field">Full name (optional)<input id="full" value="${e(u.name)}" placeholder="Riley Ellis" maxlength="64" autocomplete="off"></label></div>
+ <small id="dupe" class="error">${at.some(x=>x.login===u.login)?'This username is already in '+config+'.':''}</small>
+ <div class="split"><label class="field">Role<select id="role">${['Member','Admin'].map(k=>option(k,k,u.role)).join('')}</select></label>
+ <label class="field">Login shell<select id="shell">${['Bash','Zsh','Fish'].map(k=>option(k,k,u.shell)).join('')}</select></label></div>
+ ${u.role==='Admin'?'<div class="notice warning">Admin adds this account to the wheel group and may grant sudo access.</div>':''}
+ <div class="wrap"><b>Extra groups</b>${['audio','video','input'].map(k=>`<label class="check"><input type="checkbox" data-group="${k}" ${u.groups.includes(k)?'checked':''}>${k}</label>`).join('')}</div>
+ <div class="hm stack"><div><label class="check"><input type="checkbox" id="hm" ${u.hm?'checked':''}><b>Enable Home Manager</b></label>
+ <small>${u.hm?'Link any number of profiles. Changes to them reach this user.':'Optional. Everyone can already use system packages.'}</small></div>
+ ${u.hm?`<div class="split">${profiles().map(([id,p])=>btn('formLink:'+id,icon(p.ico,16)+`<span class="grow">${e(p.name)}</span>`+icon(u.links.includes(id)?'check':'plus',14),'checktile '+(u.links.includes(id)?'on':''),'',`style="--tone:var(--${p.tone})" aria-pressed="${u.links.includes(id)}"`)).join('')}</div>
+ ${variableConflicts(u,true)}
+ <div class="bar wrap"><small>${number(u.links.length,'link')} · ${number(Object.keys(effective(u).sources).length,'package')} · ${number(Object.keys(effective(u).vars).length,'variable')}</small>
+ ${u.links.length&&!effective(u).conflict.length?btn('snapshot',icon('copy',14)+'Use independent copy','link'):''}</div>
+ ${u.pkgs.length||Object.keys(u.vars).length||u.programs.length?`<small>Personal · ${e([...u.pkgs,...u.programs,...Object.entries(u.vars).map(a=>a.join('='))].join(', '))}</small>`:''}`:
+ (form.existing&&user(u.id).hm?'<small class="conflict">Saving will detach all profiles and remove personal home settings from this account.</small>':'')}</div>
+ <label class="check"><input type="checkbox" id="savePerson" ${form.save?'checked':''}>Save this person for reuse in this folder</label>
+ <small id="issue" role="alert" class="error"></small>
+ <div class="actions">${btn('cancelForm','Cancel','outline')}<button type="submit" class="primary">${form.existing?'Update user':'Add user'}</button></div></form>`
+}
+function savePerson(){
+ const u=form.person,existing=form.existing;
+ const warn=message=>{document.getElementById('issue').textContent=message};
+ if(!/^[a-z][a-z0-9-]*$/.test(u.login)||u.login.endsWith('-')||['root','nobody'].includes(u.login))return warn('Use a lowercase login starting with a letter, with digits or internal hyphens.');
+ if(accounts().some(x=>x.login===u.login&&x.id!==u.id))return warn('Choose a unique username in '+config+'.');
+ if(effective(u).conflict.length)return warn('Resolve the variable choices above first.');
+ if(!u.hm)Object.assign(u,{links:[],vars:{},pkgs:[],programs:[]});
+ edit((existing?'Edit ':'Add ')+u.login+' · '+config,()=>{
+  if(form.save){
+   const person=structuredClone(u); Object.assign(person,{id:'s'+serial++,role:'Member',groups:[],at:''});
+   data.people=data.people.filter(p=>p.login!==person.login);data.people.push(person)
+  }
+  if(existing)data.users=data.users.map(x=>x.id===u.id?u:x);else data.users.push(u);
+  uid=u.id;form=null;detailUser='';tab='users'
+ })
+}
+
+const suggestions=[
+ ['firefox','Firefox','Browse the web','globe','orange'],
+ ['neovim','Neovim','Edit code in the terminal','code','green'],
+ ['git','Git','Track changes in source files','git','rose'],
+ ['ripgrep','ripgrep','Search file contents with rg','search','purple'],
+ ['vlc','VLC','Play video and audio','play','orange'],
+ ['btop','btop','Monitor system resources','bolt','teal'],
+ ['fzf','fzf','Find files with fuzzy matching','search','blue'],
+ ['inkscape','Inkscape','Draw and edit vector graphics','brush','rose'],
+ ['htop','htop','Inspect running processes','term','teal'],
+ ['bat','bat','View files with syntax highlighting','book','orange'],
+ ['jq','jq','Filter and transform JSON','code','blue'],
+ ['curl','curl','Transfer data from the terminal','globe','purple'],
+ ['fd','fd','Find files and directories','search','green'],
+ ['tmux','tmux','Manage terminal sessions','term','purple'],
+ ['gimp','GIMP','Edit photographs','brush','orange'],
+ ['krita','Krita','Sketch and paint','brush','rose'],
+ ['obsidian','Obsidian','Keep linked notes','book','purple'],
+ ['pandoc','Pandoc','Convert documents','book','blue'],
+ ['typst','Typst','Typeset documents','pen','teal'],
+ ['tree','tree','List a directory tree','list','green'],
+ ['vim','Vim','Edit text in a terminal','term','green'],
+ ['nano','Nano','Edit plain text','pen','teal'],
+ ['zoxide','zoxide','Jump between directories','term','blue'],
+ ['direnv','direnv','Load project environments','term','orange'],
+ ['eza','eza','Explore directory listings','list','purple'],
+ ['zsh','Zsh','Interactive shell','term','purple'],
+ ['bash','Bash','Command interpreter','term','green']
+];
+const catalog=new Map();
+function register(k,label,desc,icon,tone){
+ catalog.set(k,{k,label,desc,icon,tone,low:k.toLowerCase(),extra:(label+' '+desc).toLowerCase()})
+}
+for(const p of suggestions)register(...p);
+let catalogState='Sample catalog',saved=['ripgrep','neovim','firefox','htop'],uses={firefox:8,git:7,htop:5,tmux:4,fzf:3};
+let search='',filter='suggested',display='',page=0,cursor=-1,visible=[],pkgDetail='';
+async function loadIndex(){
+ const payload=document.getElementById('index').textContent.trim();
+ if(!payload)return;
+ catalogState='Reading local index';
+ try{
+  const bytes=Uint8Array.from(atob(payload),c=>c.charCodeAt(0));
+  const body=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  for(const line of body.split('\n')){
+   const [name,desc='']=line.split('\t');
+   if(name&&!catalog.has(name))register(name,name,desc,'box','blue')
+  }
+  catalogState='Nixpkgs · c6886d43';
+ }catch{catalogState='Sample catalog · index unavailable'}
+ if(tab==='packages')results()
+}
+function clearSearch(){
+ search='';filter='suggested';display='';page=0;cursor=-1;pkgDetail='';visible=[]
+}
+const pkgSet=()=>target==='system'?data.systems[config]:(profile(target)||user(target)).pkgs;
+const scopeName=()=>target==='system'?'Everyone on '+config:profile(target)?profile(target).name+' · shared':user(target).login+' · personal';
+const frequent=()=>Object.keys(uses).sort((a,b)=>uses[b]-uses[a]);
+function scopeInfo(){
+ if(target==='system')return 'All users on '+machineNames[config].join(' and ')+' · Home Manager optional';
+ if(profile(target))return 'Shared with '+number(usersOf(target).length,'account')+' across Homelab';
+ return 'Only '+user(target).login+' on '+config+' · Home Manager';
+}
+function inherited(k){
+ const u=user(target);
+ if(!u)return [];
+ const via=u.links.filter(id=>profile(id).pkgs.includes(k)||profile(id).programs.includes(k)).map(id=>profile(id).name);
+ if(u.programs.includes(k))via.push('Program settings');
+ if(data.systems[config].includes(k))via.push('System');
+ return via
+}
+function packagePage(){
+ const u=user(target),p=profile(target);
+ return heading('Packages',scopeInfo(),(p?btn('profile:'+target,'View linked users '+icon('arrow',14),'outline'):u?btn('personal:'+target,'Home settings '+icon('arrow',14),'outline'):''))
+ +`<div class="stack"><div class="targets"><div class="row">${sym(p?p.ico:u?'home':'laptop',p?p.tone:u?'purple':'blue')}
+ <div><b>Install for</b><small><code>${target==='system'?'environment.systemPackages':'home.packages'}</code></small></div></div>
+ <select id="target" aria-label="Install for">${option('system','Everyone on '+config,'system'===target?target:'')}
+ <optgroup label="Personal · ${config}">${accounts().filter(x=>x.hm).map(x=>option(x.id,x.login+' · personal',target)).join('')}</optgroup>
+ <optgroup label="Shared home profiles">${profiles().map(([id,x])=>option(id,x.name+' · '+number(usersOf(id).length,'link'),target)).join('')}</optgroup></select></div>
+ <label class="search">${icon('search',19)}<input type="search" id="search" aria-label="Search packages" placeholder="Search names and descriptions" autocomplete="off" value="${e(search)}"><kbd>/</kbd></label>
+ <div class="bar wrap"><div class="tabs" id="filters"></div>
+ <div id="styles"></div></div>
+ <div id="results"></div>
+ <details><summary class="dim">Catalog and availability</summary>
+ <small>Matching uses the local index. A name can be a package set or an unavailable build. Platform, license and evaluation checks are outside this demo. Suggested packages are opt-in. Saved and frequent picks are simulated locally. Program configuration lives in Home settings and Home profiles.</small>
+ ${document.getElementById('notices').textContent?'<pre>'+e(document.getElementById('notices').textContent)+'</pre>':''}</details></div>`
+}
+function matchPackages(){
+ const q=search.trim().toLowerCase().replace(/^pkgs\./,'');
+ const keys=filter==='saved'?saved:filter==='frequent'?frequent():filter==='selected'?pkgSet():filter==='suggested'&&!q?suggestions.slice(0,12).map(x=>x[0]):null;
+ const source=keys?keys.map(k=>catalog.get(k)).filter(Boolean):catalog.values();
+ if(!q)return [...source];
+ const tokens=q.split(/\s+/);const rank=[[],[],[],[],[]];
+ const alias=({rg:'ripgrep',nvim:'neovim',ff:'firefox'})[q];
+ for(const entry of source){
+  const {low,extra}=entry;
+  if(low===q)rank[0].push(entry);
+  else if(entry.k===alias)rank[1].push(entry);
+  else if(low.startsWith(q))rank[2].push(entry);
+  else if(low.includes(q))rank[3].push(entry);
+  else if(tokens.every(t=>low.includes(t)||extra.includes(t)))rank[4].push(entry)
+ }
+ return rank.flat()
+}
+const perPage=24;
+function results(){
+ const out=document.getElementById('results');if(!out)return;
+ const found=matchPackages(),count=found.length;
+ const mode=display||(search.trim()||filter==='all'?'list':'grid');
+ page=Math.min(page,Math.max(0,Math.ceil(count/perPage)-1));
+ visible=found.slice(page*perPage,(page+1)*perPage);
+ const filters=[['suggested','Suggested'],['all','All'],['saved',icon('star',14)+'Saved'],['frequent',icon('clock',14)+'Frequent'],['selected','Selected '+pkgSet().length]];
+ document.getElementById('filters').innerHTML=filters.map(([val,label])=>btn('filter:'+val,label,val===filter?'active':'','',`aria-pressed="${val===filter}"`)).join('');
+ document.getElementById('styles').innerHTML=segments([['grid',icon('grid',15)+'<span class="less">Tiles</span>'],['list',icon('list',15)+'<span class="less">List</span>']],mode,'style');
+ const current=visible.find(x=>x.k===pkgDetail);
+ const meta=filter==='suggested'?'Suggestions · choose what you need':filter==='frequent'?'Most added in this demo':filter==='selected'?scopeName():count.toLocaleString('en-US')+(count===1?' match':' matches');
+ out.innerHTML=`<div class="bar wrap" style="margin:0 0 10px"><small aria-live="polite">${e(meta)}</small><small>${catalogState} · ${catalog.size.toLocaleString('en-US')} names</small></div>
+ ${current?`<div class="notice stack" style="margin-bottom:9px"><div class="bar"><b>pkgs.${e(current.k)}</b>${btn('closeDetail',icon('x'),'icon','Close details')}</div>
+ <p>${e(current.desc||'No description in this index.')}</p>
+ <div>${e(scopeName())} · ${pkgSet().includes(current.k)?'Selected':'Available to select'}${inherited(current.k).length?' · Provided by '+e(inherited(current.k).join(', ')):''}</div>
+ <small>The draft is illustrative. Evaluation and license checks are pending.</small></div>`:''}
+ <div class="results ${mode==='grid'?'tiles':'compact'}" id="tiles">
+ ${visible.map(({k,label,desc,icon:ico,tone},i)=>{
+   const active=pkgSet().includes(k),fav=saved.includes(k),via=inherited(k);
+   const from=via.length&&!active?via.join(' + '):'';
+   const action=(active?'Remove ':'Add ')+k+(active?' from ':' to ')+scopeName();
+   return `<article class="app ${active?'added':''} ${i===cursor?'cursor':''}">
+   ${sym(ico,tone)}
+   ${btn('star:'+i,icon('star',16,fav),'icon star '+(fav?'on':''),(fav?'Unsave ':'Save ')+k,`aria-pressed="${fav}"`)}
+   ${btn('pkginfo:'+i,`<h3 class="clip">${e(label)}</h3><p>${e(desc||'pkgs.'+k)}</p>`,'info','Package details for '+k)}
+   <div class="pair">${from?`<span class="token source" title="${e(from)}">${icon('link',12)}${via.length===1?e(from):via.length+' sources'}</span>`:`<code class="dim clip">${e(k)}</code>`}
+   ${btn('pkg:'+i,icon(active?'check':from?'link':'plus',17),'add',from?'Already supplied by '+from:action,`aria-pressed="${active}"`)}</div>
+   </article>`
+ }).join('')}</div>
+ ${!count?`<div class="panel stack"><h3>${filter==='saved'?'No saved matches':'No matching packages'}</h3><small>${filter==='saved'?'Use a star to save a package without adding it.':'Try a shorter name or clear your filters.'}</small>${btn('clear','Show suggestions','outline')}</div>`:''}
+ ${count>perPage?`<div class="bar" style="margin-top:9px">${btn('page:-1',icon('back',14)+'Previous','outline','',page?'':'disabled')}<small>${page*perPage+1}–${page*perPage+visible.length} of ${count.toLocaleString('en-US')}</small>${btn('page:1','Next '+icon('arrow',14),'outline','',(page+1)*perPage>=count?'disabled':'')}</div>`:''}`;
+}
+function togglePackage(i){
+ const entry=visible[i];if(!entry)return; const k=entry.k,via=inherited(k);
+ const active=pkgSet().includes(k);if(via.length&&!active){pkgDetail=k;results();return}
+ const old=document.getElementById('tiles').scrollTop,focused=document.activeElement.id==='search',caret=document.activeElement.selectionStart;
+ const msg=(active?'Remove ':'Add ')+k+' · '+scopeName();
+ edit(msg,()=>{
+  if(target==='system')data.systems[config]=flip(pkgSet(),k);
+  else (profile(target)||user(target)).pkgs=flip(pkgSet(),k);
+  if(!active)uses[k]=(uses[k]||0)+1;
+ });
+ document.getElementById('tiles').scrollTop=old;
+ if(focused){const input=document.getElementById('search');input.focus({preventScroll:true});input.setSelectionRange(caret,caret)}
+}
+
+function review(){
+ const blocks=conflicts();
+ return heading('Review changes','Homelab · '+number(historyLog.length,'change'),btn('return',icon('back')+'Back','outline'))+
+ `<div class="stack">
+ ${blocks.map(u=>`<div class="bar notice warning wrap"><b>${icon('alert')} ${e(u.login)} on ${u.at} · ${effective(u).conflict.join(', ')} needs a choice</b>${btn('jump:'+u.id,'Resolve','outline')}</div>`).join('')}
+ <div class="panel stack"><h2>Draft history</h2>
+ ${historyLog.map(x=>`<div class="reviewRow">${e(x.msg)}</div>`).join('')||'<small>Try linking a profile or adding a package first.</small>'}
+ ${profiles().filter(([id,p])=>JSON.stringify(p)!==JSON.stringify(base.profiles[id])).map(([id,p])=>`<div class="notice"><b>${e(p.name)} affects</b><div>${e(usersOf(id).map(u=>u.at+' / '+u.login+' → '+machineNames[u.at].join(', ')).join(' · ')||'No linked users')}</div></div>`).join('')}</div>
+ ${Object.entries(machineNames).map(([c,m])=>`<div class="panel stack"><h2>${c} · ${m.join(', ')}</h2>
+ <div><b>Everyone</b><small>${e(data.systems[c].join(', ')||'No packages')}</small></div>
+ <details><summary>System package example</summary><pre>${e('{ pkgs, ... }: {\n  environment.systemPackages = [\n'+data.systems[c].map(k=>'    pkgs.'+k).join('\n')+'\n  ];\n}')}</pre></details>
+ ${data.users.filter(x=>x.at===c).map(u=>`<div><b>${e(u.login)} · ${u.role} · ${u.shell}</b><small>${u.hm?e(u.links.map(id=>profile(id).name).join(' + ')||'Personal only')+' · '+number(Object.keys(effective(u).sources).length,'package'):'Account only'}</small></div>`).join('')}</div>`).join('')}
+ <div class="bar wrap"><small>Only this preview changes. No files or machines are modified.</small>
+ ${btn('accept','Save demo draft','primary','',blocks.length||!historyLog.length?'disabled':'')}</div></div>`
+}
+function showTarget(id){
+ target=id;clearSearch();changeTab('packages')
+}
+function jump(id){
+ uid=id;config=user(id).at;target='system';clearSearch();changeTab('users')
+}
+function link(u,id){
+ const linked=u.links.includes(id);
+ edit((linked?'Unlink ':'Link ')+profile(id).name+' · '+u.login+' on '+u.at,()=>{u.hm=true;u.links=flip(u.links,id);showing=false})
+}
+function action(name){
+ const [key,a,b]=name.split(':'),u=selected();
+ switch(key){
+ case 'reset':
+  data=structuredClone(initial);base=structuredClone(initial);historyLog=[];saved=['ripgrep','neovim','firefox','htop'];uses={firefox:8,git:7,htop:5,tmux:4,fzf:3};pid='p2';layout='map';return jump('u1');
+ case 'undo':return undo();
+ case 'dismiss':notice='';break;
+ case 'nav':if(a==='packages')return showTarget('system');return changeTab(a);
+ case 'review':if(tab!=='review')returnTab=tab;return changeTab('review');
+ case 'return':return changeTab(returnTab);
+ case 'accept':base=structuredClone(data);historyLog=[];tab='users';notice='Demo saved in memory. Reset to restore the original sample.';break;
+ case 'layout':layout=a;prompt=null;break;
+ case 'select':uid=a;prompt=null;break;
+ case 'jump':return jump(a);
+ case 'newuser':return startAccount();
+ case 'edit':uid=a;return startAccount(user(a));
+ case 'editLinks':return startAccount(u);
+ case 'enable':startAccount(u);form.person.hm=true;break;
+ case 'source':form.src=a;return seed('');
+ case 'suggest':form.src=a.startsWith('s')?'saved':'copy';seed(a);
+  if(user(a)){form.person.login=user(a).login;form.person.name=user(a).name}break;
+ case 'reuseId':form.person.login=user(form.from).login;form.person.name=user(form.from).name;break;
+ case 'forget':return edit('Remove saved person · '+form.person.login,()=>{data.people=data.people.filter(p=>p.id!==form.from);form.from=''});
+ case 'formLink':form.person.links=flip(form.person.links,a);break;
+ case 'resolveForm':form.person.vars[a]=b;break;
+ case 'snapshot':{
+  const p=form.person,h=effective(p);p.pkgs=Object.keys(h.sources);p.programs=Object.keys(h.programs);p.vars=h.values;p.links=[];break}
+ case 'cancelForm':form=null;break;
+ case 'personal':uid=a;detailUser=a;tab='users';break;
+ case 'backUser':detailUser='';break;
+ case 'toggle':if(!u.hm||u.links.includes(a)){prompt=a;break}return link(u,a);
+ case 'applyLink':return link(u,a);
+ case 'cancelPrompt':prompt=null;break;
+ case 'resolve':return edit('Set '+a+'='+b+' · '+u.login+' on '+config,()=>u.vars[a]=b);
+ case 'profile':pid=a;return changeTab('profiles');
+ case 'linkHere':showing=!showing;break;
+ case 'linkUser':return link(user(a),pid);
+ case 'newprofile':draftProfile=true;break;
+ case 'cancelProfile':draftProfile=false;break;
+ case 'target':return showTarget(a);
+ case 'filter':filter=a;page=0;cursor=-1;pkgDetail='';if(a==='suggested'){search='';document.getElementById('search').value=''}return results();
+ case 'style':display=a;return results();
+ case 'pkginfo':pkgDetail=visible[a].k;return results();
+ case 'closeDetail':pkgDetail='';return results();
+ case 'page':page+=Number(a);cursor=-1;pkgDetail='';return results();
+ case 'clear':clearSearch();break;
+ case 'star':{
+  const old=document.getElementById('tiles').scrollTop;saved=flip(saved,visible[a].k);results();document.getElementById('tiles').scrollTop=old;return}
+ case 'pkg':return togglePackage(a);
+ }
+ draw()
+}
+root.addEventListener('click',ev=>{
+ const el=ev.target.closest('button[data-do]');if(el&&!el.disabled)action(el.dataset.do)
+});
+root.addEventListener('input',ev=>{
+ const el=ev.target;
+ if(el.id==='search'){
+  search=el.value;
+  if(filter==='suggested'&&search.trim())filter='all';
+  if(filter==='all'&&!search.trim())filter='suggested';
+  page=0;cursor=-1;pkgDetail='';results()
+ }
+ if(!form)return;
+ if(el.id==='login'){
+  form.person.login=el.value;
+  document.getElementById('dupe').textContent=accounts().some(x=>x.login===el.value&&x.id!==form.person.id)?'This username is already in '+config+'.':''
+ }
+ if(el.id==='full')form.person.name=el.value
+});
+root.addEventListener('change',ev=>{
+ const el=ev.target,v=el.value,d=el.dataset;
+ if(el.id==='config')return setScope(v);
+ if(el.id==='target')return showTarget(v);
+ if(form){
+  const p=form.person;
+  if(el.id==='from')return seed(v);
+  if(el.id==='savePerson'){form.save=el.checked;return}
+  if(el.id==='shell'){p.shell=v;return}
+  if(el.id==='role')p.role=v;
+  else if(el.id==='hm')p.hm=el.checked;
+  else if(d.group){p.groups=flip(p.groups,d.group);return}
+  else return;
+  draw();return
+ }
+ if(d.key){
+  const obj=profile(d.key)||user(d.key);
+  const anchor=profile(d.key)?obj.name:obj.login+' on '+config;
+  if(d.program)return edit((el.checked?'Enable ':'Disable ')+d.program+' · '+anchor,()=>obj.programs=flip(obj.programs,d.program));
+  if(d.var)return edit(d.var+' · '+(v||'Reset')+' · '+anchor,()=>{if(v)obj.vars[d.var]=v;else delete obj.vars[d.var]})
+ }
+});
+root.addEventListener('submit',ev=>{
+ ev.preventDefault();
+ if(ev.target.id==='personForm')return savePerson();
+ const title=document.getElementById('newTitle').value.trim(),from=document.getElementById('fromProfile').value;
+ if(!/^[a-zA-Z0-9 ._-]{1,48}$/.test(title)||profiles().some(([,p])=>p.name===title)){
+  document.getElementById('issue').textContent='Choose a unique name with letters, numbers, spaces, dots, hyphens or underscores.';return
+ }
+ edit('Create profile · '+title,()=>{
+  pid='p'+serial++;const p=from?structuredClone(profile(from)):mkProfile(title,'purple','layers',[],{});
+  p.name=title;data.profiles[pid]=p;draftProfile=false
+ })
+});
+document.addEventListener('keydown',ev=>{
+ const input=document.getElementById('search');
+ if(ev.key==='Escape'){
+  if(form||prompt||draftProfile){form=null;draftProfile=false;prompt=null;draw()}
+  else if(input)action('clear');else if(tab==='review')action('return');
+  return
+ }
+ if(!input)return;
+ if(ev.key==='/'&&ev.target!==input){ev.preventDefault();input.focus();input.select();return}
+ if(ev.target!==input||!visible.length)return;
+ if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){
+  ev.preventDefault();cursor=Math.max(0,Math.min(visible.length-1,cursor+(ev.key==='ArrowDown'?1:-1)));
+  results();document.querySelector('#tiles .cursor')?.scrollIntoView({block:'nearest'})
+ }
+ if(ev.key==='Enter'){ev.preventDefault();togglePackage(Math.max(0,cursor))}
+});
+draw();loadIndex();
+</script>
+</body>
+</html>
