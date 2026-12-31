@@ -67,7 +67,7 @@ if [[ $1 == pre-push ]]; then
 fi
 [[ -f admitted && ! -L admitted && -O admitted && $(cat admitted) == "$seal" ]] || exit 1
 jq -n --arg author "$author" --arg branch "$branch" --arg base "$base" --arg head "$head" \
-    --arg risk "$risk" --arg human "$human" --slurpfile c "$tmp/correctness" \
+    --arg risk "$risk" --arg human "$human" --arg nonce "$nonce" --slurpfile c "$tmp/correctness" \
     --slurpfile s "$tmp/security" --slurpfile e "$tmp/evaluator" \
-    '{author:$author,branch:$branch,base:$base,head:$head,risk:$risk,human:$human,
+    '{author:$author,branch:$branch,base:$base,head:$head,risk:$risk,human:$human,nonce:$nonce,
       correctness:$c[0],security:$s[0],evaluator:$e[0]}'

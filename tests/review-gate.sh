@@ -50,7 +50,16 @@ cat >curl <<'EOF'
 #!/usr/bin/env bash
 cat >/dev/null
 case ${!#} in
-    */graphql) cat "$FIXTURE/pr";;
+    */graphql)
+        if [[ -e $FIXTURE/first ]]; then
+            mv "$FIXTURE/first" "$FIXTURE/second"
+            cat "$FIXTURE/pr"
+        elif [[ -e $FIXTURE/second ]]; then
+            mv "$FIXTURE/second" "$FIXTURE/observed"
+            cat "$FIXTURE/changed"
+        else
+            cat "$FIXTURE/pr"
+        fi;;
     */attempts/2/jobs*) cat "$FIXTURE/jobs";;
     */actions/runs\?*) cat "$FIXTURE/runs";;
     *) exit 1;;
@@ -117,6 +126,15 @@ jq -n --arg b "$base" --arg h "$head" '
 jq -n --arg h "$head" '{total_count:4,jobs:[("quality","core","parity","browser") |
     {name:("Haenix / " + .),run_id:123,run_attempt:2,head_sha:$h,status:"completed",conclusion:"success"}]}' >./jobs
 check() { bash review-gate.sh 8 "$base" "$head" "$dir" <<<synthetic; }
+approve_current() {
+    jq --arg nonce "$(awk '{print $7}' "$dir/request")" '
+        .data.repository.pullRequest.latestOpinionatedReviews.nodes[0].body |=
+        (split(" ")[:6] + [$nonce] | join(" "))' pr >next
+    mv next ./pr
+}
+approve_current
+deny check
+sign evaluator correctness PASS
 deny check
 sign evaluator evaluator PASS
 check
@@ -145,8 +163,22 @@ for ref in baseRefOid headRefOid; do
     fresh
     "${pre[@]}"
     sign evaluator evaluator PASS
+    deny check
+    approve_current
     check
 done
+# An update between the two reads must retire a previously accepted case.
+jq '.data.repository.pullRequest.headRefOid="moved"' pr >changed
+touch first
+deny check
+test -f observed
+test -d "$dir/STOP"
+deny check
+fresh
+"${pre[@]}"
+sign evaluator evaluator PASS
+approve_current
+check
 touch "$dir/STOP"
 deny check
 echo 'Review gate process checks passed.'

@@ -86,7 +86,7 @@ receipts() {
     bash "$policy/review-receipts.sh" "${receipt_args[@]}" 2>/dev/null
 }
 if ! receipts >verified; then
-    jq -n '{author:"",branch:"",base:"",head:"",risk:"",human:"",
+    jq -n '{author:"",branch:"",base:"",head:"",risk:"",human:"",nonce:"",
         correctness:{id:"",fingerprint:""}, security:{id:"",fingerprint:""},
         evaluator:{id:"",fingerprint:""}}' >verified
 fi

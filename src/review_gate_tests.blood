@@ -3,9 +3,11 @@ namespace haenix.review_gate
 priv const BASE: str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 priv const HEAD: str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
+priv const NONCE: str = "1111111111111111111111111111111111111111111111111111111111111111"
+
 priv fn proof() -> Evidence {
     Evidence { author: "author", branch: "task", base: BASE, head: HEAD,
-        risk: "critical", human: "maintainer",
+        risk: "critical", human: "maintainer", nonce: NONCE,
         correctness: Signer { id: "first", fingerprint: "one" },
         security: Signer { id: "second", fingerprint: "two" },
         evaluator: Signer { id: "third", fingerprint: "three" } }
@@ -22,7 +24,7 @@ priv fn candidate() -> Snapshot {
         workflows: "99d7aca734c4a11dfefc707ca8cac2f22d294b95",
         opinions: [Opinion { actor: "maintainer", kind: "User", permission: "WRITE",
             state: "APPROVED", edited: false, head: HEAD,
-            body: "Haenix security APPROVE r0whammer/haenix#8 $BASE $HEAD" }],
+            body: "Haenix security APPROVE r0whammer/haenix#8 $BASE $HEAD $NONCE" }],
         run: Run { id: 42, attempt: 2, workflow: 472333283, path: ".github/workflows/quality.yml",
             event: "pull_request", actor: "pusher", number: 8, branch: "task",
             base: BASE, head: HEAD, result: "success", jobs: jobs },
@@ -60,6 +62,9 @@ test "review gate requires both independent roles and a separate evaluator on on
 test "critical approval requires current unedited opinion from the authorized independent human" {
     let s = candidate()
     let e = proof()
+    let fresh = proof()
+    fresh.nonce = "2222222222222222222222222222222222222222222222222222222222222222"
+    assert decision(s, fresh) == "blocked: human security"
     s.opinions = []
     assert decision(s, e) == "blocked: human security"
     e.risk = "routine"
@@ -97,7 +102,7 @@ test "critical approval requires current unedited opinion from the authorized in
     s = candidate()
     s.opinions[0].body = "Haenix AI review v2 | Result: PASS"
     assert decision(s, e) != "pass"
-    s.opinions[0].body = "Haenix security APPROVE r0whammer/haenix#8 $HEAD $HEAD"
+    s.opinions[0].body = "Haenix security APPROVE r0whammer/haenix#8 $HEAD $HEAD $NONCE"
     assert decision(s, e) != "pass"
 }
 

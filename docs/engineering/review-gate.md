@@ -102,10 +102,11 @@ security approver is a human using a separately controlled account.
 5. Have the separate task evaluator sign its own result. For critical work
    require the authorized human's GitHub `APPROVED` review of this head,
    with the following exact unedited body. Keep detailed findings in review
-   threads. Replace the placeholders with decimal PR number and full SHAs.
+   threads. Replace the placeholders with the PR number, full SHAs and
+   the public attempt nonce.
 
    ```text
-   Haenix security APPROVE r0whammer/haenix#<number> <base> <head>
+   Haenix security APPROVE r0whammer/haenix#<number> <base> <head> <nonce>
    ```
 
 6. Feed a short-lived read token on stdin to
@@ -121,8 +122,8 @@ security approver is a human using a separately controlled account.
 The [Blood decision](../../src/review_gate.blood) checks independent
 identities against the author, commit contributors and Actions actor.
 The human must still have write, maintain or admin permission and a current
-approval on this pair. All threads must be resolved and current objections
-cleared. The check only supports open, same-repository main PRs, the pinned
+approval on this pair and attempt. Resolve all threads and clear current
+objections. The check only supports open, same-repository main PRs, the pinned
 workflow directory, a single unambiguous PR run and its current attempt
 with all four jobs successful. Extra workflows, missing jobs, duplicate
 runs, truncated pages, unknown identities and changed policy require

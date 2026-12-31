@@ -23,7 +23,7 @@ priv struct Snapshot {
 priv struct Signer { id: str, fingerprint: str }
 @derive(std.Json)
 priv struct Evidence {
-    author: str, branch: str, base: str, head: str, risk: str, human: str,
+    author: str, branch: str, base: str, head: str, risk: str, human: str, nonce: str,
     correctness: Signer, security: Signer, evaluator: Signer,
 }
 
@@ -58,7 +58,7 @@ priv fn distinct(a: Signer, b: Signer) -> bool {
 
 priv fn reviewers(s: Snapshot, e: Evidence) -> bool {
     if e.base != s.base || e.head != s.head || e.branch != s.branch ||
-        e.author != s.author || (e.risk != "routine" && e.risk != "critical") { return false }
+        e.author != s.author || e.nonce.len() != 64 || (e.risk != "routine" && e.risk != "critical") { return false }
     for signer in [e.correctness.clone(), e.security.clone(), e.evaluator.clone()] {
         if !independent(s, signer.id) || signer.fingerprint == "" || signer.id == e.human { return false }
     }
@@ -78,7 +78,7 @@ priv fn decision(s: Snapshot, e: Evidence) -> str {
         if review.actor == e.human && independent(s, review.actor) && review.kind == "User" &&
             (review.permission == "WRITE" || review.permission == "MAINTAIN" || review.permission == "ADMIN") &&
             !review.edited && review.head == s.head &&
-            review.body == "Haenix security APPROVE r0whammer/haenix#${s.number} ${s.base} ${s.head}" {
+            review.body == "Haenix security APPROVE r0whammer/haenix#${s.number} ${s.base} ${s.head} ${e.nonce}" {
             signed = true
         }
     }
