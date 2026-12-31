@@ -88,7 +88,9 @@ before Nix copies tracked content remain separate tasks.
 
 Use `nix develop --no-update-lock-file .#bench -c bash scripts/bench.sh`
 from a trusted committed checkout. The harness exports the tracked sources,
-builds twice, and measures the CLI against a fresh Atlas input. It uses no
+builds twice, and measures the CLI against a fresh Atlas input. The sources
+workload uses 31 modules of 100 bindings each plus a root. It verifies that
+all 32 files parsed before recording timings and peak RSS. It uses no
 production configuration. Three warmups precede 25 measured runs per command.
 The first run of this harness measures a fresh source tree with a populated
 Nix store. It does not simulate a fresh machine or drop filesystem caches.
