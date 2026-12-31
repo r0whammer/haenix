@@ -104,3 +104,73 @@ test "composition requires a fresh review and never adopts competing files" {
         assert std.sys.Fs.read_text("$root/haenix.nix")? == "# user module\n"
     }
 }
+
+test "account edits reject invalid data and enforce the assigned machine boundary" {
+    let lib = initial_library()
+    let login = Account { name: "alice", full: "", role: "member", shell: "bash", groups: [],
+        home: false, programs: [], packages: [], variables: [] }
+    for name in ["", "root", "nobody", "nixbld1", "jellyfin", "../home", "two words", "User", "1user"] {
+        let bad = login.clone()
+        bad.name = name.clone()
+        assert !amend(mut lib, ComposeAction { action: "add-user", account: .Some(bad) })
+    }
+    let bad = login.clone()
+    bad.full = "unexpected\nfield"
+    assert !valid_account(bad)
+    bad = login.clone()
+    bad.groups = ["wheel"]
+    assert !valid_account(bad)
+    bad = login.clone()
+    bad.programs = ["git"]
+    assert !valid_account(bad)
+    bad.home = true
+    bad.programs = ["git", "git"]
+    assert !valid_account(bad)
+    bad.programs = []
+    bad.variables = [Setting { key: "OTHER", value: "more" }]
+    assert !valid_account(bad)
+    bad.variables = [Setting { key: "EDITOR", value: "outside-list" }]
+    assert !valid_account(bad)
+    bad.variables = [Setting { key: "PAGER", value: "more" }, Setting { key: "PAGER", value: "less" }]
+    assert !valid_account(bad)
+    let add = ComposeAction { action: "add-user", account: .Some(login.clone()) }
+    assert amend(mut lib, add)
+    assert !amend(mut lib, add)
+    assert !amend(mut lib, ComposeAction { action: "edit-user", machine: "atlas", account: .Some(login.clone()) })
+    assert amend(mut lib, ComposeAction { action: "register", value: "atlas" })
+    let change = ComposeAction { action: "edit-user", machine: "atlas", account: .Some(login.clone()) }
+    assert !amend(mut lib, change)
+    assert amend(mut lib, ComposeAction { action: "assign", value: "atlas" })
+    assert !amend(mut lib, ComposeAction { action: "remove-user", machine: "atlas", value: "alice" })
+    assert amend(mut lib, change)
+    assert !amend(mut lib, ComposeAction { action: "remove-user", machine: "atlas", value: "alice" })
+    assert amend(mut lib, ComposeAction { action: "inherit-user", machine: "atlas", value: "alice" })
+    assert lib.configs[0].targets.len() == 0
+    assert amend(mut lib, ComposeAction { action: "remove-user", value: "alice" })
+    assert lib.configs[0].users.len() == 0
+}
+
+test "machine settings survive reassignment, validate routes and clear with the module" {
+    let lib = initial_library()
+    assert amend(mut lib, ComposeAction { action: "register", value: "atlas" })
+    assert amend(mut lib, ComposeAction { action: "assign", value: "atlas" })
+    assert !amend(mut lib, ComposeAction { action: "add", module: "caddy", machine: "atlas" })
+    assert amend(mut lib, ComposeAction { action: "add", module: "caddy" })
+    assert amend(mut lib, ComposeAction { action: "set", module: "caddy", field: "target", value: "Static page" })
+    let edit = ComposeAction { action: "set", machine: "atlas", module: "caddy", field: "target", value: "Jellyfin" }
+    assert amend(mut lib, edit)
+    edit.shared = true
+    assert !amend(mut lib, edit)
+    assert blocked(lib) && !describe(lib, lib.configs[0]).problem
+    assert amend(mut lib, ComposeAction { action: "new", value: "Other" })
+    assert amend(mut lib, ComposeAction { action: "assign", config: 1, value: "atlas" })
+    assert !blocked(lib)
+    edit.shared = false
+    assert !amend(mut lib, edit)
+    let saved = decode_library(library_source(lib))?
+    assert saved == lib
+    assert amend(mut lib, ComposeAction { action: "assign", value: "atlas" })
+    assert blocked(lib)
+    assert amend(mut lib, ComposeAction { action: "remove", module: "caddy" })
+    assert !blocked(lib) && lib.configs[0].targets.len() == 0
+}

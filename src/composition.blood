@@ -3,9 +3,13 @@ namespace haenix.project
 // A folder can contain ordinary NixOS modules before it has any targets.
 // No field accepts arbitrary source, commands, filesystem paths or credentials.
 @derive(std.Json, std.Eq)
+@std.Json(deny_unknown_fields: true)
 priv struct Setting { key: str, value: str }
 @derive(std.Json, std.Eq)
-priv struct Configuration { name: str, modules: Vec<str> = [], overrides: Vec<Setting> = [] }
+priv struct Configuration {
+    name: str, modules: Vec<str> = [], overrides: Vec<Setting> = [],
+    users: Vec<Account> = [], targets: Vec<HostEdits> = [],
+}
 @derive(std.Json, std.Eq)
 priv struct Assignment { name: str, config: str = "" }
 @derive(std.Json, std.Eq)
@@ -113,19 +117,25 @@ priv fn valid_settings(items: Vec<Setting>, owner: Option<Configuration>) -> boo
 priv fn valid_library(lib: Library) -> bool {
     if lib.configs.len() == 0 || lib.configs.len() > 32 || lib.machines.len() > 64 { return false }
     if lib.defaults.len() != initial_library().defaults.len() || !valid_settings(lib.defaults, .None) { return false }
+    let hosts = Set.new<str>()
+    for m in lib.machines {
+        if !haenix.render.valid_name(m.name) || hosts.contains(m.name) { return false }
+        hosts.insert(m.name.clone())
+        if m.config != "" && !known_config(lib, m.config) { return false }
+    }
     let names = Set.new<str>()
     for c in lib.configs {
         if !valid_title(c.name) || names.contains(c.name) || !valid_settings(c.overrides, .Some(c.clone())) { return false }
         names.insert(c.name.clone())
         let count = 0u64
         for part in components() { if has_module(c, part.id) { count += 1 } }
-        if count != c.modules.len() { return false }
-    }
-    let hosts = Set.new<str>()
-    for m in lib.machines {
-        if !haenix.render.valid_name(m.name) || hosts.contains(m.name) { return false }
-        hosts.insert(m.name.clone())
-        if m.config != "" && !known_config(lib, m.config) { return false }
+        if count != c.modules.len() || !valid_users(c.users) { return false }
+        let targets = Set.new<str>()
+        for entry in c.targets {
+            if !hosts.contains(entry.machine) || targets.contains(entry.machine) { return false }
+            targets.insert(entry.machine.clone())
+            if !valid_settings(entry.overrides, .Some(c.clone())) || !valid_users(entry.users) { return false }
+        }
     }
     true
 }
@@ -148,11 +158,27 @@ priv fn replace_setting(items: Vec<Setting>, key: str, value: str) -> Vec<Settin
 priv struct ComposeAction {
     action: str, revision: u64 = 0, config: u64 = 0, module: str = "",
     field: str = "", value: str = "", shared: bool = false, approval: str = "",
+    machine: str = "", account: Option<Account> = .None,
 }
 
 priv fn amend(mut lib: Library, req: ComposeAction) -> bool {
     let i = req.config
     if i >= lib.configs.len() { return false }
+    let user_action = listed(["add-user", "edit-user", "remove-user", "inherit-user"], req.action)
+    if req.machine != "" {
+        if req.shared || !user_action && req.action != "set" && req.action != "inherit" { return false }
+        let assigned = false
+        for m in lib.machines {
+            if m.name == req.machine && m.config == lib.configs[i].name { assigned = true }
+        }
+        if !assigned { return false }
+    }
+    if user_action {
+        let c = lib.configs[i].clone()
+        if req.shared || !amend_users(mut c, req) { return false }
+        lib.configs[i] = c
+        return true
+    }
     if req.action == "new" {
         lib.configs.push(Configuration { name: req.value.clone() })
     } else if req.action == "rename" {
@@ -188,17 +214,29 @@ priv fn amend(mut lib: Library, req: ComposeAction) -> bool {
                 for field in part.controls {
                     lib.configs[i].overrides = replace_setting(lib.configs[i].overrides, field.key, "")
                 }
+                let next = lib.configs[i].clone()
+                for prior in c.targets {
+                    let edits = prior.clone()
+                    for field in part.controls {
+                        edits.overrides = replace_setting(edits.overrides, field.key, "")
+                    }
+                    replace_target(mut next, edits)
+                }
+                lib.configs[i] = next
                 return true
             }
             for field in part.controls {
                 if field.key != req.field { continue }
-                if req.action == "inherit" {
-                    lib.configs[i].overrides = replace_setting(c.overrides, field.key, "")
-                    return true
-                }
-                if req.action != "set" || !permitted(field, req.value) { return false }
-                if req.shared { lib.defaults = replace_setting(lib.defaults, field.key, req.value) }
-                else { lib.configs[i].overrides = replace_setting(c.overrides, field.key, req.value) }
+                let reset = req.action == "inherit"
+                if !reset && (req.action != "set" || !permitted(field, req.value)) { return false }
+                let value = if reset { "" } else { req.value.clone() }
+                if req.machine != "" {
+                    let edits = local_edits(c, req.machine)
+                    edits.overrides = replace_setting(edits.overrides, field.key, value)
+                    replace_target(mut c, edits)
+                    lib.configs[i] = c
+                } else if req.shared && !reset { lib.defaults = replace_setting(lib.defaults, field.key, value) }
+                else { lib.configs[i].overrides = replace_setting(c.overrides, field.key, value) }
                 return true
             }
         }

@@ -6,7 +6,7 @@ priv const SEPARATOR: str = ";\n\n  modules = "
 
 // The data and the modules consuming it are both native Nix. Names are never
 // filesystem paths. Machine modules deliberately leave hardware to the host.
-priv fn module_definitions() -> str {
+priv fn module_definitions(scoped: bool, users: bool, homes: bool) -> str {
     let text = ""
     text.push("  modules = {\n")
     text.push("    essentials = s: { lib, ... }: {\n")
@@ -47,16 +47,63 @@ priv fn module_definitions() -> str {
     text.push("      services.syncthing = { enable = true; openDefaultPorts = s.syncPorts == \"On\"; };\n")
     text.push("    };\n")
     text.push("  };\n")
-    text.push("  configurations = builtins.mapAttrs (_: profile: {\n")
-    text.push("    imports = map (id: modules.$${id} (library.defaults // profile)) profile.modules;\n")
-    text.push("  }) library.configurations;\n")
-    text.push("in {\n")
-    text.push("  inherit configurations;\n")
-    text.push("  machines = builtins.mapAttrs (_: name: configurations.$${name})\n")
+    if scoped { scoped_modules(mut text, users, homes) } else {
+        text.push("  configurations = builtins.mapAttrs (_: profile: {\n")
+        text.push("    imports = map (id: modules.$${id} (library.defaults // profile)) profile.modules;\n")
+        text.push("  }) library.configurations;\n")
+        text.push("in {\n")
+        text.push("  inherit configurations;\n")
+        text.push("  machines = builtins.mapAttrs (_: name: configurations.$${name})\n")
+    }
     text.push("    (builtins.removeAttrs library.machines\n")
     text.push("      (builtins.filter (id: library.machines.$${id} == \"\") (builtins.attrNames library.machines)));\n")
     text.push("}\n")
     text
+}
+
+// Keep the original renderer for libraries without scoped edits. A machine
+// selects a configuration and overlays only its own values before imports.
+priv fn scoped_modules(mut text: str, users: bool, homes: bool) {
+    if users {
+        text.push("  accounts = people: { lib, pkgs, ... }:\n")
+        text.push("    let\n")
+        text.push("      shells = map (u: u.shell) (builtins.attrValues people);\n")
+        if homes { text.push("      managed = lib.filterAttrs (_: u: u ? home) people;\n") }
+        text.push("    in {\n")
+        text.push("      users.users = builtins.mapAttrs (_: u: {\n")
+        text.push("        isNormalUser = true;\n")
+        text.push("        description = u.full;\n")
+        text.push("        extraGroups = u.groups ++ lib.optional (u.role == \"admin\") \"wheel\";\n")
+        text.push("        shell = if u.shell == \"bash\" then pkgs.bashInteractive else pkgs.$${u.shell};\n")
+        text.push("      }) people;\n")
+        text.push("    }\n")
+        text.push("    // lib.optionalAttrs (builtins.elem \"fish\" shells) { programs.fish.enable = true; }\n")
+        text.push("    // lib.optionalAttrs (builtins.elem \"zsh\" shells) { programs.zsh.enable = true; }\n")
+        if homes {
+            text.push("    // lib.optionalAttrs (managed != {}) {\n")
+            text.push("      home-manager.users = builtins.mapAttrs (_: u: {\n")
+            text.push("        home.stateVersion = \"26.05\";\n")
+            text.push("        home.packages = map (name: pkgs.$${name}) u.home.packages;\n")
+            text.push("        home.sessionVariables = u.home.variables;\n")
+            text.push("        programs = builtins.listToAttrs (map (name: { inherit name; value.enable = true; }) u.home.programs);\n")
+            text.push("      }) managed;\n")
+            text.push("    }\n")
+        }
+        text.push("    ;\n")
+    }
+    text.push("  build = profile: local:\n")
+    text.push("    let\n")
+    text.push("      settings = library.defaults // profile // local;\n")
+    if users { text.push("      people = (profile.users or {}) // (local.users or {});\n") }
+    text.push("    in {\n      imports = map (id: modules.$${id} settings) profile.modules")
+    if users { text.push("\n        ++ (if people == {} then [] else [ (accounts people) ])") }
+    text.push(";\n    };\n")
+    text.push("  configurations = builtins.mapAttrs (_: profile: build profile {}) library.configurations;\n")
+    text.push("in {\n")
+    text.push("  inherit configurations;\n")
+    text.push("  machines = builtins.mapAttrs (host: name:\n")
+    text.push("    let profile = library.configurations.$${name};\n")
+    text.push("    in build profile (profile.targets.$${host} or {}))\n")
 }
 
 priv fn write_settings(mut out: str, items: Vec<Setting>, indent: str) {
@@ -65,15 +112,120 @@ priv fn write_settings(mut out: str, items: Vec<Setting>, indent: str) {
     }
 }
 
+priv fn write_list(mut out: str, items: Vec<str>) {
+    out.push("[")
+    for item in items { out.push(" ${haenix.render.quoted(item)}") }
+    out.push(" ];\n")
+}
+
+priv fn write_users(mut out: str, users: Vec<Account>, indent: str) -> bool {
+    if users.len() == 0 { return false }
+    let managed = false
+    out.push("${indent}users = {\n")
+    for user in users {
+        out.push("$indent  ${haenix.render.quoted(user.name)} = {\n")
+        out.push("$indent    full = ${haenix.render.quoted(user.full)};\n")
+        out.push("$indent    role = ${haenix.render.quoted(user.role)};\n")
+        out.push("$indent    shell = ${haenix.render.quoted(user.shell)};\n")
+        out.push("$indent    groups = ")
+        write_list(mut out, user.groups)
+        if user.home {
+            managed = true
+            out.push("$indent    home = {\n$indent      programs = ")
+            write_list(mut out, user.programs)
+            out.push("$indent      packages = ")
+            write_list(mut out, user.packages)
+            out.push("$indent      variables = {\n")
+            write_settings(mut out, user.variables, "$indent        ")
+            out.push("$indent      };\n$indent    };\n")
+        }
+        out.push("$indent  };\n")
+    }
+    out.push("$indent};\n")
+    managed
+}
+
+priv fn read_list(value: haenix.syntax.Node) -> Vec<str> fails { Conflict } {
+    if value.k != "list" { fail .Ownership }
+    let items: Vec<str> = []
+    for item in value.c { items.push(fixed(item)?) }
+    items
+}
+
+priv fn read_users(value: haenix.syntax.Node) -> Vec<Account> fails { Conflict } {
+    if value.k != "set" { fail .Ownership }
+    let users: Vec<Account> = []
+    for b in value.c {
+        let user = Account { name: key_of(b)?, full: "", role: "", shell: "", groups: [],
+            home: false, programs: [], packages: [], variables: [] }
+        if b.c[1].k != "set" { fail .Ownership }
+        for prop in b.c[1].c {
+            let key = key_of(prop)?
+            let v = prop.c[1]
+            if key == "full" { user.full = fixed(v)? }
+            else if key == "role" { user.role = fixed(v)? }
+            else if key == "shell" { user.shell = fixed(v)? }
+            else if key == "groups" { user.groups = read_list(v)? }
+            else if key == "home" && v.k == "set" {
+                user.home = true
+                for item in v.c {
+                    let field = key_of(item)?
+                    if field == "programs" { user.programs = read_list(item.c[1])? }
+                    else if field == "packages" { user.packages = read_list(item.c[1])? }
+                    else if field == "variables" && item.c[1].k == "set" {
+                        for variable in item.c[1].c {
+                            user.variables.push(Setting { key: key_of(variable)?, value: fixed(variable.c[1])? })
+                        }
+                    } else { fail .Ownership }
+                }
+            } else { fail .Ownership }
+        }
+        users.push(user)
+    }
+    users
+}
+
+priv fn read_targets(value: haenix.syntax.Node) -> Vec<HostEdits> fails { Conflict } {
+    if value.k != "set" { fail .Ownership }
+    let targets: Vec<HostEdits> = []
+    for b in value.c {
+        let edits = HostEdits { machine: key_of(b)? }
+        if b.c[1].k != "set" { fail .Ownership }
+        for item in b.c[1].c {
+            let key = key_of(item)?
+            if key == "users" { edits.users = read_users(item.c[1])? }
+            else { edits.overrides.push(Setting { key, value: fixed(item.c[1])? }) }
+        }
+        targets.push(edits)
+    }
+    targets
+}
+
 priv fn library_source(lib: Library) -> str {
+    let scoped = false
+    let users = false
+    let homes = false
     let out = "$INTRO{\n    defaults = {\n"
     write_settings(mut out, lib.defaults, "      ")
     out.push("    };\n    configurations = {\n")
     for c in lib.configs {
-        out.push("      ${haenix.render.quoted(c.name)} = {\n        modules = [")
-        for id in c.modules { out.push(" ${haenix.render.quoted(id)}") }
-        out.push(" ];\n")
+        out.push("      ${haenix.render.quoted(c.name)} = {\n        modules = ")
+        write_list(mut out, c.modules)
         write_settings(mut out, c.overrides, "        ")
+        if c.users.len() > 0 { users = true }
+        if write_users(mut out, c.users, "        ") { homes = true }
+        if c.targets.len() > 0 {
+            scoped = true
+            out.push("        targets = {\n")
+            for entry in c.targets {
+                out.push("          ${haenix.render.quoted(entry.machine)} = {\n")
+                write_settings(mut out, entry.overrides, "            ")
+                if entry.users.len() > 0 { users = true }
+                if write_users(mut out, entry.users, "            ") { homes = true }
+                out.push("          };\n")
+            }
+            out.push("        };\n")
+        }
         out.push("      };\n")
     }
     out.push("    };\n    machines = {\n")
@@ -81,7 +233,7 @@ priv fn library_source(lib: Library) -> str {
         out.push("      ${haenix.render.quoted(m.name)} = ${haenix.render.quoted(m.config)};\n")
     }
     out.push("    };\n  };\n\n")
-    out.push(module_definitions())
+    out.push(module_definitions(scoped || users, users, homes))
     out
 }
 
@@ -119,8 +271,11 @@ priv fn decode_library(text: str) -> Library fails { Conflict } {
                 for item in value.c {
                     let field = key_of(item)?
                     if field == "modules" {
-                        if item.c[1].k != "list" { fail .Ownership }
-                        for id in item.c[1].c { config.modules.push(fixed(id)?) }
+                        config.modules = read_list(item.c[1])?
+                    } else if field == "users" {
+                        config.users = read_users(item.c[1])?
+                    } else if field == "targets" {
+                        config.targets = read_targets(item.c[1])?
                     } else {
                         config.overrides.push(Setting { key: field.clone(), value: fixed(item.c[1])? })
                     }

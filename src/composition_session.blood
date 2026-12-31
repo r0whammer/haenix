@@ -19,20 +19,40 @@ priv struct FieldView {
 priv struct ConfigurationView {
     name: str, parts: Vec<ComponentView>, machines: Vec<str>, problem: bool,
     destination: str, site: str, proxy: bool = false,
+    machine: str = "", users: Vec<Account> = [], localUsers: Vec<str> = [], inheritedUsers: Vec<str> = [],
+    hasOverrides: bool = false, exposure: Vec<str> = [],
 }
 
 @derive(std.Json)
 priv struct LibraryView {
     revision: u64, writable: bool, dirty: bool, exists: bool, undo: bool, redo: bool,
     configs: Vec<ConfigurationView>, machines: Vec<Assignment>, catalog: Vec<Component>,
+    choices: AccountChoices, targets: Vec<ConfigurationView>,
     source: str, before: str, changes: Vec<str>, approval: str, blocked: bool, saved: bool,
 }
 
 priv fn describe(lib: Library, c: Configuration) -> ConfigurationView {
+    describe_scope(lib, c, "")
+}
+
+priv fn describe_scope(lib: Library, base: Configuration, machine: str) -> ConfigurationView {
+    let edits = local_edits(base, machine)
+    let c = effective(base, edits)
+    let scoped = machine != ""
     let view = ConfigurationView {
+        machine: machine.clone(), users: c.users.clone(), hasOverrides: edits.overrides.len() > 0 || edits.users.len() > 0,
+        localUsers: if scoped { account_names(edits.users) } else { account_names(c.users) },
+        inheritedUsers: if scoped { account_names(base.users) } else { [] },
         name: c.name.clone(), machines: [], parts: [], problem: missing_target(lib, c),
         destination: if has_module(c, "caddy") { setting(lib, c, "target") } else { "" },
         site: if has_module(c, "caddy") { setting(lib, c, "site") } else { "" },
+    }
+    // These are the openings requested by the pinned modules, never live probes.
+    if has_module(c, "jellyfin") && setting(lib, c, "firewall") == "On" {
+        view.exposure.push("Jellyfin · TCP 8096, 8920 · UDP 1900, 7359")
+    }
+    if has_module(c, "sync") && setting(lib, c, "syncPorts") == "On" {
+        view.exposure.push("Syncthing · TCP 22000 · UDP 21027, 22000")
     }
     view.proxy = view.destination == "Jellyfin"
     for m in lib.machines { if m.config == c.name { view.machines.push(m.name.clone()) } }
@@ -49,8 +69,8 @@ priv fn describe(lib: Library, c: Configuration) -> ConfigurationView {
             let value = setting(lib, c, key)
             if item.summary == "" { item.summary = value.clone() }
             item.fields.push(FieldView { key: key.clone(), label: control.label.clone(),
-                choices: control.choices.clone(), value, shared: lookup(lib.defaults, key) ?? "",
-                local: lookup(c.overrides, key) is .Some { .. } })
+                choices: control.choices.clone(), value, shared: if scoped { setting(lib, base, key) } else { lookup(lib.defaults, key) ?? "" },
+                local: if scoped { lookup(edits.overrides, key) is .Some { .. } } else { lookup(c.overrides, key) is .Some { .. } } })
         }
         if part.id == "ssh" { item.summary = "Port ${item.summary}" }
         if part.id == "sync" { item.summary = "File sync" }
@@ -63,7 +83,12 @@ priv fn describe(lib: Library, c: Configuration) -> ConfigurationView {
 }
 
 priv fn blocked(lib: Library) -> bool {
-    for c in lib.configs { if missing_target(lib, c) { return true } }
+    for c in lib.configs {
+        if missing_target(lib, c) { return true }
+        for m in lib.machines {
+            if m.config == c.name && missing_target(lib, effective(c, local_edits(c, m.name))) { return true }
+        }
+    }
     false
 }
 
@@ -73,6 +98,59 @@ priv fn display_value(lib: Library, config: Configuration, key: str) -> str {
     let value = setting(lib, config, key)
     if lookup(config.overrides, key) is .Some { .. } { return "$value (local)" }
     value
+}
+
+priv fn account_summary(user: Account) -> str {
+    let role = if user.role == "admin" { "admin (wheel)" } else { "member" }
+    let detail = "$role · ${user.shell}"
+    if user.full != "" { detail.push(" · ${user.full}") }
+    if user.groups.len() > 0 { detail.push(" · ${std.text.join(user.groups, ", ")}") }
+    if !user.home { return "$detail · account only" }
+    detail.push(" · Home Manager 26.05")
+    for program in user.programs { detail.push(" · enable $program") }
+    for package in user.packages { detail.push(" · install $package") }
+    for item in user.variables { detail.push(" · ${item.key}=${item.value}") }
+    detail
+}
+
+priv fn user_notes(mut notes: Vec<str>, label: str, old: Vec<Account>, users: Vec<Account>, inherited: Vec<Account>) {
+    for prior in old {
+        if listed(account_names(users), prior.name) { continue }
+        let result = "removed"
+        for base in inherited {
+            if base.name == prior.name { result = "inherit ${account_summary(base)}" }
+        }
+        notes.push("$label · ${prior.name} · ${account_summary(prior)} → $result")
+    }
+    for user in users {
+        let before = "new account"
+        for base in inherited {
+            if base.name == user.name { before = "inherit ${account_summary(base)}" }
+        }
+        for prior in old {
+            if prior.name == user.name { before = account_summary(prior) }
+        }
+        let after = account_summary(user)
+        if before != after { notes.push("$label · ${user.name} · $before → $after") }
+    }
+}
+
+priv fn scoped_notes(mut notes: Vec<str>, lib: Library, old: Configuration, c: Configuration) {
+    user_notes(mut notes, c.name, old.users, c.users, [])
+    for host in lib.machines {
+        let prior = local_edits(old, host.name)
+        let edits = local_edits(c, host.name)
+        if edits == prior { continue }
+        let label = "${c.name} · ${host.name}"
+        user_notes(mut notes, label, prior.users, edits.users, c.users)
+        for part in components() {
+            for field in part.controls {
+                let left = lookup(prior.overrides, field.key) ?? "inherit"
+                let right = lookup(edits.overrides, field.key) ?? "inherit"
+                if left != right { notes.push("$label · ${part.name} · ${field.label}   $left → $right") }
+            }
+        }
+    }
 }
 
 priv fn review_notes(before: Library, after: Library) -> Vec<str> {
@@ -95,6 +173,7 @@ priv fn review_notes(before: Library, after: Library) -> Vec<str> {
             if c.name == previous.name { old = previous.clone(); break }
         }
         if old.name == "" { notes.push("Add configuration · ${c.name}") }
+        scoped_notes(mut notes, after, old, c)
         for part in components() {
             let included = has_module(old, part.id)
             if !has_module(c, part.id) {
@@ -127,14 +206,20 @@ priv fn review_notes(before: Library, after: Library) -> Vec<str> {
 priv fn composition_response(state: Composition, writable: bool, review: bool, saved: bool) -> str {
     let lib = state.history[state.cursor]
     let configs: Vec<ConfigurationView> = []
-    for c in lib.configs { configs.push(describe(lib, c)) }
+    let targets: Vec<ConfigurationView> = []
+    for c in lib.configs {
+        configs.push(describe(lib, c))
+        for m in lib.machines {
+            if c.name == m.config { targets.push(describe_scope(lib, c, m.name)) }
+        }
+    }
     let source = library_source(lib)
     let changes = if review { review_notes(state.saved, lib) } else { [] }
     let dirty = if state.baseline == "" { lib != initial_library() } else { source != state.baseline }
     std.json.encode(LibraryView {
         revision: state.revision, writable, dirty, exists: state.baseline != "", undo: state.cursor > 0,
         redo: state.cursor + 1 < state.history.len(), configs, machines: lib.machines.clone(),
-        catalog: components(), source, changes, before: if review { state.baseline.clone() } else { "" },
+        catalog: components(), choices: account_choices(), targets, source, changes, before: if review { state.baseline.clone() } else { "" },
         approval: if review { state.accepted.clone() } else { "" }, blocked: blocked(lib), saved,
     })
 }
@@ -171,6 +256,7 @@ priv fn compose_request(root: str, mut state: Composition, req: ComposeAction, w
             return composition_response(state, writable, true, false)
         }
         if !writable || req.approval != digest || approved != digest || blocked(lib) { fail .Denied }
+        if decode_library(after)? != lib { fail .InvalidInput }
         commit_library(root, before, after)?
         state.baseline = after
         state.saved = lib
@@ -179,7 +265,7 @@ priv fn compose_request(root: str, mut state: Composition, req: ComposeAction, w
     } else if req.action == "redo" && state.cursor + 1 < state.history.len() {
         state.cursor += 1
     } else {
-        if !amend(mut lib, req) || !valid_library(lib) { fail .InvalidInput }
+        if !amend(mut lib, req) || !valid_library(lib) || library_source(lib).len > 65536 { fail .InvalidInput }
         if lib == state.history[state.cursor] { return composition_response(state, writable, false, false) }
         let kept: Vec<Library> = []
         let start = if state.cursor >= 30 { state.cursor - 29 } else { 0u64 }
