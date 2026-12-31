@@ -104,7 +104,9 @@ The map connects declared settings, routes and firewall openings to assigned
 machines. The editor offers a small set of programs, packages and variables.
 The editor can register a DNS name or IP address and assign a configuration
 offline. Assignments export NixOS modules. [Native machine inspection](machine-inspection.md)
-reads Linux hardware facts, resource usage and processes via SSH. Importing hardware modules, evaluation of this draft
+reads Linux hardware facts, resource usage and processes via SSH. A separate
+[Mosh terminal](machine-inspection.md#open-a-mosh-terminal) offers interactive access.
+Importing hardware modules, evaluation of this draft
 and deployment from the editor remain open. The graphical launchers accept empty folders and saved configuration libraries. The Windows build does not include a Nix runtime.
 
 Start with the [writable review sample](graphical.md#manual-review). The [workflow lab](workflow.md) records browser and disposable guest acceptance. The [catalog assessment](research/catalog.md) covers Immich, Nextcloud and Tailscale.

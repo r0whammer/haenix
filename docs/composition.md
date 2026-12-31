@@ -44,7 +44,8 @@ It does not set the NixOS `networking.hostName` option.
 
 Registration and assignment work without credentials or network access.
 Select a machine in the sidebar or **Assignments** to change the assignment,
-open its scoped preview or map, or [inspect it over SSH](machine-inspection.md)
+open its scoped preview or map, [inspect it over SSH](machine-inspection.md)
+or [open a Mosh terminal](machine-inspection.md#open-a-mosh-terminal)
 in the native app. Access is optional. Checking a machine leaves its Nix
 configuration unchanged. Deployment remains unavailable.
 

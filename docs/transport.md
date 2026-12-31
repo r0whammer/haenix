@@ -12,10 +12,11 @@ The GTK and Windows hosts try the most recent folder on startup. If no folder
 is available, they show the bundled picker without a server.
 Only the native host selects a folder, using an OS chooser or a local history index.
 It starts one child with `server ROOT ASSETS --desktop ACTION ACCESS` and passes
-32 random bytes via a private stdin pipe. The host accepts only the child’s
-loopback URL and hands off its in-memory key once. The existing HTTP checks
-still apply. Close stops the child. A forced host termination can leave an
-orphan worker.
+32 random bytes via a private stdin pipe. The host checks the child’s initial
+loopback URL and hands off its in-memory key once. Subsequent output lines
+on the private pipe can request a Mosh terminal. The existing HTTP checks
+still apply. Close stops the worker. A forced host termination can leave an
+orphan worker. Launched terminals have an independent lifetime.
 
 Blood checks the requested layout and accepts only `read` or `edit`. Both allow
 planning. Only edit permits reviewed guided saves. The native mode rejects
@@ -23,7 +24,8 @@ additional flags. It cannot select an evaluation or activation worker.
 
 For an empty folder or a [configuration library](composition.md),
 `/api/machines` returns `library: true`. A library requires a planning grant
-and accepts only composition, discovery and launcher requests. Authenticated `POST /api/compose`
+and accepts composition, discovery and launcher requests, including
+separately scoped SSH inspection and Mosh access. Authenticated `POST /api/compose`
 uses a single `X-Haenix-Compose` JSON header. A read returns the current
 configuration, module and assignment views plus proposed Nix. The worker
 owns the draft. Edits, undo, redo, review and save carry the current revision.
@@ -111,6 +113,14 @@ approval. This grant permits arbitrary Nix, including privileged configuration.
 
 The following machine API and launcher POSTs require the same origin and session checks. Each accepts only its own payload header, limited to 4096 ASCII bytes. A session grants access to anyone holding its key on the trusted local host.
 
+- `/api/mosh` takes `X-Haenix-Mosh` with a registered address, current
+  revision, numeric request ID, SSH choices and optional UDP port or range.
+  Library clients can request `preview`. Only a native launcher advertising
+  a terminal can request `open`. The worker sends validated arguments over
+  its private output pipe. The host selects the program and reports process
+  startup by request ID. The WebView cannot supply an executable, a shell
+  fragment or a remote command. The external terminal owns authentication
+  and the interactive session, including on read-only folders.
 - `/api/inspect` takes `X-Haenix-Inspect` with the registered host, draft
   revision and one action. Only `connect` takes SSH settings. `refresh`
   repeats the fixed probe, while `disconnect` and `forget` are local.

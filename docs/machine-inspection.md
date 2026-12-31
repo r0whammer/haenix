@@ -13,6 +13,50 @@ keeping the sign-in options. **Forget SSH settings** clears the options and
 readings. Removing the machine or closing the folder also clears them.
 Nothing from a check goes into the library, Git, undo history or Nix.
 
+## Open a Mosh terminal
+
+Select a machine and choose **Mosh**, or choose **Set up Mosh** when
+adding a machine. Enter the SSH user, check the SSH port and choose a
+sign-in method. **Automatic** lets the terminal's OpenSSH client choose.
+You can open a terminal without taking a snapshot or assigning a configuration.
+
+**Open Mosh terminal** launches a separate interactive shell. Enter
+credentials in the terminal and check it for the sign-in result. Commands
+there run with your remote account's permissions, even if the Haenix
+folder is read-only. Exit the remote shell when finished. Closing the
+folder or disconnecting the SSH snapshot does not close the terminal.
+
+- **Windows** uses Mintty with MSYS2 or Cygwin. In an existing MSYS2
+  terminal, install the [Mosh package](https://packages.msys2.org/packages/mosh)
+  with `pacman -S --needed mosh`. In Cygwin, choose Mosh in the installer.
+  Haenix checks `C:\msys64\usr\bin` and `C:\cygwin64\bin` on the Windows
+  system drive. For another installation, set `HAENIX_MOSH_BIN` to its
+  absolute bin directory before starting Haenix. Use a trusted installation
+  containing Mintty, Perl, OpenSSH, the Mosh script and mosh-client.
+  The terminal uses that installation's home directory, identities and
+  known_hosts. These can differ from Windows OpenSSH. No WSL is required.
+- **Linux** uses the pinned Mosh and OpenSSH clients with Foot on Wayland
+  or xterm on X11.
+- **Show command** prepares a POSIX shell command without making a
+  connection. Use it in a terminal where Mosh is installed. Browser
+  launchers offer only this option.
+
+[Mosh](https://mosh.org/) signs in over SSH and starts `mosh-server` on the
+machine. Verify its SSH host key independently and add it to the terminal
+environment's known_hosts first. The host needs a UTF-8 locale and
+`mosh-server` on the remote login path. Allow direct UDP traffic to the
+host. Leave the UDP field blank for the default range of 60000–61000 or
+choose a port such as `60005` or a range such as `60001:60010`. The SSH port
+is separate. The [Mosh client](https://manpages.debian.org/stable/mosh/mosh.1.en.html)
+needs a direct route for UDP. Haenix omits SSH jump hosts and warns when
+your inspection uses one. It never changes the remote firewall or installs
+server software.
+
+Mosh starts with the last inspection's sign-in choices when available.
+Edits in the two tabs are independent. Mosh never changes the SSH status,
+resource history, assignment or saved Nix. Haenix can confirm that the
+terminal program started. Only the terminal knows whether login succeeded.
+
 ## Before connecting
 
 Use a trusted desktop and a machine you have permission to inspect. Confirm

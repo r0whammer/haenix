@@ -13,6 +13,8 @@ priv struct EvaluatedLibrary {
 
 @derive(std.Json)
 priv struct BrowserLibrary {
+    moshLogin: str, moshLaunchers: u64, moshError: str, moshCommand: str, sshPort: str,
+    moshPreserved: str, commandHidden: bool, moshReopened: str, moshDenied: str,
     checks: Vec<str>, methods: Vec<str>, noPrompt: u64, pressure: str, metrics: Vec<str>,
     hardware: str, task: str, filtered: u64, stale: bool, offlineAssigned: str, noInspection: bool,
     badAddress: str, overrideReview: str, homeDefault: bool, resetFirewall: str, atlasPorts: str, serverPorts: str, links: u64, detached: bool, program: bool,
@@ -70,6 +72,12 @@ test "composer compatibility e2e evidence matches the workflow matrix" {
                 ui.metrics.len() == 3 && ui.hardware.contains("x86_64") && ui.hardware.contains("ext4") &&
                 ui.task.contains("worker") && ui.filtered == 0 && ui.stale && ui.offlineAssigned == "Main" &&
                 ui.noInspection && !saved.contains("reader") && !saved.contains("worker")),
+            proof("D13", ui.moshLogin == "reader" && ui.moshLaunchers == 0 && ui.moshError.contains("UDP port") &&
+                ui.moshCommand.starts_with("mosh '--ssh=ssh -F none ") && ui.moshCommand.contains("-p 2222") &&
+                ui.moshCommand.contains("PreferredAuthentications=password") &&
+                ui.moshCommand.ends_with("--port=60001:60005 -- reader@server.home.arpa") &&
+                ui.sshPort == "22" && ui.moshPreserved == "2222" && ui.commandHidden &&
+                ui.moshReopened == "" && ui.moshDenied.contains("native Mosh launcher") && !saved.contains("60001:60005")),
         ])
     }
 }

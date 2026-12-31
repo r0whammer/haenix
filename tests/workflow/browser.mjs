@@ -249,6 +249,25 @@ async function compatibility() {
     await status("good");
     seen.pressure = await panel.locator(".machine-warning").first().getAttribute("aria-label");
     seen.metrics = await panel.locator("[data-metric]").allTextContents();
+    await press("[data-go=mosh]");
+    const mosh = panel.locator("#machine-mosh");
+    seen.moshLogin = await mosh.locator("[name=user]").inputValue();
+    seen.moshLaunchers = await mosh.locator("[data-mosh=open]").count();
+    await mosh.locator("[name=method]").selectOption("password");
+    await mosh.locator("[name=port]").fill("2222");
+    await mosh.locator("[name=udp]").fill("61000:60000");
+    await press("[data-mosh=preview]");
+    seen.moshError = await mosh.locator(".mosh-result").filter({hasText:"UDP port"}).textContent();
+    await mosh.locator("[name=udp]").fill("60001:60005");
+    await press("[data-mosh=preview]");
+    await mosh.locator("textarea").waitFor();
+    seen.moshCommand = await mosh.locator("textarea").inputValue();
+    await tab("ssh");
+    seen.sshPort = await panel.locator("[name=port]").inputValue();
+    await tab("mosh");
+    seen.moshPreserved = await mosh.locator("[name=port]").inputValue();
+    await mosh.locator("[name=udp]").fill("");
+    seen.commandHidden = await mosh.locator("textarea").isHidden();
     await tab("hardware");
     seen.hardware = await panel.innerText();
     await tab("processes");
@@ -353,6 +372,13 @@ async function compatibility() {
     await at(".hostName[data-host='1']").click();
     await at("[data-machine-tab=ssh]").click();
     seen.noInspection = await at("[data-inspect=connect]").isDisabled();
+    await at("[data-machine-tab=mosh]").click();
+    seen.moshReopened = await at("#machine-mosh [name=user]").inputValue();
+    const denied = await api(page,"mosh",{
+      action:"open",id:5,host:"server.home.arpa",revision:0,udp:"",
+      settings:{user:"reader",port:"22",method:"auto",key:"",certificate:"",jump:"",alive:"30",timeout:"10"}
+    });
+    seen.moshDenied = denied.error;
     write("observed.json", JSON.stringify(seen));
   });
 }

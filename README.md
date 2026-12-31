@@ -20,6 +20,8 @@ only. No account, session key or running NixOS machine is required.
 Add machines and assign configurations offline. Select a machine in the
 native app to [inspect it over SSH](docs/machine-inspection.md). **Connect**
 and **Refresh** read Linux hardware, resource usage and process information.
+Choose [**Mosh**](docs/machine-inspection.md#open-a-mosh-terminal) on the
+same machine for an interactive terminal that can survive network changes.
 
 The app reopens your last configuration folder. Choose **Folders** to switch
 between libraries. All graphical launchers use the same editor. A machine flake
