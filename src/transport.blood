@@ -52,6 +52,8 @@ priv struct Workspace {
     inspect: Option<bool> = .None,
     @std.Json(omit_empty)
     interactive: Option<bool> = .None,
+    @std.Json(omit_empty)
+    mosh: Option<str> = .None,
     version: u32, project: str, machines: Vec<str>, branch: str, details: Vec<Summary>,
     changes: Option<Vec<str>>, manualFlake: bool, reason: str,
     writable: bool, trusted: bool, admin: bool,
@@ -138,6 +140,7 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.s
     scope.interactive = scope.inspect && haenix.project.has_askpass()
     if (port > 0 && port < 1024) || std.sys.Env.arg(11) is .Some { .. } { fail .Input }
     let state = Browser { root: root.clone(), scope, assets: assets.clone() }
+    if native { state.terminal = desktop_terminal(std.sys.Env.var("HAENIX_MOSH") ?? "") }
     refresh(mut state)?
     let pages = load_assets(assets)?
     let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(port), std.sys.ListenOptions { backlog: 16 })?
@@ -241,7 +244,7 @@ priv fn route(raw: str, host: str, token: str) -> str {
             haenix.render.valid_name(payload) { return "operations:$payload" }
         if !payload.starts_with("{") { return "" }
         if selector == "x-haenix-preview" && request == "POST /api/preview HTTP/1.1" { return payload }
-        for operation in ["compose", "inspect", "review", "compute", "switch", "recovery"] {
+        for operation in ["compose", "inspect", "mosh", "review", "compute", "switch", "recovery"] {
             if selector == "x-haenix-$operation" && request == "POST /api/$operation HTTP/1.1" {
                 return "$operation:$payload"
             }
@@ -302,6 +305,7 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
             // Library assignments never authorize machine operations, even
             // when other Nix files happen to exist in the same directory.
             if state.library && action != "machines" && !action.starts_with("compose:") &&
+                !action.starts_with("mosh:") &&
                 !(state.scope.inspect && action.starts_with("inspect:")) &&
                 !action.starts_with("host:") && action != "" && !action.starts_with("GET ") {
                 return respond(fd, "403 Forbidden", "text/plain", b"Forbidden")?
@@ -355,6 +359,12 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
                     if haenix.recovery.request(mut state.recovery, state.runtime, parts.after) is .Some(data) {
                         return respond(fd, "200 OK", "application/json", data)?
                     }
+                }
+                if parts.before == "mosh" && state.library && state.scope.plan {
+                    let ready = state.terminal == "linux" || state.terminal == "msys2" || state.terminal == "cygwin"
+                    let reply = haenix.project.mosh(state.composition, parts.after, ready)
+                    if reply.event != "" { std.sys.Stdio.write_out("mosh:${reply.event}\n")? }
+                    return respond(fd, "200 OK", "application/json", reply.json)?
                 }
                 if parts.before == "inspect" && state.library && state.scope.inspect {
                     let reply = haenix.project.inspect(mut state.inspections, state.composition, parts.after, state.scope.interactive)

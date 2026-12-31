@@ -1,5 +1,13 @@
 namespace haenix.transport
 
+test "the desktop advertises only known Mosh launchers and no executable paths" {
+    for name in ["linux", "msys2", "cygwin", "windows-missing", "linux-missing"] {
+        assert desktop_terminal(name) == name
+    }
+    assert desktop_terminal("") == "command" && desktop_terminal("/bin/sh") == "command"
+    assert permissions(["--composer", "--allow-plan", "--allow-mosh"]) is .None
+}
+
 test "desktop picker requires the requested layout and explicit write access" {
     for pair in [["new", "empty"], ["open", "library"]] {
         for kind in ["empty", "haenix", "standalone", "library", "unsupported"] {

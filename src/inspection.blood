@@ -45,11 +45,16 @@ priv fn ssh_name(value: str, login: bool) -> bool {
 }
 
 priv fn valid_ssh(s: SshSettings, interactive: bool) -> bool {
+    valid_ssh_options(s, interactive, false)
+}
+
+priv fn valid_ssh_options(s: SshSettings, interactive: bool, terminal: bool) -> bool {
     if !ssh_name(s.user, true) || !ssh_number(s.port, 1, 65535) ||
         !ssh_number(s.timeout, 1, 60) || !ssh_number(s.alive, 0, 600) ||
         s.jump != "" && !valid_machine_address(s.jump) { return false }
     if s.method != "cert" && s.certificate != "" { return false }
     match s.method {
+        "auto" => terminal && s.key == "",
         "agent" => s.key == "",
         "key" | "fido" => ssh_name(s.key, false),
         "cert" => ssh_name(s.key, false) && ssh_name(s.certificate, false),
@@ -64,6 +69,35 @@ pub fn has_askpass() -> bool needs { std.sys.Env, std.sys.Fs } {
         if path.len < 4 || path.byte(1) != ':' || path.byte(2) != '\\' { return false }
     } else if !path.starts_with("/") { return false }
     try { std.sys.Fs.exists(path)? } catch { _ => false }
+}
+
+// The terminal and the sampler share identity and host verification policy.
+// Each token comes from a fixed option or a strictly validated field.
+priv fn ssh_arguments(s: SshSettings) -> Vec<str> {
+    let args: Vec<str> = ["-F", "none", "-o", "StrictHostKeyChecking=yes", "-o", "UpdateHostKeys=no",
+        "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", "-o", "PermitLocalCommand=no",
+        "-o", "NumberOfPasswordPrompts=1", "-o", "ConnectTimeout=${s.timeout}",
+        "-o", "ServerAliveInterval=${s.alive}", "-o", "ServerAliveCountMax=2",
+        "-p", s.port.clone()]
+    if s.jump != "" {
+        args.push("-J")
+        args.push(if s.jump.contains(":") { "[${s.jump}]" } else { s.jump.clone() })
+    }
+    if s.method == "auto" { return args }
+    if s.method == "password" { args.push("-oPreferredAuthentications=password") }
+    else if s.method == "mfa" { args.push("-oPreferredAuthentications=keyboard-interactive") }
+    else {
+        args.push("-oPreferredAuthentications=publickey")
+        if s.method == "agent" { args.push("-oIdentityFile=none") }
+        else {
+            args.push("-oIdentitiesOnly=yes")
+            // Unlike -i, IdentityFile also suppresses the implicit default
+            // file list when the selected key is missing.
+            args.push("-oIdentityFile=~/.ssh/${s.key}")
+            if s.method == "cert" { args.push("-oCertificateFile=~/.ssh/${s.certificate}") }
+        }
+    }
+    args
 }
 
 // No client-supplied command, ssh config, shell fragment or local pathname.
@@ -87,29 +121,12 @@ priv fn inspection_command(host: str, s: SshSettings, interactive: bool) -> std.
     } else { env.push("SSH_ASKPASS_REQUIRE=never") }
     cmd.env = .Some(env)
     cmd.timeout_ns = ((std.num.parse_u64(s.timeout) ?? 10) + (if interactive { 65u64 } else { 10u64 })) * 1000000000
-    for arg in ["-n", "-T", "-F", "none", "-o", "StrictHostKeyChecking=yes", "-o", "UpdateHostKeys=no",
-        "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", "-o", "PermitLocalCommand=no",
-        "-o", "NumberOfPasswordPrompts=1", "-o", "ConnectTimeout=${s.timeout}",
-        "-o", "ServerAliveInterval=${s.alive}", "-o", "ServerAliveCountMax=2",
-        "-p", s.port.clone(), "-l", s.user.clone()] { std.sys.arg(mut cmd, arg) }
+    std.sys.arg(mut cmd, "-n")
+    std.sys.arg(mut cmd, "-T")
+    for arg in ssh_arguments(s) { std.sys.arg(mut cmd, arg) }
+    std.sys.arg(mut cmd, "-l")
+    std.sys.arg(mut cmd, s.user)
     if !interactive { std.sys.arg(mut cmd, "-oBatchMode=yes") }
-    if s.jump != "" {
-        std.sys.arg(mut cmd, "-J")
-        std.sys.arg(mut cmd, if s.jump.contains(":") { "[${s.jump}]" } else { s.jump.clone() })
-    }
-    if s.method == "password" { std.sys.arg(mut cmd, "-oPreferredAuthentications=password") }
-    else if s.method == "mfa" { std.sys.arg(mut cmd, "-oPreferredAuthentications=keyboard-interactive") }
-    else {
-        std.sys.arg(mut cmd, "-oPreferredAuthentications=publickey")
-        if s.method == "agent" { std.sys.arg(mut cmd, "-oIdentityFile=none") }
-        else {
-            std.sys.arg(mut cmd, "-oIdentitiesOnly=yes")
-            // Unlike -i, IdentityFile also suppresses the implicit default
-            // file list when the selected key is missing.
-            std.sys.arg(mut cmd, "-oIdentityFile=~/.ssh/${s.key}")
-            if s.method == "cert" { std.sys.arg(mut cmd, "-oCertificateFile=~/.ssh/${s.certificate}") }
-        }
-    }
     std.sys.arg(mut cmd, host)
     std.sys.arg(mut cmd, haenix.telemetry.probe())
     cmd

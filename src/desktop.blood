@@ -1,5 +1,14 @@
 namespace haenix.transport
 
+// The native host selects a fixed terminal. Browser launchers can only
+// preview a command, even if they inherit the desktop's environment.
+priv fn desktop_terminal(value: str) -> str {
+    match value {
+        "msys2" | "cygwin" | "linux" | "windows-missing" | "linux-missing" => value.clone(),
+        _ => "command",
+    }
+}
+
 // Only the host picker supplies roots. Reopening history repeats inspection and
 // grants no additional capabilities. The page cannot request a different root.
 priv fn desktop_scope(action: str, kind: str, access: str) -> Option<Permissions> {
