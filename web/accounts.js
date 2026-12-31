@@ -1,7 +1,11 @@
 // Native controls hold the unsent form. Blood supplies the choices and validates each draft change.
-function showComposerAccount({app, view, choices, requestChange, escapeText, icon}, name, homeTab) {
-  const {machine} = view;
-  const user = view.users.find(u => u.name === name);
+function showComposerAccount({app, view, choices, profiles, copies, starters, requestChange, escapeText, icon}, name, homeTab, editing) {
+  // The same Home Manager controls edit a folder profile or an individual account.
+  const managing = editing !== undefined;
+  const machine = managing ? '' : view.machine;
+  const user = managing ? null : view.users.find(u => u.name === name);
+  const initial = managing ? editing?.home : user;
+  let linked = user?.profile || '';
   const local = machine && view.localUsers.includes(name);
   const inherited = machine && view.inheritedUsers.includes(name);
   const config = escapeText(view.name);
@@ -13,14 +17,34 @@ function showComposerAccount({app, view, choices, requestChange, escapeText, ico
     `<option value="${escapeText(v)}" ${v===selected?'selected':''}>${escapeText(v)}</option>`).join('');
   const checks = key => choices[key].map(v =>
     `<label><input type="checkbox" name="${key}" value="${escapeText(v)}"
-      ${user?.[key].includes(v)?'checked':''}><span>${escapeText(v)}</span></label>`).join('');
+      ${initial?.[key]?.includes(v)?'checked':''}><span>${escapeText(v)}</span></label>`).join('');
+  const sources = {saved:profiles.map(p=>p.home), user:copies, starter:starters};
+  const group = (key,label) => sources[key].length ? `<optgroup label="${label}">
+    ${sources[key].map((p,i)=>`<option value="${key}:${i}">${escapeText(p.name)}</option>`).join('')}
+    </optgroup>` : '';
+  const profileName = `<div id="home-name-field">
+    <label for="home-new-name">Profile name</label>
+    <input id="home-new-name" maxlength="48" value="${escapeText(editing?.home.name || '')}"
+      placeholder="Developer tools" ${editing?'readonly':''} aria-describedby="home-name-hint">
+    <small id="home-name-hint">${editing?(editing.usedBy.length?'To remove a profile, detach its linked users first.':'This profile has no linked users yet.'):
+      'Use up to 48 letters, digits, spaces, periods, hyphens or underscores.'}</small>
+  </div>`;
   const dialog = document.createElement('dialog');
   dialog.id = 'account-dialog';
   dialog.className = 'dialog';
   dialog.setAttribute('aria-labelledby','account-title');
   dialog.setAttribute('aria-describedby','account-scope');
   dialog.innerHTML = `<form method="dialog" autocomplete="off">
-    <header>
+    ${managing ? `<header class="home-heading">
+      <div class="between"><h2 id="account-title">${editing?'Edit':'New'} home profile</h2>
+        <span class="account-target">${icon('layers')}Shared in this folder</span></div>
+      <small id="account-scope">Changes apply to all linked users. Account details stay separate.</small>
+    </header>
+    <div class="account-body">
+      ${profileName}
+      ${editing?.usedBy.length ? `<div class="home-note"><strong>Linked users</strong>
+        ${editing.usedBy.map(label=>`<small>${escapeText(label)}</small>`).join('')}</div>` : ''}
+      <div id="account-profile">` : `<header>
       <div class="between">
         <h2 id="account-title">${user?'Edit '+escapeText(name):'Add user'}</h2>
         <span class="account-target">${icon(machine?'server':'layers')}
@@ -70,7 +94,30 @@ function showComposerAccount({app, view, choices, requestChange, escapeText, ico
         <button id="account-configure" type="button">Edit profile ${icon('arrow')}</button>
         <small id="account-home-hint" role="status"></small>
       </div>
-      <div id="account-profile" role="tabpanel" aria-labelledby="account-home-tab">
+      <div id="account-profile" role="tabpanel" aria-labelledby="account-home-tab">`}
+        <div id="home-reuse" class="home-note">
+          ${managing?'':`<div id="home-linked">
+            <strong></strong>
+            <small>Updates from Users → Home profiles apply here. Make a copy to customize just this account.</small>
+            <button type="button" id="home-detach" class="outline">Make independent</button>
+          </div>`}
+          <label for="home-source">Start from a profile, user or starter</label>
+          <select id="home-source">
+            <option value="">Keep current settings</option>
+            ${group('saved','Shared profiles') + group('user','Copy from a user') + group('starter','Starters')}
+          </select>
+          <div id="home-selection" hidden>
+            <small id="home-preview" aria-live="polite"></small>
+            <div class="account-actions">
+              <button type="button" id="home-copy" class="outline">Use a copy</button>
+              <button type="button" id="home-link" class="primary">Link profile</button>
+            </div>
+          </div>
+          ${managing?'':`<div id="home-save">
+            <label><input type="checkbox" id="home-save-as">Save as a shared profile and link this user</label>
+            ${profileName}
+          </div>`}
+        </div>
         <fieldset id="account-settings">
           <fieldset>
             <legend>Programs</legend>
@@ -92,21 +139,24 @@ function showComposerAccount({app, view, choices, requestChange, escapeText, ico
       </div>
     </div>
     <footer>
-      <small id="account-privilege" role="status"></small>
+      ${managing?'':'<small id="account-privilege" role="status"></small>'}
       <div class="error" role="alert" tabindex="-1"></div>
       <div class="account-actions">
+        ${editing && !editing.usedBy.length ? `<button type="button" id="home-remove">${icon('remove')}Remove profile</button>` : ''}
         ${user && (!machine || local) ? inherited
           ? `<button type="button" id="account-inherit">${icon('undo')}Inherit account</button>`
           : `<button type="button" id="account-remove">${icon('remove')}Remove user</button>` : ''}
         <button type="button" id="account-cancel">Cancel</button>
-        <button type="submit" id="account-save" class="primary">${user?'Update user':'Add user'}</button>
+        <button type="submit" id="account-save" class="primary">${managing?(editing?'Update profile':'Create profile'):(user?'Update user':'Add user')}</button>
       </div>
     </footer>
   </form>`;
 
   const $ = selector => dialog.querySelector(selector);
   const form = $('form'), home = $('#account-home'), profile = $('#account-profile');
-  const tabs = [$('#account-tab'), $('#account-home-tab')];
+  const tabs = managing ? [] : [$('#account-tab'), $('#account-home-tab')];
+  const saveAs = $('#home-save-as'), newName = $('#home-new-name');
+  const source = $('#home-source'), settings = $('#account-settings');
   const variables = $('#account-variables'), addVariable = $('#account-add-variable');
   const search = $('#account-search'), packages = $('#account-packages');
   for (const event of ['click','input','change','keydown','submit','pointerdown','dragstart','drop']) {
@@ -120,16 +170,23 @@ function showComposerAccount({app, view, choices, requestChange, escapeText, ico
       : user?.role==='admin' ? 'Changing to member removes the wheel group granted by this role.'
       : 'Member · This role does not grant administrator privileges.';
   }
-  const clearsHome = () => !home.checked && (user?.home || !!profile.querySelector('input:checked, [data-account-variable]'));
+  const hasSettings = () => linked || settings.querySelector('input:checked, [data-account-variable]');
+  const clearsHome = () => !home.checked && (user?.home || hasSettings());
   function showHome() {
-    $('#account-settings').disabled = !home.checked;
+    if (managing) return;
+    $('#home-reuse').hidden = !home.checked;
+    $('#home-linked').hidden = !linked;
+    $('#home-linked strong').textContent = 'Linked to '+linked;
+    $('#home-save').hidden = !!linked;
+    $('#home-name-field').hidden = !saveAs.checked;
+    settings.disabled = !home.checked || !!linked;
     $('#account-configure').hidden = !home.checked || !profile.hidden;
     const hint = $('#account-home-hint');
     hint.classList.toggle('account-warning',clearsHome());
     hint.textContent = home.checked
       ? 'This user’s profile uses home.stateVersion 26.05. Import the Home Manager NixOS module in the flake that uses this configuration.'
-      : clearsHome() ? 'Submitting clears this profile’s programs, packages and session variables. Turn it back on to keep them.'
-      : 'Optional. Manage programs, packages and session variables for this user only.';
+      : clearsHome() ? 'Saving removes this user’s home settings. Shared profiles stay in this folder.'
+      : 'Optional. Set up programs, packages and session variables, or reuse a home profile.';
   }
   function selectTab(index) {
     tabs.forEach((tab,i) => {
@@ -150,9 +207,13 @@ function showComposerAccount({app, view, choices, requestChange, escapeText, ico
       tabs[target].focus();
     };
   });
-  $('#account-configure').onclick = () => { selectTab(1); home.focus(); };
-  $('#account-role').onchange = privilege;
-  home.onchange = showHome;
+  if (!managing) {
+    $('#account-configure').onclick = () => { selectTab(1); home.focus(); };
+    $('#account-role').onchange = privilege;
+    home.onchange = showHome;
+    saveAs.onchange = () => { showHome(); if (saveAs.checked) newName.focus(); };
+    $('#home-detach').onclick = () => { linked = ''; showHome(); };
+  }
 
   function filterPackages() {
     const query = search.value.trim().toLowerCase();
@@ -196,8 +257,47 @@ function showComposerAccount({app, view, choices, requestChange, escapeText, ico
     if (!entry) key.focus();
   }
   addVariable.disabled = !choices.variables.length;
-  user?.variables.forEach(variable);
+  initial?.variables.forEach(variable);
   addVariable.onclick = () => variable();
+
+  function selection() {
+    const [kind,index] = source.value.split(':');
+    return sources[kind]?.[index];
+  }
+  source.onchange = () => {
+    $('.error').textContent = '';
+    const p = selection();
+    $('#home-selection').hidden = !p;
+    if (!p) return;
+    const canLink = !managing && source.value.startsWith('saved:');
+    $('#home-link').hidden = !canLink;
+    const items = [...p.programs,...p.packages,...p.variables.map(v=>v.key+'='+v.value)];
+    $('#home-preview').textContent = (items.join(' · ') || 'Empty profile') +
+      (canLink ? '. Linked users follow updates. Copies stay independent.' : '. Copies stay independent.');
+  };
+  function useSelection(link) {
+    const p = selection();
+    if (!p) return;
+    const apply = () => {
+      for (const el of settings.querySelectorAll('input[type=checkbox]')) el.checked = p[el.name].includes(el.value);
+      variables.replaceChildren();
+      addVariable.disabled = !choices.variables.length;
+      p.variables.forEach(variable);
+      search.value = '';
+      filterPackages();
+      linked = link ? p.name : '';
+      if (link) saveAs.checked = false;
+      source.value = '';
+      source.onchange();
+      showHome();
+    };
+    if (hasSettings()) confirmChange('Replace home settings?',
+      'Use '+p.name+' in place of the current programs, packages and variables. You can still cancel before saving.',
+      link?'Link profile':'Use a copy',apply);
+    else apply();
+  }
+  $('#home-link').onclick = () => useSelection(true);
+  $('#home-copy').onclick = () => useSelection(false);
 
   // A second native dialog keeps the editable form intact if the user goes back or presses Escape.
   function confirmChange(title, detail, label, apply) {
@@ -232,28 +332,59 @@ function showComposerAccount({app, view, choices, requestChange, escapeText, ico
   if ($('#account-inherit')) $('#account-inherit').onclick = () =>
     confirmChange(`Inherit ${name} from ${view.name}?`, `Discard the entire account override on ${machine}, including its role, groups and home settings.`,
       'Inherit account', () => send('inherit-user',{value:name}));
+  if ($('#home-remove')) $('#home-remove').onclick = () =>
+    confirmChange('Remove '+initial.name+'?', 'Remove this unused profile from the draft. Independent copies stay unchanged.',
+      'Remove profile', () => send('remove-profile',{value:initial.name}));
   form.onsubmit = event => {
     event.preventDefault();
+    if ((managing || home.checked) && selection()) {
+      if (!managing) selectTab(1);
+      $('.error').textContent = $('#home-link').hidden
+        ? 'Choose Use a copy or select Keep current settings.'
+        : 'Choose Link profile, Use a copy or Keep current settings.';
+      source.focus();
+      return;
+    }
     // Disabled profile controls are omitted by FormData, but retain their values until the dialog closes.
     const data = new FormData(form), values = data.getAll('value');
-    const account = {
-      name:user?.name ?? data.get('name'), full:data.get('full'), role:data.get('role'), shell:data.get('shell'),
-      groups:data.getAll('groups'), home:home.checked, programs:data.getAll('programs'), packages:data.getAll('packages'),
+    const details = {
+      programs:data.getAll('programs'), packages:data.getAll('packages'),
       variables:data.getAll('key').map((key,i) => ({key,value:values[i]}))
     };
-    const save = () => send(user?'edit-user':'add-user',{account});
+    const creating = managing || (home.checked && !linked && saveAs.checked);
+    const title = creating ? newName.value.trim() : '';
+    if (creating && !title) {
+      if (!managing) selectTab(1);
+      $('.error').textContent = 'Enter a name for the shared profile.';
+      newName.focus();
+      return;
+    }
+    if (managing) {
+      const update = () => send(editing?'edit-profile':'add-profile',{profile:{name:title,...details}});
+      if (editing?.usedBy.length) confirmChange('Update '+title+' for all linked users?',
+        editing.usedBy.join(' / '), 'Update profile',update);
+      else update();
+      return;
+    }
+    const account = {
+      name:user?.name ?? data.get('name'), full:data.get('full'), role:data.get('role'), shell:data.get('shell'),
+      groups:data.getAll('groups'), home:home.checked, profile:home.checked?linked:'', ...details
+    };
+    const save = () => send(user?'edit-user':'add-user',{account,saveAs:title});
     if (clearsHome()) {
-      confirmChange('Disable Home Manager?', 'Keep the system account and clear its programs, packages and session variables from this draft. Personal files stay untouched.',
-        'Clear profile',save);
+      confirmChange('Disable Home Manager?', 'Clear this account’s home settings from the draft. The account, shared profiles and personal files stay intact.',
+        'Disable for user',save);
     } else save();
   };
   $('#account-cancel').onclick = () => dialog.close();
   dialog.oncancel = e => { if (form.inert) e.preventDefault(); };
   dialog.onclose = () => dialog.remove();
-  privilege();
   filterPackages();
-  selectTab(homeTab ? 1 : 0);
-  $(homeTab?'#account-home':user?'#account-full':'#account-name').autofocus = true;
+  if (!managing) {
+    privilege();
+    selectTab(homeTab ? 1 : 0);
+  }
+  $(managing?'#home-new-name':homeTab?'#account-home':user?'#account-full':'#account-name').autofocus = true;
   app.append(dialog);
   dialog.showModal();
 }

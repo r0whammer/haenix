@@ -1,0 +1,88 @@
+namespace haenix.project
+
+priv fn profile_evidence() -> bool fails { Conflict } {
+    let lib = initial_library()
+    assert amend(mut lib, ComposeAction { action: "rename", value: "Main" })
+    assert amend(mut lib, ComposeAction { action: "register", value: "atlas", assignment: "Main" })
+    assert amend(mut lib, ComposeAction { action: "register", value: "orion", assignment: "Main" })
+    let owner = Account { name: "alice", full: "Alice", role: "admin", shell: "fish", groups: ["audio"],
+        home: true, programs: ["git"], packages: ["htop"], variables: [Setting { key: "EDITOR", value: "vim" }] }
+    let title = "Dev tools"
+    assert amend(mut lib, ComposeAction { action: "add-user", account: .Some(owner.clone()), saveAs: title.clone() })
+    assert lib.configs[0].users[0].programs.len() == 0 && lib.configs[0].users[0].profile == title
+    let member = Account { name: "bob", full: "", role: "member", shell: "bash", groups: [],
+        home: true, profile: title.clone(), programs: [], packages: [], variables: [] }
+    assert amend(mut lib, ComposeAction { action: "add-user", machine: "atlas", account: .Some(member.clone()) })
+    // An independent local replacement no longer follows Alice's shared profile.
+    assert amend(mut lib, ComposeAction { action: "edit-user", machine: "atlas", account: .Some(owner.clone()) })
+    assert home_copies(lib)[0].name == "Main · atlas · alice"
+    assert profile_uses(lib, title) == ["Main · alice → orion", "Main · atlas · bob"]
+    let before = lib.clone()
+    let changed = home_starters()[1].clone()
+    changed.name = title.clone()
+    assert amend(mut lib, ComposeAction { action: "edit-profile", profile: .Some(changed.clone()) })
+    let source = library_source(lib)
+    let reopened = decode_library(source)?
+    assert reopened == lib && source.contains("homeProfile = \"Dev tools\"")
+    let notes = review_notes(before, reopened)
+    assert notes[0].contains("EDITOR=vim") && notes[0].contains("EDITOR=nvim") && notes[2].contains("atlas · bob")
+    let atlas = describe_scope(reopened, reopened.configs[0], "atlas")
+    let orion = describe_scope(reopened, reopened.configs[0], "orion")
+    assert orion.users[0].variables == changed.variables && orion.users[0].role == "admin"
+    for u in atlas.users {
+        if u.name == "alice" { assert u == owner }
+        if u.name == "bob" {
+            assert u.variables == changed.variables && u.packages == changed.packages && u.programs == changed.programs
+            assert u.groups.len() == 0 && u.role == "member" && u.shell == "bash" && u.full == ""
+        }
+    }
+    atlas.users.len() == 2 && valid_library(reopened)
+}
+
+test "home profiles reject unknown links, invalid settings and deletion of inactive references" {
+    let lib = initial_library()
+    let baseline = library_source(lib)
+    for p in home_starters() { assert valid_profile(p) }
+    let starter = home_starters()[0].clone()
+    let add = ComposeAction { action: "add-profile", profile: .Some(starter.clone()) }
+    let remove = ComposeAction { action: "remove-profile", value: starter.name.clone() }
+    let u = Account { name: "dev", full: "", role: "member", shell: "bash", groups: [],
+        home: true, profile: starter.name.clone(), programs: [], packages: [], variables: [] }
+    assert !amend(mut lib, ComposeAction { action: "add-user", account: .Some(u.clone()) })
+    assert amend(mut lib, add) && !amend(mut lib, add)
+    assert !library_source(lib).contains("home-manager.users")
+    assert decode_library(library_source(lib))? == lib
+    let bad = starter.clone()
+    bad.variables[0].key = "UNKNOWN"
+    assert !amend(mut lib, ComposeAction { action: "edit-profile", profile: .Some(bad.clone()) })
+    bad = starter.clone()
+    bad.packages.push("unknown")
+    assert !valid_profile(bad)
+    bad = starter.clone()
+    bad.variables.push(starter.variables[0].clone())
+    assert !valid_profile(bad)
+    assert amend(mut lib, remove) && library_source(lib) == baseline
+    assert amend(mut lib, add)
+    let invalid = u.clone()
+    invalid.programs.push("git")
+    assert !valid_account(invalid)
+    invalid = u.clone()
+    invalid.home = false
+    assert !valid_account(invalid)
+    invalid.profile = ""
+    invalid.home = true
+    assert !amend(mut lib, ComposeAction { action: "add-user", account: .Some(invalid.clone()), saveAs: starter.name.clone() })
+    assert lib.configs[0].users.len() == 0 && lib.profiles.len() == 1
+    assert amend(mut lib, ComposeAction { action: "register", value: "atlas", assignment: "Untitled configuration" })
+    assert amend(mut lib, ComposeAction { action: "add-user", machine: "atlas", account: .Some(u.clone()) })
+    assert amend(mut lib, ComposeAction { action: "assign", value: "atlas" })
+    assert profile_uses(lib, starter.name)[0].contains("inactive override")
+    assert !amend(mut lib, remove)
+    let dangling = lib.clone()
+    dangling.profiles = []
+    assert !valid_library(dangling)
+    assert amend(mut lib, ComposeAction { action: "assign", value: "atlas" })
+    assert amend(mut lib, ComposeAction { action: "remove-user", machine: "atlas", value: "dev" })
+    assert amend(mut lib, remove)
+    assert valid_library(lib)
+}

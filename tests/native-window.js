@@ -30,6 +30,13 @@
       part("[data-view=map]").click();
       if (!part(".connection [data-jump=jellyfin]")) throw new Error("missing map connection");
       if (!part("[data-account=alice]") || part("[data-home=alice]")) throw new Error("plain account");
+      part("[data-home=dev]").click();
+      if (part("#home-linked strong").textContent !== "Linked to Toolkit" || !part("#account-settings").disabled ||
+          !part("input[name=programs][value=git]").checked || part("select[name=value]").value !== "less") {
+        throw new Error("reopen linked home");
+      }
+      part("#account-cancel").click();
+      await wait(() => !part("#account-dialog"));
       part("[data-zoom=fleet]").click();
       if (!part(".topology.fleet")) throw new Error("fleet zoom");
       if (!part('[data-machine="server.home.arpa"]')) throw new Error("missing machine assignment");
@@ -92,6 +99,17 @@
     part("#account-name").value = "alice";
     part("#account-save").click();
     await wait(() => part("[data-account=alice]"));
+    part("[data-act=add-user]").click();
+    part("#account-name").value = "dev";
+    part("#account-home").click();
+    part("#account-configure").click();
+    part("#home-source").value = "starter:0";
+    part("#home-source").dispatchEvent(new Event("change"));
+    part("#home-copy").click();
+    part("#home-save-as").click();
+    part("#home-new-name").value = "Toolkit";
+    part("#account-save").click();
+    await wait(() => part("[data-home=dev]") && part("[data-profile='0']"));
     part("[data-act=register]").click();
     part("dialog [name=entry]").value = "server.home.arpa";
     part("dialog [name=assignment]").selectedIndex = 1;

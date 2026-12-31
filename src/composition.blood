@@ -13,7 +13,10 @@ priv struct Configuration {
 @derive(std.Json, std.Eq)
 priv struct Assignment { name: str, config: str = "" }
 @derive(std.Json, std.Eq)
-priv struct Library { defaults: Vec<Setting> = [], configs: Vec<Configuration> = [], machines: Vec<Assignment> = [] }
+priv struct Library {
+    defaults: Vec<Setting> = [], configs: Vec<Configuration> = [],
+    machines: Vec<Assignment> = [], profiles: Vec<HomeProfile> = [],
+}
 
 @derive(std.Json)
 priv struct Control { key: str, label: str, choices: Vec<str> }
@@ -115,6 +118,11 @@ priv fn valid_settings(items: Vec<Setting>, owner: Option<Configuration>) -> boo
 }
 
 priv fn valid_library(lib: Library) -> bool {
+    let profiles = Set.new<str>()
+    for p in lib.profiles {
+        if !valid_profile(p) || profiles.contains(p.name) { return false }
+        profiles.insert(p.name.clone())
+    }
     if lib.configs.len() == 0 || lib.configs.len() > 32 || lib.machines.len() > 64 { return false }
     if lib.defaults.len() != initial_library().defaults.len() || !valid_settings(lib.defaults, .None) { return false }
     let hosts = Set.new<str>()
@@ -129,12 +137,12 @@ priv fn valid_library(lib: Library) -> bool {
         names.insert(c.name.clone())
         let count = 0u64
         for part in components() { if has_module(c, part.id) { count += 1 } }
-        if count != c.modules.len() || !valid_users(c.users) { return false }
+        if count != c.modules.len() || !valid_users(c.users, lib.profiles) { return false }
         let targets = Set.new<str>()
         for entry in c.targets {
             if !hosts.contains(entry.machine) || targets.contains(entry.machine) { return false }
             targets.insert(entry.machine.clone())
-            if !valid_settings(entry.overrides, .Some(c.clone())) || !valid_users(entry.users) { return false }
+            if !valid_settings(entry.overrides, .Some(c.clone())) || !valid_users(entry.users, lib.profiles) { return false }
         }
     }
     true
@@ -159,11 +167,16 @@ priv struct ComposeAction {
     action: str, revision: u64 = 0, config: u64 = 0, module: str = "",
     field: str = "", value: str = "", shared: bool = false, approval: str = "",
     machine: str = "", assignment: str = "", account: Option<Account> = .None,
+    profile: Option<HomeProfile> = .None, saveAs: str = "",
 }
 
 priv fn amend(mut lib: Library, req: ComposeAction) -> bool {
     let i = req.config
     if i >= lib.configs.len() { return false }
+    if listed(["add-profile", "edit-profile", "remove-profile"], req.action) {
+        return amend_profiles(mut lib, req)
+    }
+    if req.profile is .Some { .. } || req.saveAs != "" && req.action != "add-user" && req.action != "edit-user" { return false }
     let user_action = listed(["add-user", "edit-user", "remove-user", "inherit-user"], req.action)
     if req.machine != "" {
         if req.shared || !user_action && req.action != "set" && req.action != "inherit" { return false }
@@ -175,7 +188,7 @@ priv fn amend(mut lib: Library, req: ComposeAction) -> bool {
     }
     if user_action {
         let c = lib.configs[i].clone()
-        if req.shared || !amend_users(mut c, req) { return false }
+        if req.shared || !amend_users(mut c, mut lib.profiles, req) { return false }
         lib.configs[i] = c
         return true
     }

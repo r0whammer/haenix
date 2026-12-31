@@ -10,7 +10,9 @@ it uses the locked GTK and WebKit build. See [desktop requirements](docs/graphic
 
 Choose **Create configuration** and pick an empty folder. In **Compose**, name
 your configuration and add modules such as Caddy and Jellyfin. Open **Users**
-to add a NixOS account. Home Manager is optional for each user. **Map** lets
+to add a NixOS account. Home Manager is optional for each user. Use a
+[home profile](docs/composition.md#reuse-a-home-profile) to share programs,
+packages and environment variables across accounts or copy them once. **Map** lets
 you zoom from the fleet to one service and choose whether a change applies
 to the configuration or one assigned machine. **Review** shows
 the proposed changes. **Accept and save** writes a [NixOS module library](docs/composition.md)

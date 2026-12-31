@@ -129,6 +129,7 @@ test "composer compatibility unit evidence matches the workflow matrix" {
             proof("H01", atlas.users[0].home && !orion.users[0].home && library_source(result).contains("home-manager.users")),
             proof("H03", atlas.users[0].programs == home.programs && atlas.users[0].shell == "zsh"),
             proof("H04", atlas.users[0].packages == home.packages && atlas.users[0].variables == home.variables),
+            proof("H08", profile_evidence()?),
             proof("D11", atlas.exposure.len() == 1 && atlas.exposure[0].contains("8096") && orion.exposure.len() == 0 &&
                 atlas.hasOverrides && !orion.hasOverrides && atlas.proxy && !atlas.problem),
             proof("S01", setting(lib, lib.configs[0], "zone") == "Asia/Tokyo" && setting(lib, lib.configs[1], "zone") == "Europe/London"),

@@ -7,6 +7,7 @@ namespace haenix.project
 priv struct Account {
     name: str, full: str, role: str, shell: str, groups: Vec<str>,
     home: bool, programs: Vec<str>, packages: Vec<str>, variables: Vec<Setting>,
+    profile: str = "",
 }
 
 @derive(std.Json, std.Eq)
@@ -60,10 +61,18 @@ priv fn valid_account(user: Account) -> bool {
     }
     let choices = account_choices()
     if !listed(choices.roles, user.role) || !listed(choices.shells, user.shell) || !subset(user.groups, choices.groups) { return false }
-    if !user.home { return user.programs.len() == 0 && user.packages.len() == 0 && user.variables.len() == 0 }
-    if !subset(user.programs, choices.programs) || !subset(user.packages, choices.packages) { return false }
+    if !user.home || user.profile != "" {
+        if user.profile != "" && (!user.home || !valid_title(user.profile)) { return false }
+        return user.programs.len() == 0 && user.packages.len() == 0 && user.variables.len() == 0
+    }
+    valid_home(user.programs, user.packages, user.variables)
+}
+
+priv fn valid_home(programs: Vec<str>, packages: Vec<str>, variables: Vec<Setting>) -> bool {
+    let choices = account_choices()
+    if !subset(programs, choices.programs) || !subset(packages, choices.packages) { return false }
     let keys = Set.new<str>()
-    for item in user.variables {
+    for item in variables {
         if keys.contains(item.key) { return false }
         keys.insert(item.key.clone())
         let found = false
@@ -81,10 +90,11 @@ priv fn account_names(users: Vec<Account>) -> Vec<str> {
     names
 }
 
-priv fn valid_users(users: Vec<Account>) -> bool {
+priv fn valid_users(users: Vec<Account>, profiles: Vec<HomeProfile>) -> bool {
     let names = Set.new<str>()
     for user in users {
         if !valid_account(user) || names.contains(user.name) { return false }
+        if user.profile != "" && find_home(profiles, user.profile) is .None { return false }
         names.insert(user.name.clone())
     }
     true
@@ -124,15 +134,25 @@ priv fn effective(c: Configuration, edits: HostEdits) -> Configuration {
     result
 }
 
-priv fn amend_users(mut c: Configuration, req: ComposeAction) -> bool {
+priv fn amend_users(mut c: Configuration, mut profiles: Vec<HomeProfile>, req: ComposeAction) -> bool {
     let local = req.machine != ""
     let edits = local_edits(c, req.machine)
     let users = if local { edits.users.clone() } else { c.users.clone() }
     let inherited = if local { account_names(c.users) } else { [] }
     if req.action == "add-user" || req.action == "edit-user" {
-        let .Some(user) = req.account else { return false }
+        let user = req.account.clone() ?? return false
         let exists = listed(inherited, user.name) || listed(account_names(users), user.name)
         if exists != (req.action == "edit-user") || !valid_account(user) { return false }
+        if user.profile != "" && find_home(profiles, user.profile) is .None { return false }
+        // Saving and linking from the account form is a single undoable edit.
+        if req.saveAs != "" {
+            if !user.home || user.profile != "" || !valid_title(req.saveAs) || find_home(profiles, req.saveAs) is .Some { .. } { return false }
+            profiles.push(home_from_user(req.saveAs, user))
+            user.profile = req.saveAs.clone()
+            user.programs = []
+            user.packages = []
+            user.variables = []
+        }
         replace_user(mut users, user)
     } else {
         if !listed(account_names(users), req.value) || listed(inherited, req.value) != (req.action == "inherit-user") { return false }

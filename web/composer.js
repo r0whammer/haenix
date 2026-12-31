@@ -238,8 +238,9 @@ function settingsView(c) {
     </div>`).join('')}
   </section>`;
 }
-function openAccount(name,homeTab) {
-  showComposerAccount({app,view:current(),choices:data.choices,requestChange,escapeText,icon},name,homeTab);
+function openAccount(name,homeTab,editing) {
+  const {choices,profiles,copies,starters}=data;
+  showComposerAccount({app,view:current(),choices,profiles,copies,starters,requestChange,escapeText,icon},name,homeTab,editing);
 }
 function userRows(c) {
   return c.users.map(u=>{
@@ -251,17 +252,26 @@ function userRows(c) {
         <span>${name}${u.full?' · '+escapeText(u.full):''}
           <small>${[u.role==='admin'?'Admin (wheel)':'Member',u.shell,...u.groups,origin].filter(Boolean).map(escapeText).join(' · ')}</small></span>
       </button>
-      ${u.home?`<button class="profileLink" data-home="${name}">${icon('home')}Home Manager${icon('arrow')}</button>`:'<small>Account only</small>'}
+      ${u.home?`<button class="profileLink" data-home="${name}">${icon('home')}${u.profile?'Linked · '+escapeText(u.profile):'Home Manager'}${icon('arrow')}</button>`:'<small>Account only</small>'}
     </div>`;
   }).join('');
 }
 function usersView(c) {
   return `<section class="details users">
     <div class="between"><h3>Users</h3><button class="primary" data-act="add-user">${icon('add')}Add user</button></div>
-    <p class="sub">${c.machine?'Changes here apply only to '+escapeText(c.machine)+'. Editing an inherited user replaces the whole account and its profile.':
+    <p class="sub">${c.machine?'Account changes apply only to '+escapeText(c.machine)+'. Editing an inherited user replaces the whole account and its profile.':
       'Machines inherit these NixOS accounts. You can enable Home Manager separately for each user.'}</p>
     ${userRows(c)||'<div class="info">No users yet. Add an account to set its login shell, groups and role.</div>'}
     <p class="sub">Set up credentials or authorized keys separately before relying on a login.</p>
+    <div class="between profilesHeading"><h3>Home profiles</h3><button class="outline" data-act="new-profile">${icon('add')}New profile</button></div>
+    <p class="sub">Reuse programs, packages and session variables across this folder. Link a user to follow updates or take an independent copy.</p>
+    ${data.profiles.map(({home,usedBy},i)=>`<div class="between rowLine userRow">
+      <button class="rowLink" data-profile="${i}">${icon('home')}
+        <span>${escapeText(home.name)}
+          <small>${escapeText([...home.programs,...home.packages,...home.variables.map(v=>v.key)].join(' · ')||'No settings yet')}</small>
+          <small>${usedBy.length?'Linked · '+escapeText(usedBy.join(' / ')):'No linked users'}</small>
+        </span>${icon('arrow')}</button>
+    </div>`).join('')}
   </section>`;
 }
 function previewView(c) {
@@ -746,7 +756,9 @@ async function requestChange(action, fields={}, done=()=>{}) {
     if (key!==session) return;
     if (result.error) {
       if (!data) throw new Error('Library unavailable');
-      report(result.error==='invalid'&&action.endsWith('-user')?
+      report(result.error==='invalid'&&(action.endsWith('-profile')||fields.saveAs)?
+        'Check the profile name, user details and variables. Use a unique profile name of up to 48 letters, numbers, spaces, dots, dashes or underscores.':
+        result.error==='invalid'&&action.endsWith('-user')?
         'Check for a duplicate or reserved username, unsupported full name or repeated variable.':messages[result.error]||messages.unavailable);
       if (saving) $('[data-act=save]').disabled=true;
       return;
@@ -857,6 +869,8 @@ app.onclick=e=>{
     chooseConfig(index);
     focus='#scope';
   } else if (a==='add-user') return openAccount('',false);
+  else if (a==='new-profile') return openAccount('',true,null);
+  else if (d.profile!==undefined) return openAccount('',true,data.profiles[+d.profile]);
   else if (d.account||d.home) return openAccount(d.account||d.home,!!d.home);
   else if (a==='add-module'&&!machineScope) {
     const tray=$('#map-modules');

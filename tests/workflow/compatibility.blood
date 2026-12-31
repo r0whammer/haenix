@@ -2,6 +2,7 @@ namespace haenix.project
 
 @derive(std.Json)
 priv struct EvaluatedLibrary {
+    sharedHomes: bool,
     plain: bool, name: str, groups: Vec<str>, shell: str, localShell: str, localAdmin: bool,
     localFirewall: bool, localPlain: bool, state: str, programs: Vec<str>, editor: str, hasHtop: bool,
     covered: bool, exports: Vec<str>, zone: str, inherited: str, overridden: str,
@@ -13,6 +14,7 @@ priv struct EvaluatedLibrary {
 
 @derive(std.Json)
 priv struct BrowserLibrary {
+    linked: bool, independent: bool, starter: bool, userCopy: str, profileUsers: str, profileLink: str,
     moshLogin: str, moshLaunchers: u64, moshError: str, moshCommand: str, sshPort: str,
     moshPreserved: str, commandHidden: bool, moshReopened: str, moshDenied: str,
     checks: Vec<str>, methods: Vec<str>, noPrompt: u64, pressure: str, metrics: Vec<str>,
@@ -40,6 +42,10 @@ test "composer compatibility e2e evidence matches the workflow matrix" {
             proof("H01", !ui.homeDefault && nix.plain && nix.state == "26.05" && ui.detached),
             proof("H03", ui.program && nix.programs == ["git", "neovim", "direnv", "bash", "zsh"]),
             proof("H04", nix.hasHtop && nix.editor == "nvim"),
+            proof("H08", nix.sharedHomes && ui.linked && ui.independent && ui.starter && ui.userCopy == "vim" &&
+                ui.profileUsers.contains("Main · alice") && ui.profileUsers.contains("Backup · dev") &&
+                ui.profileLink == "Linked to Developer tools" && lib.profiles.len() == 1 &&
+                lib.configs[1].users[0].profile == "Developer tools" && lib.configs[1].users[1].profile == ""),
             proof("D11", ui.links >= 9 && ui.resetFirewall == "On" && ui.atlasPorts.contains("8096") &&
                 !ui.serverPorts.contains("8096") && ui.serverPorts.contains("22000") && !nix.localFirewall),
             proof("S01", nix.zone == "Europe/London" && nix.inherited == "Europe/Berlin"),

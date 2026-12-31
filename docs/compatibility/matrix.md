@@ -25,6 +25,7 @@ design work. The columns can describe different parts of the same feature.
 | H05 Files and XDG | — | — | Map sources or text to destinations. Preview ownership, collisions, symlinks, executable bits and backups. | [Custom option work](https://github.com/r0whammer/haenix/issues/62) |
 | H06 Personal services and desktop | — | — | Configure user units, agents, themes, fonts, terminals, window managers, bindings and application settings per profile. | [Home catalog](../../nix/options.nix) |
 | H07 Home lifecycle | — | — | Build, activate, compare and roll back homes independently. Show failed activation hooks and file conflicts. | [Roadmap](../roadmap.md) |
+| H08 Reusable home profiles | Save programs, packages and variables in a folder, link users across configurations and machines, copy or detach, review shared edits. | More starters | Compose multiple profiles or share across folders. | [Home profiles](../composition.md#reuse-a-home-profile) |
 
 ## NixOS systems and services
 

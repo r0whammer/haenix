@@ -82,15 +82,43 @@ through a separate mechanism. Keep secrets out of this library.
 Leave **Enable Home Manager** off for a plain account. Turn it on for one user
 and choose **Edit profile** to enable programs, select packages and set
 `EDITOR`, `VISUAL` or `PAGER` from presets. Select a program or package
-separately if the command needs installing. Disabling a profile asks for
-confirmation and clears its settings from the draft while preserving the
-account. Undo is available until the folder closes.
+separately if the command needs installing. Disabling Home Manager asks for
+confirmation and clears this account's home settings or link from the draft.
+The account and any shared profile remain. Undo is available until the folder closes.
 
 Editing an inherited account in machine scope replaces that whole account,
 including its profile. **Inherit account** removes this override. A machine
 can add and remove its own users. Removing a configuration account also
 removes it from machines that inherit it. A machine's explicit replacement
 remains in place as a machine-only user.
+
+## Reuse a home profile
+
+1. Open an existing user's **Home Manager** tab. Check **Save as a shared
+   profile and link this user**, give it a name such as `Developer tools`,
+   then update the user. You can also start with **Users → New profile**.
+2. In any configuration or assigned machine in this folder, add or edit a
+   user and enable Home Manager. Under **Start from**, choose the profile
+   and check the preview.
+3. Choose **Link profile** to follow shared edits or **Use a copy** to
+   customize this account independently. Copies can also start from a user's
+   individual settings or the **Command line** and **Development** starters.
+   Save the user, then **Review → Accept and save** to write the draft.
+
+The profile includes programs, packages and the supported session variables.
+Login name, full name, login shell, role and groups stay with each account.
+For example, an administrator and a regular user can share an editor and
+shell tools while retaining different privileges.
+
+Edit a shared profile under **Users → Home profiles**. Check the linked
+users and machines before confirming. **Make independent** keeps the current
+values and breaks the link when you update that account. Remove a profile
+once no users reference it. An inactive machine override still holds its link.
+
+Profiles live in `haenix.nix` under `library.homeProfiles`. Linked accounts
+hold a `homeProfile` name. Each managed account uses one profile or its own
+inline settings. The generated Nix resolves links after applying machine
+overrides. Saving a profile alone adds no users or Home Manager requirement.
 
 ## Use the saved modules
 

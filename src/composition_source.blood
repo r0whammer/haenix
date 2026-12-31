@@ -6,7 +6,7 @@ priv const SEPARATOR: str = ";\n\n  modules = "
 
 // The data and the modules consuming it are both native Nix. Names are never
 // filesystem paths. Machine modules deliberately leave hardware to the host.
-priv fn module_definitions(scoped: bool, users: bool, homes: bool) -> str {
+priv fn module_definitions(scoped: bool, users: bool, homes: bool, profiles: bool) -> str {
     let text = ""
     text.push("  modules = {\n")
     text.push("    essentials = s: { lib, ... }: {\n")
@@ -47,7 +47,7 @@ priv fn module_definitions(scoped: bool, users: bool, homes: bool) -> str {
     text.push("      services.syncthing = { enable = true; openDefaultPorts = s.syncPorts == \"On\"; };\n")
     text.push("    };\n")
     text.push("  };\n")
-    if scoped { scoped_modules(mut text, users, homes) } else {
+    if scoped { scoped_modules(mut text, users, homes, profiles) } else {
         text.push("  configurations = builtins.mapAttrs (_: profile: {\n")
         text.push("    imports = map (id: modules.$${id} (library.defaults // profile)) profile.modules;\n")
         text.push("  }) library.configurations;\n")
@@ -63,12 +63,15 @@ priv fn module_definitions(scoped: bool, users: bool, homes: bool) -> str {
 
 // Keep the original renderer for libraries without scoped edits. A machine
 // selects a configuration and overlays only its own values before imports.
-priv fn scoped_modules(mut text: str, users: bool, homes: bool) {
+priv fn scoped_modules(mut text: str, users: bool, homes: bool, profiles: bool) {
     if users {
         text.push("  accounts = people: { lib, pkgs, ... }:\n")
         text.push("    let\n")
         text.push("      shells = map (u: u.shell) (builtins.attrValues people);\n")
-        if homes { text.push("      managed = lib.filterAttrs (_: u: u ? home) people;\n") }
+        if homes && profiles {
+            text.push("      resolve = _: u: if u ? homeProfile then u // { home = library.homeProfiles.$${u.homeProfile}; } else u;\n")
+            text.push("      managed = lib.filterAttrs (_: u: u ? home) (builtins.mapAttrs resolve people);\n")
+        } else if homes { text.push("      managed = lib.filterAttrs (_: u: u ? home) people;\n") }
         text.push("    in {\n")
         text.push("      users.users = builtins.mapAttrs (_: u: {\n")
         text.push("        isNormalUser = true;\n")
@@ -118,6 +121,16 @@ priv fn write_list(mut out: str, items: Vec<str>) {
     out.push(" ];\n")
 }
 
+priv fn write_home(mut out: str, p: HomeProfile, indent: str) {
+    out.push("{\n$indent  programs = ")
+    write_list(mut out, p.programs)
+    out.push("$indent  packages = ")
+    write_list(mut out, p.packages)
+    out.push("$indent  variables = {\n")
+    write_settings(mut out, p.variables, "$indent    ")
+    out.push("$indent  };\n$indent};\n")
+}
+
 priv fn write_users(mut out: str, users: Vec<Account>, indent: str) -> bool {
     if users.len() == 0 { return false }
     let managed = false
@@ -131,13 +144,12 @@ priv fn write_users(mut out: str, users: Vec<Account>, indent: str) -> bool {
         write_list(mut out, user.groups)
         if user.home {
             managed = true
-            out.push("$indent    home = {\n$indent      programs = ")
-            write_list(mut out, user.programs)
-            out.push("$indent      packages = ")
-            write_list(mut out, user.packages)
-            out.push("$indent      variables = {\n")
-            write_settings(mut out, user.variables, "$indent        ")
-            out.push("$indent      };\n$indent    };\n")
+            if user.profile != "" {
+                out.push("$indent    homeProfile = ${haenix.render.quoted(user.profile)};\n")
+            } else {
+                out.push("$indent    home = ")
+                write_home(mut out, home_from_user("", user), "$indent    ")
+            }
         }
         out.push("$indent  };\n")
     }
@@ -150,6 +162,22 @@ priv fn read_list(value: haenix.syntax.Node) -> Vec<str> fails { Conflict } {
     let items: Vec<str> = []
     for item in value.c { items.push(fixed(item)?) }
     items
+}
+
+priv fn read_home(name: str, value: haenix.syntax.Node) -> HomeProfile fails { Conflict } {
+    if value.k != "set" { fail .Ownership }
+    let p = HomeProfile { name: name.clone(), programs: [], packages: [], variables: [] }
+    for item in value.c {
+        let field = key_of(item)?
+        if field == "programs" { p.programs = read_list(item.c[1])? }
+        else if field == "packages" { p.packages = read_list(item.c[1])? }
+        else if field == "variables" && item.c[1].k == "set" {
+            for variable in item.c[1].c {
+                p.variables.push(Setting { key: key_of(variable)?, value: fixed(variable.c[1])? })
+            }
+        } else { fail .Ownership }
+    }
+    p
 }
 
 priv fn read_users(value: haenix.syntax.Node) -> Vec<Account> fails { Conflict } {
@@ -166,18 +194,15 @@ priv fn read_users(value: haenix.syntax.Node) -> Vec<Account> fails { Conflict }
             else if key == "role" { user.role = fixed(v)? }
             else if key == "shell" { user.shell = fixed(v)? }
             else if key == "groups" { user.groups = read_list(v)? }
-            else if key == "home" && v.k == "set" {
+            else if key == "homeProfile" {
                 user.home = true
-                for item in v.c {
-                    let field = key_of(item)?
-                    if field == "programs" { user.programs = read_list(item.c[1])? }
-                    else if field == "packages" { user.packages = read_list(item.c[1])? }
-                    else if field == "variables" && item.c[1].k == "set" {
-                        for variable in item.c[1].c {
-                            user.variables.push(Setting { key: key_of(variable)?, value: fixed(variable.c[1])? })
-                        }
-                    } else { fail .Ownership }
-                }
+                user.profile = fixed(v)?
+            } else if key == "home" {
+                user.home = true
+                let p = read_home("", v)?
+                user.programs = p.programs
+                user.packages = p.packages
+                user.variables = p.variables
             } else { fail .Ownership }
         }
         users.push(user)
@@ -207,7 +232,16 @@ priv fn library_source(lib: Library) -> str {
     let homes = false
     let out = "$INTRO{\n    defaults = {\n"
     write_settings(mut out, lib.defaults, "      ")
-    out.push("    };\n    configurations = {\n")
+    out.push("    };\n")
+    if lib.profiles.len() > 0 {
+        out.push("    homeProfiles = {\n")
+        for p in lib.profiles {
+            out.push("      ${haenix.render.quoted(p.name)} = ")
+            write_home(mut out, p, "      ")
+        }
+        out.push("    };\n")
+    }
+    out.push("    configurations = {\n")
     for c in lib.configs {
         out.push("      ${haenix.render.quoted(c.name)} = {\n        modules = ")
         write_list(mut out, c.modules)
@@ -233,7 +267,7 @@ priv fn library_source(lib: Library) -> str {
         out.push("      ${haenix.render.quoted(m.name)} = ${haenix.render.quoted(m.config)};\n")
     }
     out.push("    };\n  };\n\n")
-    out.push(module_definitions(scoped || users, users, homes))
+    out.push(module_definitions(scoped || users, users, homes, lib.profiles.len() > 0))
     out
 }
 
@@ -252,7 +286,7 @@ priv fn decode_library(text: str) -> Library fails { Conflict } {
     if text.len > 65536 || !text.starts_with(INTRO) { fail .Ownership }
     let raw = std.text.split_once(text[INTRO.len..].clone(), SEPARATOR) ?? fail .Ownership
     let attrs = try { haenix.syntax.parse(raw.before)? } catch { _ => fail .Ownership }
-    if attrs.k != "set" || attrs.c.len() != 3 { fail .Ownership }
+    if attrs.k != "set" || (attrs.c.len() != 3 && attrs.c.len() != 4) { fail .Ownership }
     let lib = Library {}
     for group in attrs.c {
         let key = key_of(group)?
@@ -263,6 +297,8 @@ priv fn decode_library(text: str) -> Library fails { Conflict } {
             let value = b.c[1]
             if key == "defaults" {
                 lib.defaults.push(Setting { key: name.clone(), value: fixed(value)? })
+            } else if key == "homeProfiles" {
+                lib.profiles.push(read_home(name, value)?)
             } else if key == "machines" {
                 lib.machines.push(Assignment { name: name.clone(), config: fixed(value)? })
             } else if key == "configurations" {

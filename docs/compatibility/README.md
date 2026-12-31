@@ -132,7 +132,9 @@ nix develop --no-update-lock-file .#quality -c bash tests/quality.sh
   `nix develop -c env BLOOD_NO_VERDICT_CACHE=1 blood test -k 'composer compatibility unit'`.
 - **End to end** drives [Chromium](../../tests/workflow/browser.mjs) through
   two configurations, seven cards, two assigned hosts including a dotted
-  hostname, and unassigned IPv4 and IPv6 addresses. It creates a plain user and a managed user, overrides an account
+  hostname, and unassigned IPv4 and IPv6 addresses. It creates plain and managed
+  users, shares a home profile across configurations, verifies that an independent
+  copy keeps its settings after a shared edit, overrides an account
   and a firewall setting, restores inheritance and detaches a home on only
   one host. It restarts read-only, compares the inspected fields, proposed
   and saved bytes, and [evaluates the exports](../../tests/workflow/compatibility.nix)

@@ -201,8 +201,53 @@ async function compatibility() {
     await press("#account-add-variable");
     await at("select[name=key]").selectOption("EDITOR");
     await at("select[name=value]").selectOption("nvim");
+    await at("#home-save-as").check();
+    await at("#home-new-name").fill("Developer tools");
     await submitAccount();
     await create("new", "Backup");
+    await press("[data-tab=users]");
+    async function reuse(login, action) {
+      await startAccount(login);
+      await at("#account-home").check();
+      await press("#account-configure");
+      await at("#home-source").selectOption("saved:0");
+      if (login === "dev") {
+        await press("#account-save");
+        await at("#account-dialog .error").filter({hasText:"Link profile"}).waitFor();
+      }
+      await press(action);
+    }
+    await reuse("dev", "#home-link");
+    seen.linked = await at("input[name=programs][value=neovim]:checked:disabled").count() === 1;
+    await submitAccount();
+    await reuse("copy", "#home-copy");
+    await at("select[name=value]").selectOption("vim");
+    await submitAccount();
+    await press("[data-profile='0']");
+    seen.profileUsers = await at(".home-note").first().innerText();
+    await at("input[name=packages][value=jq]").check();
+    await submitAccount(true);
+    await press("[data-home=dev]");
+    await press("#home-detach");
+    seen.independent = await at("input[name=packages][value=jq]").isEnabled() &&
+      await at("input[name=packages][value=jq]").isChecked();
+    await press("#account-cancel");
+    await press("[data-act=new-profile]");
+    await at("#home-new-name").fill("Temporary");
+    await at("#home-source").selectOption("starter:1");
+    await press("#home-copy");
+    seen.starter = await at("input[name=programs][value=direnv]").isChecked();
+    await at("#home-source").selectOption("user:0");
+    await press("#home-copy");
+    await press("#account-confirm");
+    await at("#account-confirm").waitFor({state:"detached"});
+    seen.userCopy = await at("select[name=value]").inputValue();
+    await submitAccount();
+    await press("[data-profile='1']");
+    await press("#home-remove");
+    await press("#account-confirm");
+    await at("#account-dialog").waitFor({state:"detached"});
+    await press("[data-tab=graph]");
     await add("essentials");
     await add("maintenance");
     await add("containers");
@@ -366,6 +411,7 @@ async function compatibility() {
     await at("#scope").selectOption("atlas");
     await at("[data-home=alice]").click();
     seen.program = await at("input[name=programs][value=neovim]").isChecked();
+    seen.profileLink = await at("#home-linked strong").textContent();
     await at("#account-cancel").click();
     await at(".tabbar [data-view=assignments]").click();
     seen.assignments = await at(".cell.assigned").evaluateAll(items => items.map(b => b.getAttribute("aria-label")));

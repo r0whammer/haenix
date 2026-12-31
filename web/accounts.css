@@ -79,7 +79,8 @@
 #account-dialog #account-configure { color: var(--account-home); padding: 2px 5px; margin-left: auto }
 #account-dialog #account-configure[hidden] { display: none }
 #account-dialog .account-enable small { flex-basis: 100% }
-#account-dialog #account-settings:disabled { opacity: .65; pointer-events: none }
+#account-dialog #account-settings:disabled { opacity: .75 }
+#account-dialog #account-settings:disabled .account-checks label { cursor: default }
 #account-dialog #account-packages {
   overflow: auto; max-height: 116px; padding: 3px; margin: 5px -3px 0;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(min(135px, 100%),1fr))
@@ -90,6 +91,24 @@
 }
 #account-dialog [data-remove-variable] { color: var(--dim) }
 #account-dialog #account-add-variable { margin-top: 9px }
+.users .profilesHeading { margin-top: 28px; flex-wrap: wrap; gap: 8px }
+.users .userRow .rowLink, .userRow .profileLink { overflow-wrap: anywhere; white-space: normal; min-width: 0 }
+.users [data-profile] { width: 100%; text-align: left }
+.users [data-profile] span { flex: 1; min-width: 0 }
+#account-dialog .home-heading { padding-bottom: 14px }
+#account-dialog .home-note {
+  padding: 12px 14px; border-radius: 9px; background: var(--soft); font-size: 13px
+}
+#account-dialog #home-reuse { margin-bottom: 16px }
+#account-dialog #home-reuse:not([hidden]), #account-dialog #home-linked:not([hidden]),
+#account-dialog #home-selection:not([hidden]), #account-dialog #home-name-field:not([hidden]),
+#account-dialog #home-save:not([hidden]) { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) }
+#account-dialog #home-linked { border-bottom: 1px solid var(--line); padding-bottom: 10px; color: var(--account-home) }
+#account-dialog #home-detach { justify-self: start }
+#account-dialog #home-save label { display: flex; align-items: center; gap: 7px; cursor: pointer }
+#account-dialog #home-link[hidden] { display: none }
+#account-dialog #home-remove { margin-right: auto; color: var(--destructive) }
+#account-dialog #account-detail { max-height: 45vh; overflow-y: auto; overflow-wrap: anywhere }
 
 #account-dialog footer { border-top: 1px solid var(--line); padding-block: 13px }
 #account-dialog #account-privilege { margin-bottom: 10px }

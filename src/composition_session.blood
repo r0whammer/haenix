@@ -25,6 +25,7 @@ priv struct ConfigurationView {
 
 @derive(std.Json)
 priv struct LibraryView {
+    profiles: Vec<ProfileView>, copies: Vec<HomeProfile>, starters: Vec<HomeProfile>,
     revision: u64, writable: bool, dirty: bool, exists: bool, undo: bool, redo: bool,
     configs: Vec<ConfigurationView>, machines: Vec<Assignment>, catalog: Vec<Component>,
     choices: AccountChoices, targets: Vec<ConfigurationView>,
@@ -40,7 +41,7 @@ priv fn describe_scope(lib: Library, base: Configuration, machine: str) -> Confi
     let c = effective(base, edits)
     let scoped = machine != ""
     let view = ConfigurationView {
-        machine: machine.clone(), users: c.users.clone(), hasOverrides: edits.overrides.len() > 0 || edits.users.len() > 0,
+        machine: machine.clone(), users: display_users(lib.profiles, c.users), hasOverrides: edits.overrides.len() > 0 || edits.users.len() > 0,
         localUsers: if scoped { account_names(edits.users) } else { account_names(c.users) },
         inheritedUsers: if scoped { account_names(base.users) } else { [] },
         name: c.name.clone(), machines: [], parts: [], problem: missing_target(lib, c),
@@ -107,6 +108,7 @@ priv fn account_summary(user: Account) -> str {
     if user.groups.len() > 0 { detail.push(" · ${std.text.join(user.groups, ", ")}") }
     if !user.home { return "$detail · account only" }
     detail.push(" · Home Manager 26.05")
+    if user.profile != "" { return "$detail · linked to ${user.profile}" }
     for program in user.programs { detail.push(" · enable $program") }
     for package in user.packages { detail.push(" · install $package") }
     for item in user.variables { detail.push(" · ${item.key}=${item.value}") }
@@ -155,6 +157,7 @@ priv fn scoped_notes(mut notes: Vec<str>, lib: Library, old: Configuration, c: C
 
 priv fn review_notes(before: Library, after: Library) -> Vec<str> {
     let notes: Vec<str> = []
+    profile_notes(mut notes, before, after)
     for part in components() {
         for field in part.controls {
             let old = lookup(before.defaults, field.key) ?? ""
@@ -217,6 +220,7 @@ priv fn composition_response(state: Composition, writable: bool, review: bool, s
     let changes = if review { review_notes(state.saved, lib) } else { [] }
     let dirty = if state.baseline == "" { lib != initial_library() } else { source != state.baseline }
     std.json.encode(LibraryView {
+        profiles: profile_views(lib), copies: home_copies(lib), starters: home_starters(),
         revision: state.revision, writable, dirty, exists: state.baseline != "", undo: state.cursor > 0,
         redo: state.cursor + 1 < state.history.len(), configs, machines: lib.machines.clone(),
         catalog: components(), choices: account_choices(), targets, source, changes, before: if review { state.baseline.clone() } else { "" },

@@ -16,7 +16,10 @@ let
   # This machine explicitly detached its only home. It must work without HM.
   o = evaluate library.machines."server.home.arpa" {};
   home = a.home-manager.users.alice;
-  b = evaluate library.configurations.Backup {};
+  b = evaluate library.configurations.Backup integration;
+  linked = b.home-manager.users.dev;
+  independent = b.home-manager.users.copy;
+  has = user: package: builtins.elem package (map lib.getName user.home.packages);
   override = evaluate library.machines.atlas { imports = [ integration ]; time.timeZone = "Asia/Tokyo"; };
 
   # Record the integration point once, then inventory each managed home
@@ -58,7 +61,13 @@ in
   state = home.home.stateVersion;
   programs = builtins.filter (p: home.programs.${p}.enable) [ "git" "neovim" "direnv" "bash" "zsh" ];
   editor = home.home.sessionVariables.EDITOR;
-  hasHtop = builtins.elem "htop" (map lib.getName home.home.packages);
+  hasHtop = has home "htop";
+  sharedHomes = has home "jq" && has linked "jq" && linked.programs.neovim.enable
+    && linked.home.sessionVariables.EDITOR == "nvim"
+    && has independent "htop" && !(has independent "jq") && independent.home.sessionVariables.EDITOR == "vim"
+    && b.users.users.dev.shell.outPath == pkgs.bashInteractive.outPath
+    && !(builtins.elem "wheel" b.users.users.dev.extraGroups)
+    && !(builtins.elem "audio" b.users.users.copy.extraGroups);
   zone = a.time.timeZone;
   inherited = b.time.timeZone;
   overridden = override.time.timeZone;
