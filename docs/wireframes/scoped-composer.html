@@ -75,6 +75,7 @@ body { margin: 0 }
 #hx .dot {position:absolute;right:5px;top:5px;background:var(--amber);border-radius:50%;width:6px;height:6px}
 #hx .new {border-style:dashed;min-height:41px;color:var(--quiet);gap:6px}
 #hx .inspector {border-left:var(--line);padding:15px;gap:13px}
+#hx .inspector>.field {flex:none}
 #hx .inspector nav button {flex:1 1 auto;padding-inline:5px}
 #hx .inspector nav button:last-child {flex-shrink:0}
 #hx .results {display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
@@ -141,6 +142,106 @@ body { margin: 0 }
   #hx .head {align-items:stretch}
   #hx .scoping {flex-direction:row;align-items:center;justify-content:space-between;width:100%}
 }
+
+/* Map nodes retain their identity across the three levels of detail. */
+#hx .atlas {display:flex;flex-direction:column;gap:10px}
+#hx .mapbar {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#hx .zoom {gap:3px}
+#hx .zoom button {min-width:29px;padding:6px 8px}
+#hx .zoom [aria-pressed=true] {background:var(--faint);color:var(--blue);border-color:var(--blue)}
+#hx .mapbar small {display:flex;align-items:center;gap:5px}
+#hx .topology {position:relative;isolation:isolate;padding:18px 16px;display:grid;align-items:center;gap:0;min-height:370px;grid-template-columns:32% 10% 25% 6% 27%;background-color:var(--bg);background-image:radial-gradient(circle,color-mix(in srgb,var(--quiet) 24%,transparent) .8px,transparent 1px);background-size:16px 16px}
+#hx .topology svg.wiring {position:absolute;inset:0;z-index:-1;width:100%;height:100%;pointer-events:none;overflow:visible}
+#hx .treeCol {display:flex;flex-direction:column;gap:11px;position:relative}
+#hx .treeCol>.label {width:fit-content;background:var(--bg);padding:2px 3px}
+#hx .treeCol.sources {grid-column:1}
+#hx .treeCol.core {grid-column:3}
+#hx .treeCol.targets {grid-column:5;gap:15px}
+#hx .mapcard {display:flex;text-align:left;align-items:center;justify-content:flex-start;gap:9px;padding:12px;position:relative;width:100%;border-radius:10px;box-shadow:0 2px 4px #00000008;line-height:1.4}
+#hx .mapcard b {font-size:13px}
+#hx .mapcard small {display:block;font-size:11.5px;margin-top:2px}
+#hx .mapcard .tile {width:29px;height:29px}
+#hx .mapcard.selected {border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 13%,transparent)}
+#hx .centerNode {flex-direction:column;align-items:flex-start;gap:9px;padding:15px 12px;background:var(--faint);border-color:var(--blue)}
+#hx .centerNode b {font-size:15px;letter-spacing:-.3px}
+#hx .centerNode .label {font-size:10px;letter-spacing:.65px;color:var(--blue)}
+#hx .centerNode .tally {display:block;border-top:var(--line);padding-top:8px;width:100%;font-weight:500;color:var(--quiet)}
+#hx .ribbon {margin:-10px 0;position:relative;display:flex;align-items:center;padding-left:45px;height:32px;gap:4px;color:var(--green);font-size:11px;font-weight:600}
+#hx .ribbon:before {content:'';position:absolute;left:26px;top:-1px;bottom:1px;width:2px;background:currentColor}
+#hx .ribbon:after {content:'';position:absolute;left:23px;bottom:2px;width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#hx .ribbon span {background:var(--bg);padding:1px 4px}
+#hx .mapcard .exposure {display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px;font:500 11.5px/1.5 "Cascadia Mono",monospace;color:var(--green);padding-top:7px;border-top:var(--line);width:100%}
+#hx .machine {flex-direction:column;align-items:stretch;gap:8px}
+#hx .machine .hint {font-size:11.5px}
+#hx .machine .service {font-weight:450;color:var(--ink);line-height:1.5}
+#hx .machine .badge {width:fit-content}
+#hx .fleet {grid-template-columns:33% 12% 55%;gap:14px 0}
+#hx .fleet .treeCol {grid-column:3}
+#hx .fleet .centerNode {grid-column:1}
+#hx .fleet .grouphead {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#hx .fleet .machine {gap:6px}
+#hx .fleet .label {margin-bottom:2px}
+#hx .addbar {background:var(--paper)}
+#hx .sidenote {font-size:11.5px;color:var(--quiet)}
+#hx .mapcard .dot {right:7px;top:7px}
+#hx .machine .row {flex-wrap:wrap}
+#hx .accountBranch .homeLink {white-space:normal}
+#hx .mapcard .hint {overflow-wrap:anywhere}
+#hx .inspector h2 {overflow-wrap:anywhere}
+#hx .detailsPane .cluster .node {cursor:pointer}
+#hx .detailsPane .cluster .node:hover {border-color:var(--tone)}
+#hx .detailsPane {background:var(--bg);padding:17px 15px;display:flex;flex-direction:column;align-items:stretch;gap:12px}
+#hx .detailsPane .label {margin-top:4px}
+#hx .detailsPane .row {flex-wrap:wrap}
+#hx .detailsPane .cluster {border-left:2px solid var(--edge);padding-left:14px;display:flex;flex-direction:column;gap:8px}
+#hx .detailsPane .profile {border-color:var(--purple)}
+#hx .detailsPane .routeInfo {border-color:var(--green)}
+#hx .detailsPane .node {cursor:pointer}
+#hx .detailsPane .node small {white-space:normal}
+#hx .detailsPane .node {min-height:58px}
+#hx .detailwork {grid-template-columns:minmax(0,1.05fr) minmax(295px,1fr)}
+#hx .zoomChange {animation:reveal .18s ease-out}
+@keyframes reveal {from {opacity:.5;transform:scale(.985)} to {opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){#hx .zoomChange {animation:none}}
+@media(max-width:656px){
+  #hx .topology {padding:14px 10px;grid-template-columns:45% 13% 42%;gap:16px 0}
+  #hx .treeCol.sources {grid-row:1/3}
+  #hx .treeCol.core {grid-column:3;align-self:end}
+  #hx .treeCol.targets {grid-column:3;align-self:start;padding-top:19px;gap:10px}
+  #hx .mapcard {padding:10px 8px;gap:6px}
+  #hx .mapcard .tile {width:24px;height:24px}
+  #hx .mapcard .tile svg {width:14px;height:14px}
+  #hx .mapcard small,#hx .machine .hint {font-size:11px}
+  #hx .mapcard b {font-size:12px}
+  #hx .centerNode b {font-size:14px}
+  #hx .ribbon {padding-left:31px}
+  #hx .ribbon:before {left:20px}
+  #hx .ribbon:after {left:17px}
+  #hx .mapbar {gap:8px}
+  #hx .zoom {width:100%;justify-content:space-between}
+  #hx .zoom button {font-size:11px;padding:7px 4px;flex:1 auto}
+  #hx .zoom button:first-child,#hx .zoom button:last-child {flex:none}
+  #hx .fleet {grid-template-columns:34% 10% 56%}
+  #hx .centerNode .label {font-size:9px;letter-spacing:0}
+  #hx .detailwork .detailsPane {padding:12px}
+}
+@media(max-width:380px){
+  #hx .topology .mapcard:not(.centerNode) .tile {display:none}
+  #hx .zoom button {min-width:24px}
+  #hx .centerNode .label {display:none}
+  #hx .mapcard .exposure {font-size:11px}
+}
+@media(pointer:coarse){
+  #hx .zoom button,#hx .addbar button {min-height:42px}
+}
+
+#hx .accountBranch .mapcard {border-bottom-left-radius:0;border-bottom-right-radius:0}
+#hx .accountBranch .homeLink {width:100%;border-radius:0 0 9px 9px;border-top:none;justify-content:flex-start;color:var(--quiet);font-weight:500;padding:7px 10px;font-size:11.5px}
+#hx .accountBranch .enabled {background:color-mix(in srgb,var(--purple) 7%,var(--paper));color:var(--purple)}
+#hx .accountBranch .homeLink svg {width:14px;height:14px}
+#hx .accountBranch .mapcard.selected+.homeLink {border-color:var(--blue)}
+
+#hx .mapcard .closed {color:var(--quiet)}
 </style>
 </head>
 <body>
@@ -177,16 +278,17 @@ body { margin: 0 }
     configs:{
       media:{
         alice:account('alice','Alice Chen','Admin','Zsh',true,['Git','Neovim'],['ripgrep','htop']),
-        bob:account('bob','Bob Lee','Member','Bash',true,['Git'],['tree']),
+        bob:account('bob','Bob Lee'),
+        ssh:{type:'ssh',port:'2222',firewall:true},
         jellyfin:{type:'media',folder:'/srv/jellyfin',firewall:false},
         site1:{type:'site',domain:'media.home.arpa',target:'Jellyfin',message:'Hello'}
       },
       desk:{mia:account('mia','Mia Green','Member','Zsh',true,['Neovim'],['bat'])}
     },
     hosts:{atlas:'media',orion:'media',juniper:'desk'},
-    local:{media:{orion:{bob:{shell:'Zsh'}}},desk:{}}
+    local:{media:{orion:{bob:{shell:'Zsh'},ssh:{firewall:false},jellyfin:{firewall:true}}},desk:{}}
   }
-  let data=clone(initial),config='media',host='',id='alice',pane='account',page='editor',tab='compose'
+  let data=clone(initial),config='media',host='',id='site1',pane='account',page='map',tab='compose'
   let before=[],after=[],adding='',serial=1
   const assigned=(c=config,d=data)=>Object.keys(d.hosts).filter(h=>d.hosts[h]===c)
   const patch=(key=id,h=host,c=config,d=data)=>d.local[c][h]?.[key]||{}
@@ -240,7 +342,7 @@ body { margin: 0 }
   const flow=home=>`<span class="flow ${home?'homeflow':''}" aria-hidden="true"></span>`
   function canvas(){
     const users=find('user'),sites=find('site'),items=list()
-    const userRows=users.map(([k,n])=>`<div class="pair">${node(k,n)}${n.home?flow(true)+node(k,n,true):'<span></span>'+button('enable:'+k,icon('plus')+'Home','new')}</div>`).join('')
+    const userRows=users.map(([k,n])=>`<div class="pair">${node(k,n)}${n.home?flow(true)+node(k,n,true):'<span></span>'+button('enable:'+k,icon('plus')+'Add profile','new')}</div>`).join('')
     const routes=sites.map(([k,n])=>`<div class="pair">${node(k,n)}${flow(false)}${n.target==='Jellyfin'?node('jellyfin',items.jellyfin):button('pick:'+k,'Static page','new')}</div>`).join('')
     return `<div class="canvas">
       <section class="group"><div class="split"><span class="label">Users · ${users.length}</span>${button('add:user',icon('plus')+'Add user','link')}</div>
@@ -300,7 +402,7 @@ body { margin: 0 }
       `<div class="fields">${input(n,'role',['Admin','Member'])}${input(n,'shell',['Bash','Zsh','Fish'])}</div>
       <small>${n.role==='Admin'?'Admin includes the wheel group.':'Member has no admin privileges by default.'}</small>`+
       multi(n,'groups',['audio','video','networkmanager','docker','libvirtd','input'])+
-      `<div class="divider split"><span><b>Home Manager</b><br><small>${n.home?n.apps.length+' programs · '+n.packages.length+' packages':'No profile'}</small></span>
+      `<div class="divider split"><span><b>Home Manager</b><br><small>${n.home?n.apps.length+' programs · '+n.packages.length+' packages':'Optional · Account only'}</small></span>
       ${button(n.home?'pane:home':'enable:'+id,n.home?'Edit home':'Set up', 'link')}</div>`
     return homeTabs()+check(n,'home')+(n.home?`<div class="field stack"><span>Programs${inherit('apps')}</span>
       <div class="fields">${['Git','Neovim','direnv','Starship'].map(v=>`<label class="checkbox"><input type="checkbox" data-app="${v}" ${n.apps.includes(v)?'checked':''}>${v}</label>`).join('')}</div></div>`+
@@ -314,7 +416,8 @@ body { margin: 0 }
       <label class="field"><span>${user?'Username':'Site address'}</span><input id="entry" required maxlength="${user?32:70}" autocomplete="off" placeholder="${user?'sam':'photos.home.arpa'}"></label>
       ${user?'<label class="field"><span>Full name</span><input id="fullname" maxlength="80" placeholder="Sam Reed"></label>':
       '<label class="field"><span>Destination</span><select id="dest"><option>Static page</option>'+(list().jellyfin?'<option>Jellyfin</option>':'')+'</select></label>'}
-      <small>${user?'New accounts start as members. Set up their home after adding them.':'Each site has its own destination.'}</small>
+      ${user?'<label class="checkbox"><input type="checkbox" id="with-home">Add Home Manager</label>':''}
+      <small>${user?'Optional. Leave this off for a regular account. You can add a profile later.':'Each site has its own destination.'}</small>
       <button class="primary" type="submit">${user?'Add user':'Add site'}</button></form>`
   }
   function inspector(){
@@ -326,8 +429,8 @@ body { margin: 0 }
       const user=n.type==='user'
       const settings=user?userFields(n):n.type==='site'?input(n,'domain')+
         input(n,'target',list().jellyfin?['Jellyfin','Static page']:['Static page'])+
-        (n.target==='Static page'?input(n,'message'):'<small>Proxies to Jellyfin on port 8096 with internal TLS.</small>'):
-        n.type==='media'?input(n,'folder')+check(n,'firewall'):input(n,'port',['22','2200','2222'])
+        (n.target==='Static page'?input(n,'message'):'<small>Internal TLS · Port 443 stays closed in the firewall. Proxies to Jellyfin on port 8096.</small>'):
+        n.type==='media'?input(n,'folder')+check(n,'firewall'):input(n,'port',['22','2200','2222'])+check(n,'firewall')
       const local=!!host&&!data.configs[config][id]
       const overrides=Object.keys(patch()).length
       const state=host?local?'Local to '+host:overrides?overrides+' local edit'+(overrides>1?'s':''):'Inherited':'Configuration'
@@ -343,7 +446,7 @@ body { margin: 0 }
     return `<section class="pad">${Object.entries(list()).map(([k,n])=>`<div class="entry split"><b>${esc(title(n))}</b>${button('pick:'+k,'Edit '+(n.type==='user'?'account':'settings'))}</div>`).join('')}</section>`
   }
   function nav(){
-    const active=page==='review'?'editor':page
+    const active=page==='review'?previous:page
     return `<header class="split mast"><div class="row">${logo}<b>Homelab</b></div>
       <nav aria-label="Main">${[['editor','Editor'],['map','Map'],['table','Assignments']].map(([k,name])=>button('page:'+k,icon(k)+name,'',active===k)).join('')}</nav>
       <div class="row tools">${['undo','redo'].map((k,i)=>button(k,icon(k),'quiet',undefined,'aria-label="'+k+'" '+((i?after:before).length?'':'disabled'))).join('')}
@@ -370,16 +473,148 @@ body { margin: 0 }
         ${!list().jellyfin?button('module:jellyfin',icon('plus')+'Jellyfin'):''}${!list().ssh?button('module:ssh',icon('plus')+'SSH access'):''}</div>
         ${inherited?badge(host+' overrides',true):''}</div></div>`}`
   }
+  const zoomNames=['Fleet','Composition','Details']
+  let zoom=1
+  function moduleSummary(nodes){
+    const items=Object.values(nodes), users=items.filter(n=>n.type==='user')
+    const names=[...new Set(items.filter(n=>n.type!=='user').map(n=>n.type==='site'?'Caddy':title(n)))]
+    return {users,names,homes:users.filter(n=>n.home).length,sites:items.filter(n=>n.type==='site')}
+  }
+  const count=(n,s)=>n+' '+s+(n===1?'':'s')
+  function hostCard(h,c,wide){
+    if(!c)return button('page:table',icon('machine')+esc(h)+' · Unassigned','mapcard')
+    const nodes=list(c,h)
+    const {users,names,sites,homes}=moduleSummary(nodes)
+    const ports=[]
+    if(nodes.ssh?.firewall)ports.push('SSH '+nodes.ssh.port)
+    if(nodes.jellyfin?.firewall)ports.push('Jellyfin 8096')
+    const routes=sites.map(n=>`<span class="hint">${esc(n.domain)} → ${n.target} · 443 closed</span>`).join('<br>')
+    const summary=wide?`<span class="service">${names.join(' · ')||'No services'}<br>${count(users.length,'account')} · ${count(homes,'managed home')}</span>
+      ${routes?'<span>'+routes+'</span>':''}`:''
+    return `<div data-machine="${h}" data-group="${c}">${button('machine:'+h,`<span class="row">${tile('machine','blue')}<b>${h}</b>${host===h?badge('Editing'):''}</span>
+      ${summary}
+      <span class="exposure ${ports.length?'':'closed'}">${ports.length?'Open · '+ports.join(' · '):'No open ports'}</span>
+      ${data.local[c][h]?'<span class="hint">Local changes</span>':''}`,
+      'mapcard machine'+(host===h?' selected':''))}</div>`
+  }
+  function configCard(c,wide){
+    const items=list(c,wide?'':host)
+    const {users,names:services,homes}=moduleSummary(items)
+    const summary=`<span class="tally">${count(services.length,'service')}<br>${count(users.length,'account')}<br>${count(homes,'managed home')}</span>`
+    return `<div data-config="${c}">${button('bundle:'+c,`${tile('stack','blue')}<span class="label">Configuration</span>
+      <b>${names[c]}</b>${summary}<span class="hint">${wide?'Explore modules →':host?'Edit shared settings':'Open editor →'}</span>`,'mapcard centerNode')}</div>`
+  }
+  function summaryNode(k,n){
+    let name=title(n),sub,kind=n.type,tone='green'
+    if(n.type==='site'){name='Caddy';sub=n.domain+(n.target==='Static page'?' · Static page':'')}
+    if(n.type==='media')sub='Port 8096 · '+(n.firewall?'Open':'Closed')
+    if(n.type==='ssh'){tone='amber';sub='Port '+n.port+(n.firewall?' · Open':' · Closed')}
+    if(n.type==='user'){tone='blue';sub=n.role+' · '+n.shell}
+    const mark=Object.keys(patch(k)).length?'<span class="dot"></span>':''
+    return `<div data-source="${k}">${button('focus:'+k,`${tile(kind,tone,n.type==='user'?n.name:'')}
+        <span class="grow"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${mark}`,
+        'mapcard'+(id===k?' selected':''))}</div>`
+  }
+  function fleetView(){
+    const configs=Object.keys(names)
+    const free=Object.keys(data.hosts).filter(h=>!data.hosts[h])
+    return `<div class="topology fleet"><svg class="wiring" aria-hidden="true"></svg>
+      ${configs.map(c=>configCard(c,true)+`<div class="treeCol">${assigned(c).map(h=>hostCard(h,c,true)).join('')||'<small>No machines assigned</small>'}</div>`).join('')}
+      ${free.length?'<span class="label">Unassigned</span><div class="treeCol">'+free.map(h=>hostCard(h,'',true)).join('')+'</div>':''}</div>`
+  }
+  function compositionMap(){
+    const nodes=list()
+    const routes=find('site'), users=find('user')
+    const upstream=routes.filter(([,n])=>n.target==='Jellyfin')
+    const staticSites=routes.filter(([,n])=>n.target!=='Jellyfin')
+    const services=staticSites.map(([k,n])=>summaryNode(k,n)).join('')+
+      upstream.map(([k,n])=>summaryNode(k,n)).join('')+
+      (upstream.length?`<div class="ribbon"><span>${upstream.length>1?'All proxy to':'Proxies to'}</span></div>`:'')+
+      (nodes.jellyfin?summaryNode('jellyfin',nodes.jellyfin):'')+
+      (nodes.ssh?summaryNode('ssh',nodes.ssh):'')
+    const people=users.map(([k,n])=>
+      `<div class="accountBranch">${summaryNode(k,n)}
+        ${button(n.home?'profile:'+k:'focus:'+k,n.home?icon('home')+'Home Manager':'Account only','homeLink'+(n.home?' enabled':''))}</div>`).join('')
+    return `<div class="topology composition"><svg class="wiring" aria-hidden="true"></svg>
+      <div class="treeCol sources">
+        ${services?'<span class="label">Services</span>'+services:''}
+        ${people?'<span class="label">Users</span>'+people:''}
+        ${!services&&!people?'<small>Add a module below.</small>':''}
+      </div>
+      <div class="treeCol core">${configCard(config,false)}</div>
+      <div class="treeCol targets"><span class="label">Machines</span>
+        ${assigned().map(h=>hostCard(h,config,false)).join('')||button('page:table','Assign machines','new')}
+      </div></div>`
+  }
+  function connections(){
+    const area=app.querySelector('.topology')
+    if(!area)return
+    const svg=area.querySelector('svg.wiring'), frame=area.getBoundingClientRect()
+    const pieces=[]
+    function link(left,right,color,from=0.5,to=0.5,down=false){
+      const a=left.getBoundingClientRect(),b=right.getBoundingClientRect()
+      let x=a.right-frame.left,y=a.top-frame.top+a.height*from,u=b.left-frame.left,v=b.top-frame.top+b.height*to
+      let d=`M${x} ${y} C${(x+u)/2} ${y}, ${(x+u)/2} ${v}, ${u} ${v}`
+      if(down){
+        x=a.left-frame.left+a.width*.5;y=a.bottom-frame.top
+        u=b.left-frame.left;v=b.top-frame.top+b.height*.5
+        const gate=u-11
+        d=`M${x} ${y} V${y+4} Q${x} ${y+11} ${x-7} ${y+11} H${gate+7} Q${gate} ${y+11} ${gate} ${y+18} V${v-6} Q${gate} ${v} ${u-5} ${v} H${u}`
+      }
+      const ink='var(--'+color+')'
+      pieces.push(`<path d="${d}" fill="none" stroke="${ink}" stroke-width="1.8" opacity=".62"/><circle cx="${x}" cy="${y}" r="3" fill="${ink}"/><circle cx="${u}" cy="${v}" r="3" fill="${ink}"/>`)
+    }
+    for(const root of area.querySelectorAll('[data-config]')){
+      const inputs=area.querySelectorAll('[data-source]')
+      const targets=area.querySelectorAll('[data-group="'+root.dataset.config+'"]')
+      inputs.forEach((item,i)=>{
+        const kind=list()[item.dataset.source].type
+        link(item,root,kind==='user'?'blue':kind==='ssh'?'amber':'green',.5,(i+1)/(inputs.length+1))
+      })
+      targets.forEach((item,i)=>link(root,item,'blue',(i+1)/(targets.length+1),.5,
+        area.classList.contains('composition')&&matchMedia('(max-width:656px)').matches))
+    }
+    svg.innerHTML=pieces.join('')
+  }
+  function detailView(){
+    const items=list(),n=items[id]
+    const linked=n?.type==='media'?find('site').filter(([,s])=>s.target==='Jellyfin'):n?.type==='site'&&n.target==='Jellyfin'?[['jellyfin',items.jellyfin]]:[]
+    const context=n?.type==='user'?`<div class="cluster profile">
+      ${n.home?node(id,n,true):'<small>Account only · Home Manager is optional.</small>'+button('enable:'+id,icon('plus')+'Add Home Manager','new')}</div>`:
+      linked.length?`<div class="cluster routeInfo"><small>${n.type==='media'?'Proxied by':'Proxies to'}</small>${linked.map(([k,m])=>node(k,m)).join('')}</div>`:''
+    return `<div class="work detailwork"><div class="detailsPane">
+      ${button('zoom:1','← '+names[config],'link')}
+      <span class="label">${host?'Editing '+host:'All assigned machines'}</span>
+      ${n&&!adding?node(id,n)+context:''}
+      <span class="label">Other modules</span><div class="chips">
+      ${Object.entries(items).filter(([k])=>adding||k!==id).map(([k,m])=>button('focus:'+k,esc(title(m)),'chip')).join('')||'<small>None</small>'}</div>
+      <span class="label">Applies to</span><div class="chips">${(host?[host]:assigned()).map(h=>button('machine:'+h,icon('machine')+h,'chip')).join('')||'<small>Unassigned</small>'}</div>
+      </div>${inspector()}</div>`
+  }
   function mapView(){
-    return `<div class="stack"><h1>Machine map</h1>${Object.entries(names).map(([c,name])=>`<div class="panel pad stack">
-      <div class="split">${button('config:'+c,icon('stack')+name)}<small>${assigned(c).length} assigned</small></div>
-      ${assigned(c).map(h=>{
-        const rows=Object.values(list(c,h))
-        return `<div class="entry split">${button('host:'+h,icon('machine')+h)}
-        <div class="grow"><div>${rows.filter(n=>n.type==='site').map(n=>esc(n.domain)+' → '+n.target).join('<br>')}</div>
-        <small>${rows.filter(n=>n.type==='user').map(n=>esc(n.name)+(n.home?' → Home':'')).join(' · ')}</small></div>
-        ${data.local[c][h]?badge('Local changes',true):badge('Inherited')}</div>`
-      }).join('')}</div>`).join('')}</div>`
+    const hs=assigned()
+    return `<section class="atlas">
+      <div class="split head">${zoom===0?'<div><h1>Machine map</h1><small>Declared services and firewall openings</small></div>':
+      `<div><select class="title" aria-label="Configuration" id="config">${options(Object.entries(names),config)}</select>
+        <div class="hint">${hs.length?'Assigned to '+hs.join(' · '):'Unassigned'}</div></div>
+        <label class="scoping"><span class="label">Edit scope</span><select id="scope">${options([['','Configuration · all machines'],...hs.map(h=>[h,h+' only'+(data.local[config][h]?' · edited':'')])],host)}</select></label>`}</div>
+      <div class="mapbar"><nav class="zoom" aria-label="Map zoom">
+        ${button('zoom:'+(zoom-1),'−','',undefined,'aria-label="Zoom out" '+(!zoom?'disabled':''))}
+        ${zoomNames.map((name,i)=>button('zoom:'+i,name,'',zoom===i)).join('')}
+        ${button('zoom:'+(zoom+1),'+','',undefined,'aria-label="Zoom in" '+(zoom===2?'disabled':''))}
+      </nav>${zoom===0?button('page:table','Edit assignments','link'):button('source',icon('preview')+'View Nix','quiet')}</div>
+      <div class="panel">${zoom===0?fleetView():zoom===1?compositionMap():detailView()}
+        ${zoom?`<div class="split foot addbar"><span class="label">Add to ${host||names[config]}</span>
+        <div class="chips">${button('add:user',icon('plus')+'User')+button('add:site',icon('plus')+'Caddy site')}
+        ${!list().jellyfin?button('module:jellyfin',icon('plus')+'Jellyfin'):''}${!list().ssh?button('module:ssh',icon('plus')+'SSH access'):''}
+        </div></div>`:''}
+      </div>
+      ${zoom!==2?'<p class="sidenote">Ports reflect this draft’s firewall settings. Reachability hasn’t been tested.</p>':''}
+    </section>`
+  }
+  function magnify(level){
+    if(page!=='map'||level<0||level>2||level===zoom)return
+    adding='';zoom=level
   }
   function assignments(){
     return `<div class="stack"><h1>Assignments</h1><small>Choose one configuration for each machine. Local edits stay with the original pairing.</small>
@@ -391,12 +626,13 @@ body { margin: 0 }
     return `<section class="preview">${(host?[host]:assigned().length?assigned():['']).map(h=>`<article class="panel pad stack">
     <div class="split"><h2>${h||names[config]}</h2>${h?button('host:'+h,'Edit only '+h,'link'):''}</div>
     ${Object.entries(list(config,h)).map(([k,n])=>`<div class="divider"><div class="split"><b>${esc(title(n))}</b>${Object.keys(patch(k,h)).length?badge('Local',true):''}</div>
-    <small>${esc(n.type==='user'?[n.full,n.role,n.shell,...n.groups].filter(Boolean).join(' · '):n.type==='site'?n.target==='Jellyfin'?'Proxies to Jellyfin':n.message:n.type==='media'?n.folder+(n.firewall?' · ports open':' · ports closed'):'Port '+n.port)}</small>
+    <small>${esc(n.type==='user'?[n.full,n.role,n.shell,...n.groups].filter(Boolean).join(' · '):n.type==='site'?n.target==='Jellyfin'?'Proxies to Jellyfin':n.message:n.type==='media'?n.folder+(n.firewall?' · ports open':' · ports closed'):'Port '+n.port+(n.firewall?' · open':' · closed'))}</small>
     ${n.home?'<div class="hint">Home · '+esc([...n.apps,...n.packages,...n.env.map(x=>x.join('='))].join(', ')||'No programs')+'</div>':''}</div>`).join('')}</article>`).join('')}</section>`
   }
   function nix(){
     const q=x=>JSON.stringify(x).replaceAll('$'+'{','\\$'+'{')
     const out=['{ pkgs, ... }:','{']
+    if(find('site').length)out.push('  services.caddy.enable = true;', '  services.caddy.openFirewall = false;')
     for(const n of Object.values(list())){
       if(n.type==='user'){
         const groups=[...(n.role==='Admin'?['wheel']:[]),...n.groups]
@@ -409,7 +645,7 @@ body { margin: 0 }
       if(n.type==='site')out.push('  services.caddy.virtualHosts.'+q(n.domain)+'.extraConfig =',
         '    '+q('tls internal\n'+(n.target==='Jellyfin'?'reverse_proxy 127.0.0.1:8096':'respond '+q(n.message)))+';')
       if(n.type==='media')out.push('  services.jellyfin = { enable = true; dataDir = '+q(n.folder)+'; openFirewall = '+n.firewall+'; };')
-      if(n.type==='ssh')out.push('  services.openssh = { enable = true; ports = [ '+n.port+' ]; };')
+      if(n.type==='ssh')out.push('  services.openssh = { enable = true; ports = [ '+n.port+' ]; openFirewall = '+n.firewall+'; };')
     }
     out.push('}')
     return `<div class="panel pad stack"><small>Illustrative excerpt for ${scope()} · Assumes required imports and service defaults. No evaluation.</small><pre>${esc(out.join('\n'))}</pre></div>`
@@ -440,10 +676,16 @@ body { margin: 0 }
     <div class="panel pad">${changes.map(([where,k,x,y])=>`<div class="entry split"><div><small>${esc(where)}</small><h3>${esc(k)}</h3></div><span>${fmt(x)} → <b class="good">${fmt(y)}</b></span></div>`).join('')||'No changes yet.'}</div>
     <div class="split">${button('page:editor','Back to editor')}${button('reset','Reset sample','quiet')}</div></div>`
   }
+  let previous='map',lastZoom=-1
   function render(){
     if(!list()[id]){id=Object.keys(list())[0]||'';pane='account'}
-    app.innerHTML=nav()+`<div class="workspace">${rail()}<div>${page==='map'?mapView():page==='table'?assignments():page==='review'?review():editor()}</div></div>
+    app.innerHTML=nav()+`<div class="workspace" ${page==='map'?'style="grid-template-columns:minmax(0,1fr)"':''}>${page==='map'?'':rail()}<div>${page==='map'?mapView():page==='table'?assignments():page==='review'?review():editor()}</div></div>
       <div class="split note"><small>Interactive mockup · Changes stay in memory</small>${button('reset','Reset sample','quiet')}</div>`
+    if(page==='map'){
+      connections()
+      if(lastZoom!==zoom&&lastZoom!==-1)app.querySelector('.atlas>.panel')?.classList.add('zoomChange')
+      lastZoom=zoom
+    }
   }
   function open(c,h=''){
     if(c!==config){id='';pane='account'}
@@ -459,7 +701,7 @@ body { margin: 0 }
   function collision(key,value,skip=''){
     return (host?[host]:scopes()).some(h=>Object.entries(list(config,h)).some(([k,n])=>k!==skip&&n[key]===value))
   }
-  function error(text){app.querySelector('#error').textContent=text}
+  function error(text){const el=app.querySelector('#error');if(el)el.textContent=text}
   app.addEventListener('submit',event=>{
     event.preventDefault()
     if(event.target.id==='env'){
@@ -477,20 +719,39 @@ body { margin: 0 }
     if(collision(user?'name':'domain',v))return error('That name is already used in this scope or on an assigned machine.')
     const item=user?account(v,app.querySelector('#fullname').value.trim()||v):
       {type:'site',domain:v,target:app.querySelector('#dest').value,message:'Hello'}
+    if(user)item.home=app.querySelector('#with-home').checked
     edit(()=>addItem('new'+(++serial),item))
+    if(item.home)pane='home'
     render()
   })
   app.addEventListener('click',e=>{
     const b=e.target.closest('[data-a]')
     if(!b)return
     const [a,k,i]=b.dataset.a.split(':')
-    if(a==='page'){page=k;adding=''}
+    if(a==='page'){page=k;adding='';if(k==='map')zoom=1;if(k==='editor'&&tab==='nix')tab='compose'}
+    if(a==='zoom')magnify(Number(k))
+    if(a==='machine'){
+      config=data.hosts[k];host=k;adding=''
+      if(zoom===0)zoom=1
+    }
+    if(a==='bundle'){
+      if(zoom===0||host){config=k;host='';zoom=1;adding=''}
+      else open(k)
+    }
+    if(a==='source'){page='editor';tab='nix';adding=''}
+    if(a==='focus'||a==='profile'){id=k;pane=a==='profile'?'home':'account';adding='';zoom=2}
+    if(page==='map'&&['add','module'].includes(a))zoom=2
+    if(page==='map'&&['delete','cancel'].includes(a))zoom=1
     if(a==='tab'){tab=k;adding=''}
     if(a==='config')open(k)
     if(a==='host')open(data.hosts[k],k)
-    if(a==='review'){page=page==='review'?'editor':'review';adding=''}
+    if(a==='review'){
+      if(page==='review')page=previous
+      else {previous=page;page='review'}
+      adding=''
+    }
     if(a==='reset'){
-      data=clone(initial);before=[];after=[];open('media');id='alice';pane='account'
+      data=clone(initial);before=[];after=[];open('media');id='site1';pane='account';page='map';zoom=1
     }
     if(a==='undo')travel(before,after)
     if(a==='redo')travel(after,before)
@@ -501,7 +762,7 @@ body { margin: 0 }
     if(a==='cancel')adding=''
     if(a==='module'){
       if(!host&&scopes().some(h=>list(config,h)[k]))return error('This service already has a machine-only copy. Remove it there first.')
-      edit(()=>addItem(k,k==='ssh'?{type:'ssh',port:'22'}:{type:'media',folder:'/srv/jellyfin',firewall:false}))
+      edit(()=>addItem(k,k==='ssh'?{type:'ssh',port:'22',firewall:false}:{type:'media',folder:'/srv/jellyfin',firewall:false}))
     }
     if(a==='package')edit(()=>setField('packages',[...list()[id].packages,k]))
     if(a==='remove')edit(()=>setField(k,list()[id][k].filter((_,index)=>index!==Number(i))))
@@ -516,11 +777,12 @@ body { margin: 0 }
     })
     render()
     if(adding)app.querySelector('#entry')?.focus({preventScroll:true})
-    if(['pick','home','add','enable','module'].includes(a)&&matchMedia('(max-width:685px)').matches)app.querySelector('.inspector')?.scrollIntoView({block:'nearest'})
+    if(a==='zoom')app.querySelector('.zoom [aria-pressed=true]')?.focus({preventScroll:true})
+    if(['focus','profile','pick','home','add','enable','module'].includes(a)&&matchMedia('(max-width:685px)').matches)app.querySelector('.inspector')?.scrollIntoView({block:'nearest'})
   })
   app.addEventListener('change',e=>{
     const el=e.target,{key,multi,app:program,assign}=el.dataset,v=el.value
-    if(el.id==='config')open(v)
+    if(el.id==='config'){if(page==='map'){config=v;host='';zoom=1;adding=''}else open(v)}
     else if(el.id==='scope'){host=v;adding=''}
     else if(assign)edit(()=>{data.hosts[assign]=v;if(host===assign&&v!==config)host=''})
     else if(multi&&v)edit(()=>setField(multi,[...list()[id][multi],v]))
@@ -545,6 +807,12 @@ body { margin: 0 }
       const count=Object.keys(patch()).length
       app.querySelector('.inspector .badge').outerHTML=badge(count?count+' local edit'+(count===1?'':'s'):'Inherited',!!count)
     }
+    const details=app.querySelector('.detailsPane')
+    if(details){
+      const scratch=document.createElement('template')
+      scratch.innerHTML=detailView()
+      details.replaceWith(scratch.content.querySelector('.detailsPane'))
+    }
     const graph=app.querySelector('.canvas')
     if(graph)graph.outerHTML=canvas()
     app.querySelector('[data-a=undo]').disabled=!before.length
@@ -560,7 +828,35 @@ body { margin: 0 }
       error('Restored the last valid value.')
     }
   })
+  // Zoom changes content density and retains the current machine and selection.
+  let wheelAt=-Infinity, distance=0
+  app.addEventListener('wheel',e=>{
+    if(page!=='map'||!(e.ctrlKey||e.metaKey)||e.target.closest('input,select')||!e.deltaY)return
+    e.preventDefault()
+    if(performance.now()-wheelAt<260)return
+    wheelAt=performance.now()
+    magnify(zoom+(e.deltaY<0?1:-1));render()
+  },{passive:false})
+  const span=touches=>Math.hypot(touches[0].clientX-touches[1].clientX,touches[0].clientY-touches[1].clientY)
+  app.addEventListener('touchstart',e=>{
+    distance=e.touches.length===2&&e.target.closest('.atlas')?span(e.touches):0
+  },{passive:true})
+  app.addEventListener('touchmove',e=>{
+    if(!distance||e.touches.length!==2||page!=='map')return
+    e.preventDefault()
+    const delta=span(e.touches)-distance
+    if(Math.abs(delta)>42){magnify(zoom+(delta>0?1:-1));distance=0;render()}
+  },{passive:false})
+  window.addEventListener('resize',connections)
+  document.fonts?.ready.then(connections)
   app.addEventListener('keydown',e=>{
+    if(page==='map'&&!e.ctrlKey&&!e.metaKey&&!e.target.matches('input,select')&&['-','+','=','Escape'].includes(e.key)&&!adding){
+      e.preventDefault()
+      magnify(zoom+(['+','='].includes(e.key)?1:-1))
+      render()
+      app.querySelector('.zoom [aria-pressed=true]')?.focus({preventScroll:true})
+      return
+    }
     if(e.key==='Escape'&&adding){adding='';render()}
     if(e.key==='Enter'&&e.target.dataset.key&&e.target.type==='text'){e.preventDefault();render()}
   })

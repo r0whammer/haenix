@@ -1,6 +1,6 @@
 # Haenix GUI wireframes
 
-## Users, homes and machine overrides
+## Zoomable map, users and machine overrides
 
 Open the [scoped composer mockup](scoped-composer.html) locally in a browser.
 This is a design proposal for the [current composer](../composition.md).
@@ -8,17 +8,29 @@ The accounts, package results and machines are fictional. Edits live only
 in this page. The source view illustrates the selected scope. It does not
 evaluate code, write files, read a project or contact a machine.
 
-1. Choose **Add user**. Enter `sam`, set a role and a shell, then choose
-   **Home Manager** and enable a profile. Add a package and a non-secret
-   session variable such as `EDITOR` with value `nvim`. Inspect **View Nix**.
-2. Choose **Compose**, set **Edit scope** to **atlas only** and change
-   Sam's shell. Return to the configuration scope and choose **Preview**
-   to compare Atlas and Orion. Bob already has a shell override on Orion.
-3. Add a second Caddy site pointing to Jellyfin. **Map** shows the routes.
-   **Assignments** lets you move a machine between configurations.
-   Local changes stay paired with the original configuration and machine.
-4. In **Review**, check the scope of each change. Return to the editor and
-   use **Inherit** on a machine-specific field. Try undo, redo and reset.
+The map opens at **Composition**. Choose a level, use the plus and minus
+buttons or keys, pinch, or hold Ctrl or Command while scrolling over the map.
+The map changes how much information it shows. It keeps the current
+configuration, machine scope and selected module as you change levels.
+
+1. Zoom out to **Fleet** to compare configurations, machines, services,
+   routes and declared firewall openings. Atlas and Orion share a configuration
+   but expose different ports in this example. No reachability test runs.
+2. Choose **Media server** to trace the modules feeding that configuration,
+   or select **atlas** to edit just that machine. Open **Caddy**, change
+   its destination to a static page and zoom out to see the proxy link
+   disappear. **Inherit** restores a field from the configuration.
+3. Alice has a managed home. Bob has a regular login. Choose **+ User**
+   and enter `sam`. Leave **Add Home Manager** unchecked for a plain account.
+   You can opt in later, edit programs, add packages and set a non-secret
+   session variable such as `EDITOR` with value `nvim`.
+4. Disable a profile under **Home Manager**. **View Nix** keeps the login
+   and omits its home settings. The mockup keeps the inactive choices in
+   memory so you can turn them back on. No machine needs a managed home.
+5. **Editor** offers the earlier inspector and **Preview** for comparison.
+   **Assignments** moves machines between configurations. Local changes
+   stay paired with the original configuration and machine. Check the
+   scope in **Review** and try undo, redo or reset.
 
 The [compatibility matrix](../compatibility/matrix.md) distinguishes these
 interactions from features that ship today.
