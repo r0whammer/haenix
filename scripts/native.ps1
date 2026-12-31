@@ -82,7 +82,7 @@ try {
         [IO.File]::WriteAllText("$assets\$($parts[0])", ($content -join [Environment]::NewLine), $utf8)
     }
     Copy-Item web\mark.svg $assets
-    $styles = [IO.File]::ReadAllText("$PWD\web\composer.css") + [IO.File]::ReadAllText("$PWD\web\accounts.css")
+    $styles = [IO.File]::ReadAllText("$PWD\web\composer.css") + [IO.File]::ReadAllText("$PWD\web\accounts.css") + [IO.File]::ReadAllText("$PWD\web\machines.css")
     [IO.File]::WriteAllText("$assets\composer.css", $styles, $utf8)
     $page = [IO.File]::ReadAllText("$PWD\web\index.html").Replace('<body>', '<body data-launch="native">').Replace('<section id="login"', '<section hidden id="login"')
     [IO.File]::WriteAllText("$assets\index.html", $page, $utf8)

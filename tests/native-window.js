@@ -33,6 +33,15 @@
       part("[data-zoom=fleet]").click();
       if (!part(".topology.fleet")) throw new Error("fleet zoom");
       if (!part('[data-machine="server.home.arpa"]')) throw new Error("missing machine assignment");
+      part("[data-view=assignments]").click();
+      part(".hostName[data-host]").click();
+      if (!part("#machine-panel [data-state=missing]")) throw new Error("unexpected saved access");
+      part("[data-machine-tab=ssh]").click();
+      if (part("[data-inspect=connect]").disabled || part("[name=user]").value ||
+          root.querySelectorAll("#machine-ssh [name=method] option").length !== 6) throw new Error("SSH options");
+      part("[data-machine-tab=overview]").click();
+      part("[data-machine-open=preview]").click();
+      if (!part(".preview")) throw new Error("machine preview");
       part("[data-act=review]").click();
       await wait(() => part("pre"));
       if (part("#trust") || part("[data-act=save]")) throw new Error("read-only approval");

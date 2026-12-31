@@ -131,7 +131,7 @@ function machinePanel({app, host, view, configs, info, enabled, interactive, esc
       </section>
       <section class="machine-section machine-stack compact">
         <label class="field"><span>Configuration <span class="sub">· Optional</span></span>
-          <select name="config">${['',...configs].map(name =>
+          <select name="config" ${pending?'disabled':''}>${['',...configs].map(name =>
             `<option value="${esc(name)}" ${name===assignment?'selected':''}>${esc(name||'Unassigned')}</option>`).join('')}</select>
         </label>
         ${view?`<div class="machine-wires">
@@ -141,8 +141,8 @@ function machinePanel({app, host, view, configs, info, enabled, interactive, esc
           <div><div class="row">${icon('server')}<b>${esc(host)}</b></div><small>${view.hasOverrides?'Machine overrides':'Configuration assigned'}</small></div>
         </div>
         <div class="between"><small>Declared configuration · Changes stay in the draft until saved.</small>
-          <div class="row"><button class="outline" type="button" data-machine-open="map">${icon('graph')}Map</button>
-          <button class="outline" type="button" data-machine-open="preview">${icon('preview')}Preview</button></div>
+          <div class="row"><button class="outline" type="button" data-machine-open="map" ${pending?'disabled':''}>${icon('graph')}Map</button>
+          <button class="outline" type="button" data-machine-open="preview" ${pending?'disabled':''}>${icon('preview')}Preview</button></div>
         </div>`:`<small>${configs.length?'Choose a configuration to preview its settings here.':'Create a configuration in the editor to assign it here.'}</small>`}
       </section>
       <div class="machine-section between">
@@ -221,7 +221,7 @@ function machinePanel({app, host, view, configs, info, enabled, interactive, esc
   }
 
   const methods = {
-    agent:['SSH agent','OpenSSH uses your agent and default identities.'],
+    agent:['SSH agent','OpenSSH asks your SSH agent for identities. Unlock the agent before connecting.'],
     key:['Private key','Choose a local private key by filename. Never paste the key itself.'],
     password:['Password','Enter your password only in the host’s SSH prompt.'],
     cert:['OpenSSH certificate','Enter the filenames of the certificate and its matching private key.'],

@@ -12,6 +12,9 @@ shadow.append(sheet,app);
 const $ = selector => app.querySelector(selector);
 let data, index, selected, shared, view, mode, previousMode, previousView, positions, error, busy, folder, query;
 let machineScope='', zoom=1;
+let inspectEnabled=false, interactive=false, machineName='', machineTab='overview';
+const readings=new Map();
+const reading=name=>readings.get(name)||{state:'missing',settings:null,sample:null,history:[],pressure:'',message:''};
 const levels=['Fleet','Composition','Details'];
 const target = (c,name) => data.targets?.find(t=>t.machine===name && t.name===c.name);
 const current = () => {
@@ -140,13 +143,13 @@ function shelf() {
   return `<aside class="shelf">
     <div class="kicker">Configurations</div>
     <div class="pages">
-      ${data.configs.map((c,i)=>`<button class="item" data-open="${i}" aria-pressed="${i===index}" title="${title(c)}">
+      ${data.configs.map((c,i)=>`<button class="item" data-open="${i}" aria-pressed="${view!=='machine'&&i===index}" title="${title(c)}">
         ${icon('layers')}<span class="clip">${title(c)}</span><span class="qty">${c.problem?icon('warning'):c.machines.length}</span></button>`).join('')}
       ${named('new','New configuration')}
     </div>
     <div class="hostButtons"><div class="kicker">Machines</div>
-      ${data.machines.map((m,i)=>`<button class="item" data-host="${i}" title="${escapeText(m.name)} · ${escapeText(m.config||'Unassigned')}">
-        ${icon('server')}<span class="clip">${m.name}</span></button>`).join('')||'<small>None registered</small>'}
+      ${data.machines.map((m,i)=>`<button class="item" data-host="${i}" aria-pressed="${view==='machine'&&m.name===machineName}" title="${escapeText(m.name)} · ${escapeText(m.config||'Unassigned')}">
+        ${icon('server')}<span class="clip">${escapeText(m.name)}</span>${machineBadge(reading(m.name))}</button>`).join('')||'<small>None registered</small>'}
       ${named('register','Add machine')}
     </div>
   </aside>`;
@@ -310,6 +313,7 @@ function machineCards(c,i) {
     const t=target(c,name), active=machineScope===name;
     return `<button class="mapNode machine ocean" data-machine="${escapeText(name)}" data-group="${i}" aria-pressed="${active}">
       <span class="row"><span class="tile">${icon('server')}</span><b>${escapeText(name)}</b></span>
+      ${machineBadge(reading(name))}
       ${active?'<span class="draft">Editing</span>':''}
       ${!zoom&&t?`<span>${t.parts.map(p=>catalog(p.id).name).join(' · ')||'No modules'}</span>
         <small>${tally(t)}</small>${t.destination?`<small>${escapeText(t.site)} → ${escapeText(t.destination)}</small>`:''}`:''}
@@ -403,14 +407,15 @@ function mapView() {
         ${action('zoom-in','add','Zoom in',zoom===2)}
       </nav>
       ${!zoom?`<button data-view="assignments">Edit assignments ${icon('arrow')}</button>`:
-        `<button data-tab="nix">${icon('code')}View Nix</button>`}
+        `<div class="row">${machineScope?`<button data-host="${data.machines.findIndex(m=>m.name===machineScope)}">${icon('server')}Machine details</button>`:''}
+          <button data-tab="nix">${icon('code')}View Nix</button></div>`}
     </div>
     ${[fleetMap,compositionMap,detailMap][zoom](c)}
     ${zoom?`<div class="between mapActions"><span class="kicker">Add to ${escapeText(machineScope||c.name)}</span>
       <div class="row"><button class="outline" data-act="add-user">${icon('add')}Add user</button>
         ${machineScope?'':`<button class="outline" data-act="add-module" aria-controls="map-modules" aria-expanded="false">${icon('add')}Add module</button>`}</div></div>
       ${machineScope?'':'<div id="map-modules" hidden></div>'}`:''}
-    <small class="mapNote">Firewall openings come from this draft. Reachability hasn’t been tested.</small>
+    <small class="mapNote">Firewall openings come from this draft. SSH checks do not test service reachability.</small>
   </section>`;
 }
 function drawMap() {
@@ -441,7 +446,7 @@ function assignments() {
     ${named('register','Add machine')}
     ${data.machines.length?`<div class="matrixWrap"><div class="matrix">
       <span class="kicker">Configuration</span>
-      ${data.machines.map((m,i)=>`<button data-host="${i}" class="hostName">${icon('server')}${m.name}</button>`).join('')}
+      ${data.machines.map((m,i)=>`<button data-host="${i}" class="hostName">${icon('server')}${escapeText(m.name)}${machineBadge(reading(m.name))}</button>`).join('')}
       ${data.configs.map((c,j)=>`<button data-open="${j}" class="configRow"><span class="clip">${title(c)}</span><small>${moduleCount(c)}</small></button>
         ${data.machines.map((m,i)=>`<div><button class="cell ${m.config===c.name?'assigned':''}" data-assign="${i}" data-to="${j}"
           aria-label="${title(c)} for ${m.name}" aria-pressed="${m.config===c.name}">${m.config===c.name?icon('check')+'<span>Assigned</span>':icon('add')}</button></div>`).join('')}`).join('')}
@@ -576,6 +581,62 @@ app.ondragleave = e=>{
 };
 app.ondragend = ()=>{ dragged=null; $('.canvas')?.classList.remove('over') };
 
+function showMachine(name,tab='overview') {
+  machineName=name;
+  machineTab=tab;
+  view='machine';
+}
+function renderMachine(machine) {
+  const configs=data.configs.map(c=>c.name), i=configs.indexOf(machine.config);
+  machinePanel({app,host:machine.name,view:i<0?null:target(data.configs[i],machine.name),
+    configs,info:reading(machine.name),enabled:inspectEnabled,interactive,escapeText,icon,
+    onInspect:inspectMachine,
+    onAssign(name) {
+      machineTab=$('#machine-panel').dataset.tab;
+      requestChange('assign',{value:machine.name,config:name?configs.indexOf(name):i});
+    },
+    onOpen(page) {
+      if (busy||i<0) return;
+      openConfig(i,machine.name);
+      if (page==='map') { view='map'; zoom=1; }
+      else { previousMode='graph'; mode='preview'; }
+      drawEditor();
+    }
+  },machineTab);
+}
+async function inspectMachine(action,settings,tab) {
+  if (!session||!inspectEnabled||busy) return;
+  const key=session, name=machineName, last=reading(name);
+  busy=true;
+  error='';
+  machineTab=tab||'overview';
+  if (action==='connect'||action==='refresh') {
+    readings.set(name,{...last,state:'pending',message:'',settings:settings||last.settings,pressure:''});
+    drawEditor();
+    for (const button of app.querySelectorAll('.mast button,.shelf button')) button.disabled=true;
+  }
+  try {
+    const response=await fetch('/api/inspect',{
+      method:'POST',mode:'same-origin',redirect:'error',credentials:'omit',cache:'no-store',
+      headers:{Authorization:'Bearer '+key,'X-Haenix-Inspect':JSON.stringify({action,settings,host:name,revision:data.revision})
+        .replace(/[^\x00-\x7f]/g,ch=>'\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0'))},
+      signal:AbortSignal.timeout(135000)
+    });
+    if (!response.ok) throw new Error('Inspection unavailable');
+    const result=await response.json();
+    if (key!==session) return;
+    readings.set(name,result.error?last:result);
+    error=result.error||'';
+    machineTab=$('#machine-panel')?.dataset.tab||machineTab;
+    if (action==='connect'&&machineTab==='ssh'&&['slow','good'].includes(result.state)) machineTab='overview';
+  } catch {
+    if (key!==session) return;
+    readings.set(name,last);
+    error='Haenix could not complete the inspection request. Check the local connection and retry.';
+  } finally {
+    if (key===session) { busy=false; drawEditor(); }
+  }
+}
 function drawEditor(focus) {
   if (!data) return;
   if (!data.configs[index]) { index=0; machineScope=''; }
@@ -584,7 +645,10 @@ function drawEditor(focus) {
     selected=current().parts[0]?.id||'root';
     shared=false;
   }
-  const html=view==='map'?mapView():view==='assignments'?assignments():view==='review'?review():editorView(current());
+  const machine=data.machines.find(m=>m.name===machineName);
+  if (view==='machine'&&!machine) view='assignments';
+  const html=view==='machine'?`<div class="editor">${shelf()}<div id="machine-panel"></div></div>`:
+    view==='map'?mapView():view==='assignments'?assignments():view==='review'?review():editorView(current());
   app.innerHTML=mast()+`<div role="alert" class="error">${escapeText(error)}</div>
     <div class="workbench">${html}</div>
     <footer class="metaLine">
@@ -593,6 +657,7 @@ function drawEditor(focus) {
 
     </footer>`;
   $('.matrix')?.style.setProperty('--machines',data.machines.length);
+  if (view==='machine') renderMachine(machine);
   layout();
   const active=focus && $(focus);
   (active||$('.zoom [aria-pressed=true]'))?.focus({preventScroll:true});
@@ -656,6 +721,7 @@ async function requestChange(action, fields={}, done=()=>{}) {
     error='';
     if (machineScope && result.configs[index]?.name!==data.configs[index]?.name) machineScope='';
     data=result;
+    for (const name of readings.keys()) if (!data.machines.some(m=>m.name===name)) readings.delete(name);
     done();
     app.inert=false;
     drawEditor(focus);
@@ -680,7 +746,10 @@ function nameDialog(action) {
           ${data.configs.map(c=>`<option value="${title(c)}">${title(c)}</option>`).join('')}
         </select>
       </label>
-      <small>This adds the machine to the draft without connecting to it. You can change its assignment later.</small>`:
+      ${inspectEnabled?`<label>After adding
+        <select name="access"><option value="later">Keep offline for now</option><option value="ssh">Set up SSH</option></select>
+      </label>`:''}
+      <small>Assign configurations without credentials. Haenix only contacts the machine when you choose Connect.</small>`:
       `<label>Configuration name<input name="entry" required maxlength="48" autocomplete="off"></label>
        <small>Choose a unique name using letters, numbers, spaces, dots, dashes or underscores.</small>`}
     <div class="error" role="alert"></div>
@@ -699,7 +768,10 @@ function nameDialog(action) {
     requestChange(action,fields,()=>{
       dialog.close();
       if (action==='new') openConfig(data.configs.length-1);
-      if (machine) view='assignments';
+      if (machine) {
+        if (dialog.querySelector('[name=access]')?.value==='ssh') showMachine(fields.value.toLowerCase(),'ssh');
+        else view='assignments';
+      }
     });
   };
   dialog.showModal();
@@ -765,9 +837,8 @@ app.onclick=e=>{
     focus=`[data-jump="${selected}"]`;
   } else if (d.open!==undefined) openConfig(+d.open);
   else if (d.host!==undefined) {
-    const m=data.machines[+d.host], i=data.configs.findIndex(c=>c.name===m.config);
-    if (i<0) view='assignments';
-    else {openConfig(i,m.name);mode='preview';previousMode='graph'}
+    showMachine(data.machines[+d.host].name);
+    focus=`[data-host="${d.host}"]`;
   } else if (d.jump) {
     openConfig(+d.i,d.target);
     focusPart(d.jump);
@@ -874,6 +945,8 @@ window.addEventListener('haenix-disconnect',()=>{
   app.replaceChildren();
   host.hidden=true;
   data=null;
+  readings.clear();
+  busy=false;
   machineScope='';
 });
 window.addEventListener('resize',layout);
@@ -881,6 +954,10 @@ document.fonts?.ready.then(drawMap);
 sheet.addEventListener('load',layout);
 return async project=>{
   folder=project.project;
+  inspectEnabled=!!project.inspect;
+  interactive=!!project.interactive;
+  readings.clear();
+  machineName='';
   data=null;index=0;selected='';shared=false;
   machineScope='';zoom=1;wheelAt=-Infinity;pinch=0;
   view=previousView='editor';mode=previousMode='graph';
