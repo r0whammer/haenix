@@ -13,6 +13,8 @@ priv struct EvaluatedLibrary {
 
 @derive(std.Json)
 priv struct BrowserLibrary {
+    checks: Vec<str>, methods: Vec<str>, noPrompt: u64, pressure: str, metrics: Vec<str>,
+    hardware: str, task: str, filtered: u64, stale: bool, offlineAssigned: str, noInspection: bool,
     badAddress: str, overrideReview: str, homeDefault: bool, resetFirewall: str, atlasPorts: str, serverPorts: str, links: u64, detached: bool, program: bool,
     search: Vec<str>, blocked: bool, route: str, fields: Vec<str>, preview: Vec<str>,
     assignments: Vec<str>, beforeApproval: bool, saveDisabled: bool, reopened: str,
@@ -63,6 +65,11 @@ test "composer compatibility e2e evidence matches the workflow matrix" {
                 lib.machines[3].name == "2001:db8::12" && lib.machines[3].config == "" &&
                 ui.assignments == ["Main for atlas", "Main for server.home.arpa"] && describe(lib, lib.configs[0]).machines == ["atlas", "server.home.arpa"]),
             proof("D02", ui.undone == "Off" && ui.redone == "On" && ui.beforeApproval && ui.saveDisabled && proposed == saved),
+            proof("D12", ui.checks == ["missing", "invalid", "blocked", "pending", "slow", "disconnected", "good", "offline", "missing", "missing"] &&
+                ui.methods == ["agent", "key", "password", "cert", "fido", "mfa"] && ui.noPrompt == 2 && ui.pressure.contains("memory") &&
+                ui.metrics.len() == 3 && ui.hardware.contains("x86_64") && ui.hardware.contains("ext4") &&
+                ui.task.contains("worker") && ui.filtered == 0 && ui.stale && ui.offlineAssigned == "Main" &&
+                ui.noInspection && !saved.contains("reader") && !saved.contains("worker")),
         ])
     }
 }

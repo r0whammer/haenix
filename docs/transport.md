@@ -41,6 +41,11 @@ outside the project and Nix store. The launcher owns cleanup. Omit the port
 or pass zero to let the kernel choose one. Explicit ports start at 1024.
 
 The single-folder graphical launchers use `--composer --allow-plan`.
+Only native library windows offer [SSH inspection](machine-inspection.md)
+by default. For a trusted manual worker, `--allow-inspect` requires both
+`--composer` and `--allow-plan`. This grant allows authenticated clients
+to contact addresses in the current draft using local SSH identities. Leave
+it off for previews. It grants no library writes or activation privileges.
 The composer rejects machine-only folders and extra privileges such as
 `--allow-admin`, `--allow-options`, `--trust-evaluation` and `--allow-build`.
 The disposable desktop launcher uses `--guided-preview` for typed plans
@@ -105,6 +110,12 @@ Review requires `--allow-plan`. Saving or resuming also requires `--allow-write`
 approval. This grant permits arbitrary Nix, including privileged configuration.
 
 The following machine API and launcher POSTs require the same origin and session checks. Each accepts only its own payload header, limited to 4096 ASCII bytes. A session grants access to anyone holding its key on the trusted local host.
+
+- `/api/inspect` takes `X-Haenix-Inspect` with the registered host, draft
+  revision and one action. Only `connect` takes SSH settings. `refresh`
+  repeats the fixed probe, while `disconnect` and `forget` are local.
+  The worker serializes these requests with edits and bounds SSH run time
+  and captured bytes. Neither raw SSH output nor credentials cross this API.
 
 - `/api/preview` accepts `X-Haenix-Preview` with the selected machine and up to 32 unique edits. The [editor](editor.md) renders proposed changes in memory. Only `--trust-evaluation` allows native Nix evaluation of saved values. Offline Nix is not a sandbox.
 - `/api/host` requires the internal `--browser-host` grant. The only accepted `X-Haenix-Host` values are `open`, `close`, `light`, `dark` and `system`. The server relays these fixed messages to the Windows launcher on its private stdout pipe. This grants no project operations.

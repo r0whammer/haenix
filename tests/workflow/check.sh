@@ -6,6 +6,8 @@ umask 077
 out=$(mktemp -d /tmp/haenix-workflow.XXXXXXXX)
 trap 'rm -rf -- "$out"' EXIT
 mkdir "$out"/{new,candidate,assigned}
+mkdir "$out/inspection-bin"
+install -m 700 tests/workflow/ssh-fixture.sh "$out/inspection-bin/ssh"
 cp -R tests/fixtures/combined "$out/project"
 cp -r src package.blood "$out/"
 cp tests/workflow/seed.blood "$out/src/"

@@ -6,7 +6,8 @@ Open [Machine details](machine-access.html) locally. The prototype starts
 on Atlas. All readings, processes, connections and previews are fictional.
 It makes no network requests and accepts no passwords, PINs or private keys.
 The [app](../composition.md#add-a-machine-offline) supports offline registration
-and assignment. Live SSH and telemetry remain outside the shipped workflow.
+and assignment. The native app also supports [read-only SSH snapshots](../machine-inspection.md).
+The prototype's simulated deployment and hardware import remain design examples.
 
 ### Inspect a machine
 

@@ -17,6 +17,10 @@ the proposed changes. **Accept and save** writes a [NixOS module library](docs/c
 to `haenix.nix`. You can do this before you have a machine. Saving changes files
 only. No account, session key or running NixOS machine is required.
 
+Add machines and assign configurations offline. Select a machine in the
+native app to [inspect it over SSH](docs/machine-inspection.md). **Connect**
+and **Refresh** read Linux hardware, resource usage and process information.
+
 The app reopens your last configuration folder. Choose **Folders** to switch
 between libraries. All graphical launchers use the same editor. A machine flake
 on its own stays untouched and cannot be opened as a configuration library.

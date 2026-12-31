@@ -43,9 +43,10 @@ Haenix stores names in lowercase. The address is the library key. For example,
 It does not set the NixOS `networking.hostName` option.
 
 Registration and assignment work without credentials or network access.
-The [remote access prototype](wireframes/machine-access.html) explores a
-future inspection workflow. The app has no remote connection or deployment
-control yet.
+Select a machine in the sidebar or **Assignments** to change the assignment,
+open its scoped preview or map, or [inspect it over SSH](machine-inspection.md)
+in the native app. Access is optional. Checking a machine leaves its Nix
+configuration unchanged. Deployment remains unavailable.
 
 ## Explore the map and edit one machine
 

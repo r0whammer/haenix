@@ -17,7 +17,8 @@ const unchanged = before => assert.ok(snapshot().every((v, i) => v === before[i]
 async function session(name, flags, work) {
   const token = out + "/key";
   writeFileSync(token, "", {mode:0o600});
-  const server = spawn(out + "/bundle/server", [out + "/" + name, out + "/bundle/assets", token, "0", ...flags], {cwd: out});
+  const env = flags.includes("--allow-inspect") ? {PATH:out+"/inspection-bin",HOME:out} : process.env;
+  const server = spawn(out + "/bundle/server", [out + "/" + name, out + "/bundle/assets", token, "0", ...flags], {cwd: out,env});
   const stopped = once(server, "exit");
   let origin = "";
   server.stdout.on("data", chunk => origin += chunk);
@@ -124,7 +125,7 @@ async function compute(page, action, result, machine = "atlas") {
 async function compatibility() {
   const seen = {};
   const name = "assigned";
-  const flags = ["--composer", "--allow-plan", "--allow-write"];
+  const flags = ["--composer", "--allow-plan", "--allow-write", "--allow-inspect"];
   await session(name, flags, async page => {
     page.setDefaultTimeout(15000);
     const ui = page.locator("#composer #library:not([inert])");
@@ -215,14 +216,71 @@ async function compatibility() {
     seen.badAddress = await at("dialog .error:not(:empty)").textContent();
     await at("dialog input").fill("server.home.arpa");
     await at("dialog [name=assignment]").selectOption("Main");
+    await at("dialog [name=access]").selectOption("ssh");
     await press("dialog .primary");
     await at("dialog").waitFor({state:"detached"});
+    const panel = at("#machine-panel");
+    const status = async state => {
+      const badge = panel.locator(".machine-badge[data-state="+state+"]");
+      await badge.waitFor();
+      seen.checks.push(await badge.getAttribute("data-state"));
+    };
+    const tab = name => press("[data-machine-tab="+name+"]");
+    const connect = async user => {
+      await tab("ssh");
+      await panel.locator("[name=user]").fill(user);
+      await press("[data-inspect=connect]");
+    };
+    seen.checks = [];
+    await status("missing");
+    seen.methods = await panel.locator("[name=method] option").evaluateAll(items=>items.map(el=>el.value));
+    seen.noPrompt = await panel.locator("[name=method] option:disabled").count();
+    await connect("rejected");
+    await status("invalid");
+    await connect("unknown");
+    await status("blocked");
+    await connect("slow");
+    await status("pending");
+    await status("slow");
+    await tab("ssh");
+    await press("[data-inspect=disconnect]");
+    await status("disconnected");
+    await connect("reader");
+    await status("good");
+    seen.pressure = await panel.locator(".machine-warning").first().getAttribute("aria-label");
+    seen.metrics = await panel.locator("[data-metric]").allTextContents();
+    await tab("hardware");
+    seen.hardware = await panel.innerText();
+    await tab("processes");
+    seen.task = await panel.locator("[data-pid='42']").first().innerText();
+    await panel.locator("[name=filter]").fill("absent");
+    seen.filtered = await panel.locator("[data-pid]").count();
+    await press("[data-inspect=refresh]");
+    await status("offline");
+    seen.stale = await panel.locator(".machine-stale").isVisible() && await panel.locator("[data-pid='42']").first().isVisible();
+    await tab("ssh");
+    await press("[data-inspect=forget]");
+    await status("missing");
+    await tab("overview");
+    seen.offlineAssigned = await panel.locator("[name=config]").inputValue();
+    await press("[data-machine-open=preview]");
+    await at(".preview").waitFor();
+    await press(".tabbar [data-view=assignments]");
+    await press(".hostName[data-host='0']");
+    await status("missing");
+    await panel.locator("[name=config]").selectOption("Main");
+    await panel.locator("[data-machine-open=map]").waitFor();
+    await panel.locator("[name=config]").selectOption("");
+    await panel.locator("[data-machine-open=map]").waitFor({state:"detached"});
+    await press(".tabbar [data-view=assignments]");
     await create("register", "192.0.2.12");
     await create("register", "2001:db8::12");
     await press('[data-to="0"][data-assign="0"]');
     await press(".tabbar [data-view=map]");
     await press("[data-zoom=fleet]");
     await press("[data-machine='server.home.arpa']");
+    await press(".mapBar [data-host]");
+    await press("[data-machine-open=map]");
     await press(".connection [data-jump=jellyfin]");
     await choose("firewall","Off");
     await press("[data-inherit=firewall]");
@@ -292,6 +350,9 @@ async function compatibility() {
     await at("#account-cancel").click();
     await at(".tabbar [data-view=assignments]").click();
     seen.assignments = await at(".cell.assigned").evaluateAll(items => items.map(b => b.getAttribute("aria-label")));
+    await at(".hostName[data-host='1']").click();
+    await at("[data-machine-tab=ssh]").click();
+    seen.noInspection = await at("[data-inspect=connect]").isDisabled();
     write("observed.json", JSON.stringify(seen));
   });
 }

@@ -151,6 +151,7 @@ test "composer compatibility unit evidence matches the workflow matrix" {
             proof("N12", setting(empty, c, "optimise") == "On" && source.contains("auto-optimise-store")),
             proof("D01", result.machines[1].name == "server.home.arpa" && assigned.machines == ["atlas", "server.home.arpa"] && describe(lib, lib.configs[1]).machines.len() == 0),
             proof("D02", reviewed && state.baseline == library_source(reopened)),
+            proof("D12", inspection_evidence()),
         ])
     }
 }
