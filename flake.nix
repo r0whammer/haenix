@@ -37,7 +37,11 @@
           buildInputs = [ pkgs.gtk4 pkgs.webkitgtk_6_0 pkgs.gsettings-desktop-schemas pkgs.adwaita-icon-theme ];
           installPhase = ''
             mkdir -p "$out/bin"
-            makeWrapper ${pkgs.gjs}/bin/gjs "$out/bin/haenix-window" --add-flags -m
+            makeWrapper ${pkgs.gjs}/bin/gjs "$out/bin/haenix-window" --add-flags -m \
+              --set HAENIX_MOSH_CLIENT ${pkgs.mosh}/bin/mosh \
+              --set HAENIX_XTERM ${pkgs.xterm}/bin/xterm \
+              --set HAENIX_FOOT ${pkgs.foot}/bin/foot \
+              --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.openssh pkgs.mosh ]}
           '';
         };
         # Trusted tools for Try Atlas. Only this closure enters the private

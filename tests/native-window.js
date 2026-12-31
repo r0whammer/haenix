@@ -39,6 +39,12 @@
       part("[data-machine-tab=ssh]").click();
       if (part("[data-inspect=connect]").disabled || part("[name=user]").value ||
           root.querySelectorAll("#machine-ssh [name=method] option").length !== 6) throw new Error("SSH options");
+      part("[data-machine-tab=mosh]").click();
+      part("#machine-mosh [name=user]").value = "reader";
+      part("#machine-mosh [name=udp]").value = "60005";
+      part("[data-mosh=open]").click();
+      await wait(() => part(".mosh-result")?.textContent.includes("Terminal opened"));
+      if (!part("#machine-panel [data-state=missing]")) throw new Error("Mosh changed inspection status");
       part("[data-machine-tab=overview]").click();
       part("[data-machine-open=preview]").click();
       if (!part(".preview")) throw new Error("machine preview");

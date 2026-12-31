@@ -13,6 +13,9 @@ const $ = selector => app.querySelector(selector);
 let data, index, selected, shared, view, mode, previousMode, previousView, positions, error, busy, folder, query;
 let machineScope='', zoom=1;
 let inspectEnabled=false, interactive=false, machineName='', machineTab='overview';
+let terminal='command', launchId=0;
+const launches=new Map();
+window.haenixMoshResult=(id,started)=>launches.get(id)?.(started);
 const readings=new Map();
 const reading=name=>readings.get(name)||{state:'missing',settings:null,sample:null,history:[],pressure:'',message:''};
 const levels=['Fleet','Composition','Details'];
@@ -590,7 +593,7 @@ function renderMachine(machine) {
   const configs=data.configs.map(c=>c.name), i=configs.indexOf(machine.config);
   machinePanel({app,host:machine.name,view:i<0?null:target(data.configs[i],machine.name),
     configs,info:reading(machine.name),enabled:inspectEnabled,interactive,escapeText,icon,
-    onInspect:inspectMachine,
+    onInspect:inspectMachine, terminal, onMosh:requestMosh,
     onAssign(name) {
       machineTab=$('#machine-panel').dataset.tab;
       requestChange('assign',{value:machine.name,config:name?configs.indexOf(name):i});
@@ -603,6 +606,37 @@ function renderMachine(machine) {
       drawEditor();
     }
   },machineTab);
+}
+const headerJSON = value => JSON.stringify(value).replace(/[^\x00-\x7f]/g,ch=>'\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0'));
+async function requestMosh(action,settings,udp) {
+  if (!session||busy) return {error:'Wait for the current request to finish.'};
+  const id=++launchId, key=session;
+  let timer;
+  // The private pipe can acknowledge a launch before the HTTP reply arrives.
+  const launched=action==='open'&&new Promise(resolve=>{
+    launches.set(id,resolve);
+    timer=setTimeout(()=>resolve(null),10000);
+  });
+  try {
+    const response=await fetch('/api/mosh',{
+      method:'POST',mode:'same-origin',redirect:'error',credentials:'omit',cache:'no-store',
+      headers:{Authorization:'Bearer '+key,'X-Haenix-Mosh':headerJSON({action,id,host:machineName,revision:data.revision,settings,udp})},
+      signal:AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error();
+    const result=await response.json();
+    if (launched&&!result.error) {
+      const started=await launched;
+      if (started===null) return {error:'Check your desktop for a terminal before trying again.'};
+      if (!started) return {error:'Could not start the terminal. Check your local Mosh installation.'};
+    }
+    return result;
+  } catch {
+    return {error:'Unable to confirm the request. Check your desktop before trying again.'};
+  } finally {
+    clearTimeout(timer);
+    launches.delete(id);
+  }
 }
 async function inspectMachine(action,settings,tab) {
   if (!session||!inspectEnabled||busy) return;
@@ -618,8 +652,7 @@ async function inspectMachine(action,settings,tab) {
   try {
     const response=await fetch('/api/inspect',{
       method:'POST',mode:'same-origin',redirect:'error',credentials:'omit',cache:'no-store',
-      headers:{Authorization:'Bearer '+key,'X-Haenix-Inspect':JSON.stringify({action,settings,host:name,revision:data.revision})
-        .replace(/[^\x00-\x7f]/g,ch=>'\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0'))},
+      headers:{Authorization:'Bearer '+key,'X-Haenix-Inspect':headerJSON({action,settings,host:name,revision:data.revision})},
       signal:AbortSignal.timeout(135000)
     });
     if (!response.ok) throw new Error('Inspection unavailable');
@@ -698,7 +731,7 @@ async function requestChange(action, fields={}, done=()=>{}) {
   const send=async()=>{
     const response=await fetch('/api/compose',{
       method:'POST', mode:'same-origin', redirect:'error', credentials:'omit',cache:'no-store',
-      headers:{Authorization:'Bearer '+key,'X-Haenix-Compose':JSON.stringify(request).replace(/[^\x00-\x7f]/g,ch=>'\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0'))},
+      headers:{Authorization:'Bearer '+key,'X-Haenix-Compose':headerJSON(request)},
       signal:saving?undefined:AbortSignal.timeout(15000)
     });
     if (!response.ok) throw new Error('Composer unavailable');
@@ -747,9 +780,9 @@ function nameDialog(action) {
         </select>
       </label>
       ${inspectEnabled?`<label>After adding
-        <select name="access"><option value="later">Keep offline for now</option><option value="ssh">Set up SSH</option></select>
+        <select name="access"><option value="later">Keep offline for now</option><option value="ssh">Set up SSH</option><option value="mosh">Set up Mosh</option></select>
       </label>`:''}
-      <small>Assign configurations without credentials. Haenix only contacts the machine when you choose Connect.</small>`:
+      <small>You can assign a configuration offline. Adding a machine won’t connect to it.</small>`:
       `<label>Configuration name<input name="entry" required maxlength="48" autocomplete="off"></label>
        <small>Choose a unique name using letters, numbers, spaces, dots, dashes or underscores.</small>`}
     <div class="error" role="alert"></div>
@@ -769,7 +802,8 @@ function nameDialog(action) {
       dialog.close();
       if (action==='new') openConfig(data.configs.length-1);
       if (machine) {
-        if (dialog.querySelector('[name=access]')?.value==='ssh') showMachine(fields.value.toLowerCase(),'ssh');
+        const access=dialog.querySelector('[name=access]')?.value;
+        if (access==='ssh'||access==='mosh') showMachine(fields.value.toLowerCase(),access);
         else view='assignments';
       }
     });
@@ -956,6 +990,7 @@ return async project=>{
   folder=project.project;
   inspectEnabled=!!project.inspect;
   interactive=!!project.interactive;
+  terminal=project.mosh||'command';
   readings.clear();
   machineName='';
   data=null;index=0;selected='';shared=false;

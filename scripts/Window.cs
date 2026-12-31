@@ -133,6 +133,62 @@ sealed class Window : Form {
         finally { child.Dispose(); }
     }
 
+    // Mintty supplies the POSIX terminal Mosh needs. Use one complete
+    // installation for the script, Perl, SSH and the Mosh client.
+    static string MoshBin() {
+        string drive = Path.GetPathRoot(Environment.SystemDirectory);
+        string[] bins = { Environment.GetEnvironmentVariable("HAENIX_MOSH_BIN"),
+                          Path.Combine(drive, @"msys64\usr\bin"), Path.Combine(drive, @"cygwin64\bin") };
+        string[] tools = { "mintty.exe", "perl.exe", "mosh", "mosh-client.exe", "ssh.exe" };
+        return bins.FirstOrDefault(dir => !String.IsNullOrEmpty(dir) && Regex.IsMatch(dir, @"\A[A-Za-z]:\\") &&
+                                          tools.All(name => File.Exists(Path.Combine(dir, name))));
+    }
+
+    sealed class TerminalRequest {
+        public uint id { get; set; }
+        public string[] args { get; set; }
+    }
+
+    // Read only the worker's private output pipe. Never accept terminal
+    // arguments from WebView messages. Blood has already validated each word.
+    async void ReadTerminalRequests(Process child, string bin) {
+        try {
+            while (server == child) {
+                string line = await child.StandardOutput.ReadLineAsync();
+                if (server != child || line == null) return;
+                if (!line.StartsWith("mosh:", StringComparison.Ordinal)) continue;
+                var request = json.Deserialize<TerminalRequest>(line.Substring(5));
+                bool started = false;
+                try {
+                    var args = request.args;
+                    if ((args.Length == 3 || args.Length == 4) &&
+                        args[0].StartsWith("--ssh=ssh ", StringComparison.Ordinal) && args[args.Length - 2] == "--" &&
+                        args.All(a => Regex.IsMatch(a, @"\A[a-zA-Z0-9 @:=~_./-]+\z"))) {
+#if SMOKE
+                        // Exercise the pipe and acknowledgement without a real login.
+                        started = args.Last() == "reader@server.home.arpa" && args.Contains("--port=60005");
+#else
+                        var info = new ProcessStartInfo(Path.Combine(bin, "mintty.exe")) {
+                            UseShellExecute = false, WorkingDirectory = bin,
+                            Arguments = "-h error -e /usr/bin/mosh " +
+                                String.Join(" ", args.Select(a => "\"" + a + "\""))
+                        };
+                        info.EnvironmentVariables["PATH"] = bin + ";" + Environment.GetEnvironmentVariable("PATH");
+                        info.EnvironmentVariables["LANG"] = "C.UTF-8";
+                        if (File.Exists(Path.Combine(bin, "msys-2.0.dll"))) info.EnvironmentVariables["MSYSTEM"] = "MSYS";
+                        using (var terminal = Process.Start(info)) { started = terminal != null; }
+#endif
+                    }
+                } catch (System.ComponentModel.Win32Exception) { }
+                catch (IOException) { }
+                if (server == child) await view.ExecuteScriptAsync("window.haenixMoshResult(" +
+                    json.Serialize(request.id) + "," + json.Serialize(started) + ")");
+            }
+        } catch (ObjectDisposedException) { }
+        catch (InvalidOperationException) { }
+        catch (IOException) { }
+    }
+
     void Home(string problem) {
         Stop();
         closing = false;
@@ -262,6 +318,13 @@ sealed class Window : Form {
                                       @"Git\mingw64\bin\git-askpass.exe");
             if (File.Exists(helper)) info.EnvironmentVariables["SSH_ASKPASS"] = helper;
         }
+        string bin = MoshBin();
+#if SMOKE
+        info.EnvironmentVariables["HAENIX_MOSH"] = "msys2";
+#else
+        info.EnvironmentVariables["HAENIX_MOSH"] = bin == null ? "windows-missing" :
+            File.Exists(Path.Combine(bin, "msys-2.0.dll")) ? "msys2" : "cygwin";
+#endif
         var child = server = Process.Start(info);
         timeout.Start();
         var bytes = new byte[32];
@@ -290,6 +353,7 @@ sealed class Window : Form {
         child.Exited += (s, e) => { if (server == child) Home(unavailable); };
         child.EnableRaisingEvents = true;
         url = address;
+        ReadTerminalRequests(child, bin);
         view.CoreWebView2.Navigate(url);
     }
 }

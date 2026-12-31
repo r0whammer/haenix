@@ -169,12 +169,20 @@
 .machine-card details[open] summary { margin-bottom:13px }
 .machine-card details .machine-pair { grid-template-columns:1fr 1fr }
 .machine-card code { font-family:var(--mono) }
+.mosh-result:empty { display:none }
+.mosh-result { color:var(--ink); font-size:13px }
+.mosh-command { border:1px solid var(--line); border-radius:8px; background:var(--soft); padding:12px }
+.mosh-command textarea {
+  width:100%; margin:7px 0; resize:vertical; font:12px/1.5 var(--mono); padding:8px;
+  background:var(--paper); color:var(--ink); border:1px solid var(--line); border-radius:6px
+}
+#machine-mosh .between { flex-wrap:wrap; gap:10px }
 .machine-card [data-inspect=forget] { color:var(--dim) }
 .machine-card [data-inspect=forget]:enabled:hover { color:var(--destructive) }
 
 @container machine (max-width:580px) {
   .machine-card { --pad:13px }
-  .machine-tabs { gap:9px; justify-content:space-between }
+  .machine-tabs { gap:9px; justify-content:space-between; flex-wrap:wrap }
   .machine-tabs button { font-size:11.5px }
   .machine-banner { padding-block:13px; gap:8px }
   .machine-banner .tile { width:31px; height:31px }

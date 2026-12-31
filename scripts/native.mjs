@@ -6,6 +6,11 @@ import GLib from "gi://GLib";
 import System from "system";
 
 const [bundle, smoke] = ARGV;
+const terminal = GLib.getenv("WAYLAND_DISPLAY") ? [GLib.getenv("HAENIX_FOOT"), "--hold", "--"] :
+  GLib.getenv("DISPLAY") ? [GLib.getenv("HAENIX_XTERM"), "-hold", "-e"] : null;
+const mosh = GLib.getenv("HAENIX_MOSH_CLIENT");
+const canLaunch = terminal && terminal[0] && mosh &&
+  [terminal[0], mosh].every(path => GLib.file_test(path, GLib.FileTest.IS_EXECUTABLE));
 const read = path => new TextDecoder().decode(GLib.file_get_contents(path)[1]);
 const welcome = read("web/welcome.html")
   .replace("@APP_CSS@", () => read("web/app.css")).replace("@MARK@", () => read("web/mark.svg"));
@@ -65,6 +70,32 @@ app.connect("activate", () => {
     run("showRecent(" + [recent, theme, error].map(v => JSON.stringify(v)).join(",") + ")");
     error = "";
   }
+  // Terminal arguments come only from the Blood worker's private output.
+  function readTerminalRequests(proc, input) {
+    input.read_line_async(GLib.PRIORITY_DEFAULT, null, (stream, result) => {
+      if (child !== proc) return;
+      let line;
+      try { [line] = stream.read_line_finish_utf8(result); } catch { return; }
+      if (line == null) return;
+      readTerminalRequests(proc, input);
+      if (!line.startsWith("mosh:")) return;
+      const {id, args} = JSON.parse(line.slice(5));
+      let started = false;
+      if (smoke) {
+        started = args.at(-1)==="reader@server.home.arpa" && args.includes("--port=60005");
+      } else if (canLaunch) {
+        try {
+          const launcher = new Gio.SubprocessLauncher({
+            flags:Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE
+          });
+          launcher.set_cwd(GLib.get_home_dir());
+          launcher.spawnv([...terminal, mosh, ...args]);
+          started = true;
+        } catch { /* The page reports launch failures without exposing process output. */ }
+      }
+      run("window.haenixMoshResult(" + JSON.stringify(id) + "," + started + ")");
+    });
+  }
   win.connect("close-request", () => {
     if (!url || busy) return false;
     if (closing) return true;
@@ -87,9 +118,11 @@ app.connect("activate", () => {
     random.close(null);
     if (bytes.length !== 32) return home(unavailable);
     key = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
-    const proc = child = Gio.Subprocess.new(
-      [bundle + "/server", folder, bundle + "/assets", "--desktop", action, access],
-      Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+    const launcher = new Gio.SubprocessLauncher({
+      flags:Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE
+    });
+    launcher.setenv("HAENIX_MOSH", smoke || canLaunch ? "linux" : "linux-missing", true);
+    const proc = child = launcher.spawnv([bundle + "/server", folder, bundle + "/assets", "--desktop", action, access]);
     proc.get_stdin_pipe().write_all(bytes, null);
     proc.get_stdin_pipe().close(null);
     timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 30, () => {
@@ -113,6 +146,7 @@ app.connect("activate", () => {
         }
         proc.wait_async(null, () => { if (child === proc) home(unavailable); });
         url = address;
+        readTerminalRequests(proc, input);
         view.load_uri(url);
       } catch { home(unavailable); }
     });

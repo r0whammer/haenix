@@ -22,12 +22,12 @@ function machineBadge(info) {
     `<span class="machine-warning" role="img" aria-label="${warning}" title="${warning}">${glyph('M12 3 2 21h20zM12 9v5m0 3v.1')}</span>`:''}</span>`;
 }
 
-function machinePanel({app, host, view, configs, info, enabled, interactive, escapeText, icon, onInspect, onAssign, onOpen}, initialTab) {
+function machinePanel({app, host, view, configs, info, enabled, interactive, terminal, escapeText, icon, onInspect, onMosh, onAssign, onOpen}, initialTab) {
   const panel = app.querySelector('#machine-panel');
   const {state='missing', message, sample, settings, pressure, history=[], measuredAt, durationMs} = info || {};
   const checked = state==='good' || state==='slow', pending = state==='pending';
   const esc = escapeText;
-  const tabs = {overview:'Overview',processes:'Processes',hardware:'Hardware',ssh:'SSH'};
+  const tabs = {overview:'Overview',processes:'Processes',hardware:'Hardware',ssh:'SSH',mosh:'Mosh'};
   const symbols = {
     cpu:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
     memory:'M2 6h20v11H2zM5 10h2v3H5zm6 0h2v3h-2zm6 0h2v3h-2zM5 17v2m4-2v2m6-2v2m4-2v2',
@@ -127,7 +127,8 @@ function machinePanel({app, host, view, configs, info, enabled, interactive, esc
     const assignment = view?.name || '';
     return `${sample?metrics():`<div class="between"><div class="row">${glyph('cpu')}<small>Resource usage appears after the first successful inspection.</small></div>${refresh}</div>`}
       <section class="machine-section machine-stack compact">
-        <div class="between"><h3>${checked?'Last SSH check':'Connection'}</h3>${link('ssh','SSH settings')}</div>${connection()}
+        <div class="between"><h3>${checked?'Last SSH check':'Connection'}</h3>
+          <div class="row">${link('ssh','SSH settings')}${link('mosh','Mosh terminal')}</div></div>${connection()}
       </section>
       <section class="machine-section machine-stack compact">
         <label class="field"><span>Configuration <span class="sub">· Optional</span></span>
@@ -230,45 +231,82 @@ function machinePanel({app, host, view, configs, info, enabled, interactive, esc
   };
   const needsPrompt = method => !interactive && (method==='password' || method==='mfa');
   const defaults = {user:'',port:'22',method:'agent',key:'',certificate:'',jump:'',timeout:'10',alive:'30'};
-  const initial = {...defaults,...settings};
-  function ssh() {
+  const terminalMethods = {auto:['Automatic','Let OpenSSH in the terminal choose a sign-in method.'],...methods};
+  const canLaunch = ['linux','msys2','cygwin'].includes(terminal);
+  const terminalHint = {
+    linux:'The terminal uses your Linux SSH keys and known_hosts.',
+    msys2:'Mintty uses MSYS2 SSH keys, agent and known_hosts. These can differ from Windows OpenSSH.',
+    cygwin:'Mintty uses Cygwin SSH keys, agent and known_hosts. These can differ from Windows OpenSSH.',
+    'windows-missing':'Install Mosh with pacman -S mosh in MSYS2 or add it to Cygwin. Reopen the folder to detect Mintty.',
+    'linux-missing':'No graphical terminal is available. Show the command to run it in a terminal with Mosh installed.',
+    command:'This launcher can prepare a command. Run it in a terminal with Mosh installed.'
+  };
+  function accessFields(isMosh) {
+    const initial = {...defaults,method:isMosh?'auto':'agent',...settings};
     const field = (name,label,placeholder='',numeric=false) => `<label class="field">
       <span>${label}</span><input name="${name}" value="${esc(initial[name])}" placeholder="${placeholder}"
         ${numeric?'inputmode="numeric"':''} ${name==='jump'?'':'required'} spellcheck="false" autocapitalize="none"></label>`;
-    return `<form id="machine-ssh" class="machine-stack" autocomplete="off">
-      <div class="between"><h3>SSH access</h3>
-        ${settings && (checked || pending)?`<button type="button" data-inspect="disconnect" title="Mark this machine disconnected for this session" ${pending?'disabled':''}>Disconnect</button>`:''}
-      </div>
-      ${connection()}
-      <fieldset class="machine-stack" ${pending || !enabled?'disabled':''}>
-        <div class="machine-pair">${field('user','SSH user')}${field('port','Port','',true)}</div>
+    return `<fieldset class="machine-stack" ${pending || (!isMosh&&!enabled)?'disabled':''}>
+        <div class="machine-pair">${field('user','SSH user')}${field('port','SSH port','',true)}</div>
         <div class="machine-stack compact">
           <label class="field">Sign in with
-            <select name="method">${Object.entries(methods).map(([key,[label]]) =>
-              `<option value="${key}" ${key===initial.method?'selected':''} ${needsPrompt(key)?'disabled':''}>${label}</option>`).join('')}</select>
+            <select name="method">${Object.entries(isMosh?terminalMethods:methods).map(([key,[label]]) =>
+              `<option value="${key}" ${key===initial.method?'selected':''} ${!isMosh&&needsPrompt(key)?'disabled':''}>${label}</option>`).join('')}</select>
           </label>
           <small id="machine-method" role="status"></small>
-          ${interactive?'':'<small>This launcher cannot show credential prompts. Password and MFA are unavailable.</small>'}
+          ${interactive||isMosh?'':'<small>This launcher cannot show credential prompts. Password and MFA are unavailable.</small>'}
         </div>
         <fieldset class="machine-stack compact" id="machine-files">
           ${field('key','Key filename','id_ed25519')}${field('certificate','Certificate filename','id_ed25519-cert.pub')}
           <small>Use only filenames under <code>~/.ssh</code> with up to 128 letters, digits, dots, hyphens or underscores. Start with a letter or digit.</small>
         </fieldset>
+        ${isMosh?`<label class="field">UDP port or range <span class="sub">· Optional</span>
+          <input name="udp" placeholder="Automatic · 60000–61000" maxlength="11" spellcheck="false">
+          <small>Use a port like 60005 or a range like 60001:60010. Your firewall must allow direct UDP traffic.</small>
+        </label>`:''}
         <details class="machine-section">
           <summary>Advanced SSH options</summary>
           <div class="machine-stack">
-            ${field('jump','Jump host · Optional hostname or IP address','Direct connection')}
+            ${isMosh?'':field('jump','Jump host · Optional hostname or IP address','Direct connection')}
             <div class="machine-pair">
               ${field('timeout','Timeout (s) · 1–60','',true)}${field('alive','Keepalive (s) · 0–600','',true)}
             </div>
             <small>Set keepalive to 0 to turn it off.</small>
           </div>
         </details>
-      </fieldset>
+      </fieldset>`;
+  }
+  function ssh() {
+    return `<form id="machine-ssh" class="machine-stack" autocomplete="off">
+      <div class="between"><h3>SSH access</h3>
+        ${settings && (checked || pending)?`<button type="button" data-inspect="disconnect" title="Mark this machine disconnected for this session" ${pending?'disabled':''}>Disconnect</button>`:''}
+      </div>
+      ${connection()}${accessFields(false)}
       ${note('OpenSSH strictly checks the host key against your known_hosts file. Verify unknown or changed keys independently before connecting. Settings last only for this session.')}
       <div class="between machine-section">
         ${settings?`<button type="button" data-inspect="forget" ${pending?'disabled':''}>Forget SSH settings</button>`:'<small>One read-only inspection</small>'}
         <button type="submit" class="primary" data-inspect="connect">${pending?'Checking…':'Connect'}${icon('arrow')}</button>
+      </div>
+    </form>`;
+  }
+  function mosh() {
+    return `<form id="machine-mosh" class="machine-stack" autocomplete="off">
+      <div class="machine-stack compact">
+        <div class="row">${icon('shell')}<h3>Mosh terminal</h3></div>
+        <span>Open an interactive shell on <b>${esc(host)}</b> that can stay connected as you change networks.</span>
+        <small>Mosh signs in over SSH, then switches to UDP. The machine needs <code>mosh-server</code>. Resource checks still use SSH.</small>
+      </div>
+      ${settings?.jump?'<div class="machine-stale">Your SSH settings use a jump host. Mosh connects directly to this address.</div>':''}
+      ${accessFields(true)}
+      ${note(esc(terminalHint[terminal]||terminalHint.command)+' Verify the host key in that environment before connecting. Enter credentials only in the terminal.')}
+      <div class="between machine-section">
+        <button type="submit" class="outline" data-mosh="preview" ${pending?'disabled':''}>${icon('code')}Show command</button>
+        ${canLaunch?`<button type="submit" class="primary" data-mosh="open" ${pending?'disabled':''}>Open Mosh terminal${icon('arrow')}</button>`:''}
+      </div>
+      <div class="mosh-result" role="status"></div>
+      <div class="mosh-command" hidden>
+        <label>Shell command<textarea readonly rows="4" spellcheck="false"></textarea></label>
+        <button type="button" class="outline" data-copy-mosh>Copy command</button>
       </div>
     </form>`;
   }
@@ -279,8 +317,8 @@ function machinePanel({app, host, view, configs, info, enabled, interactive, esc
     cert.disabled = cert.parentElement.hidden = method!=='cert';
     key.previousElementSibling.textContent = method==='fido'?'Key handle filename':'Key filename';
     key.placeholder = method==='fido'?'id_ed25519_sk':'id_ed25519';
-    $('#machine-method').textContent = methods[method][1];
-    $('[data-inspect=connect]').disabled = pending || !enabled || needsPrompt(method);
+    $('#machine-method').textContent = terminalMethods[method][1];
+    if ($('#machine-ssh')) $('[data-inspect=connect]').disabled = pending || !enabled || needsPrompt(method);
   }
 
   panel.innerHTML = `<article class="machine-card" data-state="${esc(state)}" aria-labelledby="machine-name">
@@ -296,19 +334,19 @@ function machinePanel({app, host, view, configs, info, enabled, interactive, esc
     <div id="machine-page"></div>
   </article>`;
   const card = panel.firstElementChild, $ = selector => card.querySelector(selector);
-  const pages = {overview,processes,hardware,ssh};
+  const pages = {overview,processes,hardware,ssh,mosh};
   const buttons = [...card.querySelectorAll('[data-machine-tab]')];
-  // Keep the unsent SSH form in its native controls while moving between tabs.
-  let sshPage;
+  // Keep the two unsent forms separate while moving between tabs.
+  const accessPages = new Map();
   function show(tab, focus=false) {
     panel.dataset.tab = tab;
     for (const button of buttons) button.setAttribute('aria-pressed',String(button.dataset.machineTab===tab));
     const slot = $('#machine-page');
-    if (tab==='ssh' && sshPage) slot.replaceChildren(sshPage);
+    if (accessPages.has(tab)) slot.replaceChildren(accessPages.get(tab));
     else {
-      slot.innerHTML = `<div class="machine-stack">${notice(tab)}${pages[tab]()}</div>`;
-      if (tab==='ssh') {
-        sshPage = slot.firstElementChild;
+      slot.innerHTML = `<div class="machine-stack">${tab==='mosh'?'':notice(tab)}${pages[tab]()}</div>`;
+      if (tab==='ssh'||tab==='mosh') {
+        accessPages.set(tab,slot.firstElementChild);
         updateMethod();
       }
       if (tab==='processes' && sample?.processAccess) processRows();
@@ -334,21 +372,51 @@ function machinePanel({app, host, view, configs, info, enabled, interactive, esc
     if (e.target.name==='method') updateMethod();
   };
   card.oninput = e => {
+    if (e.target.form?.id==='machine-mosh') {
+      $('.mosh-command').hidden=true;
+      $('.mosh-result').textContent='';
+    }
     if (e.target.name!=='filter') return;
     filter = e.target.value;
     processRows();
   };
-  card.onsubmit = e => {
+  card.onsubmit = async e => {
     e.preventDefault();
+    if (e.target.id==='machine-mosh') {
+      const form=e.target, action=e.submitter?.dataset.mosh||'preview';
+      if (pending||form.inert) return;
+      const {udp,...fields}=Object.fromEntries(new FormData(form));
+      const status=form.querySelector('.mosh-result'), command=form.querySelector('.mosh-command');
+      command.hidden=true;
+      status.textContent=action==='open'?'Opening terminal…':'Preparing command…';
+      form.inert=true;
+      try {
+        const result=await onMosh(action,{key:'',certificate:'',jump:'',...fields},udp);
+        if (result.error) { status.textContent=result.error; return; }
+        if (action==='open') {
+          status.textContent='Terminal opened. Check the terminal for sign-in and connection status.';
+        } else {
+          command.querySelector('textarea').value=result.command;
+          command.hidden=false;
+          status.textContent='Command ready. No connection was made.';
+        }
+      } finally { form.inert=false; }
+      return;
+    }
     if ($('[data-inspect=connect]').disabled) return;
     const values = Object.fromEntries(new FormData(e.target));
     onInspect('connect',{key:'',certificate:'',...values},panel.dataset.tab);
   };
-  card.onclick = e => {
+  card.onclick = async e => {
     const button = e.target.closest('button');
     if (!button || button.disabled || button.type==='submit') return;
     const d = button.dataset;
-    if (d.machineTab || d.go) show(d.machineTab || d.go,true);
+    if (d.copyMosh!==undefined) {
+      const box=$('.mosh-command textarea'), status=$('.mosh-result');
+      try { await navigator.clipboard.writeText(box.value); status.textContent='Command copied.'; }
+      catch { box.select(); status.textContent='Command selected. Press Ctrl+C to copy.'; }
+    }
+    else if (d.machineTab || d.go) show(d.machineTab || d.go,true);
     else if (d.machineOpen) onOpen(d.machineOpen);
     else if (d.inspect) onInspect(d.inspect,undefined,panel.dataset.tab);
     else if (d.metric || d.drill) {
