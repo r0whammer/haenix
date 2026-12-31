@@ -235,14 +235,17 @@ to a writer schedule.
    SHA, attempt ID and scoped ownership. Use one T3 worktree per writer and
    one Blood build per checkout. Isolate execution separately from Git.
 3. Start with ceilings of four writers, two reviewers, two builds and one
-   disposable VM. Allow 90 minutes per task and two repair attempts. Pause new
-   dispatch at eight outstanding agent PRs or when the agreed daily usage cap
+   disposable VM. Allow 90 minutes per task and two repair attempts per
+   underlying failure. Pause new dispatch at eight outstanding agent PRs
+   or when the agreed daily usage cap
    is exhausted or unknown. These are proposed limits until enforced and tested.
 4. Let one task block while the others finish. Exercise cancellation. Stop
    dispatch first, interrupt workers, revoke temporary grants and reconcile
    claims before resuming. Preserve unmerged work and diagnostic evidence.
-5. Have a fresh reviewer inspect the diff and an evaluator follow the acceptance
-   case. Hand off issue, PR, head SHA, checks, known risks, a two-minute synthetic
+5. Have each writer run the [issue review loop](README.md#issue-review-loop)
+   within the batch limits. Have a separate evaluator follow the acceptance
+   case and a negative example. Report issue, PR, both SHAs, checks,
+   risks, a synthetic
    exercise and the decision needed. Run **Try Atlas** only from a trusted
    checkout matching that revision. Confirm two previews have independent state
    and normal exit removes it under [#50](https://github.com/r0whammer/haenix/issues/50).
