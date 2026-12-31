@@ -86,12 +86,20 @@ sign security correctness PASS
 deny "${pre[@]}"
 cp original roster.json
 other=cccccccccccccccccccccccccccccccccccccccc
-fresh
-sed -i "s/$base/$other/" "$dir/request"
-deny bash review-receipts.sh pre-push "$dir" "$other" "$head"
-fresh
-sed -i "s/$head/$other/" "$dir/request"
-deny bash review-receipts.sh pre-push "$dir" "$base" "$other"
+# Move the stubbed main too. Every field except one stale signature must
+# be valid. Neither reviewer can carry an approval across either change.
+for role in correctness security; do
+    fresh
+    sed -i "s/$base/$other/" "$dir/request"
+    printf '%s\trefs/heads/main\n' "$other" >refs
+    sign "$role" "$role" PASS
+    deny bash review-receipts.sh pre-push "$dir" "$other" "$head"
+    fresh
+    sed -i "s/$head/$other/" "$dir/request"
+    printf '%s\trefs/heads/main\n' "$base" >refs
+    sign "$role" "$role" PASS
+    deny bash review-receipts.sh pre-push "$dir" "$base" "$other"
+done
 fresh
 printf '%s\trefs/heads/main\n' "$head" >refs
 deny "${pre[@]}"
