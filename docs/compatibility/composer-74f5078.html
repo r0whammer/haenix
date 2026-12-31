@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haenix composer coverage · 74f5078</title>
+<style>
+:root {
+  color-scheme:light dark;
+  --foreground:light-dark(#202127,#f3f4f7);
+  --background:light-dark(#fff,#101114);
+  --success:light-dark(#00886b,#39d6a3);
+  --warning:light-dark(#bc6400,#f5b755);
+  --info:light-dark(#155de1,#75a2ff);
+  --font-sans:"Segoe UI",system-ui,sans-serif;
+  --font-mono:ui-monospace,monospace;
+  --radius:10px;
+}
+body {background:var(--background);color:var(--foreground);margin:24px auto;padding:0 16px;max-width:960px;font:14px var(--font-sans)}
+header {display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;margin-bottom:12px}
+h1 {font-size:18px;margin:0}
+a {color:var(--info)}
+</style>
+</head>
+<body>
+<header><h1>Haenix · Composer coverage snapshot</h1><a href="matrix.md">Current workflow matrix</a></header>
+<div id="haenix-coverage">
+  <div class="meta"><span><b>7</b> built-in modules <span aria-hidden="true">·</span> <b>10</b> fixed-choice settings</span><code>74f5078</code></div>
+  <div class="key">
+    <div class="now"><strong><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><path d="m6.5 10 2.3 2.3 4.8-5"/></svg>Works today</strong><span>In the current GUI</span></div>
+    <div class="add"><strong><svg viewBox="0 0 20 20"><rect x="2.5" y="2.5" width="15" height="15" rx="4"/><path d="M6 10h8m-4-4v8"/></svg>Add a module</strong><span>Same editor controls</span></div>
+    <div class="change"><strong><svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 7h16M8 7v10"/></svg>Needs new UI</strong><span>New field, list or workflow</span></div>
+  </div>
+  <div id="matrix"></div>
+  <div class="note"><b>Add a module</b> includes new presets and settings. Each still needs validation, Nix generation and tests. <b>—</b> No useful shortcut with fixed choices alone.</div>
+  <template id="people">
+    <div class="design">
+      <div class="caption"><b>Proposed design</b> <span>One configuration, two users</span></div>
+      <div class="tree">
+        <div class="root">Media server</div>
+        <div class="branch">
+          <div class="person"><div><b>alice</b><span>Admin · Zsh</span></div><i aria-hidden="true">→</i><div><b>Home</b><span>Git, Neovim</span></div></div>
+          <div class="person"><div><b>bob</b><span>Member · Bash</span></div><i aria-hidden="true">→</i><div><b>Home</b><span>htop</span></div></div>
+        </div>
+      </div>
+    </div>
+  </template>
+</div>
+<style>
+#haenix-coverage {
+  --quiet:color-mix(in srgb,var(--foreground) 73%,var(--background));
+  --line:color-mix(in srgb,var(--foreground) 14%,transparent);
+  --green:color-mix(in srgb,var(--success) 64%,var(--foreground));
+  --blue:color-mix(in srgb,var(--info) 68%,var(--foreground));
+  --gold:color-mix(in srgb,var(--warning) 52%,var(--foreground));
+  --grid: 20fr 24fr 25fr 31fr;
+  color:var(--foreground); font: 14px/1.38 var(--font-sans); overflow-wrap:anywhere
+}
+#haenix-coverage * {box-sizing:border-box}
+#haenix-coverage b,#haenix-coverage strong {font-weight:600}
+#haenix-coverage .meta {display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:1px 0 15px;color:var(--quiet);font-size:13px}
+#haenix-coverage .meta b {color:var(--foreground);font-size:16px;font-variant-numeric:tabular-nums}
+#haenix-coverage .meta span span {padding:0 5px}
+#haenix-coverage code {font:11px var(--font-mono);color:var(--quiet)}
+#haenix-coverage .key {display:grid;grid-template-columns:var(--grid);gap:0}
+#haenix-coverage .key:before {content:"Feature";align-self:center;font-weight:600}
+#haenix-coverage .now {--ink:var(--green)}
+#haenix-coverage .add {--ink:var(--blue)}
+#haenix-coverage .change {--ink:var(--gold)}
+#haenix-coverage .key>div {padding:8px 2px 5px 7px;border-top:2px solid var(--ink)}
+#haenix-coverage strong {display:flex;align-items:center;gap:6px;color:var(--ink);letter-spacing:-.02em}
+#haenix-coverage svg {width:17px;height:17px;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65;fill:none;flex:none}
+#haenix-coverage .key span {display:block;color:var(--quiet);font-size:12px;margin-top:3px}
+#haenix-coverage h3 {display:flex;gap:8px;align-items:center;margin:21px 0 2px;font:600 11px/1.4 var(--font-sans);letter-spacing:.09em;text-transform:uppercase;color:var(--quiet)}
+#haenix-coverage h3:after {content:"";height:1px;flex-grow:1;background:var(--line)}
+#haenix-coverage details {border-bottom:1px solid var(--line)}
+#haenix-coverage details:last-child {border-bottom:0}
+#haenix-coverage summary {display:grid;grid-template-columns:var(--grid);align-items:center;list-style:none;font-size:13px;min-height:46px;cursor:pointer}
+#haenix-coverage summary::-webkit-details-marker {display:none}
+#haenix-coverage summary:hover {background:color-mix(in srgb,var(--foreground) 4%,transparent)}
+#haenix-coverage summary>span {padding:10px 8px 10px 7px}
+#haenix-coverage summary>span:last-child {padding-right:1px}
+#haenix-coverage summary .topic {display:flex;align-items:center;gap:9px;font-weight:600;padding-left:3px;letter-spacing:-.01em}
+#haenix-coverage .topic:before {content:"";width:6px;height:6px;flex:none;border:solid var(--quiet);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+#haenix-coverage [open] .topic:before {transform:translateY(-1.5px) rotate(45deg)}
+#haenix-coverage .empty {color:var(--quiet)}
+#haenix-coverage .insight {border-radius:var(--radius);padding:16px;background:color-mix(in srgb,var(--foreground) 4.8%,transparent);font-size:13px;line-height:1.5;margin:0 0 12px}
+#haenix-coverage .caption {display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;font-size:13px;color:var(--quiet);margin-bottom:12px}
+#haenix-coverage .caption b {color:var(--foreground)}
+#haenix-coverage .change em {font-style:normal;font-weight:600;color:var(--gold)}
+#haenix-coverage .tree {display:flex;align-items:center;gap:31px;margin-bottom:12px}
+#haenix-coverage .root {position:relative;flex:none;font-size:14px;font-weight:600}
+#haenix-coverage .root:after {content:"";position:absolute;top:50%;left:calc(100% + 6px);width:12px;border-top:1.5px solid var(--quiet)}
+#haenix-coverage .branch {flex:1}
+#haenix-coverage .person {position:relative;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:5px 0;gap:14px;max-width:405px}
+#haenix-coverage .person:before {content:"";position:absolute;left:-14px;width:9px;height:50%;border-left:1.5px solid var(--quiet)}
+#haenix-coverage .person:first-child:before {top:50%;border-top:1.5px solid var(--quiet);border-top-left-radius:5px}
+#haenix-coverage .person:last-child:before {bottom:50%;border-bottom:1.5px solid var(--quiet);border-bottom-left-radius:5px}
+#haenix-coverage .person>div {display:flex;align-items:baseline;gap:1px 8px;flex-wrap:wrap}
+#haenix-coverage .person>div:first-child b {min-width:32px}
+#haenix-coverage .person b {color:var(--blue)}
+#haenix-coverage .person div:last-child b {color:var(--gold)}
+#haenix-coverage i {color:var(--quiet);font-style:normal}
+#haenix-coverage .note {font-size:12px;color:var(--quiet);border-top:1px solid var(--line);margin-top:5px;padding-top:11px}
+#haenix-coverage .label {display:none}
+@media(max-width:620px){
+  #haenix-coverage .key {display:none}
+  #haenix-coverage .meta {font-size:12px;gap:3px 9px;margin-bottom:4px}
+  #haenix-coverage .meta b {font-size:14px}
+  #haenix-coverage h3 {margin-top:15px}
+  #haenix-coverage summary {display:block;padding:5px 0 9px}
+  #haenix-coverage summary>span {display:grid;grid-template-columns:112px 1fr;align-items:baseline;gap:4px;padding:3px 0}
+  #haenix-coverage summary .topic {font-size:14px;padding:6px 0 5px 3px}
+  #haenix-coverage .label {display:inline;color:var(--ink);font-size:12px;font-weight:600}
+  #haenix-coverage .change em {color:var(--foreground);font-weight:400}
+  #haenix-coverage .tree {display:block}
+  #haenix-coverage .root:after {display:none}
+  #haenix-coverage .branch {margin-left:16px}
+  #haenix-coverage .person>div {display:block}
+  #haenix-coverage .person b {display:block}
+  #haenix-coverage .person {gap:4px}
+  #haenix-coverage .person:first-child:before {top:0;height:100%;border-radius:0;border-top:0}
+  #haenix-coverage .person:first-child:after {content:"";position:absolute;left:-14px;width:9px;border-top:1.5px solid var(--quiet);top:50%}
+}
+</style>
+<script>
+(() => {
+  const host = document.getElementById('haenix-coverage')
+  const matrix = host.querySelector('#matrix')
+  const groups = [
+    ['Accounts & personal settings', [
+      ['NixOS users', 'No account editor', 'Default shell for all users', 'User list| with roles, groups and SSH public keys',
+       'Each user would belong to the configuration and could have an optional Home profile. Haenix already has separate code to generate accounts, roles, shells and program choices. It creates no login credentials.'],
+      ['Home Manager', 'No home profiles', '', 'Profile picker| and per-user program settings',
+       'The editor needs a user to target and a way to include Home Manager in the host. Then Git, Neovim, direnv and htop can use familiar choices. A separate native renderer already generates those settings for NixOS users. Standalone homes would need a separate output and activation flow.'],
+      ['Personal files', 'No dotfile editor', '', 'Text and file fields| for Git identity, variables and dotfiles',
+       'A home needs named values and file mappings. For example, Git identity takes a name and email, while a dotfile needs a destination and a source or contents. Existing dropdowns cannot capture those values.'],
+      ['Credentials', 'No login credentials', '', 'Secret references| for accounts and services',
+       'A public key list and a reference to a private credential serve different purposes. The proposed editor would need to show which account or service uses a reference and keep secret values out of generated Nix.']
+    ]],
+    ['NixOS systems & services', [
+      ['System defaults', '6 time zones', 'Language, keyboard and desktop presets', 'Text fields| for custom names, paths and settings',
+       'Essentials sets a default time zone. The choices are UTC, London, Berlin, New York, Los Angeles and Tokyo. Naming a machine in Assignments does not set its NixOS host name.'],
+      ['Packages', 'System-wide Git', 'Tool bundles or individual app toggles', 'Package search| and an editable install list',
+       'Install Git sets the system option programs.git.enable. A fixed bundle could install a known set of tools. A general package picker needs search results and a list you can edit.'],
+      ['SSH & firewall', '3 SSH ports, service firewall toggles', 'More port choices or fixed firewall rules', 'Rule editor| for custom port ranges and access policies',
+       'SSH access enables the server on 22, 2222 or 2200. Its generated settings disable password authentication and leave the firewall closed. Jellyfin and Syncthing each have their own firewall toggle.'],
+      ['Networking', 'No interface editor', 'DHCP or DNS presets', 'Interface list| with addresses, routes and Wi-Fi networks',
+       'A known network policy could fit a preset. Custom addressing needs validated values and a way to tie each address to a particular interface on a machine.'],
+      ['Services', 'Jellyfin and Syncthing', 'Printing, Bluetooth or audio presets', 'Path fields| and lists of sync folders and peers',
+       'Jellyfin offers /var/lib/jellyfin or /srv/jellyfin. Syncthing can open its default ports. Sharing several folders with specific devices requires lists and links between entries.'],
+      ['Web routing', 'Caddy to Jellyfin or a static reply', 'More preset domains or fixed responses', 'Site list| with custom domains and proxy targets',
+       'Caddy offers media.home.arpa, tv.home.arpa and watch.home.arpa. The Jellyfin route appears on the map and blocks saving if Jellyfin is missing. A static reply serves “Hello”. Arbitrary connections need a way to select and validate destinations.'],
+      ['Containers', 'Docker or Podman', 'Fixed runtime options', 'Workload editor| for images, volumes and port mappings',
+       'The Containers card enables a runtime. Managing individual containers needs named entries with their own image, networking and storage settings.'],
+      ['Hardware & disks', 'No hardware setup', 'Known driver or boot presets', 'Device picker| for detected hardware, disks and mounts',
+       'A preset can select a known option. A machine label carries no hardware details. Device discovery, storage layout and any action on a real disk would need separate controls and review.']
+    ]],
+    ['Nix & configuration structure', [
+      ['Nix store', 'Automatic store optimisation', 'Weekly cleanup or fixed Nix settings', 'Custom fields| for schedules, cache URLs and trusted keys',
+       'Maintenance sets only nix.settings.auto-optimise-store. A fixed cleanup schedule could use a dropdown. Editable cache lists need repeatable fields and a way to review trust changes.'],
+      ['Composition', 'Combine cards, share defaults and override settings', 'More built-in cards or a fixed bundle', 'Links| to other configurations, repeated cards and imports',
+       'Each card can appear once per configuration. Shared defaults belong to the folder. Only here overrides one setting for one configuration. Inherit clears that override. Reusing a whole configuration inside another would need references and cycle checks.'],
+      ['Nix source', 'View, review and save haenix.nix', 'More generated NixOS options', 'Source editor| for custom Nix and user-owned modules',
+       'The output is a library of importable NixOS modules. Haenix can reopen its own generated file. It checks that it can reproduce the file byte for byte. Keep handwritten Nix in separate files.'],
+      ['Flakes & builds', 'No flake editor', '', 'Flake editor| for inputs, locks, overlays, packages and dev shells',
+       'An existing flake can import the generated module. The GUI leaves that flake alone. Managing its dependencies, custom derivations and outputs requires a project-wide view beyond one NixOS configuration.']
+    ]],
+    ['Machines & rollout', [
+      ['Assignments', 'One configuration per machine label', '', 'Host overrides| for different users or settings per machine',
+       'A folder can hold 32 configurations and 64 machine names. Several names can share a configuration. If Media server defines Alice, every machine using it would inherit Alice unless a new assignment-level override were added.'],
+      ['Preview & checks', 'Declared settings, route check and change review', 'More checks for known card choices', 'Validation view| to evaluate, explain conflicts, build or test in a VM',
+       'Compose and Settings share a draft. Preview shows its declared values. Review checks the saved file for external changes. The GUI does not evaluate the complete host with its other imported modules.'],
+      ['Deployment', 'Local save only', '', 'Deployment flow| to connect, apply, check health and roll back',
+       'Saving changes the library on disk. Assignment creates an export for an existing NixOS configuration to import. Separate Haenix tools have tested activation and recovery, but the graphical editor has no deployment controls.']
+    ]]
+  ]
+  const labels = ['Works today','Add a module','Needs new UI']
+  const types = ['now','add','change']
+  for (const [title, rows] of groups) {
+    const group = document.createElement('section')
+    const h = document.createElement('h3')
+    h.textContent = title
+    group.append(h)
+    for (const [topic,now,add,need,why] of rows) {
+      const row = document.createElement('details')
+      const summary = document.createElement('summary')
+      const name = document.createElement('span')
+      name.textContent = topic
+      name.className = 'topic'
+      summary.append(name)
+      const cells = [now,add,need]
+      summary.setAttribute('aria-label', topic + '. ' + cells.map((c,i) => labels[i] + ', ' + (c.replace('|','') || 'none')).join('. '))
+      cells.forEach((c,i) => {
+        const cell = document.createElement('span')
+        cell.className = types[i] + (!c || c.startsWith('No ') ? ' empty' : '')
+        const label = document.createElement('span')
+        label.className = 'label'
+        label.textContent = labels[i]
+        cell.append(label)
+        if (c.includes('|')) {
+          const [part, rest] = c.split('|')
+          const key = document.createElement('em')
+          const value = document.createElement('span')
+          key.textContent = part
+          value.append(key,rest)
+          cell.append(value)
+        } else cell.append(c || '—')
+        summary.append(cell)
+      })
+      const detail = document.createElement('div')
+      detail.className = 'insight'
+      if (topic === 'NixOS users') {
+        row.open = true
+        detail.append(host.querySelector('#people').content.cloneNode(true))
+      }
+      detail.append(why)
+      row.append(summary,detail)
+      group.append(row)
+    }
+    matrix.append(group)
+  }
+})()
+</script>
+</body>
+</html>

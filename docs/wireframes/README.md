@@ -1,5 +1,28 @@
 # Haenix GUI wireframes
 
+## Users, homes and machine overrides
+
+Open the [scoped composer mockup](scoped-composer.html) locally in a browser.
+This is a design proposal for the [current composer](../composition.md).
+The accounts, package results and machines are fictional. Edits live only
+in this page. The source view illustrates the selected scope. It does not
+evaluate code, write files, read a project or contact a machine.
+
+1. Choose **Add user**. Enter `sam`, set a role and a shell, then choose
+   **Home Manager** and enable a profile. Add a package and a non-secret
+   session variable such as `EDITOR` with value `nvim`. Inspect **View Nix**.
+2. Choose **Compose**, set **Edit scope** to **atlas only** and change
+   Sam's shell. Return to the configuration scope and choose **Preview**
+   to compare Atlas and Orion. Bob already has a shell override on Orion.
+3. Add a second Caddy site pointing to Jellyfin. **Map** shows the routes.
+   **Assignments** lets you move a machine between configurations.
+   Local changes stay paired with the original configuration and machine.
+4. In **Review**, check the scope of each change. Return to the editor and
+   use **Inherit** on a machine-specific field. Try undo, redo and reset.
+
+The [compatibility matrix](../compatibility/matrix.md) distinguishes these
+interactions from features that ship today.
+
 ## Configuration-first exploration
 
 Start with the [integrated Haenix mockup](integrated.html). Open it in a browser

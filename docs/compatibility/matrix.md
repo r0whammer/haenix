@@ -1,0 +1,83 @@
+# Compatibility by workflow
+
+[Inventory and update procedure](README.md) · [Editor guide](../composition.md) · [Product targets](../roadmap.md)
+
+**Today** means reachable in the graphical composer at the assessed revision.
+**Add a module** means a proposed preset can reuse its existing single-instance
+cards and fixed choices. It still needs code, validation, Nix generation and tests.
+**Needs new UI** names the missing interaction and an observable outcome.
+A dash means no current capability or no useful preset identified for that task.
+The last column links implementation evidence, separate experiments or open
+design work. The columns can describe different parts of the same feature.
+
+## Accounts and personal settings
+
+| ID and task | Today | Add a module | Needs new UI | Evidence or requirement |
+| --- | --- | --- | --- | --- |
+| A01 NixOS users | — | A default shell for all users | Create, rename and remove multiple accounts. Validate names, UID, type, home and shell. | [Account renderer](../../src/homes.blood), [#35](https://github.com/r0whammer/haenix/issues/35) |
+| A02 Groups and roles | — | A fixed service account for a service | Select primary and supplementary groups, review wheel membership and privilege changes per user. | [Role fixture](../../tests/homes.sh) |
+| A03 Login and credentials | — | Fixed SSH server policies | Manage public keys and reference runtime credentials. Verify access separately from creating an account. | [Secrets scope](https://github.com/r0whammer/haenix/issues/64) |
+| A04 Machine scope | One configuration per machine label | — | Inherit an account on two hosts, override or exclude it on one and restore inheritance. | [Assignments](../composition.md) |
+| H01 Integrated Home Manager | — | — | Enable the host integration and attach different home profiles to two named accounts. | [Separate native implementation](../homes.md) |
+| H02 Standalone Home Manager | — | — | Choose a user and home directory, select a standalone output and review state version and activation. | [Schema experiment only](../research/schema.md) |
+| H03 Programs and shells | — | — | After choosing a profile, reuse toggles for Git, Neovim, direnv and shells. Keep Git identity separate from system Git. | [Fixture](../../tests/fixtures/homes/generated.nix) |
+| H04 Packages and environment | — | — | Search per-user packages, set session paths and variables, and explain defaults vs overrides. | [htop and PAGER example](../homes.md) |
+| H05 Files and XDG | — | — | Map sources or text to destinations. Preview ownership, collisions, symlinks, executable bits and backups. | [Custom option work](https://github.com/r0whammer/haenix/issues/62) |
+| H06 Personal services and desktop | — | — | Configure user units, agents, themes, fonts, terminals, window managers, bindings and application settings per profile. | [Home catalog](../../nix/options.nix) |
+| H07 Home lifecycle | — | — | Build, activate, compare and roll back homes independently. Show failed activation hooks and file conflicts. | [Roadmap](../roadmap.md) |
+
+## NixOS systems and services
+
+| ID and task | Today | Add a module | Needs new UI | Evidence or requirement |
+| --- | --- | --- | --- | --- |
+| S01 System defaults | Essentials offers six time zones | Locale, keyboard and more time zones | Enter a real hostname, custom locale and state version. Review version changes. | [Controls](../../src/composition.blood) |
+| S02 Packages | System-wide Git toggle | Curated bundles, app toggles, unfree policy presets | Search, add, remove and override packages. Show license and platform restrictions. | [Catalog](../../nix/options.nix) |
+| S03 Desktop | — | Desktop, display manager, fonts, printing and audio presets | Pick sessions per user, configure displays and manage device-specific settings. | [Option scope](https://github.com/r0whammer/haenix/issues/62) |
+| S04 SSH | Enable OpenSSH on 22, 2222 or 2200. Password login and automatic firewall opening are fixed off. | More port choices | Enter multiple ports, bind addresses and configure matches. Check access before activation. | [Generated policy](../../src/composition_source.blood) |
+| S05 Firewall | Service toggles for Jellyfin and Syncthing | Fixed rule sets | Edit interface-specific TCP and UDP lists, ranges, forwarding and exposure. | [Service evaluation](../../tests/combined.nix) |
+| S06 Networking | — | DHCP, network manager and DNS presets | Address interfaces, VLANs, bridges, routes, DNS and Wi-Fi. Bind a VPN peer to a runtime credential. | [Enrollment boundary](../research/catalog.md) |
+| S07 Media | Jellyfin with two data paths and a firewall toggle | More paths, fixed acceleration choices | Select storage, devices and permissions, then verify reachability. | [Services](../services.md) |
+| S08 File sync | Syncthing and its default firewall ports | Fixed service defaults | Manage named devices, folder paths, peers and shares. | [Renderer](../../src/composition_source.blood) |
+| S09 Web routing | One Caddy site, three names, internal TLS, Jellyfin or a static greeting. Missing target blocks save. | Fixed names, responses and destinations | Add sites, custom hosts, certificates and upstreams. Show each route on the map. | [Current route](../composition.md), [#34](https://github.com/r0whammer/haenix/issues/34) |
+| S10 Service lifecycle | — | Single-service toggles | Manage systemd units, timers, sockets, dependencies, users, paths, logs and failure handling. | [Service lab](../../tests/vm-services/check.sh) |
+| S11 Stateful services | — | Database engine presets | Name databases, attach storage, set roles, review schema upgrades and restore data. | [Fleet lab](../fleet.md), [catalog decisions](../research/catalog.md) |
+| S12 Containers | Select Docker or Podman | Runtime settings | Define containers, images, mounts, networks, environment, restart and port mappings. | [Runtime options](../../src/composition_source.blood) |
+| S13 Virtual machines | — | Virtualisation daemon toggle | Edit guests, devices, bridges, images, NixOS containers and nested systems. | [Preview requirement](https://github.com/r0whammer/haenix/issues/63) |
+| S14 Hardware | — | Bluetooth, firmware and driver presets | Discover and select host platform, CPU, GPUs and devices. Keep machine-specific modules local. | [Target model](../targets.md) |
+| S15 Boot and kernel | — | Bootloader and kernel presets | Review boot devices, kernel parameters, initrd, generations, specialisations and Secure Boot. | [Boot and encryption scope](https://github.com/r0whammer/haenix/issues/68) |
+| S16 Disks and mounts | — | Filesystem policy presets | Discover disks, review partition plans, encryption, mounts, swap, persistence and destructive consent. | [Disposable disk lab](../vm-disk.md) |
+| S17 Security | Fixed SSH policy | Selected hardening presets | Review PAM, sudo rules, capabilities, sandboxing, certificate trust and service boundaries per host. | [Permission fixture](../../tests/homes.sh) |
+
+## Nix, language and project structure
+
+| ID and task | Today | Add a module | Needs new UI | Evidence or requirement |
+| --- | --- | --- | --- | --- |
+| N01 Composition | Multiple configurations, one instance per card, shared defaults and local overrides | Fixed bundles and more cards | Reuse a named configuration inside another, repeat modules and reject cycles. | [Composer model](../../src/composition.blood) |
+| N02 Module semantics | Generated imports, default time zone and one known dependency | More known relationships | Explain merged values, definitions, priorities, list order, conditions, assertions and conflicts across imports. | [Diagnostic subset](../diagnostics.md) |
+| N03 Option discovery | Search seven cards | Additional curated cards | Browse pinned and custom declarations, scope, type, mutability, docs, sources, examples and deprecated options. | [Pinned index](../../nix/options.nix), [#62](https://github.com/r0whammer/haenix/issues/62) |
+| N04 Value editing | Ten dropdown fields | More finite choices | Support text, numbers, units, paths, packages, lists, sets, tagged unions, nullable values, submodules and freeform data. Preserve unsupported expressions. | [Type limits](../research/schema.md) |
+| N05 Source ownership | View and save a canonical `haenix.nix`. Unknown hand edits block reopening. | More generated options | Open arbitrary files, preserve comments, formatting, expressions and unrelated changes. Preview file placement. | [Bounded parser](../../src/syntax.blood), [#57](https://github.com/r0whammer/haenix/issues/57) |
+| N06 Language | View generated expressions | — | Edit and diagnose functions, applications, bindings, recursion, paths, strings, interpolation, imports, builtins and laziness. Compare evaluation with reference fixtures. | [Runtime plan](../roadmap.md#long-term-blood-runtime) |
+| N07 Discovery and layouts | Empty folders or known libraries, recent folders, read-only drafts | — | Open multiple flake and non-flake entry points, nested imports and custom project trees without migration. | [Separate machine reader](../project-opening.md), [#58](https://github.com/r0whammer/haenix/issues/58) |
+| N08 Flake inputs | Preserves a neighbouring flake | — | Add inputs, follows and overrides, resolve registries, pin and update individual locks with diffs. | [Machine project limits](../decisions/native-projects.md) |
+| N09 Outputs | Importable NixOS modules for configurations and assigned names | More module exports | Select systems, modules, homes, packages, apps, checks, templates, dev shells and overlays. | [Output contract](../composition.md#use-the-saved-modules) |
+| N10 Packages and builds | — | Known package bundles | Edit derivations, sources, fetchers, hashes, builders, phases, dependencies, overlays and cross-system targets. | [Roadmap](../roadmap.md) |
+| N11 Development | — | — | Enter shells, run apps and checks, inspect environments, build logs, artifacts and reproducibility. | [Runtime discovery](https://github.com/r0whammer/haenix/issues/59) |
+| N12 Store and settings | Automatic store optimisation | Automatic garbage collection, schedules and feature flags | Edit Nix settings, caches, trust and builders. Inspect references, closures, profiles, generations and GC roots. | [Closure API](../validation.md) |
+| N13 Runtime parity | — | — | Choose Nix or Lix and a local or remote builder. Compare versions, architectures, sandbox support and cache behavior. | [#59](https://github.com/r0whammer/haenix/issues/59) |
+| N14 Source control | Stale-file checks on save | — | Show Git or jj state, stage selected files, resolve conflicts and test from a clean checkout. | [#61](https://github.com/r0whammer/haenix/issues/61) |
+
+## Machines, review and deployment
+
+| ID and task | Today | Add a module | Needs new UI | Evidence or requirement |
+| --- | --- | --- | --- | --- |
+| D01 Assignments | Up to 32 configurations and 64 machine names per folder. One configuration per host, reusable across hosts. | — | Connect a real host, verify identity, discover capabilities and show local differences. | [Assignments](../composition.md), [target checks](../targets.md) |
+| D02 Review | Compose and Settings share drafts. Undo, redo, map, declared preview, source review and approved local save. | More choice checks | Explain effects across all hosts, inspect file diffs and recover interrupted multi-file writes. | [Composer tests](../../src/composition_tests.blood) |
+| D03 Evaluation | Missing Jellyfin check | Known card constraints | Evaluate the merged system, locate conflicts, show effective values and distinguish evaluation errors from warnings. | [Native diagnostics](../diagnostics.md) |
+| D04 Build and simulate | — | — | Build an unsaved snapshot, inspect changes, boot a disposable VM, verify services and cancel safely. | [Staged checks](../validation.md), [#63](https://github.com/r0whammer/haenix/issues/63) |
+| D05 Installation | — | — | Inventory a new host, simulate installation and verify reconnect and reboot on disposable hardware. | [#67](https://github.com/r0whammer/haenix/issues/67) |
+| D06 Deployment | Saves files only | — | Review an exact target and build, explicitly authorize switch, verify local or SSH activation. | [VM lab](../vm-activation.md) |
+| D07 Fleet | Map and assignments only | — | Stage canaries, health gates, batches, retries, scheduled or pull updates and interrupted rollout. | [Fleet lab](../fleet.md) |
+| D08 Health and recovery | — | — | Inspect logs, generations and service health. Verify rollback and reboot persistence separately. | [Health lab](../health.md), [recovery](../recovery.md) |
+| D09 Backups | — | Schedule presets | Select data, destinations and retention. Restore a known record and check it independently of rollback. | [Restore lab](../backup.md) |
+| D10 Client parity | Windows, GTK and browser share the composer | — | Compare the same approved operation across GUI, CLI, TUI and MCP with explicit permissions. | [Separate parity checks](../../tests/parity/check.sh), [GUI status](../roadmap.md#integration-status) |

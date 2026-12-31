@@ -106,6 +106,7 @@ The [machine APIs](docs/transport.md) are separate from the graphical editor. Th
 
 - [Architecture](docs/architecture.md) and [foundation decision](docs/decisions/0001-foundation.md)
 - [Roadmap and next tasks](docs/roadmap.md)
+- [Nix, NixOS and Home Manager compatibility tracker](docs/compatibility/README.md) · [Users, homes and machine overrides mockup](docs/wireframes/scoped-composer.html)
 - [Integrated editor, map and assignments](docs/wireframes/integrated.html) · [Original editor](docs/wireframes/configuration-first.html) · [Interactive hybrid prototype](docs/wireframes/hybrid-interactive.html) · [Wireframes and Blood implementation guide](docs/wireframes/README.md)
 - [Clan research and extraction decisions](docs/research/clan.md)
 - [Contributing](CONTRIBUTING.md) and [third-party provenance](THIRD_PARTY_NOTICES.md)

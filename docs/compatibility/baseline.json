@@ -1,0 +1,27 @@
+{
+  "nixpkgs": "c6886d43ba48ee635b6fdd0959ce725b4d72efd2",
+  "homeManager": "b6cc56a63aff4bbf35f9b147820d3ff55a4acdce",
+  "sha256": "e3a9755f04b7fb30dd0e9cd6bc54902960be5a636157f6d89f32e681a7827133",
+  "systems": [
+    {
+      "system": "home",
+      "total": 5785,
+      "byStatus": {
+        "ui": 12,
+        "unassessed": 5773
+      }
+    },
+    {
+      "system": "nixos",
+      "total": 24478,
+      "byStatus": {
+        "choice": 10,
+        "fixed": 4,
+        "module": 4,
+        "preset": 6,
+        "ui": 11,
+        "unassessed": 24443
+      }
+    }
+  ]
+}

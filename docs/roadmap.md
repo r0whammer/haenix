@@ -92,6 +92,9 @@ on suitable builders and report missing coverage explicitly.
 
 ## Integration status
 
+See the [compatibility tracker](compatibility/README.md) for individual
+workflows, pinned option coverage and the procedure for recording changes.
+
 The [native desktop](graphical.md#start-with-a-workspace) reopens local folders
 on Windows x64 and Ubuntu x86-64. New folders start in the
 [configuration editor](composition.md). The Blood core handles module composition,
