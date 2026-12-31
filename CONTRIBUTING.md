@@ -1,6 +1,6 @@
 # Contributing
 
-See [local and CI checks](docs/engineering/README.md) and the
+Follow the [two-reviewer loop before each push](docs/engineering/README.md#issue-review-loop), [external verification guide](docs/engineering/review-gate.md) and the
 [T3 Code workflow](docs/engineering/t3.md). Use the pull request template
 to record verification and ownership of any remaining risks.
 

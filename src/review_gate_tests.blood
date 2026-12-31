@@ -1,0 +1,169 @@
+namespace haenix.review_gate
+
+priv const BASE: str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+priv const HEAD: str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+priv const NONCE: str = "1111111111111111111111111111111111111111111111111111111111111111"
+
+priv fn proof() -> Evidence {
+    Evidence { author: "author", branch: "task", base: BASE, head: HEAD,
+        risk: "critical", human: "maintainer", nonce: NONCE,
+        correctness: Signer { id: "first", fingerprint: "one" },
+        security: Signer { id: "second", fingerprint: "two" },
+        evaluator: Signer { id: "third", fingerprint: "three" } }
+}
+
+priv fn candidate() -> Snapshot {
+    let jobs: Vec<Job> = []
+    for name in ["Haenix / quality", "Haenix / core", "Haenix / parity", "Haenix / browser"] {
+        jobs.push(Job { name: name.clone(), run: 42, attempt: 2, head: HEAD, result: "success" })
+    }
+    Snapshot {
+        repository: "R_kgDOWiM6Vw", number: 8, branch: "task", base: BASE, head: HEAD,
+        author: "author", contributors: ["writer"], mergeable: true, draft: false, unresolved: 0,
+        workflows: "99d7aca734c4a11dfefc707ca8cac2f22d294b95",
+        opinions: [Opinion { actor: "maintainer", kind: "User", permission: "WRITE",
+            state: "APPROVED", edited: false, head: HEAD,
+            body: "Haenix security APPROVE r0whammer/haenix#8 $BASE $HEAD $NONCE" }],
+        run: Run { id: 42, attempt: 2, workflow: 472333283, path: ".github/workflows/quality.yml",
+            event: "pull_request", actor: "pusher", number: 8, branch: "task",
+            base: BASE, head: HEAD, result: "success", jobs: jobs },
+    }
+}
+
+test "review gate requires both independent roles and a separate evaluator on one pair" {
+    let s = candidate()
+    let e = proof()
+    assert decision(s, e) == "pass"
+    e.base = HEAD
+    assert !reviewers(s, e)
+    e = proof()
+    e.head = BASE
+    assert !reviewers(s, e)
+    e = proof()
+    e.branch = "another"
+    assert !reviewers(s, e)
+    for actor in ["", "author", "writer", "pusher", "first", "third", "maintainer"] {
+        e = proof()
+        e.security.id = actor.clone()
+        assert !reviewers(s, e)
+    }
+    e = proof()
+    e.security.fingerprint = "one"
+    assert !reviewers(s, e)
+    e = proof()
+    e.evaluator.fingerprint = ""
+    assert !reviewers(s, e)
+    e = proof()
+    e.correctness.fingerprint = ""
+    assert !reviewers(s, e)
+}
+
+test "critical approval requires current unedited opinion from the authorized independent human" {
+    let s = candidate()
+    let e = proof()
+    let fresh = proof()
+    fresh.nonce = "2222222222222222222222222222222222222222222222222222222222222222"
+    assert decision(s, fresh) == "blocked: human security"
+    s.opinions = []
+    assert decision(s, e) == "blocked: human security"
+    e.risk = "routine"
+    assert decision(s, e) == "pass"
+    e.risk = "unknown"
+    assert decision(s, e) != "pass"
+    e = proof()
+    for actor in ["author", "writer", "pusher", "first", "second", "third", "unlisted"] {
+        s = candidate()
+        s.opinions[0].actor = actor.clone()
+        assert decision(s, e) != "pass"
+        if actor != "unlisted" {
+            let fake = proof()
+            fake.human = actor.clone()
+            assert decision(s, fake) != "pass"
+        }
+    }
+    for state in ["COMMENTED", "DISMISSED", "CHANGES_REQUESTED", "PENDING"] {
+        s = candidate()
+        s.opinions[0].state = state.clone()
+        assert decision(s, e) != "pass"
+    }
+    s = candidate()
+    s.opinions[0].kind = "Bot"
+    assert decision(s, e) != "pass"
+    s = candidate()
+    s.opinions[0].permission = "READ"
+    assert decision(s, e) != "pass"
+    s = candidate()
+    s.opinions[0].edited = true
+    assert decision(s, e) != "pass"
+    s = candidate()
+    s.opinions[0].head = BASE
+    assert decision(s, e) != "pass"
+    s = candidate()
+    s.opinions[0].body = "Haenix AI review v2 | Result: PASS"
+    assert decision(s, e) != "pass"
+    s.opinions[0].body = "Haenix security APPROVE r0whammer/haenix#8 $HEAD $HEAD $NONCE"
+    assert decision(s, e) != "pass"
+}
+
+test "an open finding or changed PR blocks handoff despite green CI" {
+    let s = candidate()
+    s.unresolved = 1
+    assert decision(s, proof()) != "pass"
+    s = candidate()
+    s.draft = true
+    assert decision(s, proof()) != "pass"
+    s = candidate()
+    s.mergeable = false
+    assert decision(s, proof()) != "pass"
+    s = candidate()
+    s.repository = "other"
+    assert decision(s, proof()) != "pass"
+    s = candidate()
+    let veto = s.opinions[0].clone()
+    veto.actor = "other"
+    veto.state = "CHANGES_REQUESTED"
+    s.opinions.push(veto.clone())
+    assert decision(s, proof()) != "pass"
+}
+
+test "all four jobs must succeed on the trusted workflow and same current PR run attempt" {
+    let s = candidate()
+    assert ci(s)
+    for result in ["skipped", "neutral", "failure", "cancelled", "pending", "timed_out", ""] {
+        s.run.jobs[3].result = result.clone()
+        assert !ci(s)
+    }
+    s = candidate()
+    s.run.jobs[3].name = "Haenix / quality"
+    assert !ci(s)
+    s.run.jobs = []
+    assert !ci(s)
+    s = candidate()
+    s.run.jobs[0].attempt = 1
+    assert !ci(s)
+    s = candidate()
+    s.run.jobs[0].head = BASE
+    assert !ci(s)
+    s = candidate()
+    s.run.jobs[0].run = 15
+    assert !ci(s)
+    s = candidate()
+    s.run.workflow = 123
+    assert !ci(s)
+    s = candidate()
+    s.workflows = "modified"
+    assert !ci(s)
+    s = candidate()
+    s.run.event = "push"
+    assert !ci(s)
+    s = candidate()
+    s.run.number = 9
+    assert !ci(s)
+    s = candidate()
+    s.run.base = HEAD
+    assert !ci(s)
+    s = candidate()
+    s.run.result = "failure"
+    assert !ci(s)
+}

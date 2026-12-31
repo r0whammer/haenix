@@ -43,7 +43,7 @@ and [first performance measurements](engineering/README.md#first-performance-mea
 | [E2 · Parallel development](https://github.com/r0whammer/haenix/milestone/10) | Verify [claims, budgets and isolation](https://github.com/r0whammer/haenix/issues/48) and hosted CI before the [supervised four-writer trial](https://github.com/r0whammer/haenix/issues/49). Review one bounded overnight run before scaling to 8 or 16 writers. |
 | [E3 · Acceptance](https://github.com/r0whammer/haenix/milestone/11) | Verify [twice-daily briefings and previews](https://github.com/r0whammer/haenix/issues/50) against the exact commit. Demonstrate synthetic acceptance, cleanup and time to first usable preview. |
 | E4 · AI verification | Calibrate independent reviewers and behavioral evaluators against known regressions and human judgments. Track missed defects and false alarms. |
-| E5 · Integration | Enforce risk policy outside the candidate branch. Test merge groups against current main, invalidate stale reviews and pilot automatic merging on low-risk work. |
+| E5 · Integration | Enforce risk policy outside the candidate branch. Verify the [external review check](engineering/review-gate.md) against current main, invalidate stale reviews and test merge groups separately. Keep merges manual. |
 | [E6 · Performance](https://github.com/r0whammer/haenix/milestone/14) | Repeat the [CLI and build baseline](https://github.com/r0whammer/haenix/issues/55) across a laptop, homelab and synthetic fleets. Gate reproducible regressions. |
 | E7 · Delivery | Verify signed artifacts, SBOM and provenance, isolated release credentials, staged distribution and recovery drills. |
 

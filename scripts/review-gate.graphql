@@ -1,0 +1,24 @@
+query ReviewGate($number: Int!, $workflow: String!) {
+  repository(owner: "r0whammer", name: "haenix") {
+    id
+    main: ref(qualifiedName: "refs/heads/main") { target { oid } }
+    workflows: object(expression: $workflow) { oid }
+    collaborators(first: 100) { totalCount edges { permission node { id } } }
+    pullRequest(number: $number) {
+      number state isDraft mergeable baseRefName headRefName baseRefOid headRefOid
+      headRepository { id }
+      author { ... on User { id } }
+      autoMergeRequest { enabledAt }
+      reviewThreads(first: 100) { totalCount nodes { isResolved } }
+      latestOpinionatedReviews(first: 100) {
+        totalCount nodes {
+          author { __typename ... on User { id } }
+          state body lastEditedAt commit { oid }
+        }
+      }
+      commits(first: 100) { totalCount nodes {
+        commit { authors(first: 20) { totalCount nodes { user { id } } } committer { user { id } } }
+      } }
+    }
+  }
+}
