@@ -6,6 +6,12 @@ test "launcher privileges are explicit and independent from evaluation" {
     assert permissions(["--allow-write"]) is .None
     assert permissions(["--allow-plan", "--allow-admin"]) is .None
     assert permissions(["--unknown"]) is .None
+    assert !read.inspect && !read.interactive
+    assert permissions(["--allow-inspect", "--allow-plan"]) is .None
+    assert permissions(["--composer", "--allow-inspect"]) is .None
+    assert permissions(["--guided-sample", "--allow-inspect"]) is .None
+    let .Some(observer) = permissions(["--composer", "--allow-plan", "--allow-inspect"]) else { assert false; return }
+    assert observer.inspect && !observer.writable && !observer.trusted && !observer.admin
     let .Some(write) = permissions(["--allow-write", "--allow-plan"]) else { assert false; return }
     assert write.plan && write.writable && !write.admin && !write.trusted
     let .Some(trust) = permissions(["--trust-evaluation"]) else { assert false; return }
@@ -105,7 +111,7 @@ test "one bare read requires the exact origin, authority and session" {
     assert route("$preview$headers$selection\r\n", host, "other") == ""
     assert route("$first$headers$selection\r\n", host, token) == ""
     assert route("POST /api/setup HTTP/1.1\r\n${headers}X-Haenix-Setup: {}\r\n\r\n", host, token) == ""
-    for operation in ["compose", "review", "compute", "switch", "recovery"] {
+    for operation in ["compose", "inspect", "review", "compute", "switch", "recovery"] {
         let line = "POST /api/$operation HTTP/1.1\r\n"
         let field = "X-Haenix-$operation: {}\r\n"
         assert route("$line$headers$field\r\n", host, token) == "$operation:{}"

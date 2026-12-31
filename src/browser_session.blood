@@ -1,6 +1,7 @@
 namespace haenix.transport
 
 priv struct Browser {
+    inspections: haenix.project.Inspections = haenix.project.Inspections {},
     root: str, scope: Permissions,
     library: bool = false, composition: haenix.project.Composition = haenix.project.Composition {},
     assets: str = "", catalog: Option<haenix.catalog.Index> = .None,
@@ -36,6 +37,7 @@ priv fn refresh(mut state: Browser) needs { std.sys.Fs } fails { Invalid, std.sy
             version: 1, project: haenix.project.display_name(root), machines: [], branch: "",
             changes: .None, manualFlake: false, details: [], reason: view.readOnlyReason ?? "",
             library: .Some(true),
+            inspect: .Some(scope.inspect), interactive: .Some(scope.interactive),
             writable: scope.writable, admin: scope.admin, trusted: scope.trusted,
         })
     } else {

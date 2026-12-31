@@ -1,0 +1,236 @@
+namespace haenix.project
+
+// A window owns these observations. Neither the library nor its undo history
+// contains connection details, sampled data, or prompts.
+@derive(std.Json, std.Eq)
+@std.Json(deny_unknown_fields: true)
+priv struct SshSettings {
+    user: str, port: str, method: str, key: str, certificate: str,
+    jump: str, timeout: str, alive: str,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct InspectRequest {
+    action: str, revision: u64, host: str, settings: Option<SshSettings> = .None,
+}
+
+@derive(std.Json)
+priv struct Usage { cpu: u64, memory: u64, disk: u64 }
+
+@derive(std.Json)
+priv struct Reading {
+    host: str, state: str = "missing", message: str = "",
+    settings: Option<SshSettings> = .None, sample: Option<haenix.telemetry.Sample> = .None,
+    measuredAt: i64 = 0, durationMs: u64 = 0, pressure: str = "", history: Vec<Usage> = [],
+}
+
+pub struct Inspections { entries: Vec<Reading> = [] }
+
+priv fn ssh_number(value: str, low: u64, high: u64) -> bool {
+    let n = std.num.parse_u64(value) ?? return false
+    "$n" == value && low <= n && n <= high
+}
+
+priv fn ssh_name(value: str, login: bool) -> bool {
+    if value.len == 0 || value.len > 128 || login && value.len > 32 { return false }
+    for i in 0..value.len {
+        let b = value.byte(i)
+        if b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' { continue }
+        if b >= '0' && b <= '9' && (!login || i > 0) { continue }
+        if b == '_' && (login || i > 0) || i > 0 && (b == '.' || b == '-') { continue }
+        return false
+    }
+    true
+}
+
+priv fn valid_ssh(s: SshSettings, interactive: bool) -> bool {
+    if !ssh_name(s.user, true) || !ssh_number(s.port, 1, 65535) ||
+        !ssh_number(s.timeout, 1, 60) || !ssh_number(s.alive, 0, 600) ||
+        s.jump != "" && !valid_machine_address(s.jump) { return false }
+    if s.method != "cert" && s.certificate != "" { return false }
+    match s.method {
+        "agent" => s.key == "",
+        "key" | "fido" => ssh_name(s.key, false),
+        "cert" => ssh_name(s.key, false) && ssh_name(s.certificate, false),
+        "password" | "mfa" => interactive && s.key == "",
+        _ => false,
+    }
+}
+
+pub fn has_askpass() -> bool needs { std.sys.Env, std.sys.Fs } {
+    let path = std.sys.Env.var("SSH_ASKPASS") ?? return false
+    if std.os.target() is .Windows {
+        if path.len < 4 || path.byte(1) != ':' || path.byte(2) != '\\' { return false }
+    } else if !path.starts_with("/") { return false }
+    try { std.sys.Fs.exists(path)? } catch { _ => false }
+}
+
+// No client-supplied command, ssh config, shell fragment or local pathname.
+// The only remote command is a fixed Linux probe. Never add a host key here.
+priv fn inspection_command(host: str, s: SshSettings, interactive: bool) -> std.sys.Command needs { std.sys.Env } {
+    let program = if std.os.target() is .Windows {
+        let root = std.sys.Env.var("SystemRoot") ?? "C:\\Windows"
+        "$root\\System32\\OpenSSH\\ssh.exe"
+    } else { "ssh" }
+    let cmd = std.sys.command(program)
+    let env: Vec<str> = ["LC_ALL=C"]
+    for name in ["PATH", "HOME", "USER", "SSH_AUTH_SOCK", "DISPLAY", "WAYLAND_DISPLAY",
+        "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XAUTHORITY", "SystemRoot", "USERPROFILE",
+        "TEMP", "TMP", "APPDATA", "LOCALAPPDATA", "ProgramFiles", "COMSPEC"] {
+        if std.sys.Env.var(name) is .Some(value) { env.push("$name=$value") }
+    }
+    if interactive {
+        let helper = std.sys.Env.var("SSH_ASKPASS") ?? ""
+        env.push("SSH_ASKPASS=$helper")
+        env.push("SSH_ASKPASS_REQUIRE=force")
+    } else { env.push("SSH_ASKPASS_REQUIRE=never") }
+    cmd.env = .Some(env)
+    cmd.timeout_ns = ((std.num.parse_u64(s.timeout) ?? 10) + (if interactive { 65u64 } else { 10u64 })) * 1000000000
+    for arg in ["-n", "-T", "-F", "none", "-o", "StrictHostKeyChecking=yes", "-o", "UpdateHostKeys=no",
+        "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", "-o", "PermitLocalCommand=no",
+        "-o", "NumberOfPasswordPrompts=1", "-o", "ConnectTimeout=${s.timeout}",
+        "-o", "ServerAliveInterval=${s.alive}", "-o", "ServerAliveCountMax=2",
+        "-p", s.port.clone(), "-l", s.user.clone()] { std.sys.arg(mut cmd, arg) }
+    if !interactive { std.sys.arg(mut cmd, "-oBatchMode=yes") }
+    if s.jump != "" {
+        std.sys.arg(mut cmd, "-J")
+        std.sys.arg(mut cmd, if s.jump.contains(":") { "[${s.jump}]" } else { s.jump.clone() })
+    }
+    if s.method == "password" { std.sys.arg(mut cmd, "-oPreferredAuthentications=password") }
+    else if s.method == "mfa" { std.sys.arg(mut cmd, "-oPreferredAuthentications=keyboard-interactive") }
+    else {
+        std.sys.arg(mut cmd, "-oPreferredAuthentications=publickey")
+        if s.method == "agent" { std.sys.arg(mut cmd, "-oIdentityFile=none") }
+        else {
+            std.sys.arg(mut cmd, "-oIdentitiesOnly=yes")
+            // Unlike -i, IdentityFile also suppresses the implicit default
+            // file list when the selected key is missing.
+            std.sys.arg(mut cmd, "-oIdentityFile=~/.ssh/${s.key}")
+            if s.method == "cert" { std.sys.arg(mut cmd, "-oCertificateFile=~/.ssh/${s.certificate}") }
+        }
+    }
+    std.sys.arg(mut cmd, host)
+    std.sys.arg(mut cmd, haenix.telemetry.probe())
+    cmd
+}
+
+priv fn inspection_failure(mut r: Reading, detail: str) {
+    r.pressure = ""
+    r.state = "failed"
+    r.message = "SSH inspection failed. Check the local OpenSSH client and the remote Linux tools."
+    if detail.contains("Host key verification failed") || detail.contains("REMOTE HOST IDENTIFICATION HAS CHANGED") ||
+        detail.contains("strict checking") {
+        r.state = "blocked"
+        r.message = "Verify the server’s host key independently and update OpenSSH known_hosts before retrying."
+    } else if detail.contains("Permission denied") || detail.contains("Authentication failed") ||
+        detail.contains("Too many authentication failures") || detail.contains("Load key") ||
+        detail.contains("not accessible") || detail.contains("signing failed") {
+        r.state = "invalid"
+        r.message = "SSH authentication failed. Check the user, key or agent and try again."
+    } else if detail.contains("Connection refused") || detail.contains("No route to host") ||
+        detail.contains("Network is unreachable") || detail.contains("Could not resolve hostname") ||
+        detail.contains("Connection timed out") || detail.contains("Connection timeout") {
+        r.state = "offline"
+        r.message = "SSH could not reach this address. Check the network, host and port."
+    }
+}
+
+priv fn record_sample(mut r: Reading, sample: haenix.telemetry.Sample, now: i64) {
+    r.state = if r.durationMs >= 2500 { "slow" } else { "good" }
+    r.message = ""
+    r.measuredAt = now
+    r.pressure = if sample.cpu >= 85 { "cpu" } else if sample.memory >= 90 { "memory" }
+        else if sample.disk >= 90 { "disk" } else { "" }
+    let history: Vec<Usage> = []
+    let start = if r.history.len() >= 12 { 1u64 } else { 0u64 }
+    for i in start..r.history.len() { history.push(r.history[i].clone()) }
+    history.push(Usage { cpu: sample.cpu, memory: sample.memory, disk: sample.disk })
+    r.history = history
+    r.sample = .Some(sample.clone())
+}
+
+priv fn inspect_linux(mut r: Reading, s: SshSettings, interactive: bool)
+    needs { std.sys.Env, std.sys.Process, std.sys.Clock } {
+    let cmd = inspection_command(r.host, s, interactive)
+    let start = std.sys.Clock.now()
+    let output = try { std.sys.run_bytes(cmd, 131072)? } catch {
+        _ => { inspection_failure(mut r, ""); return }
+    }
+    r.durationMs = (std.sys.Clock.now() - start) / 1000000
+    if output.timed_out || output.truncated {
+        inspection_failure(mut r, "")
+        r.message = if output.timed_out { "SSH inspection timed out. Check for a pending prompt." }
+            else { "SSH returned too much data. No new sample was used." }
+        return
+    }
+    // Only classify client diagnostics for SSH's own failure exit code. A
+    // permissions error from a remote utility is not an authentication failure.
+    if output.status is .Code { code } {
+        if code == 255 {
+            let detail = try { output.stderr.to_str()? } catch { _ => "" }
+            inspection_failure(mut r, detail)
+            return
+        }
+        if code == 0 {
+            let raw = try { output.stdout.to_str()? } catch { _ => "" }
+            if haenix.telemetry.parse(raw) is .Some(sample) {
+                record_sample(mut r, sample, std.sys.Clock.wall().ns / 1000000)
+                return
+            }
+        }
+    }
+    inspection_failure(mut r, "")
+    r.message = "No complete Linux snapshot was returned. Check /proc and access to the remote utilities."
+}
+
+priv fn registered(c: Composition, host: str) -> bool {
+    if c.cursor >= c.history.len() || !valid_machine_address(host) { return false }
+    for machine in c.history[c.cursor].machines { if machine.name == host { return true } }
+    false
+}
+
+pub fn prune_inspections(mut session: Inspections, c: Composition) {
+    let keep: Vec<Reading> = []
+    for entry in session.entries {
+        if registered(c, entry.host) { keep.push(entry.clone()) }
+    }
+    session.entries = keep
+}
+
+pub fn inspect(mut session: Inspections, c: Composition, raw: str, interactive: bool) -> str
+    needs { std.sys.Env, std.sys.Process, std.sys.Clock } {
+    let invalid = "{\"error\":\"Check the SSH options and login method.\"}"
+    let req = try { std.json.decode<InspectRequest>(raw)? } catch { _ => return invalid }
+    if req.revision != c.revision || !registered(c, req.host) {
+        return "{\"error\":\"Reopen the registered machine before connecting.\"}"
+    }
+    let index = session.entries.len()
+    let r = Reading { host: req.host.clone() }
+    for i in 0..session.entries.len() {
+        if session.entries[i].host == req.host { index = i; r = session.entries[i].clone(); break }
+    }
+    if req.action == "connect" {
+        let settings = req.settings ?? return invalid
+        if !valid_ssh(settings, interactive) { return invalid }
+        if r.settings != .Some(settings.clone()) { r = Reading { host: req.host.clone(), settings: .Some(settings) } }
+    } else if req.settings is .Some { .. } { return invalid }
+    match req.action {
+        "forget" => r = Reading { host: req.host.clone() },
+        "disconnect" => {
+            if r.settings is .None { return invalid }
+            r.state = "disconnected"
+            r.message = ""
+            r.pressure = ""
+        },
+        "connect" | "refresh" => {
+            let s = r.settings.clone() ?? return invalid
+            inspect_linux(mut r, s, interactive)
+        },
+        _ => return invalid,
+    }
+    let reply = std.json.encode(r)
+    if index == session.entries.len() { session.entries.push(r) }
+    else { session.entries[index] = r }
+    reply
+}

@@ -1,0 +1,113 @@
+namespace haenix.project
+
+priv fn test_ssh(method: str) -> SshSettings {
+    SshSettings { user: "reader", port: "2202", method: method.clone(), timeout: "10", alive: "30",
+        jump: "", key: "", certificate: "" }
+}
+
+priv fn inspection_evidence() -> bool {
+    let raw = "HX1 nixos 25.11 6.12.3 x86_64 UEFI\nhost 4 86400 8388608 2097152\nroot ext4 104857600 41943040\ncpu 100 0 30 200 4 0 0 0\ncpu 120 0 35 275 4 0 0 0\npid 42 1000 S 8192 10 2 14 3 worker\nend\n"
+    let sample = haenix.telemetry.parse(raw) ?? return false
+    let r = Reading { host: "atlas", durationMs: 400 }
+    record_sample(mut r, sample, 1234)
+    if r.state != "good" || r.pressure != "" || sample.processes.len() != 1 ||
+        sample.processes[0].name != "worker" || sample.processes[0].cpuTenths != 50 ||
+        sample.cpu != 25 || sample.memory != 75 || sample.disk != 40 { return false }
+    r.durationMs = 2500
+    sample.memory = 90
+    for _ in 0..13 { record_sample(mut r, sample, 5678) }
+    if r.state != "slow" || r.pressure != "memory" || r.history.len() != 12 { return false }
+    inspection_failure(mut r, "Connection refused")
+    r.state == "offline" && r.pressure == "" && r.measuredAt == 5678 && r.sample is .Some { .. }
+}
+
+test "SSH observations distinguish stale readings, network, authentication and trust" {
+    assert inspection_evidence()
+    let r = Reading { host: "atlas" }
+    for pair in [["Host key verification failed.", "blocked"], ["REMOTE HOST IDENTIFICATION HAS CHANGED", "blocked"],
+        ["Permission denied (publickey)", "invalid"], ["Connection timed out", "offline"],
+        ["Could not resolve hostname", "offline"], ["other", "failed"]] {
+        inspection_failure(mut r, "${pair[0]} HAENIX_TEST_MARKER")
+        assert r.state == pair[1] && !std.json.encode(r).contains("HAENIX_TEST_MARKER")
+    }
+}
+
+test "SSH options are bounded, scoped and never select arbitrary local paths" {
+    provide { std.sys.SystemEnv } {
+        for method in ["agent", "key", "cert", "fido", "password", "mfa"] {
+            let s = test_ssh(method)
+            if method == "key" || method == "cert" || method == "fido" { s.key = "id_ed25519_sk" }
+            if method == "cert" { s.certificate = "reader-cert.pub" }
+            assert valid_ssh(s, true)
+            assert valid_ssh(s, false) == (method != "password" && method != "mfa")
+            let cmd = inspection_command("server.home.arpa", s, true)
+            let args = cmd.args
+            assert args[args.len() - 1] == haenix.telemetry.probe() && args[args.len() - 2] == "server.home.arpa"
+            assert cmd.timeout_ns == 75000000000 && args[2] == "-F" && args[3] == "none"
+            let expected = match method {
+                "agent" => "-oIdentityFile=none",
+                "cert" => "-oCertificateFile=~/.ssh/reader-cert.pub",
+                "password" => "-oPreferredAuthentications=password",
+                "mfa" => "-oPreferredAuthentications=keyboard-interactive",
+                _ => "-oIdentityFile=~/.ssh/id_ed25519_sk",
+            }
+            let found = false
+            let strict = false
+            for arg in args {
+                if arg == expected { found = true }
+                if arg == "StrictHostKeyChecking=yes" { strict = true }
+            }
+            assert found && strict
+        }
+        let s = test_ssh("key")
+        for key in ["", "../id", "/etc/shadow", ".hidden", "C:\\test", "two words", "%h", "-i", "id\n"] {
+            s.key = key.clone()
+            assert !valid_ssh(s, true)
+        }
+        s.key = "id_ed25519"
+        for host in ["-o", "bad..host", "host;cmd", "name@host", "host:22", "a/b", "host,host"] {
+            s.jump = host.clone()
+            assert !valid_ssh(s, true)
+        }
+        s.jump = "2001:db8::2"
+        assert valid_ssh(s, false)
+        for value in ["0", "022", "65536", "-1", "1 -v"] {
+            s.port = value.clone()
+            assert !valid_ssh(s, true)
+        }
+        s.port = "22"
+        s.user = "-o"
+        assert !valid_ssh(s, true)
+        s.user = "reader"
+        s.timeout = "61"
+        assert !valid_ssh(s, true)
+        s.timeout = "10"
+        s.alive = "601"
+        assert !valid_ssh(s, true)
+    }
+}
+
+test "SSH inspection is bound to a current registered draft and forgets removed hosts" {
+    provide { std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Clock.Test } {
+        let c = Composition { revision: 2, history: [Library { machines: [Assignment { name: "atlas" }] }] }
+        let session = Inspections {}
+        for raw in [
+            "{\"action\":\"refresh\",\"host\":\"atlas\",\"revision\":2}",
+            "{\"action\":\"connect\",\"host\":\"atlas\",\"revision\":2,\"password\":\"\"}",
+            "{\"action\":\"connect\",\"host\":\"atlas\",\"revision\":2,\"settings\":{\"command\":\"\"}}",
+            "{\"action\":\"forget\",\"host\":\"other\",\"revision\":2}",
+            "{\"action\":\"forget\",\"host\":\"atlas\",\"revision\":1}",
+            "{\"action\":\"deploy\",\"host\":\"atlas\",\"revision\":2}",
+        ] {
+            assert inspect(mut session, c, raw, false).contains("\"error\"")
+        }
+        assert session.entries.len() == 0
+        session.entries.push(Reading { host: "atlas", settings: .Some(test_ssh("agent")) })
+        let disconnected = inspect(mut session, c, "{\"action\":\"disconnect\",\"host\":\"atlas\",\"revision\":2}", false)
+        assert disconnected.contains("disconnected") && disconnected.contains("reader")
+        let forgotten = inspect(mut session, c, "{\"action\":\"forget\",\"host\":\"atlas\",\"revision\":2}", false)
+        assert forgotten.contains("missing") && !forgotten.contains("reader")
+        prune_inspections(mut session, Composition {})
+        assert session.entries.len() == 0
+    }
+}

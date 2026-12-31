@@ -78,7 +78,7 @@
           ];
         };
         default = pkgs.mkShellNoCC {
-          packages = [ blood pkgs.clang pkgs.lld pkgs.nodejs pkgs.nix ];
+          packages = [ blood pkgs.clang pkgs.lld pkgs.nodejs pkgs.nix pkgs.openssh ];
           BLOOD_CC = "${pkgs.clang}/bin/clang";
           HAENIX_WASM_CC = "${pkgs.clang.cc}/bin/clang";
           BLOOD_WASM_LD = "${pkgs.lld}/bin/wasm-ld";

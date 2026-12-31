@@ -5,6 +5,7 @@ priv enum Invalid { Input }
 @derive(Copy)
 priv struct Permissions {
     composer_only: bool = false,
+    inspect: bool = false, interactive: bool = false,
     browser_host: bool = false,
     options: bool = false,
     build: bool = false,
@@ -20,6 +21,7 @@ priv fn permissions(flags: Vec<str>) -> Option<Permissions> {
         match flag {
             "--browser-host" => p.browser_host = true,
             "--composer" => p.composer_only = true,
+            "--allow-inspect" => p.inspect = true,
             "--allow-plan" => p.plan = true,
             "--allow-options" => p.options = true,
             "--allow-write" => p.writable = true,
@@ -31,6 +33,7 @@ priv fn permissions(flags: Vec<str>) -> Option<Permissions> {
     }
     if (p.writable && !p.plan) || ((p.admin || p.options) && !p.writable) || (p.build && !p.trusted) { return .None }
     if p.composer_only && (p.admin || p.options || p.trusted || p.build) { return .None }
+    if p.inspect && (!p.composer_only || !p.plan) { return .None }
     .Some(p)
 }
 
@@ -45,6 +48,10 @@ priv struct Summary {
 priv struct Workspace {
     @std.Json(omit_empty)
     library: Option<bool> = .None,
+    @std.Json(omit_empty)
+    inspect: Option<bool> = .None,
+    @std.Json(omit_empty)
+    interactive: Option<bool> = .None,
     version: u32, project: str, machines: Vec<str>, branch: str, details: Vec<Summary>,
     changes: Option<Vec<str>>, manualFlake: bool, reason: str,
     writable: bool, trusted: bool, admin: bool,
@@ -128,6 +135,7 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.s
         desktop_scope(action, view.kind, flags[0])
     } else { permissions(flags) }
     let .Some(scope) = scope else { fail .Input }
+    scope.interactive = scope.inspect && haenix.project.has_askpass()
     if (port > 0 && port < 1024) || std.sys.Env.arg(11) is .Some { .. } { fail .Input }
     let state = Browser { root: root.clone(), scope, assets: assets.clone() }
     refresh(mut state)?
@@ -233,7 +241,7 @@ priv fn route(raw: str, host: str, token: str) -> str {
             haenix.render.valid_name(payload) { return "operations:$payload" }
         if !payload.starts_with("{") { return "" }
         if selector == "x-haenix-preview" && request == "POST /api/preview HTTP/1.1" { return payload }
-        for operation in ["compose", "review", "compute", "switch", "recovery"] {
+        for operation in ["compose", "inspect", "review", "compute", "switch", "recovery"] {
             if selector == "x-haenix-$operation" && request == "POST /api/$operation HTTP/1.1" {
                 return "$operation:$payload"
             }
@@ -294,6 +302,7 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
             // Library assignments never authorize machine operations, even
             // when other Nix files happen to exist in the same directory.
             if state.library && action != "machines" && !action.starts_with("compose:") &&
+                !(state.scope.inspect && action.starts_with("inspect:")) &&
                 !action.starts_with("host:") && action != "" && !action.starts_with("GET ") {
                 return respond(fd, "403 Forbidden", "text/plain", b"Forbidden")?
             }
@@ -347,8 +356,13 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
                         return respond(fd, "200 OK", "application/json", data)?
                     }
                 }
+                if parts.before == "inspect" && state.library && state.scope.inspect {
+                    let reply = haenix.project.inspect(mut state.inspections, state.composition, parts.after, state.scope.interactive)
+                    return respond(fd, "200 OK", "application/json", reply)?
+                }
                 if parts.before == "compose" && state.library && state.scope.plan {
                     let reply = haenix.project.compose(state.root, mut state.composition, parts.after, state.scope.writable)
+                    haenix.project.prune_inspections(mut state.inspections, state.composition)
                     return respond(fd, "200 OK", "application/json", reply)?
                 }
                 if parts.before == "review" {

@@ -9,7 +9,7 @@ test "desktop picker requires the requested layout and explicit write access" {
             }
             let .Some(scope) = desktop_scope(pair[0], kind, "edit") else { assert false; return }
             assert scope.composer_only && scope.plan && scope.writable && !scope.admin && !scope.trusted
-            assert !scope.build && !scope.options && !scope.browser_host
+            assert scope.inspect && !scope.build && !scope.options && !scope.browser_host
             let .Some(recent) = desktop_scope("recent", kind, "read") else { assert false; return }
             assert recent.plan && !recent.writable
         }
@@ -31,6 +31,7 @@ test "desktop composition is advertised only to the library editor" {
         let state = Browser { root: root.clone(), scope }
         refresh(mut state)?
         assert state.library && state.json.contains("\"library\":true")
+        assert state.json.contains("\"inspect\":true") && state.json.contains("\"interactive\":false")
         let _ = seed_browser_project(root, "v2")?
         assert (try { refresh(mut state)?; false } catch { _ => true })
         state.scope = Permissions { plan: true }

@@ -257,6 +257,11 @@ sealed class Window : Form {
             RedirectStandardInput = true, RedirectStandardOutput = true,
             Arguments = "\"" + path + "\" assets --desktop " + action + " " + access
         };
+        if (String.IsNullOrEmpty(info.EnvironmentVariables["SSH_ASKPASS"])) {
+            var helper = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                                      @"Git\mingw64\bin\git-askpass.exe");
+            if (File.Exists(helper)) info.EnvironmentVariables["SSH_ASKPASS"] = helper;
+        }
         var child = server = Process.Start(info);
         timeout.Start();
         var bytes = new byte[32];
