@@ -91,7 +91,7 @@ security approver is a human using a separately controlled account.
 4. Immediately before a push the trusted publisher runs
    `bash "$out/review-receipts.sh" pre-push "$case_dir" "$base" "$head"`.
    It verifies both role signatures, distinct keys and IDs, main and topic
-   tip, and consumes the attempt once. Only on exit zero may the publisher
+   tip, and consumes the attempt even on refusal. Only on exit zero may the publisher
    fast-forward that owned ref to that exact commit. It must independently
    verify the actual writer, ownership, ancestry and refs and retain the
    protected `admitted` record. The script never pushes. On failure, drift,
@@ -114,6 +114,9 @@ security approver is a human using a separately controlled account.
    the store. The service needs read access to PRs, repository metadata,
    collaborator permissions, contents and Actions. Require exit zero and
    `pass`. Every other outcome blocks, including outages or partial reads.
+   The adapter writes a local `STOP` marker on observed ref drift, including
+   a mismatch during the second read. A service must also track changes
+   between observations. Restoring an old SHA never restores consent.
 
 The [Blood decision](../../src/review_gate.blood) checks independent
 identities against the author, commit contributors and Actions actor.

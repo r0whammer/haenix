@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Read-only, single observation. Supply a read token on stdin, never in argv.
+# Read-only on GitHub. Retire a local attempt on observed drift.
+# Supply a read token on stdin, never in argv.
 set -euo pipefail
 set +x
 umask 077
@@ -18,9 +19,23 @@ api() {
 actions=https://api.github.com/repos/r0whammer/haenix/actions
 jq -n --rawfile query "$policy/review-gate.graphql" --argjson number "$1" --arg wf "$3:.github/workflows" \
     '{query:$query,variables:{number:$number,workflow:$wf}}' >graphql.json
+case_dir=$4
+[[ $(realpath -e "$case_dir") == "$case_dir" && -d $case_dir && -O $case_dir &&
+    $(stat -c %a "$case_dir") == 700 ]] || exit 1
 observe() {
-    api -H 'Content-Type: application/json' --data-binary @graphql.json https://api.github.com/graphql |
-        jq -ceS --argjson number "$1" --arg base "$2" --arg head "$3" '
+    api -H 'Content-Type: application/json' --data-binary @graphql.json https://api.github.com/graphql >response
+    if [[ -f $case_dir/request ]]; then
+        read -r branch base head _ <"$case_dir/request"
+        if [[ $base != "$2" || $head != "$3" ]] ||
+           ! jq -e --arg b "$base" --arg h "$head" --arg name "$branch" '
+             .data.repository | .main.target.oid == $b and
+             (.pullRequest | .baseRefName == "main" and .baseRefOid == $b and
+              .headRefOid == $h and .headRefName == $name)' response >/dev/null; then
+            mkdir -m 700 "$case_dir/STOP"
+            exit 1
+        fi
+    fi
+    jq -ceS --argjson number "$1" --arg base "$2" --arg head "$3" '
         select(has("errors") | not) | .data.repository |
         select(.id == "R_kgDOWiM6Vw" and .main.target.oid == $base and
             .collaborators.totalCount == (.collaborators.edges | length)) |
@@ -30,7 +45,7 @@ observe() {
             ($p | has("autoMergeRequest")) and $p.autoMergeRequest == null) |
         select(all($p.reviewThreads, $p.latestOpinionatedReviews, $p.commits;
             .totalCount == (.nodes | length)) and $p.commits.totalCount > 0 and
-            all($p.commits.nodes[].commit.authors; .totalCount > 0 and .totalCount == (.nodes | length)))'
+            all($p.commits.nodes[].commit.authors; .totalCount > 0 and .totalCount == (.nodes | length)))' response
 }
 runs() {
     api "$actions/runs?event=pull_request&head_sha=$1&per_page=100" |

@@ -10,6 +10,10 @@ cd -P -- "$2"
 exec 9<.
 flock -xn 9
 [[ ! -e STOP && ! -L STOP ]] || exit 1
+if [[ $1 == pre-push ]]; then
+    # Consume even refused attempts. Returning to an old tip cannot revive one.
+    (set -C; printf 'attempted\n' > attempted)
+fi
 roster=$policy/roster.json
 for file in request "$roster"; do
     [[ -f $file && ! -L $file && -O $file && $(stat -c %a "$file") == 600 ]] || exit 1

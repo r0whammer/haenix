@@ -13,9 +13,16 @@ export PATH="$tmp:$PATH"
 base=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 previous=0000000000000000000000000000000000000000
-nonce=$(printf '1%.0s' {1..64})
-mkdir case
-printf 'task %s %s %s U_author critical %s\n' "$base" "$head" "$previous" "$nonce" >case/request
+attempt=0
+fresh() {
+    attempt=$((attempt + 1))
+    dir="$tmp/case-$attempt"
+    mkdir "$dir"
+    printf 'task %s %s %s U_author critical %064x\n' "$base" "$head" "$previous" "$attempt" >"$dir/request"
+    pre=(bash review-receipts.sh pre-push "$dir" "$base" "$head")
+    sign correctness correctness PASS
+    sign security security PASS
+}
 echo '{"human":"U_human"}' >roster.json
 for role in correctness security evaluator stranger; do
     ssh-keygen -q -t ed25519 -N '' -C test -f "$role"
@@ -25,8 +32,8 @@ for role in correctness security evaluator stranger; do
 done
 sign() {
     printf 'haenix-v1 r0whammer/haenix main %s %s U_%s %s findings=0\n' \
-        "$(cat case/request)" "$1" "$1" "$3" |
-        ssh-keygen -Y sign -q -n haenix-review-v1 -f "$2" >"case/$1.sig"
+        "$(cat "$dir/request")" "$1" "$1" "$3" |
+        ssh-keygen -Y sign -q -n haenix-review-v1 -f "$2" >"$dir/$1.sig"
 }
 deny() {
     if "$@" >rejected 2>&1; then echo 'Unexpected approval' >&2; exit 1; fi
@@ -51,30 +58,42 @@ esac
 EOF
 chmod +x git curl
 printf '%s\trefs/heads/main\n' "$base" >refs
-pre=(bash review-receipts.sh pre-push "$tmp/case" "$base" "$head")
+fresh
+mv "$dir/correctness.sig" held
 deny "${pre[@]}"
-sign correctness correctness PASS
+fresh
+mv "$dir/security.sig" held
 deny "${pre[@]}"
+fresh
 sign security stranger PASS
 deny "${pre[@]}"
+fresh
 sign security security FIX
 deny "${pre[@]}"
-sign security security PASS
+fresh
 cp roster.json original
 jq '.security.key = .correctness.key' original >roster.json
 sign security correctness PASS
 deny "${pre[@]}"
 cp original roster.json
-sign security security PASS
-cp case/request initial
-sed "s/$base/cccccccccccccccccccccccccccccccccccccccc/" initial >case/request
-deny bash review-receipts.sh pre-push "$tmp/case" cccccccccccccccccccccccccccccccccccccccc "$head"
-sed "s/$head/cccccccccccccccccccccccccccccccccccccccc/" initial >case/request
-deny bash review-receipts.sh pre-push "$tmp/case" "$base" cccccccccccccccccccccccccccccccccccccccc
-cp initial case/request
+other=cccccccccccccccccccccccccccccccccccccccc
+fresh
+sed -i "s/$base/$other/" "$dir/request"
+deny bash review-receipts.sh pre-push "$dir" "$other" "$head"
+fresh
+sed -i "s/$head/$other/" "$dir/request"
+deny bash review-receipts.sh pre-push "$dir" "$base" "$other"
+fresh
 printf '%s\trefs/heads/main\n' "$head" >refs
 deny "${pre[@]}"
 printf '%s\trefs/heads/main\n' "$base" >refs
+deny "${pre[@]}"
+fresh
+printf '%s\trefs/heads/task\n' "$other" >>refs
+deny "${pre[@]}"
+printf '%s\trefs/heads/main\n' "$base" >refs
+deny "${pre[@]}"
+fresh
 "${pre[@]}"
 deny "${pre[@]}"
 
@@ -97,7 +116,7 @@ jq -n --arg b "$base" --arg h "$head" '
         base:{sha:$b,ref:"main",repo:{id:1512258135}},head:{sha:$h,ref:"task",repo:{id:1512258135}}}]}]}' >runs
 jq -n --arg h "$head" '{total_count:4,jobs:[("quality","core","parity","browser") |
     {name:("Haenix / " + .),run_id:123,run_attempt:2,head_sha:$h,status:"completed",conclusion:"success"}]}' >./jobs
-check() { bash review-gate.sh 8 "$base" "$head" "$tmp/case" <<<synthetic; }
+check() { bash review-gate.sh 8 "$base" "$head" "$dir" <<<synthetic; }
 deny check
 sign evaluator evaluator PASS
 check
@@ -111,8 +130,6 @@ refuse_change pr '.data.repository.pullRequest.latestOpinionatedReviews.nodes[0]
 refuse_change pr '.data.repository.collaborators.edges[0].permission="READ"'
 refuse_change pr '.data.repository.pullRequest.reviewThreads.totalCount=101'
 refuse_change pr '.data.repository.pullRequest.autoMergeRequest={enabledAt:"now"}'
-refuse_change pr '.data.repository.pullRequest.baseRefOid="stale"'
-refuse_change pr '.data.repository.pullRequest.headRefOid="stale"'
 refuse_change pr '.errors=[{}]'
 refuse_change runs '.total_count=2'
 refuse_change jobs '.jobs[3].conclusion="failure"'
@@ -120,6 +137,16 @@ refuse_change jobs '.jobs[3].conclusion="skipped"'
 refuse_change jobs '.jobs[3].run_attempt=1'
 refuse_change jobs 'del(.jobs[3])'
 refuse_change roster.json '.human="U_stranger"'
-touch case/STOP
+check
+for ref in baseRefOid headRefOid; do
+    refuse_change pr ".data.repository.pullRequest.$ref=\"$other\""
+    test -d "$dir/STOP"
+    deny check
+    fresh
+    "${pre[@]}"
+    sign evaluator evaluator PASS
+    check
+done
+touch "$dir/STOP"
 deny check
 echo 'Review gate process checks passed.'
