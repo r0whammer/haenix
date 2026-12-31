@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haenix · Machine access</title>
+<style>
+:root { color-scheme:light dark }
+body {margin:0}
+#hx {
+  --ink:var(--foreground,light-dark(#20232a,#f4f5f8)); --panel:var(--card,light-dark(#fff,#161719));
+  --soft:var(--muted,light-dark(#f6f7fa,#202125)); --line:var(--border,light-dark(#dedfe5,#33353b));
+  --dim:var(--muted-foreground,light-dark(#5d6470,#b0b3bf));
+  --blue:color-mix(in srgb,var(--chart-1,light-dark(#285acc,#86acff)) 75%,var(--ink)); --green:var(--success,light-dark(#04765e,#5ddab0));
+  --amber:var(--warning,light-dark(#92510c,#ffbc6b)); --violet:var(--chart-4,light-dark(#7651b9,#c7a3ff));
+  --tint:color-mix(in srgb,var(--blue) 9%,var(--panel)); --radius2:var(--radius,12px);
+  --mono:var(--font-mono,"Cascadia Mono",Consolas,monospace);
+  font:13px/1.48 var(--font-sans,"Segoe UI",system-ui,sans-serif); color:var(--ink);
+  max-width:990px;margin:auto;overflow-wrap:anywhere
+}
+#hx * {box-sizing:border-box;min-width:0}
+#hx h1,#hx h2,#hx h3,#hx p {margin:0}
+h1 {font-size:21px;letter-spacing:-.65px;line-height:1.2}
+h2 {font-size:16px;letter-spacing:-.3px} h3 {font-size:13px}
+small,.hint {color:var(--dim);font-size:12px;line-height:1.5}
+small {display:block}
+b,strong {font-weight:610}
+svg {width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.row,.between,.cluster,button {display:flex;align-items:center;gap:8px}
+.between {justify-content:space-between;flex-wrap:wrap}
+.cluster {gap:12px;flex-wrap:wrap}
+.stack {display:grid;gap:16px;align-content:start}
+.tight {gap:8px}
+button,input,select {font:inherit;color:inherit;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
+button,select,input[type=checkbox] {cursor:pointer}
+button {justify-content:center;min-height:34px;padding:6px 11px;font-weight:550}
+button:hover:not(:disabled) {background:var(--soft);border-color:color-mix(in srgb,var(--line) 65%,var(--dim))}
+button:disabled {opacity:.5;cursor:default}
+button.primary {background:var(--primary,#245cdc);color:var(--primary-foreground,white);border-color:transparent}
+button.primary:hover:not(:disabled) {background:var(--primary,#245cdc);filter:brightness(1.1);border-color:transparent}
+button.plain {border:0;background:none;color:var(--dim);padding:5px}
+button.link {color:var(--blue);background:none;border:0;padding:0;min-height:26px}
+button:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid var(--ring,var(--blue));outline-offset:2px}
+select,input:not([type=checkbox]) {width:100%;padding:9px 10px;min-height:38px}
+input[type=checkbox] {width:16px;height:16px;margin:0;accent-color:var(--blue);flex:none}
+input.switch {appearance:none;border:0;background:color-mix(in srgb,var(--dim) 45%,var(--line));border-radius:20px;width:34px;height:20px;padding:3px}
+.switch:checked {background:var(--blue)}
+.switch:before {content:"";display:block;border-radius:50%;width:14px;height:14px;background:white;box-shadow:0 1px 3px #0003}
+.switch:checked:before {transform:translateX(14px)}
+.field {display:grid;gap:5px;font-weight:570}
+.field input,.field select,.field small {font-weight:400}
+.pair {display:grid;grid-template-columns:1fr 100px;gap:10px}
+.code,code,.eyebrow {font-family:var(--mono)}
+.eyebrow {color:var(--dim);font-size:10px;font-weight:600;letter-spacing:1.15px;text-transform:uppercase}
+.icon {display:inline-grid;place-items:center;flex:none;border-radius:9px;width:36px;height:36px;background:var(--tint);color:var(--blue)}
+.icon svg {width:20px;height:20px}
+.icon.green,.tag.ok {background:color-mix(in srgb,var(--green) 10%,var(--panel));color:var(--green)}
+.icon.violet {color:var(--violet);background:color-mix(in srgb,var(--violet) 10%,var(--panel))}
+#hx header {padding:6px 0 14px}
+.crumbs {font-size:14px;font-weight:600}
+.crumbs span {color:var(--dim);font-weight:450}
+.layout {display:grid;grid-template-columns:minmax(142px,24%) 1fr;gap:16px;align-items:start}
+nav {display:grid;gap:6px;align-content:start}
+nav .eyebrow {padding:5px 8px}
+nav button {background:transparent;justify-content:flex-start;padding:9px 8px;text-align:left;border-color:transparent}
+nav button[aria-current=true] {background:var(--tint);border-color:color-mix(in srgb,var(--blue) 23%,var(--line))}
+nav button svg {color:var(--dim)}
+nav button b {display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+nav button small {font-size:11px;display:flex;align-items:center;gap:5px;font-weight:450}
+.dot {display:inline-block;width:6px;height:6px;border-radius:9px;background:var(--dim);flex:none}
+.connected {background:var(--green)}
+#hx article {border:1px solid var(--line);background:var(--panel);border-radius:var(--radius2);overflow:hidden}
+.content {padding:18px}
+.banner {padding:16px 18px;border-bottom:1px solid var(--line);gap:12px}
+.banner .grow {flex:1}
+.banner small {margin-top:3px}
+#hx .section {border-top:1px solid var(--line);padding-top:14px}
+.ssh {padding:13px;border:1px solid var(--line);background:var(--soft);border-radius:9px}
+.ssh>label {cursor:pointer;flex-wrap:nowrap}
+.ssh .row {gap:10px}
+.ssh svg {color:var(--dim)}
+.bottom {padding:14px 18px;border-top:1px solid var(--line)}
+.bottom .hint {flex:1 1 140px}
+.note {color:var(--dim);font-size:12px;display:flex;gap:8px;align-items:flex-start}
+.note svg {margin-top:1px}
+.tag {padding:4px 8px;background:var(--soft);border-radius:6px;color:var(--dim);font-size:11px;font-weight:600;display:inline-flex;gap:6px;align-items:center}
+.warn {color:var(--amber)} .ok {color:var(--green)}
+.notice {padding:11px 12px;border-radius:8px;background:var(--soft);font-size:12px}
+.notice.warn {background:color-mix(in srgb,var(--amber) 9%,var(--panel))}
+.tabs {display:flex;gap:16px;padding:0 18px;border-bottom:1px solid var(--line)}
+.tabs button {background:none;border:0;color:var(--dim);border-radius:0;border-bottom:2px solid transparent;padding:10px 0;font-size:12px}
+.tabs [aria-pressed=true] {border-bottom-color:var(--blue);color:var(--blue)}
+table {width:100%;border-collapse:collapse;text-align:left}
+th,td {font-size:12px;padding:7px 0;border-bottom:1px solid var(--line)}
+tr:last-child>* {border-bottom:0}
+th {font-weight:500;color:var(--dim);width:37%}
+td {font-weight:530}
+.disk {display:flex;height:12px;gap:3px;overflow:hidden;background:var(--line);border-radius:4px}
+.disk span {background:var(--blue)}
+.disk span:first-child {background:var(--violet)}
+.disk span:last-child {background:var(--green)}
+.wires {display:grid;grid-template-columns:minmax(80px,1fr) 22px minmax(72px,1fr);gap:0;align-items:center;padding:16px;border-radius:9px;background:radial-gradient(var(--line) 1px,transparent 1px) 0 0 / 12px 12px,var(--soft)}
+.node {background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:10px;font-size:12px}
+.node.active {border-color:var(--blue)}
+.wire {height:1px;background:var(--blue)}
+#hx footer {padding:12px 0}
+footer label,footer .plain {font-size:11px;color:var(--dim)}
+footer label select {width:auto;font-size:11px;min-height:28px;padding:3px 6px}
+#hx [hidden] {display:none!important}
+@media(max-width:580px){
+  .layout {grid-template-columns:1fr;gap:12px}
+  nav {display:flex;overflow-x:auto;padding:2px}
+  nav button {flex:none;max-width:148px;border-color:var(--line);padding:6px 9px}
+  nav .eyebrow,nav button svg,.crumbs span,.crumbs .divider {display:none}
+  .contents,.content,.banner,.bottom {padding:14px}
+  .banner h1 {font-size:18px} .tabs {padding:0 14px}
+  .tabs button {font-size:12px} .tabs {gap:12px}
+  .ssh>label svg {display:none} .ssh {padding:11px}
+  .wires {padding:9px}
+}
+</style>
+</head>
+<body>
+<div id="hx"></div>
+<script>
+// Design prototype. Every connection, observation and preview is fictional.
+const hx=document.querySelector('#hx');
+const paths={
+  server:'M4 3h16a1 1 0 0 1 1 1v6H3V4a1 1 0 0 1 1-1ZM3 14h18v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM7 6.5h.2M7 17.5h.2M11 7h6M11 18h6',
+  folder:'M3 6a1 1 0 0 1 1-1h6l2 2h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 10h18',
+  plus:'M12 5v14M5 12h14', next:'m9 6 6 6-6 6', arrow:'M4 12h16m-6-6 6 6-6 6',
+  key:'M14 12a5 5 0 1 0-2-2L3 19v3h4v-3h3v-3l4-4ZM17 7h.1',
+  chip:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
+  reset:'M3 4v6h6M3 10a9 9 0 1 1 2 8', layers:'m2 7 10-5 10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5',
+  check:'m5 12 4 4 10-10',shield:'M12 2 4 5v6q0 7 8 11 8-4 8-11V5l-8-3Zm-3 10 2 2 4-4',
+  vm:'M3 4h18v13H3zm5 17h8m-4-4v4M8 8l2 2-2 2m5 0h3',
+  close:'m6 6 12 12m0-12L6 18',info:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-11v5m0-9v.2'
+};
+const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[k]}"/></svg>`;
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const btn=(id,text,style='',symbol='')=>`<button type="button" data-do="${id}" class="${style}">${text}${symbol?icon(symbol):''}</button>`;
+const note=(text,symbol='info')=>`<div class="note">${icon(symbol)}<span>${text}</span></div>`;
+const options=(all,v)=>all.map(x=>`<option value="${esc(x)}" ${x===v?'selected':''}>${esc(x||'Unassigned')}</option>`).join('');
+const configs=['','Media server','Workstation','Backup'];
+const software={'Media server':'Caddy · Jellyfin · SSH','Workstation':'Git · Syncthing','Backup':'Syncthing · SSH'};
+const configSelect=m=>`<label class="field"><span>Configuration <span class="hint"> · Optional</span></span><select name="config">${options(configs,m.config)}</select></label>`;
+const title=(symbol,label,sub,extra='',tone='')=>`<div class="row banner"><span class="icon ${tone}">${icon(symbol)}</span><div class="grow"><h1>${label}</h1><small>${sub}</small></div>${extra}</div>`;
+const actions=(help,action)=>`<div class="between bottom"><div class="hint">${help}</div>${action}</div>`;
+const tag=(text,green=false)=>`<span class="tag ${green?'ok':''}">${text}</span>`;
+const access=m=>m.connected?'Connected':m.blocked?'Check identity':m.failed?'Unreachable':'Offline';
+let machines,active,previous,page,scenario,view,ran;
+function reset(){
+  machines=[
+    {host:'atlas.home.arpa',config:'Media server',connected:true,observed:true,reviewed:true,user:'admin',port:'22',identity:'SSH agent'},
+    {host:'orion.home.arpa',config:'Workstation'}
+  ];
+  active=-1;previous=0;page='new';scenario='Normal';view='files';ran=false;
+}
+const sshFields=m=>`<div class="stack tight">
+  <div class="pair">
+    <label class="field">SSH user<input name="user" ${m.host?'required':''} value="${esc(m.user||'admin')}" maxlength="32" autocomplete="off"></label>
+    <label class="field">Port<input name="port" type="number" value="${esc(m.port||'22')}" min="1" max="65535" required></label>
+  </div>
+  <label class="field">Sign in with<select name="identity">${options(['SSH agent','Saved identity · Homelab'],m.identity||'SSH agent')}</select></label>
+  ${note('Haenix asks your local SSH agent or key manager to sign in. Credentials stay out of the configuration.','key')}
+</div>`;
+function register(){
+  return title('server','Add machine','Homelab')+
+  `<form id="add" autocomplete="off">
+    <div class="content stack">
+      <label class="field">Hostname or IP address
+        <input name="host" class="code" value="server.home.arpa" required maxlength="253" spellcheck="false" autocapitalize="none">
+      </label>
+      ${configSelect({config:'Media server'})}
+      <section class="stack ssh">
+        <label class="between">
+          <span class="row">${icon('key')}<span><b>Connect over SSH</b><small>Optional · Read hardware and system details</small></span></span>
+          <input class="switch" type="checkbox" name="ssh" role="switch" aria-label="Connect over SSH" aria-controls="access">
+        </label>
+        <div id="access" hidden>${sshFields({})}</div>
+      </section>
+      <div id="error" role="alert" class="warn" hidden></div>
+    </div>
+    ${actions('<span id="help">Assign a configuration now and connect later. No machine data will be read.</span>','<button class="primary" type="submit" id="submit">Add machine</button>')}
+  </form>`;
+}
+function configure(m){
+  return title('key','Connect over SSH',esc(m.host))+
+   `<form id="connect" autocomplete="off">
+    <div class="content stack">${sshFields(m)}
+      ${m.blocked?'<div class="notice warn">The host key changed. Verify the new identity independently before trying again. Hardware and deployment are paused.</div>':
+        m.failed?'<div class="notice warn">No response from this address. Check the network and SSH port. Your assignment is saved.</div>':''}
+    </div>
+    ${actions(btn('overview','Keep offline','plain'),'<button class="primary">Check identity</button>')}
+   </form>`;
+}
+function verify(m){
+  return title('shield','Verify machine',esc(m.host))+
+   `<form id="verify"><div class="content stack">
+    <div class="stack tight"><b>Host key · ED25519</b>
+      <div class="notice code">SHA256 · 8dLQ…3xvT &nbsp; (demo)</div>
+      <small>Compare the fingerprint with a trusted record from the machine console. This demo uses an abbreviated example.</small>
+    </div>
+    <label class="row"><input type="checkbox" name="trust" required> I verified this machine’s identity</label>
+    <div class="section stack tight"><b>Read-only inspection</b>
+      <p class="hint">Sign in as ${esc(m.user)} on port ${esc(m.port)} to read system details, drivers, storage and mounts. No files will be changed.</p>
+    </div>
+   </div>
+   ${actions(btn('overview','Keep offline','plain'),'<button class="primary" disabled>Connect and inspect</button>')}
+   </form>`;
+}
+function overview(m){
+  return `<div class="content stack">
+      ${m.blocked?'<div class="notice warn">Host key changed. Automatic access is blocked.</div>':m.failed?'<div class="notice warn">Connection failed. Your assignment is still available.</div>':''}
+      ${configSelect(m)}
+      ${m.config?`<div class="wires"><div class="node"><div class="row">${icon('layers')}<b>${m.config}</b></div><small>${software[m.config]}</small></div><div class="wire"></div>
+        <div class="node active"><div class="row">${icon('server')}<b>${esc(m.host)}</b></div><small>${m.reviewed?'Hardware included':'Configuration assigned'}</small></div></div>`:''}
+      <div class="section between"><div><b>SSH access</b><small>${m.connected?esc(m.user)+' · Port '+esc(m.port)+' · '+esc(m.identity):'Optional for assignment'}</small></div>
+      ${m.connected?btn('disconnect','Disconnect'):btn('connect','Connect','primary','arrow')}</div>
+      <div class="section between"><div><b>Hardware</b><small>${m.observed?(m.connected?'Last inspected just now':'Last snapshot · Offline')+' · 8 cores · 32 GiB':'Connect to inspect this machine'}</small></div>
+      ${m.observed?btn('hardware',m.reviewed?'View details':'Review hardware','link','next'):tag('Unknown')}</div>
+    </div>
+    ${actions(m.connected?(m.reviewed?(m.config?'A separate build and approval are required.':'Choose a configuration first.'):'Review hardware before planning deployment.'):'Live inspection and deployment need a verified connection.',
+        m.config&&m.connected&&m.reviewed?btn('plan','Review plan','primary','arrow'):'<button disabled>Deploy</button>')}`;
+}
+const table=rows=>'<table><tbody>'+rows.map(([a,b])=>`<tr><th scope="row">${a}</th><td>${b}</td></tr>`).join('')+'</tbody></table>';
+const disk=()=>`<div class="stack tight">
+ <div class="between"><b>NVMe · 1 TiB</b><small>Observed mounts</small></div>
+ <div class="disk" aria-hidden="true"><span style="width:1%"></span><span style="width:25%"></span><span style="width:74%"></span></div>
+ ${table([['/boot','1 GiB · FAT32'],['/','255 GiB · ext4'],['/srv','768 GiB · ext4']])}
+</div>`;
+function hardware(m){
+  if(!m.observed)return `<div class="content stack">
+    <b>No hardware snapshot</b>
+    <p class="hint">Connect once to read the platform, firmware, network devices, disks and current mounts. Your configuration stays assigned.</p>
+    <div class="row">${btn('connect','Connect over SSH','primary','arrow')}</div></div>`;
+  return `<div class="content stack">
+    <div class="between"><b>${m.connected?'Inspected just now':'Last snapshot · Offline'}</b>${m.connected?btn('refresh','Refresh','link','reset'):btn('connect','Reconnect')}</div>
+    ${m.changed&&!m.reviewed?'<div class="notice warn">Root device changed. The previous hardware module stays untouched. Review the new device before continuing.</div>':''}
+    ${table([['System','NixOS · x86_64-linux'],['Processor','AMD Ryzen · 8 cores'],['Memory','32 GiB'],['Firmware','UEFI'],['Network','enp3s0 · 1 GbE']])}
+    ${disk()}
+    <div class="section stack tight">
+      <div class="between"><b>Machine hardware module</b>${tag(m.reviewed?'Reviewed':'Draft',m.reviewed)}</div>
+      <small>Only ${esc(m.host)} uses this hardware. Reassigning its configuration keeps the module with the machine.</small>
+      ${table([['Host platform','x86_64-linux'],['Boot drivers','nvme · xhci_pci'],['Root filesystem',m.changed?'UUID ending 8d42 → a9f1':'ext4 · UUID ending 8d42'],['Partition changes','None']])}
+      ${note('Existing hardware files stay untouched. Unknown devices require manual review.')}
+    </div>
+   </div>${actions(m.reviewed?'Included in this machine’s draft.':'No changes to disk or the running system.',m.reviewed?btn('preview','Preview','primary','arrow'):m.connected?btn('use','Use in draft','primary','check'):btn('connect','Reconnect'))}`;
+}
+function preview(m){
+  const model=m.reviewed&&m.observed;
+  return `<div class="content stack">
+    <div class="between"><h2>Preview</h2>${tag(model?'Machine snapshot':'Generic hardware')}</div>
+    <div class="row">${btn('files','Filesystems',view==='files'?'primary':'')}${btn('vm','Virtual machine',view==='vm'?'primary':'')}</div>
+    ${view==='files'?
+      model?disk()+`<div class="notice">${m.config==='Media server'?'Jellyfin data would use /srv. The proposed directory sits on the existing ext4 volume.':'Current mounts are preserved in this example.'} No formatting proposed.</div>`:
+      `<p class="hint">Review a hardware snapshot to compare mount points and capacity against a specific disk. You can still try a generic VM.</p><div class="row">${btn('hardware','View hardware','link','next')}</div>`:
+      `<div class="row"><span class="icon violet">${icon('vm')}</span><div><b>${esc(m.config||'No configuration selected')}</b><small>Disposable VM · 4 vCPUs · 8 GiB RAM</small></div></div>
+      <p class="hint">${model?'Use the reviewed mount layout with virtual disks.':'Use a generic virtual disk and simulated devices.'} No physical disks, credentials or live machine access.</p>
+      ${m.config?ran?`<div class="stack tight notice"><b class="ok">Demo boot complete</b><span>Virtual root mounted · Services started</span><small>${software[m.config]}</small></div>`:
+        `<div class="row">${btn('run','Simulate boot','primary','arrow')}</div>`:btn('overview','Choose a configuration')}
+      ${note('A VM cannot verify the real boot firmware, physical drivers or external network access.')}`}
+  </div>`;
+}
+function plan(m){
+  return `<div class="content stack">
+    <h2>Review deployment plan</h2>
+    ${table([['Target',esc(m.host)],['Configuration',m.config],['Hardware','Reviewed · Machine only'],['Disk operations','None'],['Build','Not yet built']])}
+    <p class="hint">Before deployment, Haenix would check the live identity and hardware again, build the reviewed configuration and request approval for this specific machine.</p>
+    ${note('This prototype cannot build, write files or deploy.','shield')}
+  </div>${actions(btn('overview','Back to overview','link'),'<button disabled>Deploy</button>')}`;
+}
+function details(m){
+  return title('server',esc(m.host),m.config||'Unassigned',tag(access(m),m.connected),m.connected?'green':'')+
+    '<div class="tabs">'+['overview','hardware','preview'].map(k=>`<button data-do="${k}" aria-pressed="${page===k}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')+'</div>'+
+    ({overview,hardware,preview,plan})[page](m);
+}
+function draw(){
+  const m=machines[active];
+  hx.innerHTML=`<header class="between">
+    <div class="row crumbs">${icon('folder')}<span>Homelab</span><span class="divider">${icon('next')}</span>Machines</div>
+    ${page==='new'?'<button data-do="cancel" class="plain">Cancel</button>':'<button data-do="new">'+icon('plus')+'Add machine</button>'}</header>
+    <div class="layout">
+      <nav aria-label="Machines">
+        <div class="eyebrow">Machines · ${machines.length}</div>
+        ${machines.map((x,i)=>`<button data-pick="${i}" aria-current="${active===i}" title="${esc(x.host)}">
+          ${icon('server')}<span><b>${esc(x.host)}</b><small><i class="dot ${x.connected?'connected':''}"></i>${access(x)}</small></span>
+        </button>`).join('')}
+      </nav>
+      <article>${page==='new'?register():page==='connect'?configure(m):page==='verify'?verify(m):details(m)}</article>
+    </div>
+    <footer class="between">
+      <label class="row">Demo connection<select name="scenario">${options(['Normal','Unreachable','Host key changed','Root disk changed'],scenario)}</select></label>
+      ${btn('reset','Reset demo','plain','reset')}
+    </footer>
+    <small>Interactive prototype · All data is fictional. Nothing is sent, saved or deployed.</small>`;
+}
+function attempt(m){
+  m.connected=false;m.blocked=scenario==='Host key changed';m.failed=scenario==='Unreachable';
+  page=m.failed||m.blocked?'connect':'verify';
+}
+function inspect(m){
+  if(scenario==='Host key changed'||scenario==='Unreachable')return attempt(m);
+  m.connected=true;
+  const changed=scenario==='Root disk changed';
+  if(changed!==!!m.changed)m.reviewed=false;
+  m.changed=changed;m.observed=true;page='hardware';ran=false;
+}
+hx.addEventListener('change',e=>{
+  const el=e.target,m=machines[active];
+  if(el.name==='scenario'){scenario=el.value;return}
+  if(el.name==='ssh'){
+    hx.querySelector('#access').hidden=!el.checked;
+    hx.querySelector('#access input[name=user]').required=el.checked;
+    hx.querySelector('#access input[name=port]').disabled=!el.checked;
+    hx.querySelector('#help').textContent=el.checked?'Check the host identity before reading any details.':'Assign a configuration now and connect later. No machine data will be read.';
+    hx.querySelector('#submit').textContent=el.checked?'Add and connect':'Add machine';
+  }
+  if(el.name==='trust')hx.querySelector('#verify .primary').disabled=!el.checked;
+  if(el.name==='config'&&m){m.config=el.value;ran=false;draw()}
+});
+hx.addEventListener('submit',e=>{
+  e.preventDefault();
+  const form=e.target, f=new FormData(form);
+  if(form.id==='verify'){if(f.has('trust'))inspect(machines[active]);draw();return}
+  if(form.id==='add'){
+    const host=f.get('host').trim().toLowerCase();
+    const duplicate=machines.some(m=>m.host===host);
+    if(!host||duplicate||!/^[a-z0-9.:-]+$/.test(host)||host.includes('..')){
+      const error=hx.querySelector('#error');error.hidden=false;
+      error.textContent=duplicate?'That address is already in Machines.':'Enter a hostname or IP address.';return;
+    }
+    active=machines.push({host,config:f.get('config')})-1;view='files';ran=false;
+  }
+  const m=machines[active];
+  if(form.id==='connect'||f.has('ssh')){
+    m.user=f.get('user');m.port=f.get('port');m.identity=f.get('identity');attempt(m);
+  }else page='overview';
+  draw();
+});
+hx.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(!b||b.disabled)return;
+  const action=b.dataset.do,m=machines[active];
+  if(b.dataset.pick!==undefined){active=Number(b.dataset.pick);page='overview';view='files';ran=false}
+  else if(!action)return;
+  else if(action==='reset')reset();
+  else if(action==='new'){previous=active;page='new';active=-1;ran=false}
+  else if(action==='cancel'){active=previous;page='overview'}
+  else if(action==='disconnect'){m.connected=false;page='overview'}
+  else if(action==='use'){m.reviewed=true;page='overview';ran=false}
+  else if(action==='refresh')inspect(m);
+  else if(action==='files'||action==='vm')view=action;
+  else if(action==='run')ran=true;
+  else page=action;
+  draw();
+});
+reset();draw();
+</script>
+</body>
+</html>

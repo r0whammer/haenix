@@ -1,5 +1,45 @@
 # Haenix GUI wireframes
 
+## Machine access and hardware review
+
+Open [Machine access](machine-access.html) locally. The form starts with
+`server.home.arpa` and an example assignment. The [app](../composition.md#add-a-machine-offline)
+supports offline registration and assignment. SSH, inspection, hardware
+review and simulation in this page use fictional data only. The page makes
+no requests, writes no files and accepts no passwords or private keys.
+
+1. Choose **Add machine** with SSH off. Change the assignment. Look at
+   **Preview** to try a generic disposable VM without claiming any knowledge
+   of the actual disk layout.
+2. Choose **Connect**, select an SSH identity and check the simulated host
+   fingerprint. Inspect the detected mounts and platform. **Use in draft**
+   attaches reviewed hardware to this machine. Change its configuration
+   and confirm the hardware stays with it.
+3. Under **Preview**, compare the observed filesystems or simulate a VM boot
+   using replacement disks. **Review plan** stops before any build or activation.
+4. Set **Demo connection** to **Root disk changed** and refresh **Hardware**.
+   A changed device requires another review. Try **Unreachable** or **Host
+   key changed** on refresh. The assignment and last snapshot remain visible
+   while live actions are unavailable. Choose **Normal** to reconnect.
+
+### Design boundaries
+
+Keep machine identity separate from the editable SSH destination and the
+short system name. The current library uses the address as its key. Introduce
+a stable local identity before supporting address changes. Keep access settings
+on the client with a reference to an SSH agent or OS-managed identity.
+The SSH service module describes the desired system and does not grant access.
+
+Record source, timestamp, known host identity and any missing observations.
+Propose a per-machine hardware module separately from shared software and
+configuration-specific overrides. Compare against user-owned modules before
+offering inclusion. Recheck hardware, host identity and the exact approved
+build before activation. Disk provisioning is a separate workflow.
+
+See [target validation](../targets.md), [preview and installation boundaries](../architecture.md#remote-installation-and-secrets),
+[hardware discovery #19](https://github.com/r0whammer/haenix/issues/19) and
+[disposable previews #63](https://github.com/r0whammer/haenix/issues/63).
+
 ## Zoomable map, users and machine overrides
 
 Open the [scoped composer mockup](scoped-composer.html) locally in a browser.

@@ -17,9 +17,10 @@ configuration at a time. Several machines can use the same configuration.
    too. Select **Shared** to change the default time zone for both. Select
    **Only here** to override it in one configuration. **Inherit** removes
    that override. These defaults belong to this folder.
-4. Optionally, add a machine named `atlas`. In **Assignments**, select the
-   cell for **Media server** and **atlas**. Selecting a different configuration
-   moves the assignment. Selecting the same cell again clears it.
+4. Choose **Add machine**, enter `atlas` and select **Media server**.
+   You can also leave the machine unassigned and choose a cell later in
+   **Assignments**. Choosing a different configuration moves the assignment.
+   Selecting the same cell again clears it.
 5. **Preview** shows declared settings. **View Nix** shows the entire proposed
    file. Choose **Review**, inspect the changes and approve **Accept and save**
    to write `haenix.nix`. Drafts, undo history and card positions stay in memory.
@@ -30,6 +31,21 @@ and **Compose** edit the same draft. The folder can contain up to 32
 configurations and 64 machine names. Read-only mode allows trying changes in
 memory. Saving requires write access and a fresh review. The generated file
 is limited to 64 KiB.
+
+## Add a machine offline
+
+Enter a short name like `atlas`, a dotted hostname like `server.home.arpa`,
+a decimal IPv4 address or a bare IPv6 address. Use ASCII letters, digits
+and internal hyphens in DNS labels, up to 63 characters per label and 253
+in total. Omit any trailing dot, username, protocol, port or IPv6 zone.
+Haenix stores names in lowercase. The address is the library key. For example,
+`(import ./haenix.nix).machines."server.home.arpa"` selects one assignment.
+It does not set the NixOS `networking.hostName` option.
+
+Registration and assignment work without credentials or network access.
+The [remote access prototype](wireframes/machine-access.html) explores a
+future inspection workflow. The app has no remote connection or deployment
+control yet.
 
 ## Explore the map and edit one machine
 
