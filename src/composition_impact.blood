@@ -152,6 +152,8 @@ priv fn impact_home_reason(profiles: Vec<HomeProfile>, view: ConfigurationView, 
     let reason = ""
     if listed(view.localUsers, login) {
         reason.push("A machine override replaces the entire account. ")
+    } else if view.includes.len() > 0 && !listed(u.links, name) {
+        reason.push("${u.origin} supplies the replacement account. ")
     }
     if !listed(u.links, name) {
         reason.push("$login does not follow $name on this machine.")
@@ -184,11 +186,15 @@ priv fn impact_home_reason(profiles: Vec<HomeProfile>, view: ConfigurationView, 
 }
 
 priv fn impact_profile_results(mut edit: ImpactChange, profiles: Vec<HomeProfile>, old: ConfigurationView,
-    next: ConfigurationView, base: ConfigurationView, previous: ConfigurationView) {
+    next: ConfigurationView, configs: Vec<ConfigurationView>, previous: Vec<ConfigurationView>) {
     let names: Vec<str> = []
     // Keep shadowed accounts visible, even when their replacement has no links.
-    impact_linked(mut names, base, edit.source)
-    impact_linked(mut names, previous, edit.source)
+    for c in configs {
+        if c.name == next.name || listed(c.includedBy, next.name) { impact_linked(mut names, c, edit.source) }
+    }
+    for c in previous {
+        if c.name == old.name || listed(c.includedBy, old.name) { impact_linked(mut names, c, edit.source) }
+    }
     impact_linked(mut names, next, edit.source)
     impact_linked(mut names, old, edit.source)
     for login in names {
@@ -229,20 +235,31 @@ priv fn impact_account(view: ConfigurationView, login: str, resolved: bool) -> s
 }
 
 priv fn impact_packages(view: ConfigurationView) -> str {
-    std.text.join(view.systemPackages, ", ")
+    // Removing one provider can reorder a union without removing a package.
+    let packages = view.systemPackages.clone()
+    packages.sort()
+    std.text.join(packages, ", ")
+}
+
+priv fn impact_owns_module(view: ConfigurationView, id: str) -> bool {
+    for part in view.parts { if part.id == id { return part.local } }
+    false
 }
 
 priv fn impact_settings(mut changes: Vec<ImpactChange>, before: Library, after: Library,
     old: ConfigurationView, next: ConfigurationView) {
     let scoped = next.machine != ""
     let source = if scoped { next.machine.clone() } else { next.name.clone() }
+    // A new or removed include changes the receiver itself. Otherwise an
+    // inherited delta belongs to its source, even through several branches.
+    let includesChanged = !scoped && old.includes != next.includes
     let options: Vec<str> = []
     for item in old.options { options.push(item.key.clone()) }
     for item in next.options { if !listed(options, item.key) { options.push(item.key.clone()) } }
     for key in options {
         let was = lookup(old.localOptions, key) is .Some { .. }
         let local = lookup(next.localOptions, key) is .Some { .. }
-        if scoped && !was && !local { continue }
+        if !includesChanged && !was && !local { continue }
         let left = lookup(old.options, key) ?? ""
         let right = lookup(next.options, key) ?? ""
         if left == right && was == local { continue }
@@ -255,14 +272,14 @@ priv fn impact_settings(mut changes: Vec<ImpactChange>, before: Library, after: 
     for login in names {
         let was = listed(old.localUsers, login)
         let local = listed(next.localUsers, login)
-        if scoped && !was && !local { continue }
+        if !includesChanged && !was && !local { continue }
         let left = impact_account(old, login, false)
         let right = impact_account(next, login, false)
         if left == right && was == local { continue }
         changes.push(ImpactChange { kind: "account", key: login.clone(), label: login.clone(), source: source.clone(),
             config: next.name.clone(), machine: next.machine.clone(), before: left, after: right })
     }
-    if (!scoped || old.localPackages || next.localPackages) &&
+    if (includesChanged || !scoped && old.ownPackages != next.ownPackages || old.localPackages || next.localPackages) &&
         (old.systemPackages != next.systemPackages || old.localPackages != next.localPackages) {
         changes.push(ImpactChange { kind: "system", source: source.clone(), key: "systemPackages", label: "System packages",
             config: next.name.clone(), machine: next.machine.clone(), before: impact_packages(old), after: impact_packages(next) })
@@ -272,7 +289,8 @@ priv fn impact_settings(mut changes: Vec<ImpactChange>, before: Library, after: 
             let key = control.key
             let was = impact_local(old, key)
             let local = impact_local(next, key)
-            if scoped && !was && !local { continue }
+            if !includesChanged && !was && !local &&
+                (scoped || impact_owns_module(old, part.id) == impact_owns_module(next, part.id)) { continue }
             let left = impact_value(old, key)
             let right = impact_value(next, key)
             if left == right && was == local { continue }
@@ -296,12 +314,31 @@ priv fn impact_shared(mut changes: Vec<ImpactChange>, before: Library, after: Li
     }
 }
 
+// Explorer options have no origin field. Find the closest explicit value
+// on the path from the edited source to the assigned configuration.
+priv fn impact_option_override(configs: Vec<ConfigurationView>, source: str, target: str, key: str) -> str {
+    let owner = source.clone()
+    let descendants: Vec<str> = []
+    for c in configs { if c.name == source { descendants = c.includedBy.clone(); break } }
+    for c in configs {
+        if !listed(descendants, c.name) || c.name != target && !listed(c.includedBy, target) { continue }
+        if lookup(c.localOptions, key) is .Some { .. } {
+            owner = c.name.clone()
+            descendants = c.includedBy.clone()
+        }
+    }
+    owner
+}
+
 priv fn impact_scoped_result(mut edit: ImpactChange, old: ConfigurationView, next: ConfigurationView,
-    base: ConfigurationView) {
-    if edit.machine != "" && edit.machine != next.machine || edit.config != "" && edit.config != next.name { return }
+    base: ConfigurationView, configs: Vec<ConfigurationView>, sources: Vec<str>) {
+    if edit.machine != "" && edit.machine != next.machine { return }
+    let inherited = edit.config != "" && edit.config != next.name
+    if inherited && !listed(sources, edit.config) { return }
     let login = ""
     let local = false
     let reason = "This machine follows ${next.name}."
+    if inherited { reason = "${next.name} inherits this change from ${edit.config}." }
     let left = ""
     let right = ""
     if edit.kind == "account" {
@@ -310,18 +347,27 @@ priv fn impact_scoped_result(mut edit: ImpactChange, old: ConfigurationView, nex
         left = impact_account(old, login, true)
         right = impact_account(next, login, true)
         if local { reason = "A machine override replaces the entire account, including role, groups and home settings." }
-        else if left == right { reason = "The account declaration changed. Its resolved permissions and home settings stayed the same." }
+        else if inherited && impact_login(base, login) is .Some(user) && user.origin != edit.config {
+            reason = "${user.origin} replaces the entire $login account from ${edit.config}, including role, groups and home settings."
+        } else if left == right { reason = "The account declaration changed. Its resolved permissions and home settings stayed the same." }
     } else if edit.kind == "option" {
         left = lookup(old.options, edit.key) ?? ""
         right = lookup(next.options, edit.key) ?? ""
         local = lookup(next.localOptions, edit.key) is .Some { .. }
         if local { reason = "A machine override takes precedence over this option." }
         else if right == "" { reason = "The draft leaves this option to the upstream module." }
+        else if inherited {
+            let owner = impact_option_override(configs, edit.config, next.name, edit.key)
+            if owner != edit.config { reason = "$owner overrides the option from ${edit.config}." }
+        }
     } else if edit.kind == "system" {
         left = impact_packages(old)
         right = impact_packages(next)
         local = next.localPackages
         if local { reason = "A machine override replaces the system package list." }
+        else if inherited && left == right {
+            reason = "${next.name} still includes the same system packages through its other declarations."
+        }
     } else {
         left = impact_value(old, edit.key)
         right = impact_value(next, edit.key)
@@ -330,7 +376,10 @@ priv fn impact_scoped_result(mut edit: ImpactChange, old: ConfigurationView, nex
         if local { reason = "A machine override takes precedence over the configuration and shared default." }
         else if right == "" { reason = "The draft no longer includes this module." }
         else if impact_field(base, edit.key) is .Some(field) && field.origin != "Folder default" {
-            reason = "The ${field.origin} configuration overrides the shared default."
+            if edit.kind == "shared" { reason = "The ${field.origin} configuration overrides the shared default." }
+            else if inherited && field.origin != edit.config {
+                reason = "${field.origin} overrides the setting from ${edit.config}."
+            }
         }
         else if edit.kind == "shared" { reason = "This machine follows the shared default through ${next.name}." }
     }
@@ -414,14 +463,17 @@ priv fn composition_impact(before: Library, after: Library, configs: Vec<Configu
                 before: old.name.clone(), after: m.config.clone(), machine: m.name.clone(), results: [result], affected: 1 })
         }
         let base = impact_scope(configs, next.name, "")
-        let prior = impact_scope(previous, old.name, "")
+        // includedBy is the transitive closure computed by describe_layer.
+        // Match each machine once regardless of how many paths reach it.
+        let sources: Vec<str> = []
+        for c in configs { if listed(c.includedBy, next.name) { sources.push(c.name.clone()) } }
         next.machine = m.name.clone()
         for i in 0..report.changes.len() {
             if report.changes[i].kind == "assignment" { continue }
             let start = report.changes[i].results.len()
             if i < homes {
-                impact_profile_results(mut report.changes[i], after.profiles, old, next, base, prior)
-            } else { impact_scoped_result(mut report.changes[i], old, next, base) }
+                impact_profile_results(mut report.changes[i], after.profiles, old, next, configs, previous)
+            } else { impact_scoped_result(mut report.changes[i], old, next, base, configs, sources) }
             for j in start..report.changes[i].results.len() {
                 if report.changes[i].results[j].changed {
                     changed = true

@@ -25,6 +25,18 @@ view never limits what gets saved.
   starring a package or saving a reusable person, only appear there and in
   the diff.
 
+For a configuration edit, the map follows [includes](layers.md) all the
+way to the assigned machines. If Studio includes Base Linux through two
+other configurations, changing the SSH port on Base Linux lists each
+Studio machine once under Base Linux. A configuration that pins the port
+or a machine with its own port stays visible as unchanged. Select the
+machine to see which override applies. Adding or removing an include also
+shows the resulting changes under the receiving configuration.
+
+The same comparison covers Settings explorer options, whole accounts
+and system packages. Configurations combine package lists. A machine
+can replace the combined list with its own.
+
 ## Example
 
 In a disposable folder, link **Development** to two accounts on different

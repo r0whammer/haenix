@@ -117,6 +117,85 @@ test "composition impact follows system settings and assignments across both sna
     assert same.affected == 0 && same.changes.len() == 0 && same.diff.len() == 0
 }
 
+test "composition impact traces one source through a diamond and explains configuration and machine pins" {
+    let before = layered_library()
+    let printing = Setting { key: "services.printing.enable", value: "true" }
+    before.configs[3].options = [printing.clone()]
+    let user = before.configs[3].users[0].clone()
+    before.configs.push(Configuration { name: "Pinned", includes: ["Studio"],
+        overrides: [Setting { key: "port", value: "2222" }], options: [printing.clone()], users: [user.clone()] })
+    before.configs.push(Configuration { name: "Booth", includes: ["Pinned"] })
+    before.configs[0].targets[0].options = [printing]
+    before.configs[0].targets[0].users = [user]
+    before.configs[0].targets[0].systemPackages = .Some(["tree"])
+    before.machines.push(Assignment { name: "studio", config: "Studio" })
+    before.machines.push(Assignment { name: "booth", config: "Booth" })
+    before.machines.push(Assignment { name: "spare" })
+    let draft = before.clone()
+    draft.configs[3].overrides[0].value = "22"
+    draft.configs[3].options[0].value = "false"
+    draft.configs[3].users[0].role = "member"
+    draft.configs[3].systemPackages.push("bat")
+    assert valid_library(before) && valid_library(draft)
+    let report = sample_impact(before, draft)
+    assert report.affected == 2 && report.changes.len() == 4
+    for edit in report.changes {
+        assert edit.source == "Base Linux" && edit.results.len() == 3
+        let machine = edit.results[0]
+        assert machine.machine == "atlas" && !machine.changed && machine.local && machine.reason.contains("machine override")
+        let follower = edit.results[1]
+        assert follower.machine == "studio" && follower.config == "Studio" && follower.changed
+        assert follower.reason.contains("Base Linux") && follower.reason.contains("Studio")
+        let child = edit.results[2]
+        assert child.machine == "booth" && !child.local
+        if edit.kind == "system" {
+            assert edit.affected == 2 && child.changed && child.after.contains("bat")
+        } else {
+            assert edit.affected == 1 && !child.changed && child.reason.contains("Pinned")
+        }
+        if edit.key == "port" { assert follower.before == "2222" && follower.after == "22" }
+        if edit.kind == "account" { assert follower.login == "mira" && follower.after.contains("member") }
+        if edit.kind == "option" { assert follower.before == "true" && follower.after == "false" }
+    }
+}
+
+test "composition impact keeps the receiving option on a new include and inherited profile links" {
+    let draft = layered_library()
+    let key = "services.printing.enable"
+    draft.configs[3].options = [Setting { key: key.clone(), value: "true" }]
+    let created = sample_impact(initial_library(), draft)
+    let found = false
+    for edit in created.changes {
+        if edit.kind == "option" && edit.source == "Studio" && edit.key == key {
+            assert edit.affected == 1 && edit.results[0].machine == "atlas"
+            found = true
+        }
+    }
+    assert found
+    let saved = draft.clone()
+    draft.profiles[0].variables[0].value = "nano"
+    let report = sample_impact(saved, draft)
+    assert report.changes.len() == 1 && report.changes[0].key == "EDITOR"
+    let edit = report.changes[0]
+    assert edit.source == "Tools" && edit.results.len() == 1 && edit.affected == 1
+    assert edit.results[0].login == "mira" && edit.results[0].config == "Studio"
+}
+
+test "composition impact keeps a replaced profile account and redundant package visible as unchanged" {
+    let before = layered_library()
+    before.configs[0].users = [sample_person()]
+    let draft = before.clone()
+    draft.profiles[0].variables[0].value = "nano"
+    draft.configs[3].systemPackages.push("tree")
+    assert valid_library(before) && valid_library(draft)
+    let report = sample_impact(before, draft)
+    assert report.affected == 0 && report.changes.len() == 2
+    let user = report.changes[0].results[0]
+    assert user.login == "mira" && !user.changed && user.reason.contains("Studio")
+    let packages = report.changes[1].results[0]
+    assert !packages.changed && packages.reason.contains("same system packages")
+}
+
 test "composition impact preserves unchanged lines between Nix edits and handles new files" {
     let report = ImpactReview {}
     impact_diff(mut report, "a\nb\nc\nd\ne\n", "z\na\nb\nc\n  update\ne\n")
