@@ -1,5 +1,26 @@
 # Haenix GUI wireframes
 
+## Review the impact of shared changes
+
+Open [Review changes](review-impact.html) to try a proposed extension to
+the [composer review](../composition.md#try-a-media-server). The sample
+compares the saved library with an unsaved draft. All changes stay in memory.
+No Nix evaluation, machine connection or file access is involved.
+
+- Choose **Follow profile** for Theo. The editor change now reaches
+  `orion`. Select `cedar` to see why an offline machine still counts.
+- Select **− ripgrep**. Maya still gets the package from Terminal. Choose
+  **Check Theo on orion** and **Keep for Theo** to add a personal exception.
+- **By machine** compares both edits together. Pick a cell to see its source.
+  **Nix diff** shows the corresponding example excerpts. **Edit profile**
+  changes the draft from any view. **Undo** reverses a single edit.
+- **Save changes…** reviews the entire draft, including edits outside the
+  selected path. **Simulate save** ends the example. **Reset demo** restarts it.
+
+This design explores [D02](../compatibility/matrix.md#machines-review-and-deployment)
+and [#36](https://github.com/r0whammer/haenix/issues/36). It leaves the app
+and its compatibility counts unchanged.
+
 ## Users, home profiles and packages
 
 Open [People and packages](people-and-packages.html) for an interactive design

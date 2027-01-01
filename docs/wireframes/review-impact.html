@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haenix · Review changes</title>
+<style>
+:root {color-scheme:light dark}
+body {margin:0}
+#hx {
+  --ink:var(--foreground,light-dark(#19212c,#edf0f6));
+  --sub:color-mix(in srgb,var(--ink) 23%,var(--muted-foreground,light-dark(#718199,#98a2b0)));
+  --paper:var(--card,light-dark(#fff,#191b21));
+  --base:var(--background,light-dark(#fff,#101114));
+  --shade:var(--muted,light-dark(#f4f6f9,#202328));
+  --line:var(--border,light-dark(#dce1e8,#353942));
+  --rule:1px solid var(--line);
+  --blue:light-dark(#2258c8,#92b8ff);
+  --violet:light-dark(#7141bf,#c2a1ff);
+  --mint:light-dark(#007a65,#5fdbc3);
+  --gold:light-dark(#955916,#f5be72);
+  --red:light-dark(#b53749,#ff98a2);
+  --r:var(--radius,11px);
+  --mono:var(--font-mono,ui-monospace,Consolas,monospace);
+  --accented:color-mix(in srgb,var(--blue) 9%,var(--paper));
+  --tint:color-mix(in srgb,var(--mint) 10%,var(--paper));
+  color:var(--ink);font:13px/1.45 var(--font-sans,"Segoe UI",system-ui,sans-serif);
+  max-width:1024px;margin:0 auto;container-type:inline-size;
+}
+#hx *,#hx *:before,#hx *:after {box-sizing:border-box;min-width:0}
+#hx h1,#hx h2,#hx p,#hx pre {margin:0}
+#hx h1 {font-weight:660;font-size:19px;letter-spacing:-.55px}
+#hx h2 {font-size:15px;font-weight:640;letter-spacing:-.24px}
+#hx button,#hx select {font:inherit;color:inherit;cursor:pointer;border:1px solid transparent;background:none;line-height:1.32;
+  border-radius:7px;padding:7px 10px;display:inline-flex;gap:7px;align-items:center;justify-content:center;font-weight:540}
+#hx button:disabled {opacity:.42;cursor:default}
+#hx svg {flex-shrink:0;vertical-align:middle}
+#hx button:hover:not(:disabled) {background:var(--shade);color:var(--ink)}
+#hx button:focus-visible,#hx select:focus-visible,#hx input:focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+#hx .outline,#hx select {border:var(--rule);background:var(--paper);box-shadow:0 1px 2px #00000008}
+#hx .primary {background:var(--blue);color:light-dark(white,#0a1e4d);font-weight:620;padding:8px 13px}
+#hx .primary:hover:not(:disabled) {background:light-dark(#1447ba,#cbdcff);color:light-dark(white,#0a1e4d)}
+#hx strong {font-weight:630}
+#hx .sub,#hx small {color:var(--sub)}
+#hx small {font-size:12px;line-height:1.4}
+#hx code,#hx pre {font:12px/1.55 var(--mono)}
+#hx .row,#hx .spread {display:flex;align-items:center;gap:8px}
+#hx .spread {justify-content:space-between;flex-wrap:wrap}
+#hx .bar {padding:4px 0 14px;border-bottom:var(--rule)}
+#hx .brand {width:24px;height:24px;border-radius:4px;margin-right:2px}
+#hx .crumb {font-size:14px;color:var(--sub)}
+#hx .light {color:var(--sub);font-size:12px}
+#hx .badge {border:var(--rule);border-radius:5px;padding:2px 7px;font:11px/1.45 var(--mono);color:var(--sub)}
+#hx .bar button {padding:6px 7px}
+#hx .toolbar {margin:16px 0 15px}
+#hx .switcher {display:inline-flex;gap:2px;align-items:center;background:var(--shade);border:var(--rule);border-radius:9px;padding:3px}
+#hx .switcher button {padding:6px 10px;font-size:12px;color:var(--sub);font-weight:570}
+#hx .switcher [aria-pressed=true] {background:var(--paper);border:var(--rule);color:var(--ink);box-shadow:0 1px 3px #0000000b}
+#hx .sectionLine {margin:0 0 11px}
+#hx .sectionLine strong {font-size:14px}
+#hx .legend {gap:13px;color:var(--sub);font-size:12px}
+#hx .legend span {display:inline-flex;align-items:center;gap:6px}
+#hx .legend i {width:17px;border-top:2px solid var(--mint)}
+#hx .legend .skip {border-top:dashed 2px var(--gold)}
+#hx .canvas {background:radial-gradient(color-mix(in srgb,var(--sub) 17%,transparent) .75px,transparent .9px) 0 0 / 14px 14px,
+  color-mix(in srgb,var(--shade) 63%,var(--base));border:var(--rule);border-radius:var(--r);position:relative;padding:16px;isolation:isolate}
+#hx .graph {display:grid;grid-template-columns:30.5% 27% 26.5%;justify-content:space-between;grid-template-rows:auto repeat(3,minmax(64px,auto));row-gap:12px;align-items:center}
+#hx .eyebrow {font-size:10.5px;font-weight:640;letter-spacing:1.1px;text-transform:uppercase;color:var(--sub)}
+#hx .wires {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
+#hx .box {background:var(--paper);border:var(--rule);border-radius:10px;box-shadow:0 1px 3px #00000008}
+#hx .profile {grid-column:1;grid-row:2/5;padding:10px}
+#hx .caption {font-weight:630;letter-spacing:-.15px;font-size:13.5px;display:block}
+#hx .sourceTitle {padding:3px 0 11px}
+#hx .tile {width:29px;height:29px;display:inline-flex;align-items:center;justify-content:center;
+  background:color-mix(in srgb,var(--tone) 12%,var(--paper));color:var(--tone);border-radius:8px;flex:none}
+#hx .tile.round {border-radius:50%;width:32px;height:32px;font-size:11px;font-weight:670}
+#hx .profile button {justify-content:space-between;padding:8px;width:100%;text-align:left;font-size:12px}
+#hx .profile button+button {margin-top:3px}
+#hx .profile button[aria-pressed=true] {border-color:color-mix(in srgb,var(--blue) 30%,var(--line));background:var(--accented);color:var(--blue)}
+#hx .profile button small {font-size:11px;display:block;color:inherit}
+#hx .profile code {font-weight:620}
+#hx .who {grid-column:2;padding:13px 10px;gap:9px}
+#hx .who small,#hx .machine small {display:block;font-size:11.5px;margin-top:2px}
+#hx .listTitle {font-weight:640;display:block}
+#hx .machine {grid-column:3;padding:10px 11px;justify-content:flex-start;text-align:left;gap:10px;min-height:64px;
+  background:var(--paper);border:var(--rule);border-radius:10px;position:relative;box-shadow:0 1px 3px #00000007}
+#hx .machine[aria-pressed=true],#hx .mobileTarget[aria-pressed=true] {border-color:var(--blue);box-shadow:0 0 0 2px color-mix(in srgb,var(--blue) 18%,transparent)}
+#hx .machine .body {flex:1}
+#hx .machine .body>.row {gap:5px;flex-wrap:wrap}
+#hx .machine small,#hx .result {color:var(--tone);font-weight:580}
+#hx .chev {color:var(--sub)}
+#hx .mutedIcon {color:var(--sub)}
+#hx .machine small.removed,#hx .result.removed {color:var(--red)}
+#hx .confirm ul {line-height:1.7;padding:0;margin:10px 0 5px 18px}
+#hx .confirm .spread {margin-top:13px;gap:10px}
+#hx .confirm .spread .row {margin:0}
+#hx .confirm .jump {color:var(--blue);padding-left:0}
+#hx .footnote {margin-top:12px;font-size:12px;color:var(--sub)}
+#hx .detail {display:flex;gap:11px;align-items:flex-start;margin:17px 0 5px}
+#hx .detail .copy {flex:1}
+#hx .detail p {color:var(--sub);margin:5px 0 10px;max-width:68ch;line-height:1.55}
+#hx .detail button {font-size:12px}
+#hx .detail code {color:var(--ink);padding:1px 4px;border-radius:4px;background:var(--shade)}
+#hx .detail .actions {gap:5px;flex-wrap:wrap}
+#hx .detail .link {color:var(--blue)}
+#hx .foot {border-top:var(--rule);margin-top:17px;padding:13px 0 4px}
+#hx .foot small {display:block;margin-top:2px}
+#hx .foot .row {gap:11px}
+#hx .foot .mono {font:12px var(--mono)}
+#hx .inside {padding:16px;margin-bottom:14px;border-radius:var(--r);border:var(--rule);background:var(--paper)}
+#hx .editPanel {display:flex;align-items:center;flex-wrap:wrap;gap:14px;margin-bottom:16px}
+#hx .editPanel h2 {font-size:13px}
+#hx .editPanel label {display:flex;align-items:center;gap:6px;font-size:12px}
+#hx input {accent-color:var(--blue);margin:0;width:15px;height:15px}
+#hx .editPanel select {padding:5px 8px}
+#hx .editPanel button {margin-left:auto;font-size:12px}
+#hx .overview {display:grid;grid-template-columns:1.18fr 1fr 1fr;align-items:stretch;border:var(--rule);border-radius:var(--r);overflow:hidden}
+#hx .overview>div {background:var(--shade);padding:11px}
+#hx .overview>div:not(:nth-child(-n+3)),#hx .overview>button {border-top:var(--rule);text-align:left;justify-content:flex-start;
+  background:var(--paper);padding:15px 11px;border-radius:0}
+#hx .overview>div:not(:nth-child(-n+3)) {background:color-mix(in srgb,var(--shade) 45%,var(--paper))}
+#hx .overview>button {align-items:flex-start;flex-direction:column;gap:4px;border-left:var(--rule)}
+#hx .overview>button[aria-pressed=true] {background:var(--accented);box-shadow:inset 0 0 0 1px var(--blue)}
+#hx .overview .mini {font-size:12px;display:flex;align-items:center;gap:6px;font-weight:620}
+#hx .overview small {display:block;margin-top:3px;font-weight:440}
+#hx .diff {padding:0;overflow:hidden;border-radius:var(--r)}
+#hx .diff .filename {padding:11px 14px}
+#hx .diff pre {overflow:auto;padding:8px 0 12px;line-height:1.7}
+#hx .diff pre span {display:block;padding:0 12px;width:100%;min-width:max-content}
+#hx .add {color:var(--mint);background:var(--tint)}
+#hx .del {color:var(--red);background:color-mix(in srgb,var(--red) 10%,var(--paper))}
+#hx .hunk {color:var(--sub);background:var(--shade);margin:5px 0}
+#hx .confirm {background:color-mix(in srgb,var(--shade) 75%,var(--base));margin:17px 0 0}
+#hx .confirm p {color:var(--sub);margin-top:7px}
+#hx .confirm .row {margin-top:14px;justify-content:flex-end}
+#hx .empty {padding:38px 16px;text-align:center}
+#hx .empty p {margin:8px 0 18px;color:var(--sub)}
+#hx .mobile {display:none}
+@container (max-width:640px) {
+  #hx .profile {padding:7px}
+  #hx .profile .sourceTitle {gap:5px}
+  #hx .sourceTitle .tile,#hx .machine .tile {display:none}
+  #hx .who {padding:10px 7px;gap:6px}
+  #hx .who .tile {width:25px;height:25px;font-size:10px}
+  #hx .machine {padding:8px}
+  #hx .machine .body>.row {gap:2px}
+  #hx .caption {font-size:12px}
+}
+@container (max-width:540px) {
+  #hx .desktop,#hx .graph,#hx .crumb,#hx .wide {display:none}
+  #hx .mobile {display:block}
+  #hx h1 {font-size:17px}
+  #hx .toolbar,#hx .foot {gap:10px}
+  #hx .switcher button,#hx .toolbar>.outline {padding:6px;font-size:12px;gap:4px}
+  #hx .toolbar {margin:11px 0}
+  #hx .bar {padding-bottom:11px}
+  #hx .bar .row {gap:5px}
+  #hx .bar button {padding:5px}
+  #hx .sectionLine {gap:5px}
+  #hx .sectionLine strong {font-size:13px}
+  #hx .legend {font-size:11px;gap:8px}
+  #hx .canvas {padding:11px}
+  #hx .mobile .profile {padding:8px;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  #hx .mobile .sourceTitle {grid-column:1/3;padding:2px}
+  #hx .mobile .sourceTitle .tile {display:inline-flex;width:22px;height:22px}
+  #hx .mobile .profile button {margin:0;padding:6px}
+  #hx .personPath {padding:0 0 0 13px;border-left:1.5px solid var(--line);margin-left:16px}
+  #hx .pathLabel {padding:10px 0 6px;font-size:12px}
+  #hx .pathLabel .tile {width:22px;height:22px;font-size:9px}
+  #hx .mobileTarget {display:flex;width:100%;border:var(--rule);justify-content:space-between;padding:8px;gap:5px;background:var(--paper);font-size:12px}
+  #hx .mobileTarget+.mobileTarget {margin-top:6px}
+  #hx .mobileTarget .result {font-size:11px}
+  #hx .overview>div,#hx .overview>div:not(:nth-child(-n+3)),#hx .overview>button {padding:9px 6px;font-size:11px;gap:2px}
+  #hx .overview .mini {font-size:12px}
+  #hx .overview small {font-size:10px}
+  #hx .overview .result {font-size:11px}
+  #hx .foot>button {margin-left:auto}
+  #hx .detail {gap:8px;margin-top:14px}
+  #hx .detail .tile {width:24px;height:24px}
+  #hx .detail h2 {font-size:14px}
+}
+@container (max-width:380px) {
+  #hx .switcher svg,#hx .detail>.tile {display:none}
+  #hx .overview .mini svg {display:none}
+  #hx .foot>button {margin-left:0}
+  #hx .legend i {width:11px}
+  #hx .switcher button,#hx .toolbar>.outline {font-size:11.5px}
+}
+</style>
+</head>
+<body>
+<main id="hx" aria-label="Haenix review prototype"></main>
+<script>
+// A self-contained design study. All names, assignments and changes are examples.
+const root = document.getElementById('hx');
+const mark = `<svg class="brand" aria-hidden="true" viewBox="0 0 40 40">
+ <rect width="40" height="40" fill="#10160d"/>
+ <path fill="#b3d59a" d="M0 0h10v2H2v8H0zm30 0h10v10h-2V2h-8zM0 30h2v8h8v2H0zm38 0h2v10H30v-2h8z"/>
+ <path fill="#deedcb" d="M8 8h6v11h4v-2h4v-2h4V8h6v24h-6V21h-4v2h-4v2h-4v7H8z"/>
+</svg>`;
+const paths={
+  arrow:'M4 12h16m-6-6 6 6-6 6', next:'m9 6 6 6-6 6',
+  back:'M20 12H4m6-6-6 6 6 6',undo:'M8 4 3 9l5 5M4 9h10a6 6 0 1 1 0 12h-4',
+  reset:'M3 3v6h6M3 9a9 9 0 1 1 .6 8',
+  flow:'M2 9h6v6H2zM16 3h6v6h-6zM16 15h6v6h-6zM8 12h4V6h4m-4 6v6h4',
+  list:'M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12',
+  diff:'M5 3h10l4 4v14H5zM9 10h6m-3-3v6m-3 4h6',
+  sliders:'M3 6h4m4 0h10M3 17h11m4 0h3M7 4h4v4H7zM14 15h4v4h-4z',
+  laptop:'M4 16V5h16v11M2 18h20l-1 2H3z',
+  screen:'M3 4h18v13H3zM8 21h8m-4 0v-4',
+  code:'m7 7-5 5 5 5m10-10 5 5-5 5m-3-14-4 18',
+  file:'M5 2h9l5 5v15H5zM14 2v6h5M9 13h6M9 17h5',
+  pin:'m15 3 6 6-4 1-4 4-1 5-7-7 5-1 4-4zM9 15l-6 6',
+  check:'m4 12 5 5L20 6',
+  shared:'M9 15l6-6m-4 8-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m0-2 2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0',
+  box:'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
+  offline:'M3 3l18 18M7 7q-2 .7-4 2m7-3q7-1 11 3m-11 2q-3 0-4 2m10-1 2 1m-9 4q3-2 6 0m-3 3h.1',
+  layers:'m3 7 9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5',
+  info:'M12 22a10 10 0 1 1 .01 0M12 11v6M12 7v.3',
+  minus:'M5 12h14', plus:'M5 12h14M12 5v14'
+};
+const ico=(key,n=16)=>`<svg width="${n}" height="${n}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key]}"/></svg>`;
+const tile=(key,tone)=>`<span class="tile" style="--tone:var(--${tone})">${ico(key,17)}</span>`;
+function button(act,label,cls='',pressed,tip='',disabled=false,attrs='') {
+  return `<button type="button"${attrs} data-act="${act}" class="${cls}"${pressed==null?'':` aria-pressed="${pressed}"`}${tip?` title="${tip}" aria-label="${tip}"`:''}${disabled?' disabled':''}>${label}</button>`;
+}
+const people={
+  maya:{full:'Maya Chen',who:'Maya',config:'Laptop',tone:'violet',initials:'MC'},
+  theo:{full:'Theo Davis',who:'Theo',config:'Studio',tone:'blue',initials:'TD'}
+};
+const hosts=[
+  {id:'atlas',user:'maya',icon:'laptop'},
+  {id:'cedar',user:'maya',icon:'laptop',offline:true},
+  {id:'orion',user:'theo',icon:'screen'}
+];
+const saved={editor:'vim',rg:true,maya:'',theo:'nano',personal:false};
+const sample={...saved,editor:'nvim',rg:false};
+let draft={...sample},historyStack=[],view='map',field='editor',host='orion',editing=false,confirming=false,done=false;
+const edits=()=>Object.keys(saved).filter(k=>saved[k]!==draft[k]);
+const target=()=>hosts.find(m=>m.id===host);
+const account=(u)=>`<span class="round tile" style="--tone:var(--${people[u].tone})">${people[u].initials}</span>`;
+const offline=m=>m.offline?`<span class="mutedIcon" title="Offline · still assigned" aria-label="Offline">${ico('offline',13)}</span>`:'';
+function result(m,k=field) {
+  const u=m.user;
+  const value=s=>k==='editor'?s[u]||s.editor:s.rg||u==='maya'||s.personal;
+  const before=value(saved),after=value(draft);
+  const changed=before!==after;
+  const text=k==='editor'?(changed?before+' → '+after:'Keeps '+after):(after?'Keeps ripgrep':'Loses ripgrep');
+  return {before,after,changed,text,tone:changed?'mint':'gold'};
+}
+function update(values,k=field,id=host) {
+  historyStack.push({draft:{...draft},field,host});
+  Object.assign(draft,values);
+  confirming=false;field=k;host=id;
+}
+function reset(){
+  draft={...sample}; historyStack=[]; view='map'; field='editor'; host='orion'; editing=false; confirming=false; done=false;
+}
+function header(){
+  return `<div class="spread bar">
+    <div class="row">${mark}<span class="row crumb">Homelab ${ico('next',14)}</span><h1>Review changes</h1></div>
+    <div class="row"><span class="badge wide">Sample data</span>
+      ${button('undo',ico('undo')+'<span class="wide">Undo</span>','light',null,'Undo last edit',!historyStack.length||done)}
+      ${button('reset',ico('reset')+'Reset demo','light',null,'Reset demo')}</div></div>`;
+}
+function toolbar(){
+  const tabs=[['map','flow','Impact map'],['machines','list','By machine'],['diff','diff','Nix diff']];
+  return `<div class="spread toolbar">
+    <div class="switcher" role="group" aria-label="Review view">${tabs.map(([id,icon,label])=>
+      button('view:'+id,ico(icon,15)+label,'',view===id)).join('')}</div>
+    ${button('edit',ico('sliders',15)+'<span>Edit<span class="wide"> profile</span></span>','outline',editing,'Edit profile')}</div>
+  ${editing?`<div class="inside editPanel">
+    <div><h2>Development</h2><small>Shared home profile</small></div>
+    <label>Editor <select id="editor">${['vim','nvim','nano','vi'].map(v=>`<option ${draft.editor===v?'selected':''}>${v}</option>`).join('')}</select></label>
+    <label><input type="checkbox" id="rg" ${draft.rg?'checked':''}>Include ripgrep</label>
+    ${button('close-edit','Done','outline')}</div>`:''}`;
+}
+function profile(){
+  const pick=(key,label,detail)=>button('field:'+key,`<span><small>${label}</small><code>${detail}</code></span>${ico('next',14)}`,'',field===key);
+  return `<div class="profile box">
+    <div class="row sourceTitle">${tile('code','blue')}<span class="caption">Development</span></div>
+    ${pick('editor','EDITOR',draft.editor===saved.editor?'Keep vim':'vim → '+draft.editor)}
+    ${pick('rg','Package',draft.rg?'Keep ripgrep':'− ripgrep')}</div>`;
+}
+function mapView(){
+  const total=hosts.filter(m=>result(m).changed).length;
+  const who=(id,rows)=>`<div class="box row who" data-account="${id}" style="grid-row:${rows}">
+    ${account(id)}<div><span class="listTitle">${people[id].full}</span><small>${people[id].config}</small></div></div>`;
+  function machine(m,index,compact=false) {
+    const s=result(m),title=`<span class="row"><strong>${m.id}</strong>${offline(m)}</span>`;
+    const value=`<small class="result${field==='rg'&&!s.after?' removed':''}">${s.text}</small>`;
+    const inner=compact?`<span class="row">${ico(m.icon,15)}${title}</span><span class="row">${value}${ico('next',13)}</span>`:
+      `${tile(m.icon,s.tone)}<span class="body">${title}${value}</span><span class="chev">${ico('next',14)}</span>`;
+    return button('select:'+m.id,inner,compact?'mobileTarget':'machine',host===m.id,
+      m.id+' · '+people[m.user].who+' · '+s.text+(m.offline?' · Offline':''),false,` data-machine="${m.id}" style="--tone:var(--${s.tone});grid-row:${index+2}"`);
+  }
+  return `<div class="spread sectionLine">
+    <div class="row"><strong>${field==='editor'?'Editor':'ripgrep'}</strong><small>Saved → Draft</small></div><div class="row legend"><span><i></i>${total} changed</span><span><i class="skip"></i>${hosts.length-total} unchanged</span></div></div>
+    <div class="canvas graph" aria-label="Impact by account and machine">
+      <svg class="wires" aria-hidden="true"></svg>
+      <div class="eyebrow">Home profile</div><div class="eyebrow">Accounts</div><div class="eyebrow">Machines</div>
+      ${profile()}${who('maya','2 / 4')}${who('theo','4')}
+      ${hosts.map((m,i)=>machine(m,i)).join('')}
+    </div>
+    <div class="canvas mobile">${profile()}${Object.entries(people).map(([id,u])=>`<div class="personPath">
+      <div class="row pathLabel">${account(id)}<strong>${u.full}</strong><span class="sub">· ${u.config}</span></div>
+      ${hosts.filter(m=>m.user===id).map(m=>machine(m,0,true)).join('')}</div>`).join('')}</div>
+    ${detail()}`;
+}
+function drawLinks() {
+  const svg=root.querySelector('.wires');
+  if(!svg||!svg.clientWidth)return;
+  const graph=svg.parentElement,frame=svg.getBoundingClientRect();
+  const rect=selector=>graph.querySelector(selector).getBoundingClientRect();
+  const src=rect('[aria-pressed=true][data-act^="field:"]');
+  let links='';
+  function wire(from,to,changed) {
+    const x=from.right-frame.left,y=from.top+from.height/2-frame.top;
+    const end=to.left-frame.left,b=to.top+to.height/2-frame.top;
+    const bend=(end-x)*.55;
+    links+=`<g style="color:var(--${changed?'mint':'gold'})">
+      <path d="M${x},${y} C${x+bend},${y} ${end-bend},${b} ${end},${b}" fill="none" stroke="currentColor" stroke-width="1.7" ${changed?'':'stroke-dasharray="4 4"'}/>
+      <circle cx="${x}" cy="${y}" r="2.7" fill="currentColor"/>
+      <circle cx="${end}" cy="${b}" r="2.7" fill="currentColor"/></g>`;
+  }
+  for(const id of Object.keys(people)){
+    const user=rect('[data-account="'+id+'"]');
+    const targets=hosts.filter(m=>m.user===id);
+    wire({top:src.top,height:src.height,right:rect('.profile').right},user,result(targets[0]).changed);
+    for(const m of targets)wire(user,rect('[data-machine="'+m.id+'"]'),result(m).changed);
+  }
+  svg.innerHTML=links;
+}
+function detail(){
+  const m=target(),s=result(m),id=m.user,user=people[id],name=user.who;
+  let title,text,action='',symbol='shared';
+  if(field==='editor'){
+    if(draft[id]){
+      title=s.changed?`${name} uses ${s.after} on ${host}`:`Why does ${name} keep ${s.after} on ${host}?`;
+      symbol='pin';
+      text=`${name}’s personal <code>EDITOR</code> is set to <code>${draft[id]}</code>. It takes precedence over <strong>Development</strong> even when the profile changes.`;
+      action=button('follow','Follow profile · '+draft.editor,'outline');
+    }else{
+      title=s.changed?`${name} switches to ${s.after} on ${host}`:`${name} follows Development on ${host}`;
+      text=`<strong>Development</strong> supplies <code>EDITOR</code> for ${name} in <strong>${user.config}</strong>. ${id==='maya'?'A personal exception here applies to both atlas and cedar.':'Theo has no personal override in this draft.'}`;
+      action=button('pin','Keep '+s.before+' for '+name+(id==='maya'?' on both machines':''),'outline');
+    }
+  }else if(id==='maya'){
+    title=`Why does Maya keep ripgrep on ${host}?`;
+    text=`<strong>Terminal</strong> also includes <code>ripgrep</code>. ${draft.rg?'Both profiles supply it.':'Removing it from Development leaves Maya’s package list unchanged on atlas and cedar.'}`;
+    action=button('select:orion','Check Theo on orion '+ico('arrow',14),'outline');
+  }else{
+    title=s.after?'Theo keeps ripgrep on orion':'Theo loses ripgrep on orion';
+    symbol='box';
+    text=draft.personal?'Theo has a personal copy in his package list. His shared profile can change independently.':
+      draft.rg?'Development supplies ripgrep for Theo. He has no second source.':
+      '<strong>Development</strong> is Theo’s only source of <code>ripgrep</code>. Add it to his personal packages to keep it just for him.';
+    if(draft.personal||!draft.rg)action=button('personal',draft.personal?'Remove personal copy':'Keep for Theo','outline');
+  }
+  if(m.offline) text+=' Cedar is offline. Its assignment still counts in this comparison.';
+  return `<section class="detail" aria-live="polite">
+    ${tile(symbol,field==='rg'&&!s.after?'red':s.tone)}<div class="copy"><h2>${title}</h2><p>${text}</p>
+    <div class="row actions">${action}${button('view:diff','See Nix diff '+ico('arrow',14),'link')}</div></div>
+  </section>`;
+}
+function machinesView(){
+  const count=hosts.filter(m=>result(m,'editor').changed||result(m,'rg').changed).length;
+  return `<div class="spread sectionLine"><strong>${count} of 3 machines affected</strong><small>All edits · Saved → Draft</small></div>
+    <div class="overview"><div class="eyebrow">Machine</div><div class="eyebrow">Editor</div><div class="eyebrow">ripgrep</div>
+    ${hosts.map(m=>`<div><span class="mini">${ico(m.icon,16)}${m.id} ${offline(m)}</span><small>${people[m.user].who} · ${people[m.user].config}</small></div>
+    ${['editor','rg'].map(k=>{
+      const s=result(m,k);
+      const value=k==='editor'?s.text:(s.after?'Kept':'Removed');
+      const where=k==='editor'?(draft[m.user]?'Personal':'Development'):
+        m.user==='maya'?'Terminal':draft.personal?'Personal':s.after?'Development':'No other source';
+      return button('cell:'+m.id+':'+k,`<span class="result${k==='rg'&&!s.after?' removed':''}" style="--tone:var(--${s.tone})">${value}</span><small>${where}</small>`,'',host===m.id&&field===k,m.id+' · '+k+' · '+value);
+    }).join('')}`).join('')}</div>
+    ${detail()}`;
+}
+function nixDiff(){
+  const rows=[];
+  const line=(kind,text)=>rows.push([kind,text]);
+  const add=text=>line('add','+ '+text),drop=text=>line('del','− '+text),same=text=>line('','  '+text);
+  const replace=(a,b)=>{if(a===b)same(a);else{if(a)drop(a);if(b)add(b)}};
+  const setting=(v)=>v?'    EDITOR = "'+v+'";':'';
+  if(draft.rg!==saved.rg||draft.editor!==saved.editor){
+    line('hunk','@@ library.homeProfiles @@');
+    same('"Development" = {');
+    same('  programs = [ "git" "neovim" ];');
+    replace('  packages = [ "jq" "ripgrep" "fd" ];',draft.rg?'  packages = [ "jq" "ripgrep" "fd" ];':'  packages = [ "jq" "fd" ];');
+    same('  variables = {');
+    replace(setting(saved.editor),setting(draft.editor));
+    same('  };');
+    same('};');
+  }
+  for(const id of Object.keys(people)){
+    if(saved[id]===draft[id]&&(id!=='theo'||!draft.personal))continue;
+    line('hunk','@@ library.configurations.'+people[id].config+'.users.'+id+' @@');
+    same('home = {');
+    same('  programs = [ ];');
+    const pkg=id==='maya'?'  packages = [ "obsidian" ];':'  packages = [ "htop" ];';
+    replace(pkg,id==='theo'&&draft.personal?'  packages = [ "htop" "ripgrep" ];':pkg);
+    same('  variables = {');
+    replace(setting(saved[id]),setting(draft[id]));
+    same('  };');
+    same('};');
+  }
+  const n=kind=>rows.filter(r=>r[0]===kind).length;
+  return `<div class="spread sectionLine"><strong>1 file to update</strong><small>Changed sections · Saved → Draft</small></div>
+    <div class="box diff"><div class="spread filename"><span class="row">${ico('file')}<code>haenix.nix</code></span>
+    <span class="row"><code style="color:var(--mint)">+${n('add')}</code><code style="color:var(--red)">−${n('del')}</code></span></div>
+    <pre tabindex="0" aria-label="Example Nix changes">${rows.map(([cls,text])=>`<span class="${cls}">${text}</span>`).join('')}</pre></div>
+    <p class="footnote">Haenix manages this library. Existing flakes, lock files and machine hardware files stay untouched.</p>`;
+}
+function footer(){
+  const n=edits().length;
+  if(confirming){
+    const facts={
+      editor:'Development · Change EDITOR from vim to '+draft.editor,
+      rg:'Development · Remove ripgrep',
+      maya:'Maya on Laptop · Keep vim as a personal setting',
+      theo:'Theo on Studio · Follow the profile’s editor',
+      personal:'Theo on Studio · Add ripgrep as a personal package'
+    };
+    const effects=hosts.flatMap(m=>{
+      const values=['editor','rg'].filter(k=>result(m,k).changed).map(k=>k==='rg'?'loses ripgrep':result(m,k).text);
+      return values.length?[m.id+' ('+values.join(', ')+')']:[];
+    });
+    return `<section class="inside confirm">
+    <h2>Save ${n>1?'all ':''}${n} ${n===1?'change':'changes'} to haenix.nix?</h2>
+    <ul>${edits().map(k=>'<li>'+facts[k]+'</li>').join('')}</ul>
+    <p>${effects.length?'Assigned settings change for '+effects.join(', ')+'.':'The assigned settings stay the same.'}</p>
+    <p>This demo changes data in memory only. It won’t write files or deploy anything.</p>
+    <div class="spread">${view==='diff'?'':button('view:diff','See Nix diff '+ico('arrow',14),'jump')}
+    <div class="row">${button('cancel','Cancel','outline')+button('save','Simulate save','primary')}</div></div></section>`;
+  }
+  return `<div class="spread foot"><div class="row">${ico('file',19)}<span>
+    <strong>${n} ${n===1?'change':'changes'} in <span class="mono">haenix.nix</span></strong>
+    <small>Saving updates the file only. No deployment.</small></span></div>
+    ${button('confirm','Save changes…','primary')}</div>`;
+}
+function render(focus){
+  const empty=`<div class="inside empty"><h2>${done?'Saved in the demo':'No changes to save'}</h2>
+    <p>${done?'The example is up to date. No files or machines were touched.':'The draft matches the saved settings.'}</p>
+    ${button('reset','Try again','outline')}</div>`;
+  root.innerHTML=header()+(done?empty:toolbar()+(!edits().length?empty:
+    (view==='map'?mapView():view==='machines'?machinesView():nixDiff())+footer()));
+  drawLinks();
+  if(focus){
+    const candidates=[...root.querySelectorAll('button,select,input')];
+    const find=key=>candidates.find(b=>(b.id===key||b.dataset.act===key)&&b.getClientRects().length&&!b.disabled);
+    (find(focus)||find('view:'+view)||find('reset'))?.focus({preventScroll:true});
+  }
+}
+root.addEventListener('click',event=>{
+  const el=event.target.closest('[data-act]');
+  if(!el)return;
+  const key=el.dataset.act,[act,id,k]=key.split(':');
+  let focus=key;
+  const u=target().user;
+  if(act!=='save')confirming=false;
+  switch(act){
+    case 'view':view=id;break;
+    case 'edit':editing=!editing;if(editing)focus='editor';break;
+    case 'close-edit':editing=false;focus='edit';break;
+    case 'field':if(field!==id){field=id;host=field==='rg'?'atlas':'orion'}break;
+    case 'select':host=id;break;
+    case 'cell':host=id;field=k;break;
+    case 'follow':update({[u]:''});focus='pin';break;
+    case 'pin':update({[u]:result(target()).before});focus='follow';break;
+    case 'personal':update({personal:!draft.personal});break;
+    case 'undo':{
+      const prev=historyStack.pop();
+      if(prev){draft=prev.draft;host=prev.host;field=prev.field}
+      break;
+    }
+    case 'reset':reset();break;
+    case 'confirm':confirming=true;editing=false;focus='cancel';break;
+    case 'cancel':focus='confirm';break;
+    case 'save':if(confirming){done=true;confirming=false;focus='reset'}break;
+  }
+  render(focus);
+  if(confirming)root.querySelector('.confirm').scrollIntoView({block:'nearest'});
+});
+root.addEventListener('change',e=>{
+  const el=e.target;
+  if(el.id==='rg')update({rg:el.checked},'rg','orion');
+  else if(el.id==='editor')update({editor:el.value},'editor','atlas');
+  else return;
+  render(el.id);
+});
+root.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&(confirming||editing)){
+    const focus=confirming?'confirm':'edit';confirming=false;editing=false;render(focus);
+  }
+});
+new ResizeObserver(drawLinks).observe(root);
+document.fonts?.ready.then(drawLinks);
+render();
+</script>
+</body>
+</html>
