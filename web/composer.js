@@ -157,7 +157,7 @@ function shelf() {
         ${icon('layers')}<span class="clip">${title(c)}</span><span class="qty">${c.problem?icon('warning'):c.machines.length}</span></button>`).join('')}
       ${named('new','New configuration')}
     </div>
-    <button class="item setup-market" data-act="setups" title="Browse and share setups for ${title(data.configs[index])}">${icon('box')}Marketplace</button>
+    <button class="item setup-market" data-act="setups" title="Browse and share setups for a configuration">${icon('box')}Marketplace</button>
     <div class="hostButtons"><div class="kicker">Machines</div>
       ${data.machines.map((m,i)=>`<button class="item" data-host="${i}" aria-pressed="${view==='machine'&&m.name===machineName}" title="${escapeText(m.name)} · ${escapeText(m.config||'Unassigned')}">
         ${icon('server')}<span class="clip">${escapeText(m.name)}</span>${machineBadge(reading(m.name))}</button>`).join('')||'<small>None registered</small>'}
@@ -199,7 +199,7 @@ function choices(filter=query) {
     const existing=part(m.id), verb=existing?'Edit':'Add';
     const source=existing&&!existing.local?'From '+existing.origins.join(' + '):existing?'Included · Edit':purpose[m.id];
     return `<button data-${existing?'pick':'add'}="${m.id}" draggable="${!existing&&view==='editor'}" class="libraryItem ${visuals[m.id][1]}"
-      aria-label="${verb} ${m.name} setup">${tile(m.id)}<span>${m.name}<small>${escapeText(source)}</small></span>${icon(existing?'pencil':'add')}</button>`;
+      aria-label="${verb} ${m.name}${existing?' setup':''}">${tile(m.id)}<span>${m.name}<small>${escapeText(source)}</small></span>${icon(existing?'pencil':'add')}</button>`;
   }).join('')+(term?`<button class="libraryItem" data-find="package">${icon('box')}<span>Find package<small>Install for everyone</small></span></button>
     <button class="libraryItem" data-find="setting">${icon('sliders')}<span>Find setting<small>Individual options</small></span></button>
     <button class="libraryItem" data-find="service">${icon('globe')}<span>Find service<small>Configure a service</small></span></button>`:'');
@@ -337,6 +337,18 @@ function catalogSearch(action) {
     return result;
   };
 }
+async function browseSetups() {
+  if(view==='machine'||machineScope){
+    const config=view==='machine'?data.machines.find(m=>m.name===machineName)?.config:data.configs[index].name;
+    if(!config)return report('Open a configuration first. Setups apply to a configuration and its assigned machines.');
+    const next=data.configs.findIndex(c=>c.name===config);
+    if(next<0||!await confirmChoice('Open Marketplace for '+config+'?',
+        ['Setups change the shared configuration. All machines assigned to it inherit those changes.'],'Open Marketplace'))return;
+    openConfig(next);
+    drawEditor();
+  }
+  openSetups();
+}
 function openSetups(state) {
   showComposerSetups({app,view:data.configs[index],search:catalogSearch('setups'),requestChange,
     reopen:openSetups,escapeText,icon,messages},state);
@@ -470,8 +482,8 @@ function sourceView() {
   return `<section class="source"><h3>haenix.nix</h3><small>Proposed Nix library for the whole folder</small>
     <pre>${escapeText(data.source)}</pre></section>`;
 }
-function inventoryView(c) {
-  return renderInventory({page:mode,view:c,targets:targets(c).map(name=>target(c,name)).filter(Boolean),
+function inventoryView(c,page=mode) {
+  return renderInventory({page,view:c,targets:targets(c).map(name=>target(c,name)).filter(Boolean),
     reading,revision:data.revision,icon,escapeText,tile,issue});
 }
 function editorView(c) {
@@ -848,6 +860,7 @@ function renderMachine(machine) {
   machinePanel({app,host:machine.name,view:i<0?null:target(data.configs[i],machine.name),
     configs,revision:data.revision,info:reading(machine.name),enabled:inspectEnabled,interactive,escapeText,icon,
     onInspect:inspectMachine, terminal, onMosh:requestMosh,
+    summary:machineView=>inventoryView(machineView,'machine'),
     onAssign(name) {
       machineTab=$('#machine-panel').dataset.tab;
       requestChange('assign',{value:machine.name,config:name?configs.indexOf(name):i});
@@ -856,6 +869,7 @@ function renderMachine(machine) {
       if (busy||i<0) return;
       openConfig(i,machine.name);
       if (page==='map') { view='map'; zoom=1; }
+      else if (page.startsWith('setup:')) focusPart(page.slice(6));
       else if (['overview','network','services'].includes(page)) mode=page;
       else { previousMode='graph'; mode='preview'; }
       drawEditor();
@@ -1106,16 +1120,7 @@ app.onclick=e=>{
   const b=e.target.closest('button');
   if (!b || busy || (skipClick&&e.detail)) return;
   const d=b.dataset, a=d.act;
-  if(a==='setups'){
-    if(view==='machine'){
-      const machine=data.machines.find(m=>m.name===machineName);
-      const config=data.configs.findIndex(c=>c.name===machine?.config);
-      if(config>=0)openConfig(config);
-      else openConfig(index);
-    } else if (machineScope) openConfig(index);
-    drawEditor();
-    return openSetups();
-  }
+  if(a==='setups')return browseSetups();
   if(d.inspectHost){
     showMachine(d.inspectHost,d.panel);
     return drawEditor();

@@ -32,7 +32,8 @@ function renderInventory({page,view,targets,reading,revision,icon,escapeText:esc
   const observed=(t,r,service)=>`<div class="inv-check">${status(r,service)}
     <small>${esc(t.machine)}${r.sample?' · '+stamp(r):' · No sample'}</small></div>`;
   function serviceButton(service,body,cls) {
-    const attr=service.setup?`data-pick="${service.setup}"`:`data-explore-key="${esc(service.key)}"`;
+    const attr=page==='machine'?`data-machine-open="setup:${service.setup}"`:
+      service.setup?`data-pick="${service.setup}"`:`data-explore-key="${esc(service.key)}"`;
     return `<button class="${cls}" ${attr}>${body}</button>`;
   }
   function assertions(c,area){
@@ -47,39 +48,43 @@ function renderInventory({page,view,targets,reading,revision,icon,escapeText:esc
     if(!c.destination)return '';
     function endpoint(id,text) {
       const item=c.inventory.services.find(s=>s.setup===id);
-      if(!item)return `<button class="inv-end missing" data-pick="caddy">${icon('warning')}Missing Jellyfin</button>`;
+      if(!item)return `<button class="inv-end missing" ${page==='machine'?'data-machine-open="setup:caddy"':'data-pick="caddy"'}>${icon('warning')}Missing Jellyfin</button>`;
       return serviceButton(item,`${tile(id)}<span><strong>${esc(item.name)}</strong><small>${esc(text)}</small>${r?status(r,item):''}</span>`,'inv-end');
     }
     return `<div class="inv-route">${endpoint('caddy',c.site)}
       <span class="inv-wire">${c.proxy?'Proxies to':'Serves'}${icon('arrow')}</span>
-      ${c.proxy?endpoint('jellyfin','127.0.0.1:8096'):`<button class="inv-end" data-pick="caddy">${icon('code')}Static page</button>`}</div>`;
+      ${c.proxy?endpoint('jellyfin','127.0.0.1:8096'):serviceButton(c.inventory.services.find(s=>s.setup==='caddy'),icon('code')+'Static page','inv-end')}</div>`;
   }
   function hostState(t,r){
     const g=r.generations;
     return `<div class="inv-host">
       <button data-inspect-host="${esc(t.machine)}" data-panel="overview">${icon('server')}<strong>${esc(t.machine)}</strong>${machineBadge(r)}</button>
       <span><small>Assigned</small>${esc(t.name)}${t.hasOverrides?' · Overrides':''}</span>
-      <button data-inspect-host="${esc(t.machine)}" data-panel="history"><span><small>Running generation</small>${g?esc(g.runningMatch):'Unknown'}</span>${icon('arrow')}</button>
+      <button data-inspect-host="${esc(t.machine)}" data-panel="history"><span><small>${g?'Last observed generation':'Running generation'}</small>${g?esc(g.runningMatch):'Unknown'}</span>${icon('arrow')}</button>
       <button data-inspect-host="${esc(t.machine)}" data-panel="services"><span><small>${r.sample?(stale(r)?'Previous check':'Last check'):'Observed'}</small>${r.sample?stamp(r):'Unknown'}</span>${icon('arrow')}</button>
     </div>`;
+  }
+  function alerts(){
+    return hosts.flatMap(({t,r})=>stale(r)?[]:t.inventory.services.map(service=>{
+      const entry=r.sample?.services?.find(it=>it.name===service.unit);
+      if(service.state!=='Enabled'||!['stopped','failed'].includes(entry?.state))return '';
+      const action=page==='machine'?'data-go="services"':`data-inspect-host="${esc(t.machine)}" data-panel="services"`;
+      return `<button class="inv-alert" ${action}>${icon('warning')}
+        ${esc(service.name)} · Enabled in draft, ${esc(entry.state)} on ${esc(t.machine)} at last check ${icon('arrow')}</button>`;
+    })).join('');
   }
   function overview(){
     const c=view,svcs=c.inventory.services;
     const cards=[
       ['services','Services','sync',`${svcs.length} declared · ${svcs.filter(s=>s.state==='Enabled').length} enabled`],
       ['network','Network & firewall','globe',c.destination?`${c.site} → ${c.destination}`:'Routes, firewall rules and listeners'],
-      ['users','Users & access','home',`${c.users.length} accounts · ${c.users.filter(u=>u.home).length} managed homes`],
+      ['users','Users & access','home',`Accounts · ${c.users.length}  /  Managed homes · ${c.users.filter(u=>u.home).length}`],
       ['packages','Packages','box',`${c.systemPackages.length} system packages`],
       ...Object.entries(areas).map(([key,fields])=>[key,...fields])
     ];
-    const alerts=hosts.flatMap(({t,r})=>stale(r)?[]:t.inventory.services.map(service=>{
-      const entry=r.sample?.services?.find(it=>it.name===service.unit);
-      if(service.state!=='Enabled'||!['stopped','failed'].includes(entry?.state))return '';
-      return `<button class="inv-alert" data-inspect-host="${esc(t.machine)}" data-panel="services">${icon('warning')}
-        ${esc(service.name)} · Enabled in draft, ${esc(entry.state)} on ${esc(t.machine)} at last check ${icon('arrow')}</button>`;
-    })).join('');
+
     return `${heading('Overview','Configuration intent and last machine observations',nav('network','Network map'))}
-      ${c.problem?issue():''}${alerts}
+      ${c.problem?issue():''}${alerts()}
       ${route(c,c.machine?reading(c.machine):null)}
       <div class="inv-tiles">${cards.map(([id,name,glyph,detail])=>`
         <button class="inv-tile" data-tab="${id}"><span class="tile ocean">${icon(glyph)}</span>
@@ -120,6 +125,7 @@ function renderInventory({page,view,targets,reading,revision,icon,escapeText:esc
           <div class="between"><h3>${icon('server')}${targetName||esc(t.name)}</h3>
             ${r?`<button data-inspect-host="${targetName}" data-panel="network">${machineBadge(r)}Inspect ${icon('arrow')}</button>`:'<small>No machine assigned</small>'}</div>
           <div class="inv-plan" ${onTarget?`data-route-scope="${targetName}"`:''}>
+            ${onTarget?'<small>Select a service or setting below to edit only this machine.</small>':''}
             ${route(t,r)}
             ${services.length?`<div class="inv-branches">${services.map(s=>serviceButton(s,`<span><strong>${esc(s.name)}</strong><small>${esc(s.setup?s.detail:s.state)}</small>${r?status(r,s):''}</span>`,'inv-leaf')).join('')}</div>`:''}
             ${!t.destination&&!services.length?'<small>No service routes declared.</small>':''}
@@ -144,6 +150,10 @@ function renderInventory({page,view,targets,reading,revision,icon,escapeText:esc
       <h3>Declared settings</h3>${assertions(view,page)||'<small>No individual settings declared in this section.</small>'}
       ${['storage','hardware'].includes(page)?hosts.map(({t})=>`<button class="outline" data-inspect-host="${esc(t.machine)}" data-panel="hardware">${icon('server')}${esc(t.machine)} · Hardware & usage ${icon('arrow')}</button>`).join(''):''}
       ${page==='security'?nav('users','Users & access'):''}`;
+  }
+  if(page==='machine'){
+    const summary=alerts()+route(view,reading(view.machine));
+    return summary?`<section class="inventory inv-summary" aria-label="Service overview">${summary}</section>`:'';
   }
   const render={overview,services,network};
   return `<section class="inventory" data-inventory="${page}">${(render[page]||detail)()}</section>`;

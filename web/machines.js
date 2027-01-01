@@ -22,7 +22,7 @@ function machineBadge(info) {
     `<span class="machine-warning" role="img" aria-label="${warning}" title="${warning}">${glyph('M12 3 2 21h20zM12 9v5m0 3v.1')}</span>`:''}</span>`;
 }
 
-function machinePanel({app, host, view, configs, info, revision, enabled, interactive, terminal, escapeText, icon, onInspect, onMosh, onAssign, onOpen}, initialTab) {
+function machinePanel({app, host, view, configs, info, revision, enabled, interactive, terminal, escapeText, icon, onInspect, onMosh, onAssign, onOpen, summary}, initialTab) {
   const panel = app.querySelector('#machine-panel');
   const {state='missing', message, sample, settings, pressure, history=[], measuredAt, durationMs} = info || {};
   const checked = state==='good' || state==='slow', pending = state==='pending';
@@ -127,6 +127,7 @@ function machinePanel({app, host, view, configs, info, revision, enabled, intera
   function overview() {
     const assignment = view?.name || '';
     return `${sample?metrics():`<div class="between"><div class="row">${glyph('cpu')}<small>Resource usage appears after the first successful inspection.</small></div>${refresh}</div>`}
+      ${view?summary(view):''}
       <section class="machine-section machine-stack compact">
         <div class="between"><h3>${checked?'Last SSH check':'Connection'}</h3>
           <div class="row">${link('ssh','SSH settings')}${link('mosh','Mosh terminal')}</div></div>${connection()}

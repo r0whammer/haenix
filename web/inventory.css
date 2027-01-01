@@ -6,6 +6,7 @@
 .libraryItem[data-pick] {background:var(--soft)}
 .inventory {display:grid;gap:16px;padding:clamp(12px,2vw,24px);grid-template-columns:minmax(0,1fr);container-type:inline-size}
 .inventory :is(button,div,span,h3,small,article) {min-width:0;overflow-wrap:anywhere}
+.inventory.inv-summary {padding:0;gap:9px}
 .inventory button {white-space:normal;text-align:left}
 .inventory h3 {display:flex;align-items:center;gap:7px}
 .inventory .between,.inventory .row,.inv-links {flex-wrap:wrap}
