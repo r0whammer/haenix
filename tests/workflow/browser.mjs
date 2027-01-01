@@ -658,6 +658,28 @@ async function layered() {
 }
 
 async function project() {
+  // Stall the launch in transit so the pagehide keepalive reaches Blood first.
+  await session("new",["--composer","--allow-plan","--allow-rehearsal"],async page=>{
+    page.setDefaultTimeout(15000);
+    await page.locator("[data-act=preview]").click();
+    await page.locator("[data-trial=evaluate]").waitFor();
+    const action=req=>JSON.parse(req.headers()["x-haenix-rehearse"]||"{}").action;
+    const held=Promise.withResolvers();
+    await page.route("**/api/rehearse",async route=>{
+      if (action(route.request())==="evaluate") await held.promise;
+      await route.continue();
+    });
+    const launched=page.waitForRequest(req=>action(req)==="evaluate");
+    await page.locator("[data-trial=evaluate]").click();
+    await launched;
+    const late=page.waitForResponse(res=>action(res.request())==="evaluate");
+    try {
+      const closing=page.waitForResponse(res=>action(res.request())==="dismiss");
+      await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent("pagehide")));
+      assert.equal((await (await closing).json()).code,"cancelled");
+    } finally { held.resolve(); }
+    assert.equal((await (await late).json()).code,"stale");
+  });
   await session("new",["--composer","--allow-plan","--allow-rehearsal"],async page=>{
     page.setDefaultTimeout(15000);
     await page.locator("[data-act=preview]").click();
