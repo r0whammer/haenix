@@ -32,6 +32,7 @@ byId("theme").addEventListener("change", ({ target }) => {
 });
 const form = byId("auth");
 const input = byId("key");
+const managedOpen = byId("managed-open");
 const status = byId("status");
 const encoder = new TextEncoder();
 let hub, session, request;
@@ -101,9 +102,9 @@ const errors = [
   "Choose an empty folder or a folder with a saved Haenix configuration library.",
 ];
 
-async function read() {
-  form.querySelector("button").disabled = true;
-  status.textContent = "Opening folder…";
+async function read(managed = false) {
+  form.querySelector("button").disabled = managedOpen.disabled = true;
+  status.textContent = managed ? "Connecting to machine service…" : "Opening folder…";
   request?.abort();
   const controller = request = new AbortController();
   try {
@@ -116,6 +117,15 @@ async function read() {
     if (controller.signal.aborted) return;
     const valid = data?.library === true && label(data.project);
     const panel = hub.view(response.status, data?.version === 1 ? 1 : 0, Number(valid));
+    // Only a manual login can choose the machine service. Keep the Wasm
+    // library gate and both automatic launch paths unchanged.
+    if (managed && !automatic && (panel === 0 || panel === 4)) {
+      if (!managedProject(data)) return disconnect("A managed machine project is required. For a library, choose Open workspace.");
+      byId("login").hidden = true;
+      byId("disconnect").hidden = false;
+      status.textContent = "";
+      return connectOperations(data, controller.signal);
+    }
     if (panel) return disconnect(errors[panel]);
 
     byId("login").hidden = true;
@@ -133,15 +143,19 @@ async function read() {
   } catch {
     if (!controller.signal.aborted) disconnect(errors[2]);
   } finally {
-    if (controller === request) form.querySelector("button").disabled = false;
+    if (controller === request) {
+      form.querySelector("button").disabled = false;
+      managedOpen.disabled = !!automatic;
+    }
   }
 }
 
 form.onsubmit = event => {
   event.preventDefault();
+  if (form.querySelector("button").disabled) return;
   session = input.value;
   input.value = "";
-  read();
+  read(event.submitter === managedOpen);
 };
 byId("disconnect").onclick = () => {
   if (nativeHost) {
@@ -159,6 +173,10 @@ try {
   if (!hub.view || !hub.label_byte) throw new Error();
   byId("fallback").hidden = true;
   input.disabled = form.querySelector("button").disabled = false;
+  if (!automatic) {
+    byId("managed-login").hidden = false;
+    managedOpen.disabled = false;
+  }
   if (browserHost) connectBrowser();
   if (nativeHost) {
     // The window close button uses the same draft confirmations as the header.

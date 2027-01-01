@@ -45,11 +45,28 @@
       <p id="hint">Paste the 64 characters from the private file listed in the terminal. The key expires when you stop Haenix.</p>
       <input id="key" type="password" autocomplete="off" required minlength="64" maxlength="64" pattern="[a-f0-9]{64}" aria-describedby="hint" disabled>
       <button class="primary" disabled>Open workspace <span aria-hidden="true">→</span></button>
+      <div id="managed-login" hidden>
+        <button id="managed-open" aria-describedby="managed-hint" disabled>Open deployment console</button>
+        <p id="managed-hint">For a managed machine service. Review its observations and requests separately from the configuration library.</p>
+      </div>
       <p id="fallback">If the controls stay disabled, enable JavaScript and restart Haenix to rebuild the web assets.</p>
     </form>
   </section>
   <p role="status" id="status"></p>
   <section id="composer" hidden aria-label="Configuration library"></section>
+  <section id="operations" aria-label="Deployment console" hidden>
+    <div class="op-toolbar">
+      <div>
+        <p class="op-kicker">Managed deployment</p>
+        <h1 id="op-project"></h1>
+      </div>
+      <label for="op-machine">Machine</label>
+      <select id="op-machine"></select>
+      <button id="op-refresh">Refresh</button>
+    </div>
+    <p id="op-notice" role="status"></p>
+    <div id="op-panels"></div>
+  </section>
 </main>
 </body>
 </html>
