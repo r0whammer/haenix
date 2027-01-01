@@ -7,6 +7,12 @@ test "launcher privileges are explicit and independent from evaluation" {
     assert permissions(["--allow-plan", "--allow-admin"]) is .None
     assert permissions(["--unknown"]) is .None
     assert !read.inspect && !read.interactive
+    assert !read.rehearse
+    assert permissions(["--allow-rehearsal", "--allow-plan"]) is .None
+    assert permissions(["--composer", "--allow-rehearsal"]) is .None
+    assert permissions(["--guided-sample", "--allow-rehearsal"]) is .None
+    let .Some(trial) = permissions(["--composer", "--allow-plan", "--allow-rehearsal"]) else { assert false; return }
+    assert trial.rehearse && !trial.trusted && !trial.build && !trial.inspect && !trial.writable
     assert permissions(["--allow-inspect", "--allow-plan"]) is .None
     assert permissions(["--composer", "--allow-inspect"]) is .None
     assert permissions(["--guided-sample", "--allow-inspect"]) is .None

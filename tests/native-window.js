@@ -27,6 +27,18 @@
     if (find("#setup, #workspace, #editor") || part("[data-act=flake]")) throw new Error("old editor");
     if (part(".metaLine")?.textContent.includes("Read only")) {
       if (!part(".proxy") || !part("[data-node=essentials]")) throw new Error("reopen library");
+      part("[data-act=preview]").click();
+      await wait(() => part("[data-trial=evaluate]"));
+      if (!part("[data-trial=boot]").disabled || part("[data-downloads]").checked) throw new Error("preview scope");
+      part("[data-act=preview]").click();
+      part("[data-tab=settings]").click();
+      part("[data-act=explore]").click();
+      const search = part("#explorer-search");
+      search.value = "services.printing.enable";
+      search.dispatchEvent(new Event("input", {bubbles:true}));
+      await wait(() => part('[data-option="services.printing.enable"]'));
+      part("#explorer-close").click();
+      await wait(() => !part("#explorer"));
       part("[data-tab=packages]").click();
       part("[data-package-filter=selected]").click();
       await wait(() => part('[data-package-toggle="hello"][aria-pressed=true]'));

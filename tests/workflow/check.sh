@@ -27,7 +27,7 @@ nix eval --offline --impure --json --expr '
     inputs = (builtins.getFlake (toString ./.)).inputs;
     host = inputs.nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
-      modules = [ library.machines.studio inputs.home-manager.nixosModules.home-manager ];
+      modules = [ library.machines.studio "${inputs.home-manager}/nixos" ];
     };
   in {
     inherit (host.config.services.printing) enable;
