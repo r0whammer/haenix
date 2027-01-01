@@ -5,9 +5,32 @@ The search covers option paths and descriptions from the bundled NixOS and
 Home Manager modules. It works offline in the Windows and Linux apps, including
 builds made with `--no-catalog`. A workspace does not need a flake or Nix.
 
+## Browse NixOS
+
+**Groups** lists all 55 top-level NixOS groups, largest first. The counts
+cover 26,897 option paths, including read-only options, hidden entries and
+settings that need an instance name. Choose **Networking** and search for
+`hostName` to edit the host name. Search inside a group stays within that
+exact path. For example, **Power devices** (`power`) and **Power management**
+(`powerManagement`) have separate results.
+
+**Services** lists all 1,567 groups under `services`, plus Docker and Podman
+under `virtualisation`. Common tasks appear first. Search for a name, task or
+option path, such as `remote access`, `CUPS printer` or `virtualisation.docker`.
+Open a service to see its settings. Where a direct `enable` option exists,
+it appears first. Some groups only have per-instance or nested settings.
+These groups describe what NixOS can configure. They give no indication
+of what is installed, deployed or running.
+
+**All groups** and **All services** return to the previous results.
+**Search** looks across the selected catalog, including option descriptions.
+Choose **Home Manager** for personal settings. Groups and Services always
+return to NixOS.
+
 ## Try a configuration and an exception
 
-1. Pick a configuration and search NixOS for `services.printing.enable`.
+1. Pick a configuration and open **Services**. Search for `CUPS`, choose
+   **Printing** and select `services.printing.enable`. No setup is required.
    Read the type, description, catalog default, example and declaration path.
    Choose **On** and **Add to draft**.
 2. Close the explorer. Choose one assigned machine in **Edit scope**, then
@@ -23,9 +46,11 @@ builds made with `--no-catalog`. A workspace does not need a flake or Nix.
    write access and a current review. Reopen the folder and select a setting
    to edit it again. **Remove setting** drops a configuration declaration.
 
-In search, use the up and down arrow keys to browse results and Enter to
-focus the selected control. Escape closes the dialog. Results are paged in
-groups of 20 with exact paths ahead of prefix and documentation matches.
+In a directory, press Enter in the search field to open the first result,
+or press Down and then Tab to move among groups. In option search, use the
+up and down arrow keys to browse results and Enter to focus the selected
+control. Escape closes the dialog. Services and option results are paged in
+groups of 20. Exact option paths rank ahead of prefix and documentation matches.
 
 ## What gets saved
 
@@ -101,7 +126,11 @@ and no guided modules, 7,453 NixOS and 1,501 Home Manager paths have controls.
 These are counts of accepted shapes. The [compatibility ledger](compatibility/README.md)
 records individual workflow evidence separately.
 
-Run `nix develop -c blood test -k explorer` for the [Blood checks](../src/composition_options_tests.blood).
+Run `nix develop -c blood test -k explorer` for the [Blood checks](../src/composition_options_tests.blood)
+and [group and service coverage](../src/explorer_browse_tests.blood).
+The [browser workflow](../tests/workflow/explorer.mjs) edits a host name
+and enables printing in an empty library. [Blood verifies the reviewed
+file](../tests/workflow/explorer_ui.blood) and the discovered paths.
 To refresh after a pin review, run `nix develop -c bash scripts/packages/update.sh`.
 Review changes to both archives and the notices. Compare the printed SHA-256
 of the uncompressed JSON Lines with [the loader](../src/explorer.blood).

@@ -158,7 +158,12 @@ priv fn explore(explorer: haenix.catalog.Explorer, lib: Library, req: ComposeAct
     let invalid = "{\"error\":\"invalid\"}"
     if req.config >= lib.configs.len() || req.field.len > 32 || req.machine.len > 253 { return invalid }
     if req.field != "" && (req.scope != "home" || !haenix.render.valid_name(req.field)) { return invalid }
-    let found = haenix.catalog.options(explorer, req.scope, req.query, req.offset) ?? return invalid
+    if req.scope == "groups" || req.scope == "services" {
+        if req.module != "" { return invalid }
+        let page = haenix.catalog.browse(explorer, req.scope, req.query, req.offset) ?? return invalid
+        return std.json.encode(page)
+    }
+    let found = haenix.catalog.scoped_options(explorer, req.scope, req.query, req.offset, req.module) ?? return invalid
     let base = lib.configs[req.config]
     let c = effective(layer_for(resolve_layers(lib), base).profile, local_edits(base, req.machine))
     let result = OptionPage { count: found.count, total: found.total }

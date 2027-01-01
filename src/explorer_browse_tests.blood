@@ -1,0 +1,114 @@
+namespace haenix.project
+
+test "explorer browses all pinned NixOS groups without dropping direct, hidden or read-only paths" {
+    provide { std.sys.SystemFs } {
+        let catalog = haenix.catalog.Explorer {}
+        assert haenix.catalog.ensure_options(mut catalog, "scripts/packages")
+        let lib = initial_library()
+        let query = ComposeAction { action: "explore", scope: "groups" }
+        let groups = std.json.decode<haenix.catalog.GroupPage>(explore(catalog, lib, query))?
+        assert groups.total == 55 && groups.count == 55 && groups.hits.len() == 55 && groups.paths == 26897
+        assert groups.hits[0].path == "services" && groups.hits[0].count == 22325
+        let names = Set.new<str>()
+        let paths = Set.new<str>()
+        for group in groups.hits {
+            assert !names.contains(group.path) && group.count > 0 && group.title != "" && group.purpose != ""
+            names.insert(group.path.clone())
+            let offset = 0u64
+            while offset < group.count {
+                let .Some(page) = haenix.catalog.scoped_options(catalog, "system", "", offset, group.path)
+                    else { assert false; break }
+                assert page.total == group.count && page.count == group.count && page.hits.len() > 0
+                for option in page.hits {
+                    let path = std.text.join(option.p, ".")
+                    assert option.p[0] == group.path && !paths.contains(path)
+                    paths.insert(path)
+                }
+                offset += page.hits.len()
+            }
+            assert offset == group.count
+        }
+        assert paths.len() == 26897 && paths.contains("fileSystems") && paths.contains("_module.check")
+        assert paths.contains("powerManagement.enable") && paths.contains("services.printing.enable")
+        query.query = "firewall"
+        let matches = std.json.decode<haenix.catalog.GroupPage>(explore(catalog, lib, query))?
+        assert matches.count > 0 && matches.count < groups.total
+        query.scope = "system"
+        query.module = "networking"
+        query.query = "networking.hostName"
+        let host = std.json.decode<OptionPage>(explore(catalog, lib, query))?
+        assert host.hits[0].name == query.query && host.hits[0].control.kind == "text" && host.total == 433
+        query.scope = "home"
+        assert explore(catalog, lib, query) == "{\"error\":\"invalid\"}"
+        query.scope = "system"
+        for path in ["services.print", "programs.git", "unknown", "services.printing.enable"] {
+            query.module = path.clone()
+            assert explore(catalog, lib, query) == "{\"error\":\"invalid\"}"
+        }
+    }
+}
+
+test "explorer finds service tasks, exact paths and containers without requiring a setup" {
+    provide { std.sys.SystemFs } {
+        let catalog = haenix.catalog.Explorer {}
+        assert haenix.catalog.ensure_options(mut catalog, "scripts/packages")
+        let lib = initial_library()
+        let query = ComposeAction { action: "explore", scope: "services" }
+        let seen = Set.new<str>()
+        let count = 0u64
+        let flags = 0u64
+        while query.offset < 1569 {
+            let services = std.json.decode<haenix.catalog.GroupPage>(explore(catalog, lib, query))?
+            assert services.total == 1569 && services.count == 1569 && services.paths == 22379
+            assert services.hits.len() > 0 && services.hits.len() <= 20
+            for group in services.hits {
+                let path = group.path
+                assert !seen.contains(path)
+                seen.insert(path.clone())
+                assert path.starts_with("services.") || path == "virtualisation.docker" || path == "virtualisation.podman"
+                let .Some(page) = haenix.catalog.scoped_options(catalog, "system", "", 0, path)
+                    else { assert false; continue }
+                assert page.total == group.count && page.hits.len() > 0
+                count += group.count
+                if group.enable != "" {
+                    assert group.enable == "$path.enable" && std.text.join(page.hits[0].p, ".") == group.enable
+                    flags += 1
+                }
+            }
+            query.offset += services.hits.len()
+        }
+        assert seen.len() == 1569 && count == 22379 && flags == 1324
+        query.offset = 0
+        for term in ["CUPS printer", "services.printing.enable", "printing.openFirewall", "PRinting"] {
+            query.query = term.clone()
+            let results = std.json.decode<haenix.catalog.GroupPage>(explore(catalog, lib, query))?
+            assert results.hits[0].title == "Printing" && results.hits[0].count == 35
+        }
+        for name in ["docker", "podman"] {
+            query.query = name.clone()
+            let results = std.json.decode<haenix.catalog.GroupPage>(explore(catalog, lib, query))?
+            assert results.hits[0].path == "virtualisation.$name" && results.hits[0].purpose.contains("containers")
+        }
+        query.query = "unlisted-service-for-testing"
+        assert std.json.decode<haenix.catalog.GroupPage>(explore(catalog, lib, query))?.count == 0
+        query.query = std.text.repeat("x", 513)
+        assert explore(catalog, lib, query) == "{\"error\":\"invalid\"}"
+        query.scope = "system"
+        query.module = "services.printing"
+        query.query = ""
+        let page = std.json.decode<OptionPage>(explore(catalog, lib, query))?
+        assert page.hits[0].key == "services.printing.enable" && page.hits[0].control.choices == ["true", "false"]
+        assert amend_option(mut lib, ComposeAction { action: "set-option", field: page.hits[0].key.clone(), value: "true" }, catalog)
+        assert lib.configs[0].modules.len() == 0 && lookup(lib.configs[0].options, page.hits[0].key) == .Some("true")
+        query.module = "services.postgresql"
+        query.query = "postgresqlBackup"
+        let exact = std.json.decode<OptionPage>(explore(catalog, lib, query))?
+        assert exact.total == 30
+        for hit in exact.hits { assert hit.key.starts_with("services.postgresql.") }
+        query.module = "services.openssh"
+        query.query = ""
+        lib.configs[0].modules.push("ssh")
+        let owned = std.json.decode<OptionPage>(explore(catalog, lib, query))?
+        assert owned.hits[0].key == "services.openssh.enable" && owned.hits[0].control.reason.contains("SSH")
+    }
+}

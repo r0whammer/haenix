@@ -1,0 +1,198 @@
+namespace haenix.catalog
+
+@derive(std.Json)
+pub struct Group {
+    path: str = "", title: str, purpose: str = "", count: u64 = 0, enable: str = "",
+}
+
+@derive(std.Json)
+pub struct GroupPage {
+    total: u64, count: u64 = 0, paths: u64 = 0, hits: Vec<Group> = [],
+}
+
+priv struct Folder { start: u64, group: Group, key: str, terms: str }
+
+priv fn named(title: str, purpose: str) -> Group {
+    Group { title: title.clone(), purpose: purpose.clone() }
+}
+
+// Labels aid discovery. Only paths present in the pinned index create entries.
+priv fn group_label(path: str, leaf: str) -> Group {
+    match path {
+        "services" => named("Services", "Servers, daemons and desktop services"),
+        "programs" => named("Programs", "System-wide applications and tools"),
+        "systemd" => named("Systemd", "Units, timers, sockets and targets"),
+        "security" => named("Security", "Authentication, permissions and certificates"),
+        "boot" => named("Boot", "Boot loaders, Linux kernel and startup"),
+        "networking" => named("Networking", "Host name, interfaces, DNS and firewall"),
+        "hardware" => named("Hardware", "Devices, drivers, graphics and Bluetooth"),
+        "virtualisation" => named("Virtualisation", "Containers and virtual machines"),
+        "users" => named("Users", "Accounts, shells and groups"),
+        "system" => named("System", "System builds, upgrades and activation"),
+        "environment" => named("Environment", "Packages, variables and shell setup"),
+        "nix" => named("Nix", "Store, builds, caches and garbage collection"),
+        "fileSystems" => named("File systems", "Storage and mount points"),
+        "i18n" => named("Language and region", "Locales and input methods"),
+        "time" => named("Time", "Time zone and hardware clock"),
+        "powerManagement" => named("Power management", "Sleep and CPU settings"),
+        "containers" => named("System containers", "Lightweight NixOS machines"),
+        "fonts" => named("Fonts", "Font packages, defaults and rendering"),
+        "documentation" => named("Documentation", "Manuals and developer references"),
+        "power" => named("Power devices", "Uninterruptible power supplies and UPS monitoring"),
+        "xdg" => named("Desktop integration", "Application startup and XDG directories"),
+        "swapDevices" => named("Swap devices", "Swap files and partitions"),
+        "home-manager" => named("Home Manager integration", "System-wide settings for managed homes"),
+        "nixpkgs" => named("Nixpkgs", "Package configuration and target platforms"),
+        "krb5" => named("Kerberos", "Network authentication"),
+        "console" => named("Console", "Virtual terminals, keyboard and colors"),
+        "zramSwap" => named("Compressed swap", "Use compressed memory for swap"),
+        "ec2" => named("Amazon EC2", "Boot and storage for cloud instances"),
+        "openstack" => named("OpenStack", "Boot and storage for cloud instances"),
+        "_module" => named("Module internals", "Module arguments and type checking"),
+        "meta" => named("Module metadata", "Documentation and maintainers"),
+        "sound" => named("Sound", "System audio settings"),
+        "location" => named("Location", "Coordinates and location provider"),
+        "minifyStaticFiles" => named("Static file compression", "Tools for scripts, styles and SVG files"),
+        "qt" => named("Qt", "Application theme and style"),
+        "qt5" => named("Qt 5", "Earlier names for Qt settings"),
+        "specialisation" => named("Specialisations", "Alternative system configurations"),
+        "ids" => named("System IDs", "User and group numbers"),
+        "nesting" => named("Nested configurations", "Child systems and clones"),
+        "oci" => named("OCI", "Disk size and boot options"),
+        "appstream" => named("AppStream", "Software catalog metadata"),
+        "assertions" => named("Assertions", "Conditions for system evaluation"),
+        "docker-containers" => named("Docker containers", "Legacy container definitions"),
+        "dysnomia" => named("Dysnomia", "Alias for services.dysnomia"),
+        "gtk" => named("GTK", "Application icon cache"),
+        "image" => named("System images", "Modules used to build images"),
+        "isSpecialisation" => named("Specialisation status", "Whether this system is a specialisation"),
+        "jobs" => named("Jobs", "Alias for systemd.services"),
+        "lib" => named("Module library", "Shared functions and constants"),
+        "lix" => named("Lix", "Remote build machines"),
+        "nixops" => named("NixOps", "Legacy disk encryption support"),
+        "passthru" => named("Exported attributes", "Values exposed on the system build"),
+        "snapraid" => named("SnapRAID", "Alias for services.snapraid"),
+        "stubby" => named("Stubby", "Debug logging"),
+        "warnings" => named("Warnings", "Messages during system evaluation"),
+        "services.printing" => named("Printing", "Set up printers and manage print jobs with CUPS"),
+        "services.openssh" => named("OpenSSH", "Allow remote access, login and file transfer over SSH"),
+        "services.syncthing" => named("Syncthing", "Sync files and folders between devices"),
+        "services.caddy" => named("Caddy", "Host a website or run an HTTPS reverse proxy"),
+        "services.nginx" => named("NGINX", "Serve websites and proxy web traffic"),
+        "services.jellyfin" => named("Jellyfin", "Stream movies, TV and music from a media server"),
+        "services.plex" => named("Plex", "Stream a personal media library"),
+        "services.tailscale" => named("Tailscale", "Connect devices over a private VPN"),
+        "services.samba" => named("Samba", "Share files and printers with Windows over SMB"),
+        "services.postgresql" => named("PostgreSQL", "Run a relational database server"),
+        "services.mysql" => named("MySQL", "Host databases with MySQL or MariaDB"),
+        "services.restic" => named("Restic", "Schedule encrypted backups of files and folders"),
+        "services.home-assistant" => named("Home Assistant", "Automate smart home devices"),
+        "services.nextcloud" => named("Nextcloud", "Host a private cloud for files and calendars"),
+        "services.immich" => named("Immich", "Back up and browse photos and videos"),
+        "services.pipewire" => named("PipeWire", "Route desktop audio and video"),
+        "services.fail2ban" => named("Fail2ban", "Block repeated failed login attempts"),
+        "services.forgejo" => named("Forgejo", "Host Git repositories and code reviews"),
+        "services.vaultwarden" => named("Vaultwarden", "Host a Bitwarden-compatible password manager"),
+        "virtualisation.docker" => named("Docker", "Build images and run containers with Docker Engine"),
+        "virtualisation.podman" => named("Podman", "Run containers without a central daemon"),
+        _ => Group { title: leaf.clone() },
+    }
+}
+
+// The pinned snapshot is ordered by path components. Retain ranges into the
+// original rows so even large groups need no duplicate option metadata.
+priv fn directory(rows: Vec<Row>, services: bool) -> Vec<Folder> {
+    let folders: Vec<Folder> = []
+    let i = 0u64
+    while i < rows.len() {
+        let parts = rows[i].name.split(".")
+        let path = parts[0].clone()
+        let leaf = path.clone()
+        if services {
+            if parts.len() < 2 || !(path == "services" ||
+                path == "virtualisation" && (parts[1] == "docker" || parts[1] == "podman")) {
+                i += 1
+                continue
+            }
+            leaf = parts[1].clone()
+            path = "$path.$leaf"
+        }
+        let group = group_label(path, leaf)
+        group.path = path.clone()
+        let start = i
+        let prefix = "$path."
+        let enable = "$path.enable"
+        while i < rows.len() && (rows[i].name == path || rows[i].name.starts_with(prefix)) {
+            if rows[i].name == enable { group.enable = enable.clone() }
+            i += 1
+        }
+        group.count = i - start
+        let terms = std.text.ascii_lower_str("$path ${group.title} ${group.purpose}")
+        folders.push(Folder { start, group, key: std.text.ascii_lower_str(leaf), terms })
+    }
+    if services {
+        folders.sort_by(|a: Folder, b: Folder| -> Ordering {
+            if a.group.purpose != "" && b.group.purpose == "" { return .Less }
+            if b.group.purpose != "" && a.group.purpose == "" { return .Greater }
+            a.key.cmp(b.key)
+        })
+    } else {
+        folders.sort_by(|a: Folder, b: Folder| -> Ordering {
+            if a.group.count != b.group.count { return b.group.count.cmp(a.group.count) }
+            a.key.cmp(b.key)
+        })
+    }
+    folders
+}
+
+priv fn find_folder(explorer: Explorer, path: str) -> Option<Folder> {
+    for item in explorer.groups { if item.group.path == path { return .Some(item.clone()) } }
+    for item in explorer.services { if item.group.path == path { return .Some(item.clone()) } }
+    .None
+}
+
+priv fn group_matches(rows: Vec<Row>, folder: Folder, words: Vec<str>) -> bool {
+    for word in words {
+        if folder.terms.contains(word) { continue }
+        let found = false
+        for i in folder.start..folder.start + folder.group.count {
+            if rows[i].key.contains(word) { found = true; break }
+        }
+        if !found { return false }
+    }
+    true
+}
+
+priv fn group_page(rows: Vec<Row>, folders: Vec<Folder>, query: str, offset: u64, limit: u64) -> GroupPage {
+    let result = GroupPage { total: folders.len() }
+    let terms = std.text.split_whitespace(query)
+    let ranks: Vec<Vec<u64>> = [[], [], []]
+    for i in 0..folders.len() {
+        let item = folders[i]
+        result.paths += item.group.count
+        if item.key == query { ranks[0].push(i) }
+        else if item.key.starts_with(query) { ranks[1].push(i) }
+        else if group_matches(rows, item, terms) { ranks[2].push(i) }
+        else { continue }
+        result.count += 1
+    }
+    let skip = offset
+    for ids in ranks {
+        for id in ids {
+            if skip > 0 { skip -= 1; continue }
+            result.hits.push(folders[id].group.clone())
+            if result.hits.len() == limit { return result }
+        }
+    }
+    result
+}
+
+pub fn browse(explorer: Explorer, scope: str, query: str, offset: u64) -> Option<GroupPage> {
+    if query.len > 512 || std.text.split_whitespace(query).len() > 32 { return .None }
+    let words = std.text.ascii_lower_str(query.trim())
+    match scope {
+        "groups" => .Some(group_page(explorer.index.system, explorer.groups, words, offset, explorer.groups.len())),
+        "services" => .Some(group_page(explorer.index.system, explorer.services, words, offset, 20)),
+        _ => .None,
+    }
+}
