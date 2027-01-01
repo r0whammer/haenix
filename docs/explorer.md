@@ -1,6 +1,6 @@
 # Explore all settings
 
-Open **Settings → Explore all settings** in the [configuration editor](composition.md).
+Open **All settings → Explore all settings** in the [configuration editor](composition.md).
 The search covers option paths and descriptions from the bundled NixOS and
 Home Manager modules. It works offline in the Windows and Linux apps, including
 builds made with `--no-catalog`. A workspace does not need a flake or Nix.
@@ -34,7 +34,7 @@ return to NixOS.
    Read the type, description, catalog default, example and declaration path.
    Choose **On** and **Add to draft**.
 2. Close the explorer. Choose one assigned machine in **Edit scope**, then
-   select the setting in **Settings**. It shows the value inherited from the
+   select the setting in **All settings**. It shows the value inherited from the
    configuration. Choose **Off** to override just this setting on that machine.
    **Inherit** removes the override. An explicit value equal to the inherited
    value stays local until removed.

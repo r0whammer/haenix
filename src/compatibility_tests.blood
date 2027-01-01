@@ -171,6 +171,11 @@ test "composer compatibility unit evidence matches the workflow matrix" {
                 generations.selected == "Generation 42"),
             proof("D12", inspection_evidence()),
             proof("D13", mosh_evidence()),
+            proof("D14", all.inventory.services.len() == 5 && all.inventory.services[0].unit == "jellyfin" &&
+                all.inventory.services[1].unit == "caddy" && all.inventory.services[2].unit == "sshd" &&
+                inventory_section("services.xserver.enable") == "desktop" && inventory_section("networking.firewall.enable") == "network"),
+            proof("N15", official_setups().len() >= 7 && setup_issue(official_setups()[0].setup) == "" &&
+                import_setup(std.json.encode(official_setups()[0].setup)) == .Some(official_setups()[0].setup.clone())),
         ])
     }
 }

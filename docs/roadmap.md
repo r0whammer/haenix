@@ -4,8 +4,9 @@
 
 [M2](https://github.com/r0whammer/haenix/milestone/3) is in progress. The [native reader and editor](decisions/native-projects.md) now use machine modules directly in the supported layout. Arbitrary project layout discovery remains open. The [project API](decisions/0003-project-writes.md) separates preview, approved writes and recovery. The [inspector](../src/inspect.blood) reports effective settings and the test suite verifies generated projects from a clean clone.
 
-The editor now supports [configuration includes](layers.md), the
-[settings explorer](explorer.md), [impact review](impact.md) and
+The editor now supports [configuration includes](layers.md), a
+[local setup marketplace](setups.md), [service and network views](composition.md#overview-and-network-map),
+the [settings explorer](explorer.md), [impact review](impact.md) and
 [guest previews](previews.md). [Observed generations](generations.md) and
 [worker recovery](recovery.md) remain separate from activation authority.
 The [compatibility tracker](compatibility/README.md) records the verified scope.

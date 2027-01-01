@@ -145,7 +145,11 @@ nix develop --no-update-lock-file .#quality -c bash tests/quality.sh
   conflict and checks system, personal and shared package selections. It
   verifies that an independent copy keeps its settings after a shared edit, overrides an account
   and a firewall setting, restores inheritance and detaches a home on only
-  one host. It restarts read-only, compares the inspected fields, proposed
+  one host. It compares the service and network views with a simulated SSH
+  snapshot. A [second folder](../../tests/workflow/setups.mjs) exercises
+  setup downloads, a simulated shared directory, Community import, local
+  inputs, reviewed save and reopen.
+  It restarts read-only, compares the inspected fields, proposed
   and saved bytes, and [evaluates the exports](../../tests/workflow/compatibility.nix)
   with the pinned modules, both with and without Home Manager. The [Blood verifier](../../tests/workflow/compatibility.blood)
   compares the observations. The union of generated option paths across

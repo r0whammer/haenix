@@ -31,7 +31,17 @@
       await wait(() => part("[data-trial=evaluate]"));
       if (!part("[data-trial=boot]").disabled || part("[data-downloads]").checked) throw new Error("preview scope");
       part("[data-act=preview]").click();
-      part("[data-tab=settings]").click();
+      part(".tabs [data-tab=overview]").click();
+      if (!part(".inv-host") || !part(".inv-route")) throw new Error("missing configuration overview");
+      part(".tabs [data-tab=services]").click();
+      if (!part('[data-service="services.jellyfin"]')) throw new Error("missing declared service");
+      part(".tabs [data-tab=network]").click();
+      if (!part(".inv-network .inv-route")?.textContent.includes("8096")) throw new Error("missing network route");
+      part("[data-act=setups]").click();
+      await wait(() => part('[data-setup-release="Official Media room v1.0.0"]'));
+      part("#setup-close").click();
+      await wait(() => !part("#setups"));
+      part(".tabs [data-tab=settings]").click();
       part("[data-act=explore]").click();
       const search = part("#explorer-search");
       search.value = "services.printing.enable";

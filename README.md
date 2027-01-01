@@ -9,14 +9,19 @@ On Windows x64 it builds and starts Haenix.exe with WebView2. On Ubuntu x86-64
 it uses the locked GTK and WebKit build. See [desktop requirements](docs/graphical.md#start-with-a-workspace).
 
 Choose **Create configuration** and pick an empty folder. In **Compose**, name
-your configuration and add modules such as Caddy and Jellyfin. Open **Users**
+your configuration and use **Find & add** to combine setups like Caddy and
+Jellyfin. [Marketplace](docs/setups.md) lets you share versioned setups.
+Open [Overview](docs/composition.md#overview-and-network-map) to see what a
+configuration contains. **Services** compares declared services with machine
+checks. **Network** maps routes, firewall settings and observed sockets.
+Open **Users**
 to add a NixOS account, reuse a saved person or copy another user's settings.
 Home Manager is optional. Combine [home profiles](docs/composition.md#reuse-a-home-profile)
 to share programs and environment variables. Open [Packages](docs/composition.md#choose-packages)
 to search offline and choose everyone, a managed user or a shared profile. **Map** lets
 you zoom from the fleet to one service and choose whether a change applies
 to the configuration or one assigned machine. [Include a configuration](docs/layers.md)
-to share a base. Open [Settings](docs/explorer.md) to search NixOS and Home Manager
+to share a base. Open [All settings](docs/explorer.md) to search NixOS and Home Manager
 options. [Review](docs/impact.md) shows affected users, machines and the Nix diff.
 **Accept and save** writes a [NixOS module library](docs/composition.md)
 to `haenix.nix`. You can do this before you have a machine. Saving changes files

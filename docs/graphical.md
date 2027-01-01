@@ -20,8 +20,9 @@ The same command launches the build for the host. The first build downloads tool
 
 On first launch, choose **Create configuration** and select an empty folder.
 The [composition editor](composition.md) opens immediately. A folder can hold
-several configurations. Add modules and review the Nix before saving. Machines
-are optional. **Open folder** reads a saved `haenix.nix` library. The picker
+several configurations. Combine setups in **Compose**, inspect services and
+routes in **Network**, then review the Nix before saving. Machines are
+optional. **Open folder** reads a saved `haenix.nix` library. The picker
 skips old machine projects and standalone flakes when resuming recent folders.
 It removes their entries from recent history without modifying the directories.
 To start over, use a separate empty directory.

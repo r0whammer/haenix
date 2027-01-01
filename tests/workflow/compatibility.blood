@@ -25,6 +25,7 @@ priv struct LayeredValues { enable: bool, bat: bool, ssh: bool, shells: bool }
 @derive(std.Json)
 priv struct BrowserLibrary {
     historyDisabled: bool, history: str, comparison: str,
+    overview: str, machineSummary: str, setupScope: str, desired: str, routeMap: str, sections: Vec<str>,
     copiedLogin: str, copiedRole: str, savedLogin: str, connections: u64, blockedHome: bool, linkList: Vec<str>,
     inheritedPackage: bool, savedStar: str,
     family: str, pageSize: u64, frequent: str,
@@ -40,6 +41,12 @@ priv struct BrowserLibrary {
     undone: str, redone: str,
 }
 
+@derive(std.Json)
+priv struct BrowserSetup {
+    portable: str, published: str, preview: str, installed: str, reopened: str,
+    sizeWarning: str, staleApply: u64,
+}
+
 // Run in the private workflow checkout after a real browser edit and restart.
 test "composer compatibility e2e evidence matches the workflow matrix" {
     provide { std.sys.SystemFs } {
@@ -49,6 +56,9 @@ test "composer compatibility e2e evidence matches the workflow matrix" {
         let layer = std.json.decode<LayeredValues>(std.sys.Fs.read_text("layered.json")?)?
         let proposed = std.sys.Fs.read_text("proposed.nix")?
         let matrix = std.sys.Fs.read_text("matrix.md")?
+        let marketplace = std.json.decode<BrowserSetup>(std.sys.Fs.read_text("setups.json")?)?
+        let collection = decode_library(std.sys.Fs.read_text("setups/haenix.nix")?)?
+        assert std.sys.Fs.read_text("team.haenix-setup.json")? == marketplace.portable
         let saved = std.sys.Fs.read_text("assigned/haenix.nix")?
         let lib = decode_library(saved)?
         verify_matrix(matrix, [
@@ -88,6 +98,15 @@ test "composer compatibility e2e evidence matches the workflow matrix" {
             proof("N03", ui.search == ["sync"] && flow.readonly.contains("read-only") && flow.origin.contains("Inherited")),
             proof("N04", ui.fields == ["zone", "git", "dataDir", "firewall", "site", "target", "port", "runtime", "optimise", "syncPorts"] &&
                 layer.enable && layer.bat && ui.preview.len() == 10 && ui.preview[0].starts_with("Europe/London")),
+            proof("D14", ui.sections == ["Storage & filesystems", "Hardware", "Containers & VMs", "Security", "Desktop", "System"] &&
+                ui.machineSummary.contains("Proxies to") && ui.machineSummary.contains("stopped") &&
+                ui.overview.contains("Generation 41") && ui.desired.contains("Enabled") && ui.desired.contains("Stopped") &&
+                ui.routeMap.contains("Proxies to") && ui.routeMap.contains("127.0.0.1:8096") && ui.routeMap.contains("5353")),
+            proof("N15", collection.setups.len() == 2 && import_setup(marketplace.portable) == .Some(collection.setups[0].setup.clone()) &&
+                marketplace.published == marketplace.portable && marketplace.staleApply == 0 && marketplace.sizeWarning.contains("8 KiB") &&
+                ui.setupScope.contains("shared configuration") &&
+                marketplace.preview.contains("2222") && marketplace.installed.contains("Community Team shell v1.0.0") &&
+                marketplace.installed.contains("2222") && marketplace.reopened.contains("Team shell")),
             proof("S03", layer.enable),
             proof("N05", saved == proposed && library_source(lib) == proposed),
             proof("N07", ui.reopened == "Main" && ui.route.contains("tv.home.arpa")),

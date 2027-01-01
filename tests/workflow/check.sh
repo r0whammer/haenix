@@ -39,7 +39,7 @@ nix eval --offline --impure --json --expr '
 nix eval --offline --impure --no-write-lock-file --json --file tests/workflow/compatibility.nix \
   --apply "f: f $out/assigned" >"$out/evaluated.json"
 cp docs/compatibility/matrix.md "$out/"
-cp tests/workflow/compatibility.blood "$out/src/"
+cp tests/workflow/{compatibility,observations,explorer_ui}.blood "$out/src/"
 (cd "$out" && BLOOD_NO_VERDICT_CACHE=1 blood test -k "composer compatibility e2e")
 source tests/compatibility-status.sh
 compatibility_status e2e

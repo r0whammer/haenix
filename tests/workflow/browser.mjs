@@ -387,12 +387,31 @@ async function compatibility() {
     await status("good");
     seen.pressure = await panel.locator(".machine-warning").first().getAttribute("aria-label");
     seen.metrics = await panel.locator("[data-metric]").allTextContents();
+    await (await import("./observations.mjs")).observeMachines(panel, tab, seen);
     await tab("history");
     await press("[data-inspect=history]");
     await panel.locator("[data-generation='42']").waitFor();
     await panel.locator("#generation-compare").selectOption("40");
     seen.history = await panel.locator("#machine-history").innerText();
     seen.comparison = await panel.locator("#generation-diff").innerText();
+    await tab("overview");
+    seen.machineSummary = await at(".inv-summary").innerText();
+    await press("[data-machine-open=overview]");
+    seen.overview = await at("[data-inventory=overview]").innerText();
+    await press("[data-act=setups]");
+    seen.setupScope = await at("dialog").innerText();
+    await press("dialog [value=cancel]");
+    seen.sections = [];
+    for (const section of ["storage","hardware","containers","security","desktop","system"]) {
+      await press(".inv-tiles [data-tab="+section+"]");
+      seen.sections.push(await at(".inventory .inv-heading h2").innerText());
+      await press(".tabs [data-tab=overview]");
+    }
+    await press(".tabs [data-tab=services]");
+    seen.desired = await at('[data-service="services.jellyfin"]').innerText();
+    await press(".tabs [data-tab=network]");
+    seen.routeMap = await at(".inv-network").innerText();
+    await press(".inv-network [data-inspect-host]");
     await tab("overview");
     await press("[data-go=mosh]");
     const mosh = panel.locator("#machine-mosh");
@@ -422,6 +441,7 @@ async function compatibility() {
     await press("[data-inspect=refresh]");
     await status("offline");
     seen.stale = await panel.locator(".machine-stale").isVisible() && await panel.locator("[data-pid='42']").first().isVisible();
+    await (await import("./observations.mjs")).observeMachines(panel, tab, seen, "stale");
     await tab("ssh");
     await press("[data-inspect=forget]");
     await status("missing");
@@ -698,6 +718,8 @@ async function project() {
     assert.equal(trial.code,"cancelled");
   });
   await layered();
+  await (await import("./explorer.mjs")).explorer(session,write);
+  await (await import("./setups.mjs")).setups(session,write);
   await compatibility();
   // Exercise the authenticated body path for a profile too large for a
   // component header. This isolated draft is never saved or evaluated.

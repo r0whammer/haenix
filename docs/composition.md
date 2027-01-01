@@ -1,7 +1,13 @@
 # Compose a configuration
 
-A folder holds named **configurations**. Each configuration brings together
-**modules**, such as Essentials, Jellyfin and Caddy. A **machine** can use one
+A folder holds named **configurations**. Combine several Haenix **setups**
+in one configuration, once each. A setup groups related choices for a task
+such as serving media. A **package** makes software available. A **service**
+describes something the machine should run. A **setting** controls one NixOS
+or Home Manager option. These are different ways into the same draft.
+Use [Marketplace](setups.md) to reuse or share a versioned group of choices.
+
+A **machine** can use one
 configuration at a time. Several machines can use the same configuration.
 Use [Include configurations](layers.md) to assemble a base and reuse it across
 other configurations. Use [Explore all settings](explorer.md) to find options
@@ -12,7 +18,7 @@ outside the guided cards.
 1. In the [native app](graphical.md#start-with-a-workspace), choose **Folders**
    if a folder is already open. Choose **Create configuration** and select
    an empty directory. Click **Untitled configuration** and name it **Media server**.
-2. Add **Caddy** from the module library. The default destination needs Jellyfin.
+2. Add **Caddy** from **Find & add**. The default destination needs Jellyfin.
    Add **Jellyfin** to see the **Proxies to** connection in **Compose** and
    **Map**, or choose **Static page** in Caddy to serve a simple greeting.
    Removing a required destination blocks saving until the route is resolved.
@@ -30,11 +36,36 @@ outside the guided cards.
    to write `haenix.nix`. Drafts, undo history and card positions stay in memory.
 
 The editor includes Essentials, Jellyfin, Caddy, SSH access, Containers,
-Maintenance and Syncthing. Each has a limited set of options. **Settings**
+Maintenance and Syncthing. Each has a limited set of options. **All settings**
 and **Compose** edit the same draft. The folder can contain up to 32
 configurations and 64 machine names. Read-only mode allows trying changes in
 memory. Saving requires write access and a fresh review. The generated file
 is limited to 64 KiB.
+
+## Overview and network map
+
+**Overview** shows the selected configuration, users, packages and assigned
+machines. Open **Services** to see which declarations come from a setup,
+included configuration or individual option. **Browse services** opens
+the pinned service directory with search and a link to each group's settings.
+**Storage & filesystems**, **Hardware**, **Containers & VMs**, **Security**,
+**Desktop** and **System** group related options and show their sources.
+They share the [explorer's editing limits](explorer.md).
+
+Open **Network** in the editor or **Network map** from Map or an assigned
+machine. Follow a Caddy site to Jellyfin or a static page. An unresolved
+destination is flagged. Each machine has its own view of the routes and
+firewall declarations. Selecting a service or setting in a machine's block
+edits that machine. Use **Edit scope** to return to the shared configuration.
+With no machines assigned, you can still inspect the draft.
+
+[Check a machine over SSH](machine-inspection.md) to compare declared
+services with sampled systemd states and listening sockets. A service can be
+enabled in the draft and stopped at the last check. Missing observations
+remain unknown. A local listener or firewall rule alone cannot establish
+external reachability. [Generation history](generations.md) identifies the
+running system at the time of inspection. It cannot tell whether that system
+was built from this draft.
 
 ## Add a machine offline
 
