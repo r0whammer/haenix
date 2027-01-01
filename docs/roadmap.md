@@ -104,8 +104,9 @@ workflows, pinned option coverage and the procedure for recording changes.
 
 The [Android development build](android.md) runs the composer and both
 catalogs offline, with one private library per installation. The browser
-suite exercises the packaged editor at phone and tablet sizes. Android
-WebView, document export and physical hardware still need device tests.
+suite exercises the packaged editor at phone and tablet sizes and evaluates
+the saved Nix on the desktop. The editor launched on an Android 13 phone.
+See [device checks](android.md#local-device-checks) for the remaining tests.
 The separate [PR review pilot](engineering/android-review.md) remains open.
 
 The [native desktop](graphical.md#start-with-a-workspace) reopens local folders

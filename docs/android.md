@@ -62,12 +62,23 @@ The [D15 browser exercise](../tests/workflow/android.mjs) uses Chromium
 with all traffic intercepted and no backend. It exercises touch input,
 keyboard submission, Back in a nested confirmation, the two catalogs,
 resizing, review, two saves, reload and refusal to replace an unrecognized
-file. It covers worker execution and local fallback. Blood compares the saved Nix
-with the proposed file. This is separate from the [PR review pilot](engineering/android-review.md).
+file. It covers worker execution and local fallback. Blood compares both saved
+files with the proposals and with each other. The desktop Nix runtime evaluates
+the first save as a NixOS module. Blood checks the resulting time zone, user
+account and printing setting. This is separate from the [PR review pilot](engineering/android-review.md).
+
+### Local device checks
+
+The signed development APK from `f366e00` installed on a physical Pixel 4a
+running Android 13. The offline editor opened in landscape and displayed
+the native export button. This was a launch check only. Both Chromium runs
+used assets extracted from that APK. They matched a clean build byte for byte.
+The Android 15 tablet emulator timed out before installation. Tablet startup
+in WebView and export through the Android document picker remain unverified.
 
 On each physical device, record Android and WebView versions and the APK
 hash. Repeat the steps in airplane mode, rotate during a draft, try split
 screen and Back, check the keyboard and system bars, then relaunch and
 compare exported bytes with the saved file. Test cancellation, TalkBack,
-large text and an update signed by the same key. Device checks and
-independent human review remain open.
+large text and an update signed by the same key. Full physical device checks
+and independent human review remain open.
