@@ -624,6 +624,12 @@ function assignments() {
   </section>`;
 }
 function editImpact(change,result) {
+  if(change.kind==='option'){
+    openConfig(data.configs.findIndex(c=>c.name===change.config),change.machine);
+    mode='settings';
+    drawEditor();
+    return openExplorer({key:change.key});
+  }
   if(result||change.kind==='account'){
     const login=result?.login||change.key;
     const machine=result?(result.local?result.machine:''):change.machine;

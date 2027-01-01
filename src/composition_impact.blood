@@ -236,6 +236,19 @@ priv fn impact_settings(mut changes: Vec<ImpactChange>, before: Library, after: 
     old: ConfigurationView, next: ConfigurationView) {
     let scoped = next.machine != ""
     let source = if scoped { next.machine.clone() } else { next.name.clone() }
+    let options: Vec<str> = []
+    for item in old.options { options.push(item.key.clone()) }
+    for item in next.options { if !listed(options, item.key) { options.push(item.key.clone()) } }
+    for key in options {
+        let was = lookup(old.localOptions, key) is .Some { .. }
+        let local = lookup(next.localOptions, key) is .Some { .. }
+        if scoped && !was && !local { continue }
+        let left = lookup(old.options, key) ?? ""
+        let right = lookup(next.options, key) ?? ""
+        if left == right && was == local { continue }
+        changes.push(ImpactChange { kind: "option", key: key.clone(), label: key.clone(), source: source.clone(),
+            config: next.name.clone(), machine: next.machine.clone(), before: left, after: right })
+    }
     let names: Vec<str> = []
     for u in old.users { names.push(u.name.clone()) }
     for u in next.users { if !listed(names, u.name) { names.push(u.name.clone()) } }
@@ -298,6 +311,12 @@ priv fn impact_scoped_result(mut edit: ImpactChange, old: ConfigurationView, nex
         right = impact_account(next, login, true)
         if local { reason = "A machine override replaces the entire account, including role, groups and home settings." }
         else if left == right { reason = "The account declaration changed. Its resolved permissions and home settings stayed the same." }
+    } else if edit.kind == "option" {
+        left = lookup(old.options, edit.key) ?? ""
+        right = lookup(next.options, edit.key) ?? ""
+        local = lookup(next.localOptions, edit.key) is .Some { .. }
+        if local { reason = "A machine override takes precedence over this option." }
+        else if right == "" { reason = "The draft leaves this option to the upstream module." }
     } else if edit.kind == "system" {
         left = impact_packages(old)
         right = impact_packages(next)
@@ -310,7 +329,9 @@ priv fn impact_scoped_result(mut edit: ImpactChange, old: ConfigurationView, nex
         local = impact_local(next, edit.key)
         if local { reason = "A machine override takes precedence over the configuration and shared default." }
         else if right == "" { reason = "The draft no longer includes this module." }
-        else if impact_local(base, edit.key) { reason = "The configuration overrides the shared default." }
+        else if impact_field(base, edit.key) is .Some(field) && field.origin != "Folder default" {
+            reason = "The ${field.origin} configuration overrides the shared default."
+        }
         else if edit.kind == "shared" { reason = "This machine follows the shared default through ${next.name}." }
     }
     let changed = left != right

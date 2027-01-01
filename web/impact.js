@@ -21,7 +21,7 @@ function composerImpact({app,data,icon,escapeText:e,initial,edit}) {
   const change=()=>changes[choice];
   const result=()=>change()?.results[target];
   const caption=c=>({program:'Program',package:'Package',variable:'Variable',shared:'Shared',account:'Account',
-    setting:'Setting',assignment:'Machine',system:'System'})[c.kind];
+    setting:'Setting',option:'Option',assignment:'Machine',system:'System'})[c.kind];
   const value=(c,r)=>{
     if(c.kind==='package'||c.kind==='program')return r.after?(r.changed?'Added':'Kept'):(r.changed?'Removed':'Absent');
     if(r.before===r.after)return r.after?'Keeps '+r.after:'Absent';
