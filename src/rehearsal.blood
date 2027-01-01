@@ -38,6 +38,13 @@ priv fn select_module(lib: Library, name: str, host: str) -> str {
     ""
 }
 
+priv fn saved_trial_source(c: Composition) -> str {
+    let generated = library_source(c.saved)
+    if c.baseline == "" || generated == c.baseline { return generated }
+    let legacy = std.text.replace(generated, MERGED_SHELLS, LEGACY_SHELLS)
+    if legacy == c.baseline { legacy } else { "" }
+}
+
 priv fn trial_expression(c: Composition, v: TrialView, assets: str) -> str
     needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     let template = std.sys.Fs.read_regular_bounded_nofollow("$assets/rehearse.nix", 16384)?.to_str()?
@@ -45,7 +52,8 @@ priv fn trial_expression(c: Composition, v: TrialView, assets: str) -> str
     let lib = c.history[c.cursor]
     let path = select_module(lib, v.name, v.host)
     let old = select_module(c.saved, v.name, v.host)
-    let previous = if old == "" { "null" } else { "(${library_source(c.saved)}).$old" }
+    let reference = if old == "" { "" } else { saved_trial_source(c) }
+    let previous = if reference == "" { "null" } else { "($reference).$old" }
     "($template) { pins = builtins.fromJSON ${haenix.render.quoted(lock)}; module = (${library_source(lib)}).$path; previous = $previous; }"
 }
 
@@ -182,8 +190,16 @@ pub fn rehearse(mut trial: Rehearsal, c: Composition, raw: str, assets: str, ena
     }
     if r.action == "status" { return std.json.encode(trial.view) }
     if !enabled || !trial.view.enabled || trial.view.blocked || trial.source == "" { return denied }
-    if r.snapshot != trial.view.snapshot || r.serial != trial.view.serial { return stale }
-    if r.action == "cancel" && trial.view.code == "running" {
+    if r.snapshot != trial.view.snapshot { return stale }
+    // A keepalive sent during page teardown can overtake the launch.
+    // Consume its pending serial so the late launch cannot start a job.
+    if r.action == "dismiss" && trial.view.code != "running" && r.serial == trial.view.serial + 1 {
+        trial.view.serial += 1
+        trial.view.code = "cancelled"
+        return std.json.encode(trial.view)
+    }
+    if r.serial != trial.view.serial { return stale }
+    if (r.action == "cancel" || r.action == "dismiss") && trial.view.code == "running" {
         cancel_trial(mut trial)
         return std.json.encode(trial.view)
     }

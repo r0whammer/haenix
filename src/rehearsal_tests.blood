@@ -50,7 +50,14 @@ test "rehearsal evaluates a generated SSH guest and invalidates cancelled work" 
         // A bundle update must not change the inputs of an existing preview.
         std.sys.write_text("$assets/rehearse.nix", "throw \"changed template\"")?
         std.sys.write_text("$assets/flake.lock", "{}")?
+        let dismissal = TrialRequest { action: "dismiss", machine: "", config: 0, revision: 0,
+            snapshot: r.snapshot.clone(), serial: r.serial + 1 }
+        let _ = rehearse(mut t, s, std.json.encode(dismissal), assets, true)
+        assert t.view.code == "cancelled"
         r.action = "evaluate"
+        assert rehearse(mut t, s, std.json.encode(r), assets, true).contains("stale")
+        assert !trial_running(mut t)
+        r.serial = t.view.serial
         let _ = rehearse(mut t, s, std.json.encode(r), assets, true)
         assert t.view.code == "running"
         r.action = "cancel"

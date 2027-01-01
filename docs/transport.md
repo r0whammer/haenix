@@ -72,7 +72,8 @@ machine details and never appears on automatic library startup.
 `POST /api/rehearse` uses a single `X-Haenix-Rehearse` JSON header with
 `action`, `revision`, `config` and `machine`. Use `status` first. The opaque
 snapshot and serial from that response bind evaluate, build, boot and cancel
-to one scope. The optional `downloads` flag defaults to false. Browser launchers
+to one scope. If the page closes during launch, `dismiss` consumes that pending
+serial even if it arrives first. The optional `downloads` flag defaults to false. Browser launchers
 must grant `--allow-rehearsal` alongside `--composer --allow-plan` for execution.
 The [guest](previews.md) uses packaged pins and generated modules only.
 

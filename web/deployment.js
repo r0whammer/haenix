@@ -74,7 +74,7 @@ function renderRehearsal(slot,{key,revision,config,machine,info,escapeText:esc,h
   }
   async function post(action,snapshot,serial) {
     const response=await fetch('/api/rehearse',{method:'POST',mode:'same-origin',redirect:'error',
-      credentials:'omit',cache:'no-store',keepalive:action==='cancel',signal:AbortSignal.timeout(15000),
+      credentials:'omit',cache:'no-store',keepalive:action==='cancel'||action==='dismiss',signal:AbortSignal.timeout(15000),
       headers:{Authorization:'Bearer '+key,'X-Haenix-Rehearse':headerJSON({
         revision,config,machine,action,snapshot,serial,downloads
       })}});
@@ -90,10 +90,7 @@ function renderRehearsal(slot,{key,revision,config,machine,info,escapeText:esc,h
       const request=post(action,state.snapshot||'',state.serial||0);
       if (launch) {
         const {snapshot,serial}=state;
-        runningRehearsal={snapshot,abort:async()=>{
-          await request.catch(()=>{});
-          return post('cancel',snapshot,serial+1);
-        }};
+        runningRehearsal={snapshot,abort:()=>post('dismiss',snapshot,serial+1)};
       }
       const next=await request;
       if (key===session && next.code==='running') {

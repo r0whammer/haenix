@@ -22,9 +22,11 @@ test "a mixed-shell library preserves the previous bytes until the correction is
         let s = Composition {}
         let _ = compose_request(root, mut s, ComposeAction { action: "review" }, true)?
         assert s.baseline == old && s.accepted != "" && std.sys.Fs.read_text("$root/haenix.nix")? == old
+        assert saved_trial_source(s) == old
         let approval = s.accepted.clone()
         let _ = compose_request(root, mut s, ComposeAction { action: "save", approval }, true)?
         assert std.sys.Fs.read_text("$root/haenix.nix")? == current
+        assert saved_trial_source(s) == current
     }
 }
 
