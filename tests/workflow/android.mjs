@@ -109,5 +109,7 @@ try {
     observations.push(seen);
     await page.close();
   }
+  // Evaluate the exact library saved in WebView storage with the desktop Nix runtime.
+  writeFileSync(out+"/mobile.nix", observations[0].saved);
   writeFileSync(out+"/mobile.json", JSON.stringify(observations));
 } finally { await browser.close(); }

@@ -2,6 +2,7 @@ namespace haenix.project
 
 @derive(std.Json)
 priv struct EvaluatedLibrary {
+    mobileZone: str, mobileUser: bool, mobilePrinting: bool,
     reusablePerson: bool, composed: bool, scopedPackages: bool,
     sharedHomes: bool,
     plain: bool, name: str, groups: Vec<str>, shell: str, localShell: str, localAdmin: bool,
@@ -56,7 +57,7 @@ priv struct MobileEvidence {
 
 priv fn mobile_evidence(rows: Vec<MobileEvidence>) -> bool fails { Conflict } {
     if rows.len() != 2 || rows[0].width != 360 || rows[1].width != 1024 { return false }
-    if rows[0].workers == 0 || rows[1].workers != 0 { return false }
+    if rows[0].workers == 0 || rows[1].workers != 0 || rows[0].saved != rows[1].saved { return false }
     for row in rows {
         let lib = decode_library(row.saved)?
         let config = lib.configs[0]
@@ -87,7 +88,8 @@ test "composer compatibility e2e evidence matches the workflow matrix" {
         let lib = decode_library(saved)?
         let mobile = std.json.decode<Vec<MobileEvidence>>(std.sys.Fs.read_text("mobile.json")?)?
         verify_matrix(matrix, [
-            proof("D15", mobile_evidence(mobile)?),
+            proof("D15", mobile_evidence(mobile)? && nix.mobileZone == "Europe/Berlin" &&
+                nix.mobileUser && nix.mobilePrinting),
             proof("A01", nix.name == "Alice Müller" && nix.shell == "fish" && nix.plain),
             proof("A02", listed(nix.groups, "audio") && listed(nix.groups, "wheel") && !nix.localAdmin &&
                 ui.overrideReview.contains("server.home.arpa · alice · Replaces shared account · Member")),
