@@ -14,7 +14,17 @@ priv struct EvaluatedLibrary {
 }
 
 @derive(std.Json)
+priv struct LayeredEvidence {
+    cycle: str, report: str, trial: str, readonly: str, origin: str, machine: str,
+    impact: str, added: Vec<str>, removed: Vec<str>,
+}
+
+@derive(std.Json)
+priv struct LayeredValues { enable: bool, bat: bool, ssh: bool }
+
+@derive(std.Json)
 priv struct BrowserLibrary {
+    historyDisabled: bool, history: str, comparison: str,
     copiedLogin: str, copiedRole: str, savedLogin: str, connections: u64, blockedHome: bool, linkList: Vec<str>,
     inheritedPackage: bool, savedStar: str,
     family: str, pageSize: u64, frequent: str,
@@ -35,6 +45,8 @@ test "composer compatibility e2e evidence matches the workflow matrix" {
     provide { std.sys.SystemFs } {
         let nix = std.json.decode<EvaluatedLibrary>(std.sys.Fs.read_text("evaluated.json")?)?
         let ui = std.json.decode<BrowserLibrary>(std.sys.Fs.read_text("observed.json")?)?
+        let flow = std.json.decode<LayeredEvidence>(std.sys.Fs.read_text("layers.json")?)?
+        let layer = std.json.decode<LayeredValues>(std.sys.Fs.read_text("layered.json")?)?
         let proposed = std.sys.Fs.read_text("proposed.nix")?
         let matrix = std.sys.Fs.read_text("matrix.md")?
         let saved = std.sys.Fs.read_text("assigned/haenix.nix")?
@@ -70,12 +82,13 @@ test "composer compatibility e2e evidence matches the workflow matrix" {
                 nix.proxy == "tls internal\nreverse_proxy 127.0.0.1:8096" && nix.staticReply == "tls internal\nrespond \"Hello\""),
             proof("S12", nix.docker && nix.podman),
             proof("S17", !nix.password && !nix.sshFirewall),
-            proof("N01", lib.configs.len() == 2 && lib.configs[0].modules.len() == 7 &&
+            proof("N01", layer.ssh && flow.cycle.contains("cycle") && lib.configs.len() == 2 && lib.configs[0].modules.len() == 7 &&
                 lookup(lib.defaults, "zone") == .Some("Europe/Berlin") && lookup(lib.configs[1].overrides, "zone") is .None),
             proof("N02", nix.overridden == "Asia/Tokyo" && nix.zone == "Europe/London"),
-            proof("N03", ui.search == ["sync"]),
+            proof("N03", ui.search == ["sync"] && flow.readonly.contains("read-only") && flow.origin.contains("Inherited")),
             proof("N04", ui.fields == ["zone", "git", "dataDir", "firewall", "site", "target", "port", "runtime", "optimise", "syncPorts"] &&
-                ui.preview.len() == 10 && ui.preview[0].starts_with("Europe/London")),
+                layer.enable && layer.bat && ui.preview.len() == 10 && ui.preview[0].starts_with("Europe/London")),
+            proof("S03", layer.enable),
             proof("N05", saved == proposed && library_source(lib) == proposed),
             proof("N07", ui.reopened == "Main" && ui.route.contains("tv.home.arpa")),
             proof("N09", nix.covered && nix.exports == ["atlas", "server.home.arpa"]),
@@ -83,7 +96,13 @@ test "composer compatibility e2e evidence matches the workflow matrix" {
             proof("D01", ui.badAddress.contains("hostname") && lib.machines[2].name == "192.0.2.12" &&
                 lib.machines[3].name == "2001:db8::12" && lib.machines[3].config == "" &&
                 ui.assignments == ["Main for atlas", "Main for server.home.arpa"] && describe(lib, lib.configs[0]).machines == ["atlas", "server.home.arpa"]),
-            proof("D02", ui.undone == "Off" && ui.redone == "On" && ui.beforeApproval && ui.saveDisabled && proposed == saved),
+            proof("D02", ui.undone == "Off" && ui.redone == "On" && ui.beforeApproval && ui.saveDisabled && proposed == saved &&
+                flow.impact == "true" && flow.machine.contains("studio") && std.text.join(flow.added, "").contains("nano") &&
+                std.text.join(flow.removed, "").contains("nvim")),
+            proof("D03", flow.report.contains("sshd.service") && flow.report.contains("/etc")),
+            proof("D04", flow.trial == "cancelled" || flow.trial == "passed"),
+            proof("D08", ui.historyDisabled && ui.history.contains("Generation 41") && ui.history.contains("Generation 42") &&
+                ui.comparison.contains("atlas-25.05") && ui.comparison.contains("atlas-25.11")),
             proof("D12", ui.checks == ["missing", "invalid", "blocked", "pending", "slow", "disconnected", "good", "offline", "missing", "missing"] &&
                 ui.methods == ["agent", "key", "password", "cert", "fido", "mfa"] && ui.noPrompt == 2 && ui.pressure.contains("memory") &&
                 ui.metrics.len() == 3 && ui.hardware.contains("x86_64") && ui.hardware.contains("ext4") &&

@@ -107,6 +107,18 @@ async function edit(page) {
   return {action:"save", request, approval:review.approval};
 }
 
+async function managed(page, machine) {
+  await page.locator("#key:enabled").fill(read("key"));
+  await page.locator("#managed-open").click();
+  const ready = page.locator('#operations[aria-busy="false"]');
+  await ready.waitFor({timeout:15000});
+  if (await page.locator("#op-machine").inputValue()!==machine) {
+    await page.locator("#op-machine").selectOption(machine);
+    await ready.waitFor({timeout:15000});
+  }
+  await page.locator("#op-history").waitFor({timeout:15000});
+}
+
 async function compute(page, action, result, machine = "atlas") {
   let view = await api(page, "compute", {machine, action:"status"});
   async function step(action, expected) {
@@ -354,6 +366,8 @@ async function compatibility() {
     await status("missing");
     seen.methods = await panel.locator("[name=method] option").evaluateAll(items=>items.map(el=>el.value));
     seen.noPrompt = await panel.locator("[name=method] option:disabled").count();
+    await tab("history");
+    seen.historyDisabled = await panel.locator("[data-inspect=history]").isDisabled();
     await connect("rejected");
     await status("invalid");
     await connect("unknown");
@@ -368,6 +382,13 @@ async function compatibility() {
     await status("good");
     seen.pressure = await panel.locator(".machine-warning").first().getAttribute("aria-label");
     seen.metrics = await panel.locator("[data-metric]").allTextContents();
+    await tab("history");
+    await press("[data-inspect=history]");
+    await panel.locator("[data-generation='42']").waitFor();
+    await panel.locator("#generation-compare").selectOption("40");
+    seen.history = await panel.locator("#machine-history").innerText();
+    seen.comparison = await panel.locator("#generation-diff").innerText();
+    await tab("overview");
     await press("[data-go=mosh]");
     const mosh = panel.locator("#machine-mosh");
     seen.moshLogin = await mosh.locator("[name=user]").inputValue();
@@ -520,7 +541,118 @@ async function compatibility() {
   });
 }
 
+async function layered() {
+  const flags = ["--composer","--allow-plan","--allow-write","--allow-rehearsal"];
+  const observed = {};
+  await session("layers", flags, async page => {
+    page.setDefaultTimeout(20000);
+    const at = selector => page.locator("#composer " + selector);
+    const press = selector => at(selector).click();
+    async function create(action, name) {
+      await press("[data-act="+action+"]");
+      await at("dialog input").fill(name);
+      if (action==="register") await at("dialog [name=assignment]").selectOption("Studio");
+      await press("dialog .primary");
+      await at("dialog").waitFor({state:"detached"});
+    }
+    await create("rename","Base Linux");
+    await press(".modules [data-add=ssh]");
+    await press("[data-act=preview]");
+    async function trial(action, expected) {
+      await press("[data-trial="+action+"]");
+      await at("#deployment-preview[data-code="+expected+"]").waitFor({timeout:action==="boot"?1250000:180000});
+    }
+    await trial("evaluate","evaluated");
+    observed.report=await at(".trialReport").innerText();
+    if (process.env.HAENIX_CHECK_REHEARSAL==="1") {
+      await trial("build","built");
+      await trial("boot","passed");
+    } else {
+      await trial("build","running");
+      await trial("cancel","cancelled");
+    }
+    observed.trial=await at("#deployment-preview").getAttribute("data-code");
+    await press("[data-act=preview]");
+    await press("[data-tab=users]");
+    await press("[data-act=add-user]");
+    await at("#account-name").fill("alice");
+    await at("#account-home").check();
+    await press("#account-configure");
+    await press("#account-add-variable");
+    await at("select[name=value]").selectOption("nvim");
+    await at("#home-save-as").check();
+    await at("#home-new-name").fill("Development");
+    await press("#account-save");
+    await at("#account-dialog").waitFor({state:"detached"});
+    await press("[data-tab=settings]");
+    await press("[data-act=explore]");
+    async function find(path) {
+      await at("#explorer-search").fill(path);
+      await press('[data-option="'+path+'"]');
+    }
+    async function enable(path) {
+      await find(path);
+      await at("#explorer-value").selectOption("true");
+      await press("#explorer-apply");
+      await at(".explorer-feedback").waitFor();
+    }
+    await find("boot.zfs.enabled");
+    observed.readonly=await at(".explorer-readonly").textContent();
+    await enable("services.printing.enable");
+    await at("#explorer-scope").selectOption("home");
+    await at("#explorer-user").selectOption("alice");
+    await enable("programs.bat.enable");
+    await press("#explorer-close");
+    await create("new","Studio");
+    await at("#layer-source").selectOption("Base Linux");
+    await press("#include-layer");
+    await at("[data-exclude-layer]").waitFor();
+    await press('[data-open="0"]');
+    await at("#layer-source").selectOption("Studio");
+    await press("#include-layer");
+    observed.cycle=await at(".error").filter({hasText:"cycle"}).first().textContent();
+    await press(".tabbar [data-view=assignments]");
+    await create("register","studio");
+    await press("[data-act=review]");
+    await press('[data-impact-change][data-kind=option][data-source=Studio][data-key="services.printing.enable"]');
+    await at('[data-impact-machine=studio][data-changed=true]').waitFor();
+    await at("#trust").check();
+    await press("[data-act=save]");
+    await at(".metaLine").filter({hasText:"Saved haenix.nix"}).waitFor();
+  });
+  await session("layers",["--composer","--allow-plan"],async page=>{
+    page.setDefaultTimeout(15000);
+    const at = selector=>page.locator("#composer "+selector);
+    const press = selector=>at(selector).click();
+    await press('[data-open="1"]');
+    await at('[data-exclude-layer="Base Linux"]').waitFor();
+    await press("[data-tab=settings]");
+    await press('[data-explore-key="services.printing.enable"]');
+    observed.origin=await at(".explorer-origin").textContent();
+    await press("#explorer-close");
+    await press("[data-tab=profiles]");
+    await press('[data-profile="0"]');
+    await at("select[name=value]").selectOption("nano");
+    await press("#account-save");
+    await press("#account-confirm");
+    await at("#account-dialog").waitFor({state:"detached"});
+    await press("[data-impact-profile=Development]");
+    await press('[data-impact-change][data-key=EDITOR][data-source=Development]');
+    observed.impact=await at('[data-impact-machine=studio][data-login=alice]').getAttribute("data-changed");
+    await press("[data-impact-view=machines]");
+    observed.machine=await at(".impactByMachine [data-host=studio]").innerText();
+    await press("[data-impact-view=diff]");
+    observed.added=await at(".impactDiff .added").allTextContents();
+    observed.removed=await at(".impactDiff .removed").allTextContents();
+    await press("[data-impact-view=map]");
+    await press("[data-impact-edit]");
+    await at("#account-dialog").waitFor();
+  });
+  write("layers.json",JSON.stringify(observed));
+}
+
 async function project() {
+  await layered();
   await compatibility();
   // Exercise the authenticated body path for a profile too large for a
   // component header. This isolated draft is never saved or evaluated.
@@ -599,14 +731,21 @@ async function project() {
     assert.ok(!existsSync(out + "/project/.haenix/pending.json"));
   });
   await session("project", evaluate, async page => {
-    await compute(page, "evaluate", "evaluated");
+    await managed(page,"atlas");
+    await page.locator("#op-evaluate").click();
+    await page.locator('#op-compute[data-code="queued"]').waitFor();
+    await page.locator("#op-advance").click();
+    await page.locator('#op-compute[data-code="evaluated"]').waitFor();
+    assert.equal(await page.locator("#op-recovery-request,#op-switch-approve").count(),0);
+    await page.locator("#disconnect").click();
+    await page.locator("#operations").waitFor({state:"hidden"});
   });
 }
 
 try {
   if (mode === "vm") {
     const { guest } = await import("./guest.mjs");
-    await guest(session, compute, out, api);
+    await guest(session, compute, out, api, managed);
   } else await project();
 } finally {
   await browser.close();

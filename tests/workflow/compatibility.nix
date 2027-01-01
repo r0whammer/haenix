@@ -3,6 +3,7 @@
 root:
 let
   library = import (root + "/haenix.nix");
+  layered = import (root + "/../layers/haenix.nix");
   inherit (builtins.getFlake (toString ../..)) inputs;
   inherit (inputs.nixpkgs) lib;
   pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
@@ -40,7 +41,7 @@ let
   emitted = lib.concatMap (module:
     lib.concatMap (part: paths "nixos" [] (if builtins.isFunction part then part { inherit lib pkgs; } else part))
       module.imports
-  ) (builtins.attrValues library.configurations ++ builtins.attrValues library.machines);
+  ) (builtins.attrValues library.configurations ++ builtins.attrValues library.machines ++ [ layered.machines.studio ]);
   ledger = builtins.fromJSON (builtins.readFile ../../docs/compatibility/paths.json);
   current = builtins.filter (row: builtins.elem (builtins.elemAt row 2)
     [ "choice" "module" "fixed" "editable" ]) ledger;

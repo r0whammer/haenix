@@ -50,7 +50,14 @@ priv fn verify_matrix(matrix: str, observations: Vec<Evidence>) needs { std.r#te
 }
 
 test "composer compatibility unit evidence matches the workflow matrix" {
-    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.SystemProcess } {
+        let layers = layered_library()
+        let key = "services.printing.enable"
+        layers.configs[3].options.push(Setting { key: key.clone(), value: "true" })
+        let combined = describe_scope(layers, layers.configs[0], "atlas")
+        let .Some(generations) = parse_generations(example_history(), 1) else { assert false; return }
+        let controls = haenix.catalog.Explorer {}
+        assert haenix.catalog.ensure_options(mut controls, "scripts/packages")
         let lib = initial_library()
         let empty = lib.clone()
         let keys: Vec<str> = []
@@ -144,9 +151,12 @@ test "composer compatibility unit evidence matches the workflow matrix" {
                 source.contains("auto_https disable_redirects")),
             proof("S12", setting(empty, c, "runtime") == "Podman" && source.contains("virtualisation.")),
             proof("S17", source.contains("settings.PasswordAuthentication = false;")),
-            proof("N01", all.parts.len() == 7 && assigned.parts[0].sharedBy.len() == 2),
+            proof("N01", all.parts.len() == 7 && assigned.parts[0].sharedBy.len() == 2 && valid_library(layers) &&
+                decode_library(library_source(layers))? == layers && combined.includes.len() == 2),
             proof("N02", source.contains("lib.mkDefault s.zone") && source.contains("imports = map")),
-            proof("N03", c.modules == ["essentials", "jellyfin", "caddy", "ssh", "containers", "maintenance", "sync"]),
+            proof("N03", c.modules == ["essentials", "jellyfin", "caddy", "ssh", "containers", "maintenance", "sync"] &&
+                explore(controls, layers, ComposeAction { action: "explore", scope: "system", query: key.clone() }).contains(key)),
+            proof("S03", lookup(combined.options, key) == .Some("true") && checked_settings(controls, combined.options)),
             proof("N04", keys == ["zone", "git", "dataDir", "firewall", "site", "target", "port", "runtime", "optimise", "syncPorts"]),
             proof("N05", (try { let _ = decode_library("$source\n")?; false } catch { _ => true })),
             proof("N07", reopened.configs[0].name == "Test"),
@@ -154,6 +164,11 @@ test "composer compatibility unit evidence matches the workflow matrix" {
             proof("N12", setting(empty, c, "optimise") == "On" && source.contains("auto-optimise-store")),
             proof("D01", result.machines[1].name == "server.home.arpa" && assigned.machines == ["atlas", "server.home.arpa"] && describe(lib, lib.configs[1]).machines.len() == 0),
             proof("D02", reviewed && state.baseline == library_source(reopened)),
+            proof("D03", select_module(layers, "Studio", "atlas") == "machines.\"atlas\"" &&
+                select_module(layers, "Studio", "") == "configurations.\"Studio\""),
+            proof("D04", rehearsal_evidence()),
+            proof("D08", generations.health == "degraded" && generations.runningMatch == "Generation 41" &&
+                generations.selected == "Generation 42"),
             proof("D12", inspection_evidence()),
             proof("D13", mosh_evidence()),
         ])

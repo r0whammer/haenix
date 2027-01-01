@@ -5,7 +5,7 @@ umask 077
 [[ $# == 0 || ( $# == 1 && $1 == --approve-vm ) ]] || exit 2
 out=$(mktemp -d /tmp/haenix-workflow.XXXXXXXX)
 trap 'rm -rf -- "$out"' EXIT
-mkdir "$out"/{new,candidate,assigned}
+mkdir "$out"/{new,candidate,assigned,layers}
 mkdir "$out/inspection-bin"
 install -m 700 tests/workflow/ssh-fixture.sh "$out/inspection-bin/ssh"
 cp -R tests/fixtures/combined "$out/project"
@@ -21,6 +21,20 @@ nix flake archive --no-update-lock-file --json ./tests/fixtures/combined >/dev/n
 driver=$(nix build --no-link --print-out-paths .#playwright)
 browser=$(nix build --no-link --print-out-paths .#chromium)
 node tests/workflow/browser.mjs "$out" "$driver/index.mjs" "$browser/bin/chromium"
+nix eval --offline --impure --json --expr '
+  let
+    library = import '"$out"'/layers/haenix.nix;
+    inputs = (builtins.getFlake (toString ./.)).inputs;
+    host = inputs.nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [ library.machines.studio inputs.home-manager.nixosModules.home-manager ];
+    };
+  in {
+    inherit (host.config.services.printing) enable;
+    ssh = host.config.services.openssh.enable;
+    bat = host.config.home-manager.users.alice.programs.bat.enable;
+  }
+' > "$out/layered.json"
 nix eval --offline --impure --no-write-lock-file --json --file tests/workflow/compatibility.nix \
   --apply "f: f $out/assigned" >"$out/evaluated.json"
 cp docs/compatibility/matrix.md "$out/"
