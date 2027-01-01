@@ -32,7 +32,7 @@ priv fn impact_scope(views: Vec<ConfigurationView>, config: str, host: str) -> C
         if v.machine == host && (host != "" || v.name == config) { return v.clone() }
     }
     ConfigurationView { name: "", parts: [], machines: [], problem: false, destination: "", site: "",
-        systemPackages: [], localPackages: false }
+        systemPackages: [], localPackages: false, ownPackages: [], includes: [] }
 }
 
 priv fn impact_field(v: ConfigurationView, key: str) -> Option<FieldView> {
@@ -67,7 +67,7 @@ priv fn impact_reach(lib: Library, configs: Vec<ConfigurationView>, targets: Vec
         let row = ImpactReach { field: item.key.clone() }
         for c in configs {
             let .Some(f) = impact_field(c, item.key) else { continue }
-            if f.local { continue }
+            if f.origin != "Folder default" { continue }
             for t in targets {
                 if t.name == c.name && !impact_local(t, item.key) { row.machines.push(t.machine.clone()) }
             }

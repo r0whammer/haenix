@@ -15,6 +15,7 @@ let
     ++ lib.optional c.virtualisation.docker.enable "docker.socket";
   test = imported: pkgs.testers.runNixOSTest {
     name = "haenix-draft";
+    requiredFeatures.kvm = false;
     globalTimeout = 600;
     nodes.preview = {
       imports = [ imported (homes + "/nixos") ];
