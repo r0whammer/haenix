@@ -20,7 +20,7 @@ priv fn desktop_scope(action: str, kind: str, access: str) -> Option<Permissions
         _ => false,
     }
     if !allowed { return .None }
-    .Some(Permissions { composer_only: true, plan: true, inspect: true, writable: access == "edit" })
+    .Some(Permissions { composer_only: true, plan: true, inspect: true, rehearse: true, writable: access == "edit" })
 }
 
 // The host sends exactly 32 random bytes via a private pipe. No key file,

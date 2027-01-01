@@ -1,0 +1,70 @@
+namespace haenix.project
+
+priv fn rehearsal_evidence() -> bool needs { std.sys.Env, std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    let t = Rehearsal {}
+    defer close_trial(move t)
+    let s = Composition { history: [initial_library()] }
+    let req = TrialRequest { revision: 0, config: 0, machine: "", action: "status" }
+    let _ = rehearse(mut t, s, std.json.encode(req), ".", false)
+    req.serial = t.view.serial
+    req.snapshot = t.view.snapshot.clone()
+    req.action = "build"
+    let denied = "{\"code\":\"denied\"}"
+    if rehearse(mut t, s, std.json.encode(req), ".", true) != denied { return false }
+    req.action = "evaluate"
+    if rehearse(mut t, s, std.json.encode(req), ".", false) != denied { return false }
+    req.machine = "other"
+    if !rehearse(mut t, s, std.json.encode(req), ".", true).contains("stale") { return false }
+    req.machine = ""
+    req.revision = 1
+    rehearse(mut t, s, std.json.encode(req), ".", true).contains("stale")
+}
+
+test "rehearsal requires a real scope, launcher grant and current snapshot" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Clock.Live } {
+        assert rehearsal_evidence()
+    }
+}
+
+@timeout(ms: 180000)
+test "rehearsal evaluates a generated SSH guest and invalidates cancelled work" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Clock.Live } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let assets = std.r#test.TempDir.path(tmp)
+        for file in ["nix/rehearse.nix", "flake.lock"] {
+            let text = std.sys.Fs.read_regular_bounded_nofollow(file, 16384)?.to_str()?
+            let name = if file == "flake.lock" { "flake.lock" } else { "rehearse.nix" }
+            std.sys.write_text("$assets/$name", text)?
+        }
+        let t = Rehearsal {}
+        defer close_trial(move t)
+        let lib = initial_library()
+        let saved = lib.clone()
+        assert amend(mut lib, ComposeAction { action: "add", module: "ssh" })
+        let s = Composition { history: [lib], saved }
+        let r = TrialRequest { revision: 0, config: 0, machine: "", action: "status" }
+        let _ = rehearse(mut t, s, std.json.encode(r), assets, true)
+        r.snapshot = t.view.snapshot.clone()
+        r.serial = t.view.serial
+        r.action = "evaluate"
+        let _ = rehearse(mut t, s, std.json.encode(r), assets, true)
+        assert t.view.code == "running"
+        r.action = "cancel"
+        assert rehearse(mut t, s, std.json.encode(r), assets, true).contains("stale")
+        r.serial = t.view.serial
+        let _ = rehearse(mut t, s, std.json.encode(r), assets, true)
+        assert t.view.code == "cancelled"
+        r.action = "evaluate"
+        let _ = rehearse(mut t, s, std.json.encode(r), assets, true)
+        for _ in 0..1200 {
+            if t.view.code != "running" { break }
+            std.sys.Clock.sleep(std.time.nanos(100000000))
+            advance_trial(mut t)
+        }
+        assert t.view.code == "evaluated"
+        let .Some(report) = t.view.report else { assert false; return }
+        assert report.compared && listed(report.units, "sshd.service") && report.etc > 0
+        assert t.view.built == "" && !t.view.booted
+    }
+}

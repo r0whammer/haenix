@@ -5,6 +5,7 @@ priv enum Invalid { Input }
 @derive(Copy)
 priv struct Permissions {
     composer_only: bool = false,
+    rehearse: bool = false,
     inspect: bool = false, interactive: bool = false,
     browser_host: bool = false,
     options: bool = false,
@@ -21,6 +22,7 @@ priv fn permissions(flags: Vec<str>) -> Option<Permissions> {
         match flag {
             "--browser-host" => p.browser_host = true,
             "--composer" => p.composer_only = true,
+            "--allow-rehearsal" => p.rehearse = true,
             "--allow-inspect" => p.inspect = true,
             "--allow-plan" => p.plan = true,
             "--allow-options" => p.options = true,
@@ -33,7 +35,7 @@ priv fn permissions(flags: Vec<str>) -> Option<Permissions> {
     }
     if (p.writable && !p.plan) || ((p.admin || p.options) && !p.writable) || (p.build && !p.trusted) { return .None }
     if p.composer_only && (p.admin || p.options || p.trusted || p.build) { return .None }
-    if p.inspect && (!p.composer_only || !p.plan) { return .None }
+    if (p.inspect || p.rehearse) && (!p.composer_only || !p.plan) { return .None }
     .Some(p)
 }
 
@@ -140,6 +142,8 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.s
     scope.interactive = scope.inspect && haenix.project.has_askpass()
     if (port > 0 && port < 1024) || std.sys.Env.arg(11) is .Some { .. } { fail .Input }
     let state = Browser { root: root.clone(), scope, assets: assets.clone() }
+    let trial = haenix.project.Rehearsal {}
+    defer haenix.project.close_trial(move trial)
     if native { state.terminal = desktop_terminal(std.sys.Env.var("HAENIX_MOSH") ?? "") }
     refresh(mut state)?
     let pages = load_assets(assets)?
@@ -151,7 +155,9 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.s
     while true {
         let client = std.sys.Net.accept(listener)?
         defer { std.sys.Net.close_quiet(move client) }
-        serve(client, host, token, pages, mut state) ?? ()
+        let revision = state.composition.revision
+        serve(client, host, token, pages, mut state, mut trial) ?? ()
+        if state.composition.revision != revision { haenix.project.cancel_trial(mut trial) }
     }
 }
 
@@ -249,7 +255,7 @@ priv fn route(raw: str, host: str, token: str) -> str {
             haenix.render.valid_name(payload) { return "operations:$payload" }
         if !payload.starts_with("{") { return "" }
         if selector == "x-haenix-preview" && request == "POST /api/preview HTTP/1.1" { return payload }
-        for operation in ["compose", "packages", "inspect", "mosh", "review", "compute", "switch", "recovery"] {
+        for operation in ["compose", "packages", "inspect", "mosh", "review", "compute", "switch", "recovery", "rehearse"] {
             if selector == "x-haenix-$operation" && request == "POST /api/$operation HTTP/1.1" {
                 return "$operation:$payload"
             }
@@ -290,7 +296,7 @@ priv fn compose_reply(mut state: Browser, raw: str) -> str needs { std.sys.Fs } 
     reply
 }
 
-priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state: Browser)
+priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state: Browser, mut trial: haenix.project.Rehearsal)
     needs { std.sys.Net, std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Net.set_nonblocking(fd, true)?
     let rx = std.bytes.Bytes.new()
@@ -321,7 +327,7 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
             // Library assignments never authorize machine operations, even
             // when other Nix files happen to exist in the same directory.
             if state.library && action != "machines" && !composing && !action.starts_with("compose:") &&
-                !action.starts_with("packages:") && !action.starts_with("mosh:") &&
+                !action.starts_with("packages:") && !action.starts_with("mosh:") && !action.starts_with("rehearse:") &&
                 !(state.scope.inspect && action.starts_with("inspect:")) &&
                 !action.starts_with("host:") && action != "" && !action.starts_with("GET ") {
                 return respond(fd, "403 Forbidden", "text/plain", b"Forbidden")?
@@ -385,6 +391,10 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
                 }
                 if parts.before == "inspect" && state.library && state.scope.inspect {
                     let reply = haenix.project.inspect(mut state.inspections, state.composition, parts.after, state.scope.interactive)
+                    return respond(fd, "200 OK", "application/json", reply)?
+                }
+                if parts.before == "rehearse" && state.library && state.scope.plan {
+                    let reply = haenix.project.rehearse(mut trial, state.composition, parts.after, state.assets, state.scope.rehearse)
                     return respond(fd, "200 OK", "application/json", reply)?
                 }
                 if parts.before == "packages" && state.library && state.scope.plan {

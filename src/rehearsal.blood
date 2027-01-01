@@ -1,0 +1,187 @@
+namespace haenix.project
+
+// One process per window. Only canonical in-memory Nix and the launcher's
+// locked inputs reach stdin. Nothing in the selected folder is executed.
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct TrialRequest {
+    action: str, revision: u64, config: u64, machine: str,
+    snapshot: str = "", downloads: bool = false, serial: u64 = 0,
+}
+
+@derive(std.Json)
+priv struct Report {
+    drv: str, units: Vec<str>, packages: u64, etc: u64,
+    compared: bool, added: u64, removed: u64, newFiles: Vec<str>, oldFiles: Vec<str>,
+    mounts: Vec<str>, tcp: Vec<u64>, udp: Vec<u64>, firewall: bool,
+}
+
+@derive(std.Json)
+priv struct TrialView {
+    code: str = "ready", serial: u64 = 0, snapshot: str = "", stage: str = "",
+    revision: u64 = 0, name: str = "", host: str = "", wsl: bool = false,
+    report: Option<Report> = .None, built: str = "", booted: bool = false,
+    enabled: bool = false, blocked: bool = false, downloads: bool = false,
+}
+
+pub struct Rehearsal {
+    job: Option<std.sys.IoChild> = .None, view: TrialView = TrialView {}, start: u64 = 0,
+}
+
+priv fn select_module(lib: Library, name: str, host: str) -> str {
+    if host == "" && known_config(lib, name) { return "configurations.${haenix.render.quoted(name)}" }
+    for m in lib.machines {
+        if host == m.name && m.config != "" { return "machines.${haenix.render.quoted(host)}" }
+    }
+    ""
+}
+
+priv fn trial_expression(c: Composition, v: TrialView, assets: str) -> str
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let template = std.sys.Fs.read_regular_bounded_nofollow("$assets/rehearse.nix", 16384)?.to_str()?
+    let lock = std.sys.Fs.read_regular_bounded_nofollow("$assets/flake.lock", 16384)?.to_str()?
+    let lib = c.history[c.cursor]
+    let path = select_module(lib, v.name, v.host)
+    let old = select_module(c.saved, v.name, v.host)
+    let previous = if old == "" { "null" } else { "(${library_source(c.saved)}).$old" }
+    "($template) { pins = builtins.fromJSON ${haenix.render.quoted(lock)}; module = (${library_source(lib)}).$path; previous = $previous; }"
+}
+
+priv fn trial_command(action: str, downloads: bool) -> std.sys.Command needs { std.sys.Env } {
+    let win = std.os.target() is .Windows
+    let sys = std.sys.Env.var("SystemRoot") ?? "C:\\Windows"
+    let cmd = std.sys.command(if win { "$sys\\System32\\wsl.exe" } else { "nix" })
+    if win {
+        for a in ["-d", "Ubuntu", "--cd", "/", "--exec", "/nix/var/nix/profiles/default/bin/nix"] { std.sys.arg(mut cmd, a) }
+    } else {
+        std.sys.in_dir(mut cmd, "/")
+        let env: Vec<str> = ["LC_ALL=C"]
+        for key in ["PATH", "HOME", "USER", "NIX_SSL_CERT_FILE", "XDG_CACHE_HOME"] {
+            if std.sys.Env.var(key) is .Some(value) { env.push("$key=$value") }
+        }
+        cmd.env = .Some(env)
+    }
+    cmd.timeout_ns = 1200000000000
+    for a in ["--extra-experimental-features", "nix-command flakes", "--option", "allow-import-from-derivation", "false",
+        "--option", "sandbox", "true", "--option", "builders", ""] { std.sys.arg(mut cmd, a) }
+    std.sys.arg(mut cmd, if action == "evaluate" { "eval" } else { "build" })
+    if !downloads { std.sys.arg(mut cmd, "--offline") }
+    if action == "evaluate" { std.sys.arg(mut cmd, "--json") }
+    else {
+        std.sys.arg(mut cmd, "--no-link")
+        std.sys.arg(mut cmd, "--print-out-paths")
+    }
+    std.sys.arg(mut cmd, "--file")
+    std.sys.arg(mut cmd, "-")
+    std.sys.arg(mut cmd, match action { "evaluate" => "report", "build" => "system", _ => "boot" })
+    cmd
+}
+
+priv fn trial_launch(source: str, cmd: std.sys.Command) -> std.sys.IoChild needs { std.sys.Process } fails { std.sys.IoError } {
+    let job = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
+        stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true,
+    })?
+    try { std.sys.IoChild.write_all(mut job, std.bytes.of_str(source).view_of())? } catch {
+        err => { std.sys.IoChild.abort(move job); fail err }
+    }
+    std.sys.IoChild.close_stdin(mut job)
+    move job
+}
+
+pub fn close_trial(move trial: Rehearsal) needs { std.sys.Process } {
+    if move trial.job is .Some(job) { std.sys.IoChild.abort(move job) }
+}
+
+priv fn keep_trial(mut trial: Rehearsal, move job: std.sys.IoChild) needs { std.sys.Process } {
+    if std.mem.replace(mut trial.job, .Some(move job)) is .Some(old) { std.sys.IoChild.abort(move old) }
+}
+
+pub fn cancel_trial(mut trial: Rehearsal) needs { std.sys.Process } {
+    if std.mem.replace(mut trial.job, .None) is .Some(job) {
+        std.sys.IoChild.abort(move job)
+        trial.view.code = "cancelled"
+    }
+}
+
+priv fn finish_trial(mut v: TrialView, output: std.sys.Output) {
+    v.code = "failed"
+    if output.timed_out { v.code = "timeout"; return }
+    let .Code { code } = output.status else { return }
+    if code != 0 { return }
+    if v.stage == "evaluate" {
+        let report = try { std.json.decode<Report>(output.stdout)? } catch { _ => return }
+        if !report.drv.starts_with("/nix/store/") || !report.drv.ends_with(".drv") { return }
+        v.report = .Some(report)
+        v.code = "evaluated"
+    } else {
+        let store = output.stdout.trim()
+        if !store.starts_with("/nix/store/") || store.contains("\n") || store.len > 300 { return }
+        if v.stage == "build" {
+            v.built = store.clone()
+            v.code = "built"
+        } else { v.booted = true; v.code = "passed" }
+    }
+}
+
+priv fn advance_trial(mut trial: Rehearsal) needs { std.sys.Process, std.sys.Clock } {
+    let .Some(job) = std.mem.replace(mut trial.job, .None) else { return }
+    let expired = std.sys.Clock.now() - trial.start > 1200000000000
+    if expired {
+        std.sys.IoChild.abort(move job)
+        trial.view.code = "timeout"
+        return
+    }
+    let exited = try { std.sys.IoChild.try_wait(mut job)? } catch {
+        _ => { std.sys.IoChild.abort(move job); trial.view.code = "failed"; return }
+    }
+    if exited is .None { keep_trial(mut trial, move job); return }
+    let output = try { std.sys.IoChild.close(move job)? } catch { _ => { trial.view.code = "failed"; return } }
+    finish_trial(mut trial.view, output)
+}
+
+pub fn rehearse(mut trial: Rehearsal, c: Composition, raw: str, assets: str, enabled: bool) -> str
+    needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Clock } {
+    let stale = "{\"code\":\"stale\"}"
+    let denied = "{\"code\":\"denied\"}"
+    let r = try { std.json.decode<TrialRequest>(raw)? } catch { _ => return denied }
+    if c.revision != r.revision || c.cursor >= c.history.len() { return stale }
+    let lib = c.history[c.cursor]
+    if r.config >= lib.configs.len() { return stale }
+    let name = lib.configs[r.config].name
+    if r.machine != "" {
+        let assigned = false
+        for m in lib.machines { if m.name == r.machine && m.config == name { assigned = true } }
+        if !assigned { return stale }
+    }
+    let id = hash("preview:${c.revision}:${r.config}:${r.machine}:${hash(library_source(lib))}")
+    advance_trial(mut trial)
+    if trial.view.snapshot != id {
+        if trial.view.code == "running" { return "{\"code\":\"busy\"}" }
+        if r.action != "status" { return stale }
+        trial.view = TrialView { snapshot: id, name: name.clone(), revision: c.revision, host: r.machine.clone(),
+            wsl: std.os.target() is .Windows, enabled, blocked: blocked(lib), serial: trial.view.serial + 1 }
+    }
+    if r.action == "status" { return std.json.encode(trial.view) }
+    if !enabled || trial.view.blocked { return denied }
+    if r.snapshot != trial.view.snapshot || r.serial != trial.view.serial { return stale }
+    if r.action == "cancel" && trial.view.code == "running" {
+        cancel_trial(mut trial)
+        return std.json.encode(trial.view)
+    }
+    if trial.view.code == "running" { return denied }
+    if r.action != "evaluate" && !(r.action == "build" && trial.view.report is .Some { .. }) &&
+        !(r.action == "boot" && trial.view.built != "") { return denied }
+    let source = try { trial_expression(c, trial.view, assets)? } catch { _ => return "{\"code\":\"unavailable\"}" }
+    trial.view.serial += 1
+    trial.view.stage = r.action.clone()
+    trial.view.downloads = r.downloads
+    if r.action == "evaluate" { trial.view.report = .None }
+    if r.action != "boot" { trial.view.built = "" }
+    trial.view.booted = false
+    trial.start = std.sys.Clock.now()
+    trial.view.code = "running"
+    try { keep_trial(mut trial, trial_launch(source, trial_command(r.action, r.downloads))?) } catch {
+        _ => trial.view.code = "unavailable",
+    }
+    std.json.encode(trial.view)
+}
