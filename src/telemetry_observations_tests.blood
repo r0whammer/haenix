@@ -107,8 +107,14 @@ ss() { awk 'BEGIN {for(i=1;i<=200;i++) print "tcp LISTEN 0 128 *:" i " *:*"}'; }
         let .Some(sample) = parse(snapshot(many)) else { assert false; return }
         assert sample.services.len() == 128 && sample.servicesStatus == "partial"
         assert sample.listeners.len() == 64 && sample.listenersStatus == "partial"
-        let scan = collect(r#"systemctl() { awk 'BEGIN {for(i=1;i<=513;i++) print "bad.service not-found inactive dead"}'; }
-ss() { awk 'BEGIN {for(i=1;i<=513;i++) print "tcp LISTEN 0 128 *:22 *:*"}'; }"#)?
+        let oversized = r#"systemctl() { awk 'BEGIN {for(i=1;i<=513;i++) print "bad.service not-found inactive dead"}'; }
+ss() { awk 'BEGIN {for(i=1;i<=513;i++) print "tcp LISTEN 0 128 *:22 *:*"}'; }"#
+        let scan = collect(oversized)?
         assert scan == "services partial\nlisten tcp * 22\nlisteners partial\n"
+        // Simulate the shell reporting a failed marker write after awk has
+        // stopped reading, without depending on pipe size or scheduling.
+        let broken = r#"echo() { printf 'write error: Broken pipe\n' >&2; return 1; }"#
+        let capped = collect("$broken\n$oversized")?
+        assert capped == scan
     }
 }

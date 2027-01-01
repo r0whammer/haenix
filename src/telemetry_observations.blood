@@ -8,9 +8,11 @@ pub struct Listener { protocol: str, address: str, port: u64 }
 
 // Each optional reader emits a success marker only on a clean exit. Keep
 // its rows local until then, or until the bounded scan stops it early.
+// Redirect the whole producer because a capped awk reader can close the
+// pipe before the shell writes the marker. Leave reader errors visible.
 // Never transmit descriptions, peer endpoints, processes or diagnostics.
 priv fn observation_probe() -> str {
-    r#"{ if SYSTEMD_COLORS=0 SYSTEMD_URLIFY=0 systemctl list-units --type=service --all --plain --full --no-legend --no-pager --no-ask-password 2>/dev/null; then echo ok; fi; } | awk '
+    r#"{ if SYSTEMD_COLORS=0 SYSTEMD_URLIFY=0 systemctl list-units --type=service --all --plain --full --no-legend --no-pager --no-ask-password; then echo ok; fi; } 2>/dev/null | awk '
     $0=="ok" {ok=1; next}
     NR>512 {ok=partial=1; exit}
     $2!="loaded" {next}
@@ -30,7 +32,7 @@ priv fn observation_probe() -> str {
         print "services", (!ok ? "unavailable" : partial ? "partial" : "available")
     }
 '
-{ if ss -H -lntu 2>/dev/null; then echo ok; fi; } | awk '
+{ if ss -H -lntu; then echo ok; fi; } 2>/dev/null | awk '
     $0=="ok" {ok=1; next}
     NR>512 {ok=partial=1; exit}
     {
