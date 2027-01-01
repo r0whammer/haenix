@@ -1,5 +1,26 @@
 # Haenix GUI wireframes
 
+## Compose by task
+
+Open [Find & add](compose-library.html) to explore a proposed replacement for
+the module library in [Compose](../composition.md#try-a-media-server). A guided
+setup is a group of related settings curated by Haenix. A configuration is
+something you create and can include in another configuration.
+
+- Compare the three **Caddy** results. **Edit** changes the service.
+  **Add package** adds the command for all users. **Inspect** shows which
+  setup controls the firewall setting.
+- Select **Proxies to** and change the destination to **Static page**.
+  Undo, then remove Jellyfin to see the missing target and both ways to fix it.
+- Add **Syncthing** alongside the two services. Select **Base Linux** to
+  see where SSH and the two inherited packages came from.
+- Choose **Browse by topic** and **System & devices**. Printing goes straight
+  to an individual setting, even without a guided setup.
+
+This proposal uses sample data in memory and explores
+[option discovery](https://github.com/r0whammer/haenix/issues/62).
+It does not evaluate Nix, contact machines or change compatibility status.
+
 ## Review the impact of shared changes
 
 Open [Review changes](review-impact.html) to try a proposed extension to

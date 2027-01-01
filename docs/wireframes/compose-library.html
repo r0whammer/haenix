@@ -1,0 +1,864 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Haenix · Compose and discover</title>
+<style>
+:root { color-scheme: light dark }
+body { margin:0 }
+#studio {
+  --ink:var(--foreground,light-dark(#1a202a,#eceef3));
+  --grey:color-mix(in srgb,var(--ink) 23%,var(--muted-foreground,light-dark(#718197,#959fae)));
+  --paper:var(--card,light-dark(#fff,#17191e));
+  --base:var(--background,light-dark(#fbfcff,#0d0f12));
+  --line:color-mix(in srgb,var(--border,light-dark(#e4e7ed,#292d33)) 97%,var(--ink));
+  --soft:color-mix(in srgb,var(--ink) 5%,var(--base));
+  --blue:light-dark(#245ccf,#89afff);
+  --teal:light-dark(#00796d,#60d7c6);
+  --purple:light-dark(#6a45c9,#bb9afa);
+  --amber:light-dark(#98541a,#f1b462);
+  --pink:light-dark(#ae345b,#fa97b6);
+  --red:var(--destructive,light-dark(#b73343,#fa828a));
+  --rule:1px solid var(--line);
+  --mono:var(--font-mono,"Cascadia Mono",Consolas,monospace);
+  --radius2:var(--radius,10px);
+  --muteblue:color-mix(in srgb,var(--blue) 10%,var(--paper));
+  max-width:1210px;margin:auto;color:var(--ink);font:13px/1.42 var(--font-sans,system-ui,"Segoe UI",sans-serif);
+  container-type:inline-size;
+}
+#studio *,#studio *:before,#studio *:after { box-sizing:border-box;min-width:0 }
+#studio h1,#studio h2,#studio h3,#studio p,#studio pre { margin:0 }
+#studio button,#studio input,#studio select { font:inherit;color:inherit;line-height:1.3 }
+#studio button { cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  font-size:12px;font-weight:550;background:transparent;border:1px solid transparent;padding:7px 10px;border-radius:7px;transition:background .15s, border-color .15s }
+#studio svg { flex:none;vertical-align:middle }
+#studio button:not(:disabled):hover { background:var(--soft);color:var(--ink) }
+#studio :focus-visible { outline:2px solid var(--blue);outline-offset:2px }
+#studio button:disabled { opacity:.4;cursor:default }
+#studio button.solid { background:light-dark(#255cdf,#366cf0);color:white;border-color:transparent }
+#studio button.solid:hover { filter:brightness(1.1) }
+#studio button.border { border:var(--rule);background:var(--paper) }
+#studio button.link { color:var(--blue);padding:5px 6px }
+#studio button.danger { color:var(--red) }
+#studio [hidden] { display:none!important }
+#studio .align,#studio .lineup,#studio .tools { display:flex;align-items:center;gap:8px }
+#studio .lineup { justify-content:space-between }
+#studio .tools { gap:5px }
+#studio .mini { font-size:11px;color:var(--grey) }
+#studio .quiet { color:var(--grey) }
+#studio h1 {font-size:18px;letter-spacing:-.55px;font-weight:670}
+#studio h2 {font-size:16px;letter-spacing:-.35px;font-weight:660}
+#studio h3 {font-size:13px;font-weight:620}
+#studio .crumb { font-size:13px;color:var(--grey);gap:7px }
+#studio .head {padding:10px 0 6px}
+#studio #undo {padding:7px;color:var(--grey)}
+#studio .amount {background:color-mix(in srgb,currentColor 18%,transparent);border-radius:5px;padding:1px 5px;font-size:11px}
+#studio .tabs {display:flex;gap:19px;border-bottom:var(--rule);margin-bottom:14px;overflow:auto;scrollbar-width:none}
+#studio .tabs button {padding:10px 1px;color:var(--grey);border:0;border-bottom:2px solid transparent;border-radius:0;white-space:nowrap;flex:none}
+#studio .tabs button[aria-pressed=true] {color:var(--blue);border-color:var(--blue)}
+#studio .tabs button:hover {background:transparent}
+#studio .tabs button:last-child {margin-left:auto}
+#studio .workspace {display:grid;gap:18px}
+#studio .diagram {position:relative;border-radius:var(--radius2);border:var(--rule);overflow:hidden;isolation:isolate;
+  background-color:color-mix(in srgb,var(--ink) 1.8%,var(--base));
+  background-image:radial-gradient(color-mix(in srgb,var(--ink) 10%,transparent) .8px, transparent .9px);
+  background-size:16px 16px; background-position:4px 5px}
+#studio .diagramTop {padding:12px 14px 0}
+#studio .modes {display:inline-flex;gap:2px;padding:3px;border:var(--rule);background:var(--base);border-radius:8px}
+#studio .modes button {font-size:11.5px;padding:5px 10px;color:var(--grey);border-radius:5px}
+#studio .modes button[aria-pressed=true] {background:var(--soft);color:var(--ink);font-weight:600;box-shadow:0 1px 2px #0001}
+#studio .diagramTop>.tools>button {padding:6px 8px;background:var(--base);border:var(--rule)}
+#studio #plot {position:relative;height:258px}
+#studio .view {position:absolute;inset:0;overflow-y:auto;padding:14px}
+#studio .scene {position:relative;height:100%;max-width:830px;margin:auto;isolation:isolate;--cardw:clamp(157px,24cqw,202px)}
+#studio .edges {position:absolute;inset:0;width:100%;height:100%;z-index:-1;overflow:visible;color:color-mix(in srgb,var(--ink) 34%,var(--line))}
+#studio .node {position:absolute;border:1px solid color-mix(in srgb,var(--tone) 15%,var(--line));
+  background:var(--paper);box-shadow:0 2px 4px #0000000c,0 5px 18px #00000008;
+  padding:13px;gap:10px;width:var(--cardw);justify-content:flex-start;text-align:left;
+  border-radius:var(--radius2);height:68px}
+#studio .node:not(:disabled):hover,#studio .node.chosen {border-color:var(--tone);background:color-mix(in srgb,var(--tone) 6%,var(--paper))}
+#studio .node.chosen {box-shadow:0 0 0 3px color-mix(in srgb,var(--tone) 13%,transparent)}
+#studio .node .copy,#studio .node strong,#studio .node small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#studio .node strong {font-size:13.5px;font-weight:640;letter-spacing:-.2px}
+#studio .node small {margin-top:4px;font-size:11px;color:var(--grey);font-weight:450}
+#studio .node.service {top:13%;width:clamp(173px,27cqw,224px)}
+#studio .node.left {left:26%;transform:translateX(-50%)}
+#studio .node.right {right:26%;transform:translateX(50%)}
+#studio .node.center {left:50%;transform:translateX(-50%)}
+#studio .node.origin {bottom:11%;left:3%}
+#studio .node.hosts {bottom:11%;right:3%}
+#studio .node.root {bottom:11%;background:var(--muteblue);border:1.4px solid color-mix(in srgb,var(--blue) 74%,var(--line))}
+#studio .node.root .tile {background:light-dark(#255cdf,#366cf0);color:white}
+#studio .node.empty {border:1px dashed var(--tone);box-shadow:none}
+#studio .wirelabel {position:absolute;transform:translate(-50%,-50%);font-weight:520;white-space:nowrap;line-height:1;
+  font-size:10.5px;color:var(--grey);padding:4px;background:color-mix(in srgb,var(--ink) 2%,var(--base));border-radius:5px}
+#studio button.wirelabel {padding:5px 7px;border:1px solid color-mix(in srgb,var(--tone) 35%,var(--line));
+  color:var(--tone);background:color-mix(in srgb,var(--tone) 8%,var(--paper));gap:4px;border-radius:14px;font-size:11px}
+#studio button.wirelabel:hover {color:var(--ink);border-color:var(--tone);background:var(--paper)}
+#studio .teal {--tone:var(--teal)}
+#studio .blue {--tone:var(--blue)}
+#studio .amber {--tone:var(--amber)}
+#studio .purple {--tone:var(--purple)}
+#studio .pink {--tone:var(--pink)}
+#studio .grey {--tone:var(--grey)}
+#studio .tile {height:34px;width:34px;border-radius:9px;display:inline-grid;place-items:center;
+  color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,var(--paper));flex-shrink:0}
+#studio .tile svg {width:19px;height:19px}
+#studio .strip {background:var(--paper);padding:6px 10px;border-top:var(--rule);display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+#studio .strip button {font-size:11.5px;font-weight:500;color:var(--grey);padding:6px 7px;gap:5px}
+#studio .strip button svg {color:var(--tone)}
+#studio .strip .warn {color:var(--amber)}
+#studio .strip .more {margin-left:auto;color:var(--blue)}
+#studio .listrow {display:flex;width:100%;justify-content:flex-start;padding:10px;gap:10px;text-align:left;border-radius:8px}
+#studio .listrow+.listrow {border-top:var(--rule)}
+#studio .listrow .copy {flex:1}
+#studio .listrow strong,#studio .item strong {font-weight:620;font-size:13px;word-break:break-word}
+#studio .listrow small,#studio .item small {display:block;margin-top:3px;font-size:11.5px;color:var(--grey);line-height:1.42;font-weight:425}
+#studio .source {font-size:11px;color:var(--grey);max-width:31%;overflow-wrap:anywhere}
+#studio .source.local {color:var(--blue)}
+#studio .warning {background:color-mix(in srgb,var(--amber) 10%,var(--paper));border-radius:8px;padding:12px;margin-bottom:10px;color:var(--amber)}
+#studio .alert {color:var(--amber)}
+#studio .panel {display:flex;flex-direction:column;height:407px;min-width:0;overflow:hidden}
+#studio .panelTop {margin-bottom:10px}
+#studio .intro {font-size:12px;color:var(--grey);margin:0 0 12px}
+#studio .finder {border:var(--rule);border-radius:9px;background:var(--paper);display:flex;gap:9px;align-items:center;padding:5px 6px 5px 12px;color:var(--grey)}
+#studio .finder:focus-within {border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+#studio .finder input {padding:5px 0;flex:1;border:0;background:none;outline:0;color:var(--ink)}
+#studio input::-webkit-search-cancel-button {-webkit-appearance:none}
+#studio .finder select {cursor:pointer;padding:5px 4px 5px 10px;border:0;border-left:var(--rule);max-width:150px;font-size:12px;background:var(--paper);color:var(--ink);border-radius:0}
+#studio .finder button {padding:5px;color:var(--grey)}
+#studio .examples {display:flex;align-items:center;gap:3px;font-size:11px;color:var(--grey);margin:7px 0}
+#studio .examples button {padding:4px 7px;font-size:11.5px;color:var(--grey);font-weight:490}
+#studio .examples button[aria-pressed=true] {color:var(--blue);background:var(--muteblue)}
+#studio .examples>span {margin-right:3px}
+#studio .feed {overflow-y:auto;flex:1;scrollbar-width:thin;scrollbar-color:var(--line) transparent;overscroll-behavior:contain}
+#studio .item {display:flex;align-items:center;gap:12px;padding:12px 5px;border-bottom:var(--rule)}
+#studio .item .body {flex:1}
+#studio .item .tile {width:37px;height:37px;border-radius:10px}
+#studio .label {font-size:10px;color:var(--tone,var(--grey));font-weight:640;letter-spacing:.55px;text-transform:uppercase;margin-bottom:3px}
+#studio .item .state {display:inline-flex;align-items:center;gap:3px;color:var(--teal);font-weight:550;font-size:11px;white-space:nowrap}
+#studio .item .act {border:var(--rule);background:var(--paper);padding:7px 11px}
+#studio .item small {overflow-wrap:anywhere}
+#studio .how {font-size:12px;padding:10px 12px;color:var(--grey);border-radius:7px;background:var(--soft);line-height:1.5;margin:8px 0 3px;display:flex;align-items:flex-start;gap:8px}
+#studio .how svg {color:var(--blue);margin-top:2px}
+#studio .how b {color:var(--ink);font-weight:570}
+#studio .lead {display:flex;align-items:center;gap:11px;margin:4px 0 14px}
+#studio .lead .tile {width:40px;height:40px}
+#studio .lead p {font-size:12px;color:var(--grey);margin-top:2px}
+#studio .fields {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 12px}
+#studio .field {display:grid;gap:6px;font-weight:540;font-size:12px}
+#studio .field select {width:100%;cursor:pointer;padding:9px 10px;background:var(--paper);border:var(--rule);border-radius:7px;font-weight:460;font-size:13px}
+#studio .foot {display:flex;justify-content:space-between;align-items:center;margin-top:10px;border-top:var(--rule);padding-top:10px;gap:5px}
+#studio .kvs {display:grid;gap:6px;font-size:12px;margin:8px 0 12px}
+#studio .kv {display:flex;justify-content:space-between;align-items:baseline;gap:8px;overflow-wrap:anywhere;background:var(--soft);padding:8px 9px;border-radius:6px}
+#studio .kv code {font-family:var(--mono);font-size:11.5px}
+#studio .kv b {font-weight:550;text-align:right}
+#studio .code {background:var(--soft);padding:14px;border:var(--rule);border-radius:8px;font:12px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+#studio .blank {margin:12px 0;line-height:1.6;color:var(--grey);font-size:12px}
+#studio .bar {display:flex;justify-content:space-between;align-items:center;color:var(--grey);font-size:11px;padding-top:9px}
+#studio .bar button {color:var(--grey);font-size:11px;padding:6px}
+#studio .sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#studio .fleetcards {display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 5px}
+#studio .fleetbox {background:var(--paper);border:var(--rule);padding:14px;border-radius:10px}
+#studio .fleetbox>div+div {margin-top:8px}
+#studio .fleetbox small {color:var(--grey)}
+#studio .fleetbox .tile {width:29px;height:29px}
+#studio .fleetbox .label {color:var(--blue)}
+#studio .fleetbox .tag {font-size:11px;color:var(--teal)}
+@container (min-width:1000px){
+  #studio .workspace {grid-template-columns:minmax(0,1.5fr) minmax(390px,1fr);gap:22px}
+  #studio .diagram {display:flex;flex-direction:column}
+  #studio .panel {height:554px}
+  #studio #plot {height:auto;flex:1}
+  #studio .scene {--cardw:26%}
+  #studio .node.service {top:19%;width:30%}
+  #studio .node:not(.service) {bottom:19%}
+  #studio .node {padding:10px;gap:8px}
+  #studio .node strong {font-size:13px}
+  #studio .item .state {display:none}
+  #studio .item {gap:9px}
+}
+@container (max-width:655px){
+  #studio .node {padding:9px;gap:7px}
+  #studio .node strong {font-size:12.5px}
+  #studio .node small {font-size:10.5px}
+  #studio .node .tile {width:28px;height:28px}
+  #studio .scene {--cardw:27%}
+  #studio .node.origin {left:2%}
+  #studio .node.hosts {right:2%}
+  #studio .strip {gap:0}
+  #studio .item {gap:9px}
+  #studio .item .state {display:none}
+}
+@container (max-width:545px){
+  #studio .head {gap:4px}
+  #studio .crumb {gap:3px;font-size:11px}
+  #studio h1 {font-size:15px}
+  #studio .head button {font-size:11.5px;padding:6px 7px}
+  #studio .tabs {gap:14px;margin-bottom:10px}
+  #studio .tabs button {font-size:11.5px}
+  #studio .tabs button svg,#studio .crumb svg:first-child {display:none}
+  #studio .workspace {gap:12px}
+  #studio #plot {height:296px}
+  #studio .node {height:62px;gap:6px;padding:9px}
+  #studio .node:not(.root) {width:44%}
+  #studio .node.left {left:3%;transform:none}
+  #studio .node.right {right:3%;transform:none}
+  #studio .node.service {top:7%}
+  #studio .node.center {width:47%}
+  #studio .node.root {bottom:39%}
+  #studio .node.origin {left:3%;bottom:4%}
+  #studio .node.hosts {right:3%;bottom:4%}
+  #studio .wirelabel {font-size:10px;padding:3px}
+  #studio button.wirelabel {font-size:10px;padding:3px 6px}
+  #studio .diagramTop {padding:9px 9px 0}
+  #studio .item .tile {width:30px;height:30px}
+  #studio .item {padding:10px 1px;gap:8px}
+  #studio .item .act {font-size:11.5px;padding:7px 8px}
+  #studio .item .act svg {display:none}
+  #studio .item strong {font-size:12px}
+  #studio .item small {font-size:11.5px}
+  #studio .examples {gap:1px}
+  #studio .examples button {padding:5px}
+  #studio .examples .mini,#studio .finder>svg,.wide {display:none}
+  #studio .finder {gap:3px;padding-left:8px}
+  #studio .finder input {width:45%}
+  #studio .finder select {max-width:112px}
+  #studio .strip {padding:5px}
+  #studio .strip button {font-size:11px;padding:6px 5px}
+  #studio .fields {grid-template-columns:1fr}
+  #studio .panel {height:464px}
+  #studio .item .label {font-size:9px}
+  #studio .fleetcards {grid-template-columns:1fr}
+}
+@container (max-width:380px){
+  #studio .node .tile {width:24px;height:26px}
+  #studio .node .tile svg {width:15px}
+  #studio .crumb {display:none}
+  #studio .tabs {gap:12px}
+  #studio .node {padding:7px}
+  #studio .item .tile {display:none}
+  #studio .examples {justify-content:space-between}
+  #studio .examples span {display:none}
+}
+
+#studio .triple .service {width:28%;padding:9px;gap:7px}
+#studio .triple .node.left {left:2%;transform:none}
+#studio .triple .node.right {right:2%;transform:none}
+#studio .node.middle {left:50%;transform:translateX(-50%)}
+#studio #matches .item:last-child {border:0}
+#studio .item button.act:hover {color:var(--blue);border-color:var(--blue)}
+#studio .node span.copy {flex:1}
+#studio .kv code {white-space:pre-wrap}
+#studio .feed:focus-visible {outline-offset:-2px}
+#studio .how {margin-top:8px}
+#studio .item .body strong {display:block}
+#studio .panelTop h2 {overflow-wrap:anywhere}
+#studio .panelTop button {flex:none}
+#studio .item .act {flex-shrink:0}
+#studio .feed h3 {padding:10px}
+#studio .feed .lead h3 {padding:0;font-size:15px}
+#studio .kv {max-width:100%}
+@container (max-width:545px){
+  #studio .node.service {top:10%}
+  #studio .triple .service {width:30%;display:block;padding:7px 3px;text-align:center}
+  #studio .triple .service .tile {display:none}
+  #studio .triple .service strong {font-size:11px}
+  #studio .triple .service small {font-size:10px}
+  #studio .node.root {bottom:37%}
+  #studio .item .body {overflow-wrap:anywhere}
+  #studio .how {font-size:11.5px}
+  #studio .strip button {gap:4px}
+}
+@container (max-width:355px){
+  #studio .tabs {gap:8px}
+  #studio .tabs button {font-size:10.5px}
+  #studio .strip button svg {display:none}
+  #studio .strip button.more svg {display:block}
+  #studio .node:not(.root) .tile {display:none}
+  #studio .strip .warn {white-space:normal;text-align:left}
+}
+
+#studio .topics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:3px 1px}
+#studio .topics button {text-align:left;background:var(--paper);padding:10px;gap:10px;justify-content:flex-start;border:var(--rule);border-radius:10px;min-height:72px}
+#studio .topics button:hover {border-color:var(--tone)}
+#studio .topics button strong {font-weight:600}
+#studio .topics button small {display:block;color:var(--grey);font-size:11.5px;font-weight:450;margin-top:4px;line-height:1.4}
+#studio .topics button .tile {width:30px;height:30px}
+#studio .topics .copy {flex:1}
+#studio .topics .copy+svg {color:var(--grey)}
+#studio .finder select {text-overflow:ellipsis}
+#studio .fields:has(>label:nth-child(3)) {grid-template-columns:1.25fr 1fr 1fr}
+@container (min-width:1000px){
+  #studio .fields:has(>label:nth-child(3)) {grid-template-columns:1fr 1fr}
+}
+#studio .fields .field select {text-overflow:ellipsis}
+#studio .item button.act {color:var(--ink)}
+#studio .item .state {flex:none}
+#studio .node.root small {font-size:10.5px}
+@container (min-width:1000px) and (max-width:1090px){
+  #studio .node.root {gap:5px;padding:7px}
+  #studio .node.root .tile {width:29px;height:29px}
+}
+@container (min-width:1000px){
+  #studio .topics {grid-template-columns:1fr}
+  #studio .topics button {min-height:53px;padding:8px;gap:11px}
+  #studio .topics button small {margin-top:2px}
+}
+@container (max-width:600px){
+  #studio .topics button {padding:9px;gap:6px}
+  #studio .topics button .tile {display:none}
+  #studio .topics button .copy+svg {display:none}
+  #studio .fields:has(>label:nth-child(3)) {grid-template-columns:1fr}
+  #studio .node.root .tile {width:24px;height:26px}
+  #studio .node.root {padding:6px;gap:5px}
+  #studio .panelTop button {font-size:11px}
+}
+</style>
+</head>
+<body>
+<main id="studio">
+  <header class="lineup head">
+    <div class="align"><div class="align crumb" id="path"></div><h1>Media server</h1></div>
+    <div class="tools" id="actions"></div>
+  </header>
+  <nav class="tabs" id="tabs" aria-label="Configuration editor"></nav>
+  <div class="workspace">
+    <section class="diagram" aria-label="Media server composition">
+      <header class="diagramTop lineup" id="views"></header>
+      <div id="plot"></div>
+      <div id="strip" class="strip"></div>
+    </section>
+    <section class="panel" id="panel" aria-label="Configuration details"></section>
+  </div>
+  <footer class="bar"><span>Interactive sample · No live changes</span><button data-do="reset" id="reset"></button></footer>
+  <div class="sr" role="status" id="announce"></div>
+</main>
+<script>
+const icons = {
+  list:'<path d="M9 6h12M9 12h12M9 18h12M3 6h1m-1 6h1m-1 6h1"/>',
+  help:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/>',
+  printer:'<path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1"/>',
+  reset:'<path d="M4 5v5h5M4 10a8 8 0 1 1 1 7"/>',
+  zoom:'<path d="M7 17 18 6M8 6h10v10"/>',
+  shield:'<path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6"/>',
+  tools:'<path d="M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm13 0v6m-3-3h6"/>',
+  doc:'<path d="M5 2h10l4 4v16H5zM14 2v6h5M9 12h6m-6 4h4"/>',
+  pencil:'<path d="m4 16 12-12 4 4L8 20H4zm10-10 4 4"/>',
+  editor:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  matrix:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 10h18M10 3v18"/>',
+  folder:'<path d="M3 6h6l2 2h10v11H3zM3 10h18"/>',
+  home:'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>',
+  screen:'<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4M8 21h8"/>',
+  check:'<path d="m5 12 4 4L19 6"/>',
+  preview:'<path d="M7 4v16l12-8z"/>',
+  graph:'<circle cx="5" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="12" r="3"/><path d="M8 5h3v14H8m3-7h5"/>',
+  code:'<path d="m7 6-6 6 6 6m10-12 6 6-6 6M14 3l-4 18"/>',
+  layers:'<path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>',
+  server:'<rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M7 7h1m-1 10h1"/>',
+  sliders:'<path d="M3 6h8m4 0h6M3 12h3m4 0h11M3 18h11m4 0h3"/><circle cx="13" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/>',
+  play:'<path d="m8 4 12 8-12 8z" fill="currentColor"/><path d="M4 6v12"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+  shell:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/>',
+  box:'<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M8 5l9 5"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
+  sync:'<path d="M20 9A8 8 0 0 0 6 6l-3 3m0-6v6h6M4 15a8 8 0 0 0 14 3l3-3m0 6v-6h-6"/>',
+  undo:'<path d="M4 4v6h6m-6 0a8 8 0 1 1 1 7"/>',
+  redo:'<path d="M20 4v6h-6m6 0a8 8 0 1 0-1 7"/>',
+  down:'<path d="m6 9 6 6 6-6"/>',
+  add:'<path d="M5 12h14M12 5v14"/>',
+  minus:'<path d="M5 12h14"/>',
+  remove:'<path d="M5 12h14"/><circle cx="12" cy="12" r="9"/>',
+  arrange:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="8.5" width="7" height="7" rx="1.5"/>',
+  arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
+  shared:'<path d="M10 14a5 5 0 0 0 7 .1l3-3a5 5 0 1 0-7-7l-2 2m3 4a5 5 0 0 0-7 0l-3 3a5 5 0 1 0 7 7l2-2"/>',
+  cancel:'<path d="m6 6 12 12M6 18 18 6"/>',
+  warning:'<path d="M12 3 2 21h20zM12 9v5m0 3v.1"/>'
+};
+icons.search='<circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>';
+const $=s=>document.querySelector(s);
+const icon=(name,size=15)=>`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${icons[name]||icons.layers}</svg>`;
+const tile=(glyph,tone)=>`<span class="tile ${tone}">${icon(glyph,18)}</span>`;
+const b=(act,txt,cls='',attrs='')=>`<button type="button" class="${cls}" data-do="${act}" ${attrs}>${txt}</button>`;
+const pressed=on=>`aria-pressed="${!!on}"`;
+const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const initial={
+  setups:['caddy','jellyfin'],includes:['base'],packages:[],printing:false,zone:'',git:false,
+  site:'media.home.arpa',target:'Jellyfin',dataDir:'/var/lib/jellyfin',
+  firewall:false,caddyPorts:false,syncPorts:false,runtime:'Podman',port:'',optimise:true
+};
+const guides={
+  caddy:['Caddy','globe','teal','Run a web server or reverse proxy','Website hosting, domain, https, static page'],
+  jellyfin:['Jellyfin','play','purple','Run a media server','Stream films videos tv audio'],
+  sync:['Syncthing','sync','blue','Sync folders across devices','Sync files, share files, backup'],
+  ssh:['SSH access','shell','purple','Allow remote sign-in with SSH keys','OpenSSH login shell'],
+  containers:['Containers','box','blue','Run containers with Docker or Podman','Virtualisation docker podman'],
+  maintenance:['Store optimisation','clock','amber','Save space by deduplicating the Nix store','Maintenance disk storage']
+};
+const sources={
+  base:['Base Linux','SSH access, Git and curl','ssh',['git','curl']],
+  backup:['Backups','Syncthing and restic','sync',['restic']]
+};
+const packages={
+  caddy:'The Caddy command-line tool',jellyfin:'Jellyfin server binaries',syncthing:'The Syncthing executable',
+  git:'Version control',curl:'Transfer data from the terminal',ripgrep:'Search file contents',restic:'Back up files',
+  ffmpeg:'Encode and convert media',neovim:'Edit text in a terminal',openssh:'SSH client and tools',
+  firefox:'Web browser',btop:'Monitor system resources'
+};
+const extras={
+  printing:['Printing','printer','services.printing.enable','Enable the system print service','cups printer'],
+  zone:['Time zone','clock','time.timeZone','Choose the system time zone','region clock locale essentials'],
+  git:['Git integration','code','programs.git.enable','Enable Git with the NixOS module','version control essentials']
+};
+const types={all:'All types',guide:'Guided setups',config:'Configurations',pkg:'Packages',setting:'Settings'};
+let draft,historyStack,mode,query,filter,page,focusId;
+const clone=x=>JSON.parse(JSON.stringify(x));
+const sourceOf=(id,s=draft)=>s.includes.find(k=>sources[k][2]===id);
+const active=(id,s=draft)=>s.setups.includes(id)||!!sourceOf(id,s);
+const setups=(s=draft)=>Object.keys(guides).filter(id=>active(id,s));
+const tools=(s=draft)=>[...new Set([...s.includes.flatMap(id=>sources[id][3]),...s.packages])];
+const direct=()=>Object.keys(extras).filter(id=>!!draft[id]);
+const broken=(s=draft)=>active('caddy',s)&&s.target==='Jellyfin'&&!active('jellyfin',s);
+const count=(n,word)=>`${n} ${word}${n===1?'':'s'}`;
+function summary(id,s=draft){
+  return {caddy:s.site,jellyfin:'127.0.0.1:8096',ssh:'Port '+(s.port||'22'),containers:s.runtime,
+    sync:s.syncPorts?'Default ports open':'Firewall unchanged',maintenance:s.optimise?'Automatic':'Off'}[id];
+}
+function values(id,s=draft){
+  return ({
+    caddy:[['services.caddy.enable','true'],['services.caddy.openFirewall',String(s.caddyPorts)],
+      ['services.caddy.globalConfig','auto_https disable_redirects'],['services.caddy.virtualHosts."'+s.site+'".extraConfig','tls internal\\n'+(s.target==='Jellyfin'?'reverse_proxy 127.0.0.1:8096':'respond "Hello"')]],
+    jellyfin:[['services.jellyfin.enable','true'],['services.jellyfin.dataDir',s.dataDir],['services.jellyfin.openFirewall',String(s.firewall)]],
+    ssh:[['services.openssh.enable','true'],['services.openssh.ports','[ '+(s.port||'22')+' ]'],['services.openssh.settings.PasswordAuthentication','false'],['services.openssh.openFirewall','false']],
+    sync:[['services.syncthing.enable','true'],['services.syncthing.openDefaultPorts',String(s.syncPorts)]],
+    maintenance:[['nix.settings.auto-optimise-store',String(s.optimise)]],
+    containers:[['virtualisation.'+s.runtime.toLowerCase()+'.enable','true']]
+  })[id];
+}
+const origin=(id,s=draft)=>sourceOf(id,s)?sources[sourceOf(id,s)][0]:'Media server';
+function reset(){
+  draft=clone(initial);historyStack=[];mode='map';query='caddy';filter='all';page='find';focusId='';
+  render();
+}
+function change(edit){
+  const old=clone(draft);
+  edit();
+  if(!active('ssh'))draft.port='';
+  if(!active('sync'))draft.syncPorts=false;
+  if(JSON.stringify(old)!==JSON.stringify(draft))historyStack.push(old);
+}
+function differences(){
+  const entries=[];
+  const compare=(key,from,to)=>{if(from!==to)entries.push([key,from+' → '+to])};
+  for(const k in sources) compare(sources[k][0],initial.includes.includes(k)?'Included':'Absent',draft.includes.includes(k)?'Included':'Absent');
+  for(const id in guides){
+    const old=active(id,initial),now=active(id);
+    if(old&&now)compare(guides[id][0]+' source',origin(id,initial),origin(id));
+    if(now!==old)entries.push([guides[id][0],now?'Added · '+origin(id):'Removed']);
+    if(now){
+      const prior=Object.fromEntries(values(id,initial));
+      for(const [k,v] of values(id))if(old||prior[k]!==v)compare(k,prior[k]??'New',v);
+    }
+  }
+  for(const id of direct())entries.push([extras[id][2],String(draft[id])]);
+  for(const p of tools())if(!tools(initial).includes(p))entries.push(['Package · '+p,'Added']);
+  for(const p of tools(initial))if(!tools().includes(p))entries.push(['Package · '+p,'Removed']);
+  return entries;
+}
+function header(){
+  $('#path').innerHTML=icon('folder',16)+' Homelab <span> / </span>';
+  $('#actions').innerHTML=b('undo',icon('undo',16)+'<span class="wide">Undo</span>','',`id="undo" aria-label="Undo" ${historyStack.length?'':'disabled'}`)+
+    b('review',`Review${differences().length?` <span class="amount">${differences().length}</span>`:''} ${icon(broken()?'warning':'arrow',14)}`,'solid');
+  const nav=[['find','graph','Compose'],['people','home','Users'],['packages','box','Packages'],['settings','sliders','Settings'],['nix','code','View Nix']];
+  $('#tabs').innerHTML=nav.map(([id,g,label])=>b(id,icon(g,14)+label,'',pressed(id==='find'?!['settings','packages','people','nix'].includes(page):page===id))).join('');
+  $('#views').innerHTML=`<div class="modes">${b('map',icon('graph',14)+'Map','',pressed(mode==='map'))}${b('list',icon('list',14)+'List','',pressed(mode==='list'))}</div>
+    <div class="tools">${b('fleet',`${icon('server',14)}${mode==='fleet'?'Back to map':'View fleet'}${icon('zoom',13)}`,'',pressed(mode==='fleet'))}</div>`;
+  $('#reset').innerHTML=icon('reset',13)+'Reset demo';
+}
+function row(act,glyph,tone,title,desc,source=''){
+  return b(act,`${tile(glyph,tone)}<span class="copy"><strong>${title}</strong><small>${desc}</small></span>${source?`<span class="source">${source}</span>`:''}${icon('arrow',14)}`,'listrow');
+}
+function guideRow(id){
+  const [name,glyph,tone]=guides[id];
+  return row('guide:'+id,glyph,tone,name,id==='caddy'?'Destination · '+draft.target:summary(id),sourceOf(id)?'From '+origin(id):'Added here');
+}
+function node(place,act,glyph,tone,title,desc,extra=''){
+  const selected=(act==='guide:'+focusId&&page==='guide')||(act==='config:'+focusId&&page==='config')||act===page;
+  return b(act,`${tile(glyph,tone)}<span class="copy"><strong>${title}</strong><small>${desc}</small></span>`,
+    `node ${place} ${tone} ${selected?'chosen':''}`,`data-anchor="${place.split(' ')[0]}" aria-label="${title} · ${desc}" ${extra}`);
+}
+function map(){
+  const names=draft.includes.map(x=>sources[x][0]),all=setups(),extras=all.filter(id=>!['caddy','jellyfin'].includes(id)&&!sourceOf(id));
+  const primary=['caddy','jellyfin'].filter(id=>active(id)||id==='jellyfin'&&broken());
+  const focus=[...primary,...extras.slice(0,Math.max(0,3-primary.length))];
+  const slot=focus.length===3?['left','middle','right']:focus.length===2?['left','right']:['center'];
+  const inherited=all.filter(id=>sourceOf(id)).length;
+  const summaryCount=inherited?(all.length-inherited)+' here · '+inherited+' inherited':count(all.length,'setup')+' here';
+  return `<div class="scene ${focus.length===3?'triple':''}">
+    <svg class="edges" aria-hidden="true"></svg>
+    ${focus.map((id,i)=>{
+      const [name,glyph,tone]=guides[id],from=sourceOf(id);
+      const overflow=i===focus.length-1&&primary.length+extras.length>focus.length;
+      if(broken()&&id==='jellyfin')return node(slot[i]+' service empty','add:jellyfin','add','amber','Add Jellyfin','Target missing');
+      if(overflow)return node(slot[i]+' service','more','tools','purple',count(1+primary.length+extras.length-focus.length,'more setup'),name+' and others');
+      return node(slot[i]+' service','guide:'+id,glyph,tone,name,from?'From '+origin(id):summary(id));
+    }).join('')}
+    ${focus.length?'':node('center service empty','browse','add','teal','Add a setup','Browse all')}
+    ${node('origin'+(!names.length?' empty':''),names.length===1?'config:'+draft.includes[0]:'sources',names.length?'layers':'add','amber',
+      names.length>1?count(names.length,'source'):names[0]||'Include…',names.length>1?names.join(' · '):names.length?draft.includes[0]==='base'?'SSH · 2 packages':'Sync · restic':'Reuse a config')}
+    ${node('root center','overview','layers','blue','Media server',summaryCount)}
+    ${node('hosts','fleet','server','grey','2 machines','atlas · cedar')}
+    </div>`;
+}
+function list(){
+  return `<div class="view">${draft.includes.map(k=>row('config:'+k,'layers','amber',sources[k][0],sources[k][1],'Included')).join('')}
+    ${setups().map(guideRow).join('')}
+    ${row('packages','box','amber','System packages',tools().join(', ')||'No packages added')}
+    ${row('settings','sliders','blue','Additional settings',direct().map(k=>extras[k][0]).join(', ')||'No extra declarations')}
+    </div>`;
+}
+function fleet(){
+  return `<div class="view"><div class="label">Media server · Assigned configuration</div>
+    <div class="fleetcards">${['atlas','cedar'].map(host=>`<section class="fleetbox">
+      <div class="align">${tile('server','blue')}<strong>${host}</strong></div>
+      <div>${setups().map(k=>guides[k][0]).join(' · ')||'No guided setups'}</div>
+      <div><small>${active('caddy')?draft.site+' → '+(broken()?'Missing target':draft.target):'No web route'}<br>${count(tools().length,'system package')}</small></div>
+      </section>`).join('')}</div><span class="mini">Draft assignments only. No connection or deployment.</span></div>`;
+}
+function diagram(){
+  $('#plot').innerHTML=mode==='map'?map():mode==='list'?list():fleet();
+  $('#strip').innerHTML=broken()?b('guide:caddy',icon('warning')+'Caddy needs a destination','warn')+b('static','Use static page','more'):
+    b('more',icon('tools')+count(setups().length,'setup'),'teal')+
+    b('packages',icon('box')+count(tools().length,'package'),'amber')+
+    b('settings',icon('sliders')+count(setups().reduce((n,k)=>n+values(k).length,0)+direct().length,'setting'),'purple')+
+    b('overview','<span class="wide">See sources</span>'+icon('layers',15),'more','aria-label="See sources"');
+  wires();
+}
+function wires(){
+  const scene=$('.scene');
+  if(!scene)return;
+  scene.querySelectorAll('.wirelabel').forEach(el=>el.remove());
+  const box=scene.getBoundingClientRect();
+  const position=el=>{
+    const r=el.getBoundingClientRect(),l=r.left-box.left,t=r.top-box.top;
+    return {l,t,r:l+r.width,b:t+r.height,x:l+r.width/2,y:t+r.height/2};
+  };
+  const root=position($('.root')),from=position($('.origin')),to=position($('.hosts'));
+  const mobile=from.t>root.b;
+  const lines=[],labels=[];
+  const path=(d,c='currentColor',dashes=false)=>lines.push(`<path d="${d}" fill="none" stroke="${c}" stroke-width="1.5" ${dashes?'stroke-dasharray="4 4"':''}/>`);
+  const dot=(x,y,c='currentColor')=>lines.push(`<circle cx="${x}" cy="${y}" r="2.9" fill="${c}"/>`);
+  const caption=(x,y,label)=>labels.push(`<span class="wirelabel" style="left:${x}px;top:${y}px">${label}</span>`);
+  const services=Array.from(scene.querySelectorAll('.service')).map(position);
+  for(const p of services){
+    const mid=(p.b+root.t)/2;
+    path(`M ${p.x} ${p.b} C ${p.x} ${mid+14}, ${root.x} ${mid-14}, ${root.x} ${root.t}`);
+    dot(p.x,p.b);
+  }
+  dot(root.x,root.t,'var(--blue)');
+  if(active('caddy')&&draft.target==='Jellyfin'){
+    const [a,z]=services,gap=z.l-a.r,x=(z.x+a.x)/2;
+    const tone=broken()?'amber':'teal',color=`var(--${tone})`;
+    const y=gap>104?a.y:a.t-14;
+    if(gap>104){
+      path(`M${a.r} ${y} H${z.l}`,color,broken());
+      dot(a.r,y,color);dot(z.l,y,color);
+    }else{
+      path(`M${a.x} ${a.t} V${y+6} q0 -6 6 -6 H${z.x-6} q6 0 6 6 V${z.t}`,color,broken());
+      dot(a.x,a.t,color);dot(z.x,z.t,color);
+    }
+    labels.push(b('guide:caddy',(broken()?'Needs':'Proxies to')+icon('arrow',12),'wirelabel '+tone,`style="left:${x}px;top:${y}px" aria-label="Edit Caddy destination"`));
+  }
+  for(const [p,side,title] of [[from,-1,'Includes'],[to,1,'Applies to']]){
+    if(side<0&&!draft.includes.length)continue;
+    if(mobile){
+      const x=root.x+side*32,half=(root.b+p.t)/2;
+      path(`M${x} ${root.b} C ${x} ${half+2} ${p.x} ${half-2} ${p.x} ${p.t}`);
+      dot(x,root.b);dot(p.x,p.t);
+      caption((x+p.x)/2,half,title);
+    }else{
+      const a=side<0?p.r:root.r,z=side<0?root.l:p.l;
+      path(`M${a} ${root.y} H${z}`);dot(side<0?z:a,root.y);
+      const tip=side<0?a:z;
+      path(`M${tip-side*7} ${root.y-4} L${tip} ${root.y} l${-side*7} 4`);
+      if(z-a<62)caption(p.x,p.t-12,title);
+      else caption((a+z)/2,root.y-12,title);
+    }
+  }
+  $('.edges').innerHTML=lines.join('');
+  scene.insertAdjacentHTML('beforeend',labels.join(''));
+}
+const hint=copy=>`<div class="how">${icon('help',15)}<div>${copy}</div></div>`;
+const title=(text,actions)=>`<div class="panelTop lineup"><h2>${text}</h2>${actions}</div>`;
+const blank=copy=>`<p class="blank">${copy}</p>`;
+const sourcePkg=id=>draft.includes.find(k=>sources[k][3].includes(id));
+const pkgInfo=id=>sourcePkg(id)?'From '+sources[sourcePkg(id)][0]:draft.packages.includes(id)?'Added here':'';
+const topics={
+  web:['Web & media','globe','teal','Caddy, Jellyfin, FFmpeg',['caddy','jellyfin','ffmpeg']],
+  files:['Files & backups','sync','blue','Syncthing, restic, Backups',['sync','syncthing','restic','backup']],
+  login:['Remote access','shell','purple','SSH service, ports and tools',['ssh','openssh']],
+  general:['System & devices','printer','amber','Printing, time zone, storage',['zone','printing','maintenance','btop']],
+  dev:['Developer tools','code','teal','Git, editors, containers',['git','containers','curl','ripgrep','neovim','firefox']],
+  mine:['My configurations','layers','blue','Base Linux, Backups',['base','backup']]
+};
+function topicCards(){
+  return '<div class="topics">'+Object.entries(topics).map(([key,[name,glyph,tone,desc]])=>
+    b('type:'+key,tile(glyph,tone)+'<span class="copy"><strong>'+name+'</strong><small>'+desc+'</small></span>'+icon('arrow',14),tone)
+  ).join('')+'</div>';
+}
+function finder(){
+  return title('Find & add',b('browse','Browse by topic '+icon('arrow',13),'link'))+
+    `<div class="finder">${icon('search',17)}
+      <input type="search" id="q" aria-label="Search by name, task or Nix path" value="${escapeText(query)}" placeholder="Search a task, package or setting" autocomplete="off" spellcheck="false">
+      ${b('clear',icon('cancel',14),'','aria-label="Clear search" id="clear"')}
+      <select id="filter" aria-label="Result type or topic">${Object.entries(types).map(([id,t])=>`<option value="${id}" ${filter===id?'selected':''}>${t}</option>`).join('')}<optgroup label="Topics">${Object.entries(topics).map(([id,[t]])=>`<option value="${id}" ${filter===id?'selected':''}>${t}</option>`).join('')}</optgroup></select>
+    </div>
+    <div class="examples"><span>Try</span>${['Caddy','Syncthing','Printing','Base Linux'].map(q=>b('search:'+q,q)).join('')}</div>
+    <div class="feed" id="matches" aria-label="Search results"></div>
+    ${hint('<b>Guided setups</b> group related NixOS settings. Combine several in one configuration, once each.')}`;
+}
+function results(){
+  const words=query.trim().toLowerCase().split(/\s+/);
+  const matches=s=>words.every(w=>s.toLowerCase().includes(w));
+  const rows=[];
+  const result=(type,glyph,tone,label,name,desc,action,verb,state='')=>{
+    if(topics[filter]){
+      const id=action.split(':')[1].split('-')[0];
+      if(!topics[filter][4].includes(type==='pkg'&&action.startsWith('config:')?name:id))return;
+    }else if(filter!=='all'&&filter!==type)return;
+    rows.push(`<div class="item">${tile(glyph,tone)}
+      <div class="body"><div class="label ${tone}">${label}</div><strong>${name}</strong><small>${desc}</small></div>
+      ${state?`<span class="state">${icon('check',13)}${state}</span>`:''}${b(action,verb,'act',`aria-label="${verb} · ${name}"`)}</div>`);
+  };
+  for(const [id,[name,glyph,,purpose,keywords]] of Object.entries(guides)){
+    if(!matches(name+' '+purpose+' '+keywords))continue;
+    const inherited=sourceOf(id),used=active(id);
+    result('guide',glyph,'teal','Guided setup · By Haenix',name+' · '+purpose,
+      inherited?'Included via '+origin(id):id==='caddy'?'Configures the service, site address and destination.':count(values(id).length,'NixOS setting')+' in one editor.',
+      (used?'guide:':'add:')+id,used?inherited?'Inspect':'Edit':'Add setup',used?inherited?'Inherited':'In use':'');
+  }
+  for(const [id,[name,desc]] of Object.entries(sources)){
+    if(!matches(name+' '+desc))continue;
+    const included=draft.includes.includes(id);
+    result('config','layers','blue','Configuration · Homelab',name,desc+' · Follows changes to the original.',
+      (included?'config:':'include:')+id,included?'Inspect':'Include',included?'Included':'');
+  }
+  for(const [id,desc] of Object.entries(packages)){
+    if(!matches(id+' '+desc))continue;
+    const via=sourcePkg(id),added=tools().includes(id);
+    result('pkg','box','amber','System package · Nixpkgs',id==='caddy'?(added?'caddy · Command-line tool':'Install the caddy command'):id,
+      (via?pkgInfo(id)+' · ':'')+(id==='caddy'?'Makes the command available to everyone. Leaves the service unchanged.':desc+' · Available to all users.'),
+      via?'config:'+via:'pkg:'+id,via?'Inspect':added?'Remove':'Add package',added?'In use':'');
+  }
+  for(const [id,[name,glyph,path,desc,keywords]] of Object.entries(extras)){
+    if(!matches([name,path,desc,keywords].join(' ')))continue;
+    result('setting',glyph,'purple','NixOS setting',name+' · '+desc,path,'setting:'+id,draft[id]?'Edit':'Configure',draft[id]?'Set here':'');
+  }
+  for(const [id,[name]] of Object.entries(guides)){
+    const all=values(id);
+    const index={caddy:1,ssh:2,sync:1,jellyfin:2}[id]||0;
+    const candidates=all.map(([path],i)=>({i,path})).filter(o=>matches(o.path+' '+name+(/Firewall|DefaultPorts/.test(o.path)?' open firewall ports':'')));
+    if(!candidates.length)continue;
+    const picks=filter!=='setting'?[candidates.find(o=>o.i===index)||candidates[0]]:candidates;
+    for(const {path,i} of picks){
+      const focus={openFirewall:'Open firewall ports',openDefaultPorts:'Open default ports',ports:'Listening ports',enable:'Enable service',dataDir:'Data directory',globalConfig:'Global configuration',extraConfig:'Site configuration',PasswordAuthentication:'Password sign-in'}[path.split('.').pop()]||'Automatic optimisation';
+      const used=active(id);
+      result('setting','sliders','purple','NixOS setting',name+' · '+focus,
+        path+(used?' · Set by '+name:' · Available in '+name),'setting:'+id+'-'+i,used?'Inspect':'View');
+    }
+  }
+  const browsing=filter==='all'&&!query.trim();
+  $('#matches').innerHTML=browsing?topicCards():rows.join('')||blank('No match in this sample. Try a different name or search by Nix option path.')+b('browse','Browse all','border');
+  $('#matches').scrollTop=0;
+  $('#clear').hidden=!query;
+  document.querySelectorAll('.examples button').forEach(el=>el.setAttribute('aria-pressed',el.textContent.toLowerCase()===query.toLowerCase()&&filter==='all'));
+  $('#announce').textContent=browsing?'Browse by topic':count(rows.length,'result');
+}
+const pairs=entries=>`<div class="kvs">${entries.map(([key,value])=>`<div class="kv"><code>${escapeText(key)}</code><b>${escapeText(value)}</b></div>`).join('')}</div>`;
+const lead=(glyph,tone,name,copy)=>`<div class="lead">${tile(glyph,tone)}<div><h3>${name}</h3><p>${copy}</p></div></div>`;
+function panel(name,body,actions=''){
+  return title(name,b('find',icon('search',14)+'Find & add','link'))+`<div class="feed">${body}</div>`+
+    (actions?`<div class="foot">${actions}</div>`:'');
+}
+function field(id,label,items=['Off','On']){
+  const value=typeof draft[id]==='boolean'?(draft[id]?'On':'Off'):draft[id];
+  return `<label class="field">${label}<select data-field="${id}">${items.map(it=>{
+    const [key,display]=Array.isArray(it)?it:[it,it];
+    return `<option value="${key}" ${value===key?'selected':''}>${display}</option>`;
+  }).join('')}</select></label>`;
+}
+function issue(){
+  return broken()?`<div class="warning">${icon('warning')} Caddy points to Jellyfin, which is missing.
+    <div class="tools">${b('add:jellyfin','Add Jellyfin','border')}${b('static','Use static page','link')}</div></div>`:'';
+}
+function guide(id){
+  const [name,glyph,tone,purpose]=guides[id],via=sourceOf(id);
+  if(!active(id))return panel('Guided setup · By Haenix',lead(glyph,tone,name,purpose)+pairs(values(id)),b('add:'+id,'Add setup','solid'));
+  const controls={
+    caddy:field('site','Site address',['media.home.arpa','tv.home.arpa','watch.home.arpa'])+
+      field('target','Destination',['Jellyfin','Static page'])+field('caddyPorts','Open firewall ports'),
+    jellyfin:field('dataDir','Data directory',['/var/lib/jellyfin','/srv/jellyfin'])+field('firewall','Open firewall ports'),
+    ssh:field('port','SSH port',[['',via?'22 · From Base Linux':'22'],'2222','2200']),
+    sync:field('syncPorts','Open default ports'),
+    maintenance:field('optimise','Automatic optimisation'),
+    containers:field('runtime','Container runtime',['Podman','Docker'])
+  };
+  const from=via?'From '+origin(id)+' · '+(id==='ssh'&&draft.port?'Port overridden here':id==='sync'&&draft.syncPorts?'Ports overridden here':'Changes apply to Media server only'):'Media server · Added here';
+  return panel('Guided setup · By Haenix',
+    lead(glyph,tone,name,from)+(id==='caddy'?issue():'')+
+    `<div class="fields">${controls[id]}</div>`+
+    `<div class="lineup"><h3>${count(values(id).length,'NixOS setting')}</h3>${b('settings','All settings '+icon('arrow',13),'link')}</div>`+
+    pairs(values(id)),
+    (via?b('config:'+via,'Inspect '+origin(id),'border'):b('remove:'+id,'Remove setup','danger'))+
+    b('find','Done '+icon('check',14),'solid'));
+}
+function configuration(id){
+  const [name,,key,pkgs]=sources[id];
+  const on=draft.includes.includes(id);
+  const duplicate=on&&draft.setups.includes(key);
+  return panel('Reusable configuration',
+    lead('layers','blue',name,`Homelab · ${on?'Included in Media server':'Available to include'}`)+
+    hint('Includes stay linked. Changes in '+name+' flow into Media server. Local overrides stay here.')+
+    (duplicate?hint('<b>'+guides[key][0]+'</b> is also added here. Its settings combine into one setup.'):'')+
+    `<h3>What it brings in</h3>`+
+    row('guide:'+key,guides[key][1],guides[key][2],guides[key][0],guides[key][3],'Guided setup')+
+    pkgs.map(id=>row('search:'+id,'box','amber',id,packages[id],'Package')).join(''),
+    b('sources','All configurations','link')+(on?b('unlink:'+id,'Stop including','border'):b('include:'+id,'Include','solid')));
+}
+function option(id){
+  if(extras[id]){
+    const [name,glyph,path,desc]=extras[id];
+    const input=id==='zone'?field(id,'Time zone',[['','Unset'],'UTC','Europe/London','Europe/Berlin','America/New_York','America/Los_Angeles','Asia/Tokyo']):
+      field(id,'Value',[['Off','Unset'],['On','Enabled']]);
+    return panel('NixOS setting',lead(glyph,'purple',name,desc)+pairs([[path,draft[id]||'Unset']])+
+      `<div class="fields">${input}</div>`+hint('This option is set directly in <b>Media server</b>. No guided setup is required.'),
+      b('settings','See all settings','link')+b('find','Done','solid'));
+  }
+  const [key,i]=id.split('-'),[name,glyph,tone]=guides[key],used=active(key);
+  const [path,value]=values(key)[+i];
+  return panel('NixOS setting',lead('sliders','purple',path.split('.').pop(),used?'Controlled by '+name+' · '+origin(key):'Available through the '+name+' setup')+
+    pairs([[path,used?value:'Unset']])+
+    (used?hint('The <b>'+name+'</b> setup supplies this value. Changing it there keeps the map and Settings in sync.'):
+      hint('The guided setup enables '+name+' and configures its related options. Inspect its defaults before adding it.'))+
+    row('guide:'+key,glyph,tone,name,guides[key][3],used?'View setup':'Preview'),
+    b('settings','All settings','link')+b('guide:'+key,used?'Open '+name:'Preview setup','solid'));
+}
+function nixPreview(){
+  const expression=value=>['true','false'].includes(value)||value.startsWith('[ ')?value:JSON.stringify(value.replaceAll('\\n','\n'));
+  const fields=setups().flatMap(id=>values(id)).concat(direct().map(id=>[extras[id][2],String(draft[id])]));
+  const sample=['{ pkgs, ... }:','{',...fields.map(([path,val])=>`  ${path} = ${expression(val)};`),
+    `  environment.systemPackages = [ ${tools().map(p=>'pkgs.'+p).join(' ')} ];`,'}'].join('\n');
+  return panel('View Nix',blank('Illustrative NixOS excerpt with included settings expanded. No evaluation runs in this demo.')+
+    `<pre class="code">${escapeText(sample)}</pre>`);
+}
+function details(){
+  switch(page){
+    case 'find':return finder();
+    case 'guide':return guide(focusId);
+    case 'setting':return option(focusId);
+    case 'config':return configuration(focusId);
+    case 'more':return panel('Guided setups',hint('Use several together. Each setup appears once, even when two configurations include it.')+
+      (setups().map(guideRow).join('')||blank('No setups yet. Start with a task or use individual settings.')),b('type:guide',icon('add')+'Browse setups','border'));
+    case 'sources':return panel('Configurations',blank('Reuse another configuration from Homelab and follow its changes.')+
+      Object.entries(sources).map(([id,[name,desc]])=>row('config:'+id,'layers','blue',name,desc,draft.includes.includes(id)?'Included':'Available')).join(''));
+    case 'overview':return panel('What makes up Media server?',issue()+
+      row('sources','layers','blue','Included configurations',draft.includes.map(k=>sources[k][0]).join(' · ')||'Reuse a configuration')+
+      row('more','tools','teal','Guided setups',setups().map(k=>guides[k][0]).join(', ')||'Add your first setup')+
+      row('packages','box','amber','System packages',tools().join(', ')||'None')+
+      row('settings','sliders','purple','Direct settings',direct().map(k=>extras[k][0]).join(', ')||'No extra options')+
+      row('fleet','server','grey','Assigned machines','atlas · cedar'));
+    case 'packages':return panel('System packages',hint('These programs are available to everyone on <b>atlas</b> and <b>cedar</b>. Installing a package here does not enable a service.')+
+      (tools().map(id=>row(sourcePkg(id)?'config:'+sourcePkg(id):'search:'+id,'box','amber',id,packages[id],sourcePkg(id)?pkgInfo(id):'Added here')).join('')||blank('No system packages added.')),
+      b('type:pkg',icon('add')+'Browse packages','border')+b('people','User programs '+icon('arrow',13),'link'));
+    case 'settings':return panel('Settings',`<h3>Direct settings</h3>`+
+      Object.entries(extras).map(([id,[name,glyph,path]])=>row('setting:'+id,glyph,'purple',name,path,draft[id]===true?'Enabled':draft[id]||'Unset')).join('')+
+      (setups().length?`<h3>Controlled by guided setups</h3>`:'')+
+      setups().map(id=>values(id).map(([path,value],i)=>row('setting:'+id+'-'+i,'sliders','purple',path,value,guides[id][0])).join('')).join(''),
+      b('type:setting',icon('search')+'Find settings','border'));
+    case 'people':return panel('Users',lead('home','purple','Maya · maya','Member · Media server')+
+      hint('<span><b>Home Manager</b> is optional. Maya’s personal programs stay in her home profile. System packages are available to all users.</span>')+
+      pairs([['Home profile','Terminal'],['Personal programs','zsh, tmux'],['System packages',tools().join(', ')||'None']]),
+      b('packages','System packages '+icon('arrow',13),'link'));
+    case 'nix':return nixPreview();
+    case 'review':return panel('Review draft',issue()+lead('server','blue','atlas and cedar','Both machines use Media server. No live changes.')+
+      (differences().length?pairs(differences()):blank('No changes yet. Add a package or change the Caddy destination, then come back to see the impact.')),
+      b('nix','View Nix','border')+b('find','Back to Compose','solid'));
+  }
+}
+function render(){
+  header();
+  diagram();
+  $('#panel').innerHTML=details();
+  if(page==='find')results();
+  else $('#announce').textContent=$('#panel h2').textContent;
+}
+function navigate(action){
+  const [key,id]=action.split(':');
+  const open=(next,selected='')=>{page=next;focusId=selected};
+  const scroll=page==='find'?$('#matches').scrollTop:0;
+  switch(key){
+    case 'reset':reset();return;
+    case 'undo':
+      if(historyStack.length)draft=historyStack.pop();
+      if(page==='guide'&&!active(focusId)||page==='setting'&&!extras[focusId])open('find');
+      break;
+    case 'map':case 'list':mode=key;break;
+    case 'fleet':mode=mode==='fleet'?'map':'fleet';break;
+    case 'search':case 'browse':case 'clear':case 'type':
+      query=key==='search'?id.toLowerCase():'';
+      if(key!=='clear')filter=key==='type'?id:'all';
+      open('find');break;
+    case 'add':
+      if(!active(id))change(()=>draft.setups.push(id));
+      open('guide',id);mode='map';break;
+    case 'remove':
+      change(()=>{draft.setups=draft.setups.filter(k=>k!==id)});
+      open(broken()?'guide':'find',broken()?'caddy':'');break;
+    case 'static':change(()=>{draft.target='Static page'});open('guide','caddy');break;
+    case 'include':
+      if(!draft.includes.includes(id))change(()=>draft.includes.push(id));
+      open('config',id);break;
+    case 'unlink':
+      change(()=>{draft.includes=draft.includes.filter(k=>k!==id)});
+      open('sources');break;
+    case 'pkg':
+      if(!sourcePkg(id))change(()=>{
+        draft.packages=draft.packages.includes(id)?draft.packages.filter(k=>k!==id):[...draft.packages,id];
+      });
+      break;
+    default:open(key,id);
+  }
+  render();
+  if(key==='pkg')$('#matches').scrollTop=scroll;
+  if(['clear','browse','type'].includes(key))$('#q').focus({preventScroll:true});
+}
+$('#studio').addEventListener('click',event=>{
+  const el=event.target.closest('button[data-do]');
+  if(!el||el.disabled)return;
+  const action=el.dataset.do;
+  navigate(action);
+  if(!event.detail&&document.activeElement===document.body){
+    const replacement=Array.from(document.querySelectorAll('[data-do]')).find(n=>n.dataset.do===action);
+    (replacement||$('#panel button')).focus({preventScroll:true});
+  }
+});
+$('#studio').addEventListener('input',event=>{
+  if(event.target.id==='q'){query=event.target.value;results()}
+});
+$('#studio').addEventListener('change',event=>{
+  const el=event.target,key=el.dataset.field;
+  if(el.id==='filter'){filter=el.value;results();return}
+  if(!key)return;
+  const scroll=$('.panel .feed').scrollTop;
+  change(()=>{draft[key]=typeof draft[key]==='boolean'?el.value==='On':el.value});
+  render();
+  $('.panel .feed').scrollTop=scroll;
+  $(`[data-field="${key}"]`).focus({preventScroll:true});
+});
+reset();
+new ResizeObserver(wires).observe($('#plot'));
+
+</script>
+</body>
+</html>
