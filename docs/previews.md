@@ -46,18 +46,21 @@ remain native. A manual browser launcher must pass `--composer --allow-plan
 --allow-rehearsal`. Read-only folder access still permits disposable checks.
 Opening the panel only requests status.
 
-Use a trusted runtime and a sandboxed local Nix daemon. The app supplies the
-packaged lock and generated declarations by stdin. It requests local builds,
-disables import from derivation and defaults to offline execution. Select
-**Allow Nix downloads** before a step to allow missing inputs and substitutes
-from configured sources. Nix settings remain subject to daemon policy.
+Use a trusted runtime and a sandboxed local Nix daemon. The app freezes the
+packaged template, lock and declarations together and supplies those same
+bytes on stdin for each stage. It requests local builds, disables import
+from derivation and defaults to `--offline`. Select **Use online Nix caches**
+to enable configured substitutes. Offline mode prefers cached inputs. A
+fixed-output build may still fetch sources. Network isolation of the guest
+applies once it boots. Nix settings remain subject to daemon policy.
 Only put public, store-safe values in a configuration. The app never forwards
 SSH credentials, raw process logs or arbitrary Nix from the folder.
 
 One preview runs per window. Return to its scope to check it or cancel it.
 Editing the draft invalidates the result and cancels pending work. Steps
 time out after 20 minutes. The guest itself has a ten-minute test limit.
-Cancellation stops the client. Nix can retain store outputs and shared builds.
+Normal folder and window close wait for cancellation of active work. Forced
+termination can leave a client running. Nix can retain outputs and shared builds.
 If the runtime is unavailable, check the installation. For a failed step,
 review the declarations, cached inputs, disk space and VM support.
 

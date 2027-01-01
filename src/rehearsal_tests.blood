@@ -47,6 +47,9 @@ test "rehearsal evaluates a generated SSH guest and invalidates cancelled work" 
         let _ = rehearse(mut t, s, std.json.encode(r), assets, true)
         r.snapshot = t.view.snapshot.clone()
         r.serial = t.view.serial
+        // A bundle update must not change the inputs of an existing preview.
+        std.sys.write_text("$assets/rehearse.nix", "throw \"changed template\"")?
+        std.sys.write_text("$assets/flake.lock", "{}")?
         r.action = "evaluate"
         let _ = rehearse(mut t, s, std.json.encode(r), assets, true)
         assert t.view.code == "running"
@@ -66,5 +69,6 @@ test "rehearsal evaluates a generated SSH guest and invalidates cancelled work" 
         let .Some(report) = t.view.report else { assert false; return }
         assert report.compared && listed(report.units, "sshd.service") && report.etc > 0
         assert t.view.built == "" && !t.view.booted
+        assert !trial_running(mut t)
     }
 }

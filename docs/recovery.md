@@ -8,7 +8,10 @@ console**. Pressing Enter opens the [configuration library](composition.md)
 instead. Library assignments and automatic desktop sessions have no deployment
 controls. The console cannot register a worker, choose an SSH destination,
 grant itself permissions or supply probe results. An ordinary machine server
-has no activation worker.
+has no activation worker. Only the separately authorized disposable VM lab
+currently supplies switch candidates and rollback tickets. In a regular
+installation you can inspect status and validate a saved project. Recovery
+actions stay unavailable without that worker.
 
 Select a **Machine**. The console reads the first machine on connection.
 Use **Refresh** to read the service again. The last observation shows the

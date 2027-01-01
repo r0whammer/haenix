@@ -157,7 +157,21 @@ form.onsubmit = event => {
   input.value = "";
   read(event.submitter === managedOpen);
 };
-byId("disconnect").onclick = () => {
+let closing=false;
+byId("disconnect").onclick = async () => {
+  if (closing) return;
+  if (runningRehearsal) {
+    closing=true;
+    byId("composer").inert=true;
+    const stopped=await stopRehearsal();
+    byId("composer").inert=false;
+    closing=false;
+    if (!stopped && !confirm("Haenix could not confirm preview cancellation. Close anyway?")) {
+      if (nativeHost) notifyDesktop("stay");
+      return;
+    }
+    runningRehearsal=null;
+  }
   if (nativeHost) {
     disconnect("");
     notifyDesktop("close");
@@ -165,7 +179,10 @@ byId("disconnect").onclick = () => {
     ? "Workspace closed. You can close this window."
     : "Workspace closed. Stop Haenix in the terminal to expire the key.");
 };
-window.addEventListener("pagehide", () => disconnect(""));
+window.addEventListener("pagehide", () => {
+  if (session && runningRehearsal) void stopRehearsal();
+  disconnect("");
+});
 
 try {
   const wasm = await WebAssembly.instantiateStreaming(fetch("/app.wasm", { mode: "same-origin" }));
@@ -182,7 +199,7 @@ try {
     // The window close button uses the same draft confirmations as the header.
     window.haenixRequestClose = () => {
       byId("disconnect").click();
-      if (session) notifyDesktop("stay");
+      if (session && !closing) notifyDesktop("stay");
     };
     window.haenixOpen = (key, theme) => {
       delete window.haenixOpen;

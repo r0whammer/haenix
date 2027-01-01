@@ -1,4 +1,16 @@
 // Isolated draft preview. Status never launches an evaluation or a build.
+// Keep the cancellation handle when navigation replaces the preview panel.
+let runningRehearsal;
+async function stopRehearsal() {
+  const job=runningRehearsal;
+  if (!job) return true;
+  try {
+    const result=await job.abort();
+    if (!result || !['cancelled','stale','denied'].includes(result.code)) return false;
+    if (runningRehearsal===job) runningRehearsal=null;
+    return true;
+  } catch { return false; }
+}
 function renderRehearsal(slot,{key,revision,config,machine,info,escapeText:esc,headerJSON}) {
   let state={}, pending=false, downloads=false, timer;
   const active=()=>slot.isConnected && key===session;
@@ -54,22 +66,39 @@ function renderRehearsal(slot,{key,revision,config,machine,info,escapeText:esc,h
           <button type="button" class="${done[i]?'outline':'primary'}" data-trial="${running&&stage===action?'cancel':action}"
             ${blocked||running&&stage!==action||i&&!done[i-1]?'disabled':''}>${running&&stage===action?'Cancel':done[i]?'Run again':title}</button>
         </div>`).join('')}</div>
-        <label><input type="checkbox" data-downloads ${downloads?'checked':''} ${running?'disabled':''}> Allow Nix downloads</label>
-        <small>${wsl?'Each step runs in WSL Ubuntu. ':'Uses local Nix. '}Builds can use several GiB. Editing the draft cancels a running step.</small>`:''}
+        <label><input type="checkbox" data-downloads ${downloads?'checked':''} ${running?'disabled':''}> Use online Nix caches</label>
+        <small>${wsl?'Each step runs in WSL Ubuntu. ':'Uses local Nix. '}Offline mode prefers local inputs. Fixed-output builds can still fetch sources. Builds can use several GiB. Editing the draft cancels a running step.</small>`:''}
       ${message?`<p class="trialHint">${esc(message)}</p>`:''}
       ${['busy','unknown','unavailable','denied'].includes(code)?'<button type="button" class="outline" data-trial="status">Check status</button>':''}
       ${report?result(report):''}`;
+  }
+  async function post(action,snapshot,serial) {
+    const response=await fetch('/api/rehearse',{method:'POST',mode:'same-origin',redirect:'error',
+      credentials:'omit',cache:'no-store',keepalive:action==='cancel',signal:AbortSignal.timeout(15000),
+      headers:{Authorization:'Bearer '+key,'X-Haenix-Rehearse':headerJSON({
+        revision,config,machine,action,snapshot,serial,downloads
+      })}});
+    if (!response.ok) throw new Error('Preview unavailable');
+    return response.json();
   }
   async function send(action) {
     if (pending || !active()) return;
     pending=true;
     clearTimeout(timer);
     try {
-      const response=await fetch('/api/rehearse',{method:'POST',cache:'no-store',
-        headers:{Authorization:'Bearer '+key,'X-Haenix-Rehearse':headerJSON({
-          revision,config,machine,action,snapshot:state.snapshot||'',serial:state.serial||0,downloads
-        })}});
-      const next=response.ok?await response.json():{code:'denied'};
+      const launch=steps.some(([id])=>id===action);
+      const request=post(action,state.snapshot||'',state.serial||0);
+      if (launch) {
+        const {snapshot,serial}=state;
+        runningRehearsal={snapshot,abort:async()=>{
+          await request.catch(()=>{});
+          return post('cancel',snapshot,serial+1);
+        }};
+      }
+      const next=await request;
+      if (key===session && next.code==='running') {
+        runningRehearsal={snapshot:next.snapshot,abort:()=>post('cancel',next.snapshot,next.serial)};
+      } else if (runningRehearsal?.snapshot===next.snapshot && next.snapshot) runningRehearsal=null;
       if (!active()) return;
       if (next.code==='running') downloads=next.downloads;
       if (state.code!==next.code||state.serial!==next.serial) { state=next; show(); }

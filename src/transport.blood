@@ -152,8 +152,20 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Net, std.s
     let host = "127.0.0.1:${std.sys.Net.local_port(listener)?}"
     let token = if native { desktop_key()? } else { session(path)? }
     std.sys.Stdio.write_out("http://$host/\n")?
+    let preview_running = false
     while true {
-        let client = std.sys.Net.accept(listener)?
+        let running = haenix.project.trial_running(mut trial)
+        if running != preview_running {
+            std.sys.Net.set_nonblocking(listener, running)?
+            preview_running = running
+        }
+        let client = try { std.sys.Net.accept(listener)? } catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => {
+                std.sys.Clock.sleep(std.time.nanos(50000000))
+                continue
+            }
+            err => fail err,
+        }
         defer { std.sys.Net.close_quiet(move client) }
         let revision = state.composition.revision
         serve(client, host, token, pages, mut state, mut trial) ?? ()

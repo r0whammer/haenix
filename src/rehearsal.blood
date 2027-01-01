@@ -26,6 +26,8 @@ priv struct TrialView {
 
 pub struct Rehearsal {
     job: Option<std.sys.IoChild> = .None, view: TrialView = TrialView {}, start: u64 = 0,
+    // Freeze the exact template, pins, saved reference and draft for every stage.
+    source: str = "",
 }
 
 priv fn select_module(lib: Library, name: str, host: str) -> str {
@@ -52,6 +54,12 @@ priv fn trial_command(action: str, downloads: bool) -> std.sys.Command needs { s
     let sys = std.sys.Env.var("SystemRoot") ?? "C:\\Windows"
     let cmd = std.sys.command(if win { "$sys\\System32\\wsl.exe" } else { "nix" })
     if win {
+        // Never forward caller-supplied WSLENV or Nix overrides into the guest.
+        let env: Vec<str> = ["SystemRoot=$sys"]
+        for key in ["WINDIR", "LOCALAPPDATA", "USERPROFILE", "TEMP", "TMP"] {
+            if std.sys.Env.var(key) is .Some(value) { env.push("$key=$value") }
+        }
+        cmd.env = .Some(env)
         for a in ["-d", "Ubuntu", "--cd", "/", "--exec", "/nix/var/nix/profiles/default/bin/nix"] { std.sys.arg(mut cmd, a) }
     } else {
         std.sys.in_dir(mut cmd, "/")
@@ -125,18 +133,23 @@ priv fn finish_trial(mut v: TrialView, output: std.sys.Output) {
 
 priv fn advance_trial(mut trial: Rehearsal) needs { std.sys.Process, std.sys.Clock } {
     let .Some(job) = std.mem.replace(mut trial.job, .None) else { return }
-    let expired = std.sys.Clock.now() - trial.start > 1200000000000
-    if expired {
-        std.sys.IoChild.abort(move job)
-        trial.view.code = "timeout"
-        return
-    }
     let exited = try { std.sys.IoChild.try_wait(mut job)? } catch {
         _ => { std.sys.IoChild.abort(move job); trial.view.code = "failed"; return }
     }
-    if exited is .None { keep_trial(mut trial, move job); return }
+    if exited is .None {
+        if std.sys.Clock.now() - trial.start > 1200000000000 {
+            std.sys.IoChild.abort(move job)
+            trial.view.code = "timeout"
+        } else { keep_trial(mut trial, move job) }
+        return
+    }
     let output = try { std.sys.IoChild.close(move job)? } catch { _ => { trial.view.code = "failed"; return } }
     finish_trial(mut trial.view, output)
+}
+
+pub fn trial_running(mut trial: Rehearsal) -> bool needs { std.sys.Process, std.sys.Clock } {
+    advance_trial(mut trial)
+    trial.view.code == "running"
 }
 
 pub fn rehearse(mut trial: Rehearsal, c: Composition, raw: str, assets: str, enabled: bool) -> str
@@ -153,16 +166,22 @@ pub fn rehearse(mut trial: Rehearsal, c: Composition, raw: str, assets: str, ena
         for m in lib.machines { if m.name == r.machine && m.config == name { assigned = true } }
         if !assigned { return stale }
     }
-    let id = hash("preview:${c.revision}:${r.config}:${r.machine}:${hash(library_source(lib))}")
     advance_trial(mut trial)
-    if trial.view.snapshot != id {
+    if trial.view.snapshot == "" || trial.view.revision != c.revision || trial.view.name != name || trial.view.host != r.machine {
         if trial.view.code == "running" { return "{\"code\":\"busy\"}" }
         if r.action != "status" { return stale }
-        trial.view = TrialView { snapshot: id, name: name.clone(), revision: c.revision, host: r.machine.clone(),
+        trial.view = TrialView { name: name.clone(), revision: c.revision, host: r.machine.clone(),
             wsl: std.os.target() is .Windows, enabled, blocked: blocked(lib), serial: trial.view.serial + 1 }
+        trial.source = ""
+        if enabled && !trial.view.blocked {
+            trial.source = try { trial_expression(c, trial.view, assets)? } catch {
+                _ => { trial.view.code = "unavailable"; return std.json.encode(trial.view) }
+            }
+        }
+        trial.view.snapshot = hash("preview:${c.revision}:${r.config}:${r.machine}:${hash(trial.source)}")
     }
     if r.action == "status" { return std.json.encode(trial.view) }
-    if !enabled || trial.view.blocked { return denied }
+    if !enabled || !trial.view.enabled || trial.view.blocked || trial.source == "" { return denied }
     if r.snapshot != trial.view.snapshot || r.serial != trial.view.serial { return stale }
     if r.action == "cancel" && trial.view.code == "running" {
         cancel_trial(mut trial)
@@ -171,7 +190,6 @@ pub fn rehearse(mut trial: Rehearsal, c: Composition, raw: str, assets: str, ena
     if trial.view.code == "running" { return denied }
     if r.action != "evaluate" && !(r.action == "build" && trial.view.report is .Some { .. }) &&
         !(r.action == "boot" && trial.view.built != "") { return denied }
-    let source = try { trial_expression(c, trial.view, assets)? } catch { _ => return "{\"code\":\"unavailable\"}" }
     trial.view.serial += 1
     trial.view.stage = r.action.clone()
     trial.view.downloads = r.downloads
@@ -180,7 +198,7 @@ pub fn rehearse(mut trial: Rehearsal, c: Composition, raw: str, assets: str, ena
     trial.view.booted = false
     trial.start = std.sys.Clock.now()
     trial.view.code = "running"
-    try { keep_trial(mut trial, trial_launch(source, trial_command(r.action, r.downloads))?) } catch {
+    try { keep_trial(mut trial, trial_launch(trial.source, trial_command(r.action, r.downloads))?) } catch {
         _ => trial.view.code = "unavailable",
     }
     std.json.encode(trial.view)
