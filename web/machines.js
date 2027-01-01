@@ -141,7 +141,12 @@ function machinePanel({app, host, view, configs, info, revision, enabled, intera
           <span></span>
           <div><div class="row">${icon('server')}<b>${esc(host)}</b></div><small>${view.hasOverrides?'Machine overrides':'Configuration assigned'}</small></div>
         </div>
-        <div class="between"><small>Declared configuration · Changes stay in the draft until saved.</small>
+        <div class="machine-stack compact"><small>Changes stay in the draft until saved.</small>
+          <div class="row">
+            <button class="outline" type="button" data-machine-open="overview" ${pending?'disabled':''}>${icon('editor')}Configuration overview</button>
+            <button class="outline" type="button" data-machine-open="services" ${pending?'disabled':''}>Service settings</button>
+            <button class="outline" type="button" data-machine-open="network" ${pending?'disabled':''}>${icon('globe')}Network map</button>
+          </div>
           <div class="row"><button class="outline" type="button" data-machine-open="map" ${pending?'disabled':''}>${icon('graph')}Map</button>
           <button class="outline" type="button" data-machine-open="preview" ${pending?'disabled':''}>${icon('preview')}Preview</button></div>
         </div>`:`<small>${configs.length?'Choose a configuration to preview its settings here.':'Create a configuration in the editor to assign it here.'}</small>`}

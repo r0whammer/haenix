@@ -9,7 +9,7 @@ for asset in index.html mark.svg composer.css; do
   test -s "web/$asset" || { echo "Missing web/$asset. Restore the web assets from this revision." >&2; exit 1; }
   cp "web/$asset" "$out/assets/"
 done
-cat web/{accounts,people,packages,explorer,machines,layers,impact,deployment}.css >> "$out/assets/composer.css"
+cat web/{accounts,people,packages,explorer,machines,layers,impact,deployment,inventory,setups}.css >> "$out/assets/composer.css"
 : > "$out/assets/host.js"
 : > "$out/assets/app.css"
 while read -r asset; do

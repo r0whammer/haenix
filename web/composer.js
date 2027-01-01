@@ -36,10 +36,11 @@ const visuals = {
 const tile = id => `<span class="tile ${visuals[id][1]}">${icon(visuals[id][0])}</span>`;
 const label='Configuration';
 const title = c => escapeText(c.name);
-const moduleCount = c => c.parts.length+' module'+(c.parts.length===1?'':'s');
+const moduleCount = c => c.parts.length+' setup'+(c.parts.length===1?'':'s');
 const catalog = id => data.catalog.find(p=>p.id===id);
 const part = id => current().parts.find(p=>p.id===id);
 const messages = {
+  setup:'This setup preview expired. Preview again before applying.',
   catalog:"Could not load the pinned settings catalog. Restore the app’s offline assets.",
   option:"Check the value and the selected scope. Only the listed choices and bounded literals are accepted.",
   optionConflict:"This change conflicts with a declared setting. Remove the overlapping option in Settings first. Home Manager options need a managed user on every affected machine.",
@@ -95,7 +96,7 @@ function rootCard(c) {
   return `<button class="node root teal" data-node="root" aria-pressed="${selected==='root'}" aria-label="Inspect ${title(c)}">
     <span class="socket"></span>
     <span class="row kicker">${icon('layers')}${label}</span>
-    <b class="clip">${title(c)}</b><small>${n} module${n===1?'':'s'}</small>
+    <b class="clip">${title(c)}</b><small>${n} setup${n===1?'':'s'}</small>
     <span class="row machines" title="${targets(c).join(', ')}">${icon('server')}<span class="clip">${targets(c).join(' · ')||'Unassigned'}</span></span>
   </button>`;
 }
@@ -112,16 +113,16 @@ function card(c,id) {
 const compact = () => $('.canvas').clientWidth<435;
 function canvas(c) {
   const list = members(c);
-  return `<section class="canvas" aria-label="Module canvas">
+  return `<section class="canvas" aria-label="Setup canvas">
     <div class="canvasHead between">
-      <span class="row"><span class="kicker">Modules</span><span class="count">${list.length}</span></span>
+      <span class="row"><span class="kicker">Setups</span><span class="count">${list.length}</span></span>
       <button data-act="arrange" title="Restore automatic layout">${icon('arrange')}Auto arrange</button>
     </div>
     <div class="board">
       <svg aria-hidden="true" class="links"></svg>
       ${c.proxy && !problem(c)?'<button class="edgeLabel" data-route="caddy" title="Edit the Caddy destination" aria-label="Caddy proxies to Jellyfin, edit destination">Proxies to</button>':''}
       ${list.map(id=>card(c,id)).join('')}
-      ${list.length?'':machineScope?'<button class="empty" data-act="base">Edit configuration to add modules</button>':'<button class="empty" data-act="find">+ Add your first module</button>'}
+      ${list.length?'':machineScope?'<button class="empty" data-act="base">Edit configuration to add setups</button>':'<button class="empty" data-act="find">+ Add your first setup</button>'}
       ${rootCard(c)}
     </div>
   </section>`;
@@ -156,6 +157,7 @@ function shelf() {
         ${icon('layers')}<span class="clip">${title(c)}</span><span class="qty">${c.problem?icon('warning'):c.machines.length}</span></button>`).join('')}
       ${named('new','New configuration')}
     </div>
+    <button class="item setup-market" data-act="setups" title="Browse and share setups for ${title(data.configs[index])}">${icon('box')}Marketplace</button>
     <div class="hostButtons"><div class="kicker">Machines</div>
       ${data.machines.map((m,i)=>`<button class="item" data-host="${i}" aria-pressed="${view==='machine'&&m.name===machineName}" title="${escapeText(m.name)} · ${escapeText(m.config||'Unassigned')}">
         ${icon('server')}<span class="clip">${escapeText(m.name)}</span>${machineBadge(reading(m.name))}</button>`).join('')||'<small>None registered</small>'}
@@ -183,21 +185,29 @@ function editorHeader(c) {
       ${scopePicker()}
       <button class="outline" data-act="preview">${mode==='preview'?icon('editor')+'Edit':icon('preview')+'Preview'}</button>
     </div>
-    <nav class="tabs" aria-label="Editor tabs">${[['settings','Settings'],['graph','Compose'],['users','Users'],['profiles','Home profiles'],['packages','Packages'],['nix','View Nix'],['assign','Assign']].map(([key,name])=>
-      `<button data-tab="${key}" aria-pressed="${mode===key}">${name}${key==='graph'&&c.problem?icon('warning'):''}</button>`).join('')}
+    <nav class="tabs" aria-label="Editor tabs">${[['overview','Overview'],['graph','Compose'],['services','Services'],['network','Network'],['settings','All settings'],['users','Users'],['profiles','Home profiles'],['packages','Packages'],['nix','View Nix'],['assign','Assign']].map(([key,name])=>
+      `<button data-tab="${key}" aria-pressed="${mode===key||(key==='overview'&&['storage','hardware','security','desktop','containers','system'].includes(mode))}">${name}${key==='graph'&&c.problem?icon('warning'):''}</button>`).join('')}
     </nav>
   </header>`;
 }
 function choices(filter=query) {
-  const available=data.catalog.filter(m=>!part(m.id)&&m.name.toLowerCase().includes(filter.toLowerCase()));
-  return available.map(m=>`<button data-add="${m.id}" draggable="${view==='editor'}" class="libraryItem ${visuals[m.id][1]}"
-    aria-label="Add ${m.name}">${tile(m.id)}${m.name}${icon('add')}</button>`).join('')||
-    `<small>${filter?'No matching modules.':'All modules are included.'}</small>`;
+  const purpose={essentials:'Time zone and Git',jellyfin:'Media server',caddy:'Web server and reverse proxy',
+    ssh:'Remote access with SSH keys',containers:'Podman or Docker',maintenance:'Optimise the Nix store',sync:'Sync files with Syncthing'};
+  const term=filter.trim().toLowerCase();
+  const cards=data.catalog.filter(m=>(m.name+' '+purpose[m.id]).toLowerCase().includes(term));
+  return cards.map(m=>{
+    const existing=part(m.id), verb=existing?'Edit':'Add';
+    const source=existing&&!existing.local?'From '+existing.origins.join(' + '):existing?'Included · Edit':purpose[m.id];
+    return `<button data-${existing?'pick':'add'}="${m.id}" draggable="${!existing&&view==='editor'}" class="libraryItem ${visuals[m.id][1]}"
+      aria-label="${verb} ${m.name} setup">${tile(m.id)}<span>${m.name}<small>${escapeText(source)}</small></span>${icon(existing?'pencil':'add')}</button>`;
+  }).join('')+(term?`<button class="libraryItem" data-find="package">${icon('box')}<span>Find package<small>Install for everyone</small></span></button>
+    <button class="libraryItem" data-find="setting">${icon('sliders')}<span>Find setting<small>Individual options</small></span></button>
+    <button class="libraryItem" data-find="service">${icon('globe')}<span>Find service<small>Configure a service</small></span></button>`:'');
 }
 function library() {
-  return `<section class="tray" aria-label="Module library">
-    <div class="trayTitle"><div class="row"><h3>Module library</h3><span class="sub">Click or drag to add</span></div>
-      <input class="find" type="search" aria-label="Search modules" placeholder="Search modules" value="${escapeText(query)}">
+  return `<section class="tray" aria-label="Find and add">
+    <div class="trayTitle"><div><h3>Find &amp; add</h3><small>Haenix setups group related settings. Combine several, once each.</small></div>
+      <input class="find" type="search" aria-label="Find setups, packages or settings" placeholder="Search by task or name" value="${escapeText(query)}">
     </div><div class="modules">${choices()}</div></section>`;
 }
 function layerSource(name, node=false) {
@@ -227,7 +237,7 @@ function layerBar(c, map=false) {
           <button id="include-layer" class="outline">${icon('add')}Include</button>
         </div>`:'<small>All other configurations included</small>'}
     </div>
-    ${!machineScope?`<small>Includes follow changes to modules, settings, users and packages. Machine overrides stay separate.</small>`:''}
+    ${!machineScope?`<small>Includes follow changes to setups, settings, users and packages. Machine overrides stay separate.</small>`:''}
     ${c.includedBy.length?`<small>Used by ${escapeText(c.includedBy.join(' · '))}</small>`:''}
   </section>`;
 }
@@ -261,15 +271,15 @@ function inspector(c) {
   const item=part(selected);
   if (!item) return `<aside class="inspector">
     <div class="row top"><span class="tile teal">${icon('layers')}</span><h2>${title(c)}</h2></div>
-    <div><h3>Included modules</h3>
+    <div><h3>Included setups</h3>
     ${c.parts.map(p=>`<button data-pick="${p.id}" class="jump">${tile(p.id)}${catalog(p.id).name}${icon('arrow')}</button>`).join('')||
-    (machineScope?'<small>Edit the configuration to add modules.</small>':'<small>Add a module from the library or reuse another configuration. Create a second configuration to combine them.</small>')}</div>
+    (machineScope?'<small>Edit the configuration to add setups.</small>':'<small>Add a setup below or reuse another configuration. Create a second configuration to combine them.</small>')}</div>
     ${c.problem?issue():''}
     <button class="outline" data-tab="assign">Assign machines ${icon('arrow')}</button>
   </aside>`;
-  return `<aside class="inspector" aria-label="Module settings">
+  return `<aside class="inspector" aria-label="Setup settings">
     <div class="row top">${tile(item.id)}<div><h2>${catalog(item.id).name}</h2><small>${escapeText(item.summary)}</small></div></div>
-    ${c.includes.length?`<small class="layerOrigin">Module from ${escapeText(item.origins.join(' + '))}</small>`:''}
+    ${c.includes.length?`<small class="layerOrigin">Setup from ${escapeText(item.origins.join(' + '))}</small>`:''}
     ${machineScope?`<div class="scopeblock"><span class="kicker">${escapeText(machineScope)} only</span>
       <small>Inherits from ${title(c)}. Changes here affect only this machine.</small></div>`:
     `<div class="scopeblock"><span class="kicker">Edit scope</span><div class="scope">
@@ -280,8 +290,8 @@ function inspector(c) {
     ${item.fields.map(fieldControl).join('')}
     ${c.problem?issue():c.proxy&&['caddy','jellyfin'].includes(selected)?
       `<button class="relation" data-pick="${selected==='caddy'?'jellyfin':'caddy'}">${icon('globe')}Caddy ${icon('arrow')} Jellyfin</button>`:''}
-    ${machineScope?'':item.local?`<button class="remove" data-act="remove">${icon('remove')}${item.origins.length>1?'Inherit module':'Remove module'}</button>`:
-      `<button class="outline" data-keep="${item.id}" title="Keep the module when you stop including its source">${icon('add')}Keep module here</button>`}
+    ${machineScope?'':item.local?`<button class="remove" data-act="remove">${icon('remove')}${item.origins.length>1?'Inherit setup':'Remove setup'}</button>`:
+      `<button class="outline" data-keep="${item.id}" title="Keep the setup when you stop including its source">${icon('add')}Keep setup here</button>`}
   </aside>`;
 }
 function settingsView(c) {
@@ -290,7 +300,12 @@ function settingsView(c) {
       <span class="tile ocean">${icon('sliders')}</span><span>Explore all settings
       <small>NixOS and Home Manager · ${c.options.length} declared here or inherited</small></span>${icon('arrow')}
     </button>
+    <div class="inv-links">
+      <button class="outline" data-catalog="groups">${icon('layers')}Browse option groups</button>
+      <button class="outline" data-catalog="services">${icon('globe')}Browse services</button>
+    </div>
     ${explorerSummary(c,escapeText)}
+    <h3>Haenix setups</h3>
     ${data.catalog.map(m=>`<div class="rowLine between">
       <button class="rowLink" data-pick="${m.id}" ${part(m.id)?'':'disabled'}>${tile(m.id)}
       <span>${m.name}<small>${part(m.id)?escapeText(part(m.id).summary):'Not included'}</small></span></button>
@@ -307,20 +322,27 @@ function openAccount(name,homeTab,editing) {
   });
   showComposerAccount({app,view:current(),choices,profiles,copies,starters,people,savedPeople,requestChange:change,escapeText,icon},name,homeTab,editing);
 }
-function openExplorer(state) {
+function catalogSearch(action) {
   const key=session;
-  async function search(fields) {
+  return async fields=>{
     const response=await fetch('/api/compose',{
       method:'POST', mode:'same-origin', redirect:'error', credentials:'omit',cache:'no-store',
       headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
-      body:JSON.stringify({action:'explore',revision:data.revision,config:index,machine:machineScope,...fields}),
+      body:JSON.stringify({action,revision:data.revision,config:index,...(action==='explore'?{machine:machineScope}:{}),...fields}),
       signal:AbortSignal.timeout(15000)
     });
     if(!response.ok||key!==session)throw new Error('unavailable');
     const result=await response.json();
     if(result.error)throw new Error(result.error);
     return result;
-  }
+  };
+}
+function openSetups(state) {
+  showComposerSetups({app,view:data.configs[index],search:catalogSearch('setups'),requestChange,
+    reopen:openSetups,escapeText,icon,messages},state);
+}
+function openExplorer(state) {
+  const key=session, search=catalogSearch('explore');
   async function change(action,fields,snapshot) {
     let done=false;
     await requestChange(action,{...fields,machine:machineScope},()=>{done=true;dialog.close()});
@@ -430,7 +452,7 @@ function previewView(c) {
     <small>Declared by the library. Hardware and other NixOS modules may change the result.</small>
     ${c.problem?issue():''}
     ${c.parts.map(p=>`<div class="rowLine"><button data-pick="${p.id}">${tile(p.id)}${catalog(p.id).name}</button>
-      ${p.fields.map(f=>`<div class="between"><span>${f.label}</span><b>${escapeText(f.value)} · ${escapeText(f.origin)}</b></div>`).join('')}</div>`).join('')||'<p>No modules included.</p>'}
+      ${p.fields.map(f=>`<div class="between"><span>${f.label}</span><b>${escapeText(f.value)} · ${escapeText(f.origin)}</b></div>`).join('')}</div>`).join('')||'<p>No setups included.</p>'}
     ${c.users.length?'<h3>Users</h3>'+userRows(c):''}
   </section>`;
 }
@@ -448,10 +470,14 @@ function sourceView() {
   return `<section class="source"><h3>haenix.nix</h3><small>Proposed Nix library for the whole folder</small>
     <pre>${escapeText(data.source)}</pre></section>`;
 }
+function inventoryView(c) {
+  return renderInventory({page:mode,view:c,targets:targets(c).map(name=>target(c,name)).filter(Boolean),
+    reading,revision:data.revision,icon,escapeText,tile,issue});
+}
 function editorView(c) {
   const tabs={users:usersView,profiles:usersView,nix:sourceView,settings:settingsView,preview:previewView,assign:assignView};
   return `<div class="editor">${shelf()}<div class="document">${editorHeader(c)}
-    ${mode==='graph'?`${layerBar(c)}<div class="work">${canvas(c)}${inspector(c)}</div>${machineScope?'':library()}`:tabs[mode](c)}
+    ${mode==='graph'?`${layerBar(c)}<div class="work">${canvas(c)}${inspector(c)}</div>${machineScope?'':library()}`:(tabs[mode]||inventoryView)(c)}
     </div></div>`;
 }
 function tally(c) {
@@ -533,7 +559,7 @@ function compositionMap(c) {
   return `<div class="topology composition"><svg aria-hidden="true" class="links"></svg>
     <div class="mapGroup sources">
       ${c.includes.length?`<span class="kicker">Configurations</span>${c.includes.map(name=>layerSource(name,true)).join('')}`:''}
-      <span class="kicker">Modules</span>
+      <span class="kicker">Setups</span>
       ${modules.map(p=>p.id==='caddy'?connection(c):mapModule(p)).join('')||'<small>No modules included</small>'}
       ${!c.destination?'<small>Add Caddy to the configuration to show a service route.</small>':''}
       ${accountCards(c)}
@@ -550,7 +576,7 @@ function detailMap(c) {
       <button class="smallbtn" data-act="back-to-map">← ${title(c)}</button>
       <span class="kicker">${machineScope?'Editing '+escapeText(machineScope):'Configuration'}</span>
       ${linked?connection(c):part(selected)?mapModule(part(selected)):''}
-      ${others.length?`<span class="kicker">Other modules</span><div class="row">
+      ${others.length?`<span class="kicker">Other setups</span><div class="row">
         ${others.map(p=>`<button class="outline" data-jump="${p.id}">${catalog(p.id).name}</button>`).join('')}</div>`:''}
       ${accountCards(c)}
       <span class="kicker">Applies to</span>
@@ -576,13 +602,14 @@ function mapView() {
       </nav>
       ${!zoom?`<button data-view="assignments">Edit assignments ${icon('arrow')}</button>`:
         `<div class="row">${machineScope?`<button data-host="${data.machines.findIndex(m=>m.name===machineScope)}">${icon('server')}Machine details</button>`:''}
+          <button data-tab="network">${icon('globe')}Network map</button>
           <button data-tab="nix">${icon('code')}View Nix</button></div>`}
     </div>
     ${zoom===1?layerBar(c,true):''}
     ${[fleetMap,compositionMap,detailMap][zoom](c)}
     ${zoom?`<div class="between mapActions"><span class="kicker">Add to ${escapeText(machineScope||c.name)}</span>
       <div class="row"><button class="outline" data-act="add-user">${icon('add')}Add user</button>
-        ${machineScope?'':`<button class="outline" data-act="add-module" aria-controls="map-modules" aria-expanded="false">${icon('add')}Add module</button>`}</div></div>
+        ${machineScope?'':`<button class="outline" data-act="add-module" aria-controls="map-modules" aria-expanded="false">${icon('add')}Add setup</button>`}</div></div>
       ${machineScope?'':'<div id="map-modules" hidden></div>'}`:''}
     <small class="mapNote">Firewall openings come from this draft. SSH checks do not test service reachability.</small>
   </section>`;
@@ -829,6 +856,7 @@ function renderMachine(machine) {
       if (busy||i<0) return;
       openConfig(i,machine.name);
       if (page==='map') { view='map'; zoom=1; }
+      else if (['overview','network','services'].includes(page)) mode=page;
       else { previousMode='graph'; mode='preview'; }
       drawEditor();
     }
@@ -1078,6 +1106,30 @@ app.onclick=e=>{
   const b=e.target.closest('button');
   if (!b || busy || (skipClick&&e.detail)) return;
   const d=b.dataset, a=d.act;
+  if(a==='setups'){
+    if(view==='machine'){
+      const machine=data.machines.find(m=>m.name===machineName);
+      const config=data.configs.findIndex(c=>c.name===machine?.config);
+      if(config>=0)openConfig(config);
+      else openConfig(index);
+    } else if (machineScope) openConfig(index);
+    drawEditor();
+    return openSetups();
+  }
+  if(d.inspectHost){
+    showMachine(d.inspectHost,d.panel);
+    return drawEditor();
+  }
+  if(d.find==='package')return openPackages('system',{query,filter:'all'});
+  if(d.find==='service')return openExplorer({browse:'services',query:query.trim()});
+  if(d.find==='setting')return openExplorer({query:query.trim()});
+  if(d.catalog)return openExplorer({browse:d.catalog});
+  if(d.optionQuery)return openExplorer({query:d.optionQuery});
+  const routeScope=b.closest('[data-route-scope]')?.dataset.routeScope;
+  if(routeScope){
+    chooseConfig(index,routeScope);
+    if(d.exploreKey)drawEditor();
+  }
   if(b.closest('.impactReview'))return impactView.click(d);
   if(d.impactProfile||d.impactField)return openImpact({profile:d.impactProfile,field:d.impactField});
   let focus=a?`[data-act="${a}"]`:null;
