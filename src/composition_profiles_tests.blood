@@ -9,9 +9,9 @@ priv fn profile_evidence() -> bool fails { Conflict } {
         home: true, programs: ["git"], packages: ["htop"], variables: [Setting { key: "EDITOR", value: "vim" }] }
     let title = "Dev tools"
     assert amend(mut lib, ComposeAction { action: "add-user", account: .Some(owner.clone()), saveAs: title.clone() })
-    assert lib.configs[0].users[0].programs.len() == 0 && lib.configs[0].users[0].profile == title
+    assert lib.configs[0].users[0].programs.len() == 0 && lib.configs[0].users[0].links == [title.clone()]
     let member = Account { name: "bob", full: "", role: "member", shell: "bash", groups: [],
-        home: true, profile: title.clone(), programs: [], packages: [], variables: [] }
+        home: true, links: [title.clone()], programs: [], packages: [], variables: [] }
     assert amend(mut lib, ComposeAction { action: "add-user", machine: "atlas", account: .Some(member.clone()) })
     // An independent local replacement no longer follows Alice's shared profile.
     assert amend(mut lib, ComposeAction { action: "edit-user", machine: "atlas", account: .Some(owner.clone()) })
@@ -30,7 +30,7 @@ priv fn profile_evidence() -> bool fails { Conflict } {
     let orion = describe_scope(reopened, reopened.configs[0], "orion")
     assert orion.users[0].variables == changed.variables && orion.users[0].role == "admin"
     for u in atlas.users {
-        if u.name == "alice" { assert u == owner }
+        if u.name == "alice" { assert u == display_account([], owner, owner.name) }
         if u.name == "bob" {
             assert u.variables == changed.variables && u.packages == changed.packages && u.programs == changed.programs
             assert u.groups.len() == 0 && u.role == "member" && u.shell == "bash" && u.full == ""
@@ -47,7 +47,7 @@ test "home profiles reject unknown links, invalid settings and deletion of inact
     let add = ComposeAction { action: "add-profile", profile: .Some(starter.clone()) }
     let remove = ComposeAction { action: "remove-profile", value: starter.name.clone() }
     let u = Account { name: "dev", full: "", role: "member", shell: "bash", groups: [],
-        home: true, profile: starter.name.clone(), programs: [], packages: [], variables: [] }
+        home: true, links: [starter.name.clone()], programs: [], packages: [], variables: [] }
     assert !amend(mut lib, ComposeAction { action: "add-user", account: .Some(u.clone()) })
     assert amend(mut lib, add) && !amend(mut lib, add)
     assert !library_source(lib).contains("home-manager.users")
@@ -56,7 +56,7 @@ test "home profiles reject unknown links, invalid settings and deletion of inact
     bad.variables[0].key = "UNKNOWN"
     assert !amend(mut lib, ComposeAction { action: "edit-profile", profile: .Some(bad.clone()) })
     bad = starter.clone()
-    bad.packages.push("unknown")
+    bad.packages.push("../unknown")
     assert !valid_profile(bad)
     bad = starter.clone()
     bad.variables.push(starter.variables[0].clone())
@@ -64,12 +64,12 @@ test "home profiles reject unknown links, invalid settings and deletion of inact
     assert amend(mut lib, remove) && library_source(lib) == baseline
     assert amend(mut lib, add)
     let invalid = u.clone()
-    invalid.programs.push("git")
+    invalid.links.push(starter.name.clone())
     assert !valid_account(invalid)
     invalid = u.clone()
     invalid.home = false
     assert !valid_account(invalid)
-    invalid.profile = ""
+    invalid.links = []
     invalid.home = true
     assert !amend(mut lib, ComposeAction { action: "add-user", account: .Some(invalid.clone()), saveAs: starter.name.clone() })
     assert lib.configs[0].users.len() == 0 && lib.profiles.len() == 1

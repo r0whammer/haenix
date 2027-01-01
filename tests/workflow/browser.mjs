@@ -188,6 +188,7 @@ async function compatibility() {
     await submitAccount();
     await startAccount("alice");
     await at("#account-full").fill("Alice Müller");
+    await at("#account-remember").check();
     await at("#account-role").selectOption("admin");
     await at("#account-shell").selectOption("fish");
     await at("input[name=groups][value=audio]").check();
@@ -196,7 +197,6 @@ async function compatibility() {
     for (const program of ["git","neovim","direnv","bash","zsh"]) {
       await at("input[name=programs][value=" + program + "]").check();
     }
-    await at("#account-search").fill("htop");
     await at("input[name=packages][value=htop]").check();
     await press("#account-add-variable");
     await at("select[name=key]").selectOption("EDITOR");
@@ -247,6 +247,67 @@ async function compatibility() {
     await press("#home-remove");
     await press("#account-confirm");
     await at("#account-dialog").waitFor({state:"detached"});
+    await press("[data-act=add-user]");
+    await at("#account-role").selectOption("admin");
+    await at("input[name=groups][value=audio]").check();
+    await press("[data-account-source=copy]");
+    seen.resetRole = await at("#account-role").inputValue();
+    seen.resetGroups = await at("input[name=groups]:checked").count();
+    await at("#account-person").selectOption("1");
+    seen.copiedLogin = await at("#account-name").inputValue();
+    seen.copiedRole = await at("#account-role").inputValue();
+    await press("#account-cancel");
+    await press("[data-act=add-user]");
+    await press("[data-account-source=saved]");
+    await at("#account-person").selectOption("0");
+    seen.savedLogin = await at("#account-name").inputValue();
+    await submitAccount();
+    await press("[data-tab=profiles]");
+    await press("[data-act=new-profile]");
+    await at("#home-new-name").fill("Console");
+    await at("input[name=packages][value=htop]").check();
+    await at("input[name=packages][value=ripgrep]").check();
+    await press("#account-add-variable");
+    await at("select[name=value]").selectOption("nano");
+    await submitAccount();
+    await press("[data-tab=users]");
+    await press("[data-person=dev]");
+    await press("[data-link='1']");
+    await at(".people .conflict").waitFor();
+    seen.connections = await at(".peopleLines path").count();
+    await press("[data-act=review]");
+    await at("[data-conflict=dev]").waitFor();
+    seen.blockedHome = await at("#trust").count() === 0;
+    await press("[data-conflict=dev]");
+    await press("[data-resolve=EDITOR][data-value=nano]");
+    await at(".people .conflict").waitFor({state:"detached"});
+    await press("[data-people=list]");
+    seen.linkList = await at(".personActive .profileChip").allTextContents();
+    await press("[data-tab=packages]");
+    await at("#package-search").fill("pkgs.hello");
+    await press("[data-package-star=hello]");
+    await at("[data-package-star=hello][aria-pressed=true]").waitFor();
+    await press("[data-package-filter=saved]");
+    await press("[data-package-toggle=hello]");
+    await at("[data-package-toggle=hello][aria-pressed=true]").waitFor();
+    await at("#package-target").selectOption("profile:Developer tools");
+    await press("[data-package-filter=all]");
+    await at("#package-search").fill("tree");
+    await press("[data-package-toggle=tree]");
+    await at("[data-package-toggle=tree][aria-pressed=true]").waitFor();
+    await at("#package-target").selectOption("user:dev");
+    await press("[data-package-filter=selected]");
+    seen.inheritedPackage = await at("[data-package-toggle=tree]").isDisabled();
+    await at("#package-search").fill("ripgrep");
+    seen.filteredPackage = await at("[data-package-toggle=ripgrep]").isDisabled();
+    seen.stillSelected = await at("[data-package-filter=selected]").getAttribute("aria-pressed");
+    await press("[data-package-filter=all]");
+    await at("#package-search").fill("neovim");
+    seen.programSource = await at("[data-package-toggle=neovim]").isDisabled();
+    await at("#package-search").fill("python3Packages.pip");
+    await press("[data-package-toggle='python3Packages.pip']");
+    await at("[data-package-toggle='python3Packages.pip'][aria-pressed=true]").waitFor();
+    await press("#package-close");
     await press("[data-tab=graph]");
     await add("essentials");
     await add("maintenance");
@@ -351,6 +412,18 @@ async function compatibility() {
     seen.resetFirewall = await at("[data-field=firewall]").inputValue();
     await choose("firewall","Off");
     await press("[data-zoom=composition]");
+    await press(".tabbar [data-view=editor]");
+    await press("[data-tab=packages]");
+    await at("#package-target").selectOption("user:alice");
+    await press("[data-package-toggle=fzf]");
+    seen.overridePrompt = await at("dialog:has([data-confirm-link])").innerText();
+    await press("dialog:has([data-confirm-link]) [value=cancel]");
+    await at("[data-confirm-link]").waitFor({state:"detached"});
+    await at("#package-target").selectOption("system");
+    await press("[data-package-toggle=btop]");
+    await at("[data-package-toggle=btop][aria-pressed=true]").waitFor();
+    await press("#package-close");
+    await press(".tabbar [data-view=map]");
     await press("[data-account=alice]");
     await at("#account-role").selectOption("member");
     await at("#account-shell").selectOption("zsh");
@@ -413,6 +486,11 @@ async function compatibility() {
     seen.program = await at("input[name=programs][value=neovim]").isChecked();
     seen.profileLink = await at("#home-linked strong").textContent();
     await at("#account-cancel").click();
+    await at(".tabbar [data-view=editor]").click();
+    await at("[data-tab=packages]").click();
+    await at("[data-package-filter=saved]").click();
+    seen.savedStar = await at("[data-package-star=hello]").getAttribute("aria-pressed");
+    await at("#package-close").click();
     await at(".tabbar [data-view=assignments]").click();
     seen.assignments = await at(".cell.assigned").evaluateAll(items => items.map(b => b.getAttribute("aria-label")));
     await at(".hostName[data-host='1']").click();
@@ -431,6 +509,38 @@ async function compatibility() {
 
 async function project() {
   await compatibility();
+  // Exercise the authenticated body path for a profile too large for a
+  // component header. This isolated draft is never saved or evaluated.
+  await session("new", ["--composer","--allow-plan"], async (page, click, connect) => {
+    page.setDefaultTimeout(15000);
+    const packages = Array.from({length:210}, (_,i)=>"syntheticTools.application"+i);
+    await page.evaluate(async ({key,packages})=>{
+      const response = await fetch("/api/compose",{
+        method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
+        body:JSON.stringify({action:"add-profile",profile:{name:"Large",programs:[],packages,variables:[]}})
+      });
+      if (!response.ok || (await response.json()).error) throw new Error("Large profile request failed");
+      const tooMany = Array.from({length:800}, (_,i)=>"syntheticTools."+"a".repeat(72)+i);
+      const rejected = await fetch("/api/compose",{
+        method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
+        body:JSON.stringify({action:"add-profile",revision:1,profile:{name:"Over limit",programs:[],packages:tooMany,variables:[]}})
+      });
+      if ((await rejected.json()).error!=="tooLarge") throw new Error("Expected the library size limit");
+    },{key:read("key"),packages});
+    await page.close();
+    const next = await connect();
+    next.setDefaultTimeout(15000);
+    await next.locator("[data-tab=profiles]").click();
+    await next.locator("[data-profile='0']").click();
+    await next.locator("input[name=programs][value=git]").check();
+    await next.locator("#account-save").click();
+    await next.locator("#account-dialog").waitFor({state:"detached"});
+    const updated = await api(next,"compose",{action:"read"});
+    assert.equal(updated.profiles.length, 1);
+    assert.equal(updated.revision, 2);
+    assert.deepEqual(updated.profiles[0].home.packages, packages);
+    assert.deepEqual(updated.profiles[0].home.programs, ["git"]);
+  });
   await session("new", ["--composer","--allow-plan","--allow-write"], async (page, click) => {
     assert.equal(await page.locator("#setup, #workspace, #editor, [data-act=flake]").count(), 0);
     await page.locator("[data-act=rename]").click();

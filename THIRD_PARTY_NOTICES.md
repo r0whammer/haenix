@@ -26,6 +26,11 @@ Before importing any source, record its exact revision, paths, local changes and
 
 ## Graphical option catalog
 
+The composer bundles the `pkgs.` rows of the pinned catalog in
+[packages.tsv.gz](scripts/packages/packages.tsv.gz). Distribute
+[PACKAGES-NOTICES.txt](scripts/packages/PACKAGES-NOTICES.txt) with this index.
+Regenerate both from the same source with `nix develop -c bash scripts/packages/update.sh`.
+
 [The catalog expression](nix/options.nix) evaluates the unmodified inputs pinned in [flake.lock](flake.lock). [The packaging script](scripts/catalog.sh) extracts option descriptions, types, defaults and examples, plus names and available package descriptions. Keep the generated `CATALOG-NOTICES.txt` with `options.jsonl` and `names.tsv` when copying the catalog. Both the private cache and the application bundle include the upstream MIT texts and additional credits.
 
 - [Nixpkgs and NixOS at c6886d43ba48ee635b6fdd0959ce725b4d72efd2](https://github.com/NixOS/nixpkgs/blob/c6886d43ba48ee635b6fdd0959ce725b4d72efd2/COPYING) supply `nixos/lib/eval-config.nix`, `nixos/modules/`, `lib/` and package metadata, including `pkgs/by-name/*/*/package.nix`. The COSMIC desktop, greeter and package definitions credit Lily Foster. The luarenamer definition credits Hana Kretzer. The library's `lib/gvariant.nix` credits Home Manager contributors. The listed packages retain their individual licenses.

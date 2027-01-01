@@ -101,8 +101,10 @@ on Windows x64 and Ubuntu x86-64. New folders start in the
 shared defaults, configuration and machine overrides, normal user accounts,
 optional integrated Home Manager profiles, assignments and reviewed saves.
 The map connects declared settings, routes and firewall openings to assigned
-machines. Users can [link or copy home profiles](composition.md#reuse-a-home-profile)
-across the folder, with a curated set of programs, packages and variables.
+machines. Users can [compose home profiles](composition.md#reuse-a-home-profile),
+resolve variable conflicts and reuse account templates across the folder.
+The [package picker](composition.md#choose-packages) searches the pinned
+package index offline for system, personal and profile additions.
 The editor can register a DNS name or IP address and assign a configuration
 offline. Assignments export NixOS modules. [Native machine inspection](machine-inspection.md)
 reads Linux hardware facts, resource usage and processes via SSH. A separate

@@ -18,21 +18,23 @@ design work. The columns can describe different parts of the same feature.
 | A02 Groups and roles | Member or admin (wheel), plus audio, video and input groups. Review membership changes. | Additional existing groups | Create groups, choose primary groups and set fine-grained policies. | [Accounts](../composition.md) |
 | A03 Login and credentials | — | Fixed SSH server policies | Manage public keys and reference runtime credentials. Verify access separately from creating an account. | [Secrets scope](https://github.com/r0whammer/haenix/issues/64) |
 | A04 Machine scope | Inherit accounts, replace a whole account on one machine, add local accounts and restore inheritance. | — | Exclude an inherited account or override an individual account field. | [Machine scope](../composition.md) |
+| A05 Reusable people | Suggest users from this folder, save and reuse a person, copy user settings as a member without extra groups. | More identity presets | Synchronize identities between folders. | [Accounts](../composition.md#add-users-and-optional-homes) |
 | H01 Integrated Home Manager | Opt in per user, mix plain and managed accounts, detach a profile. State version 26.05. | — | Wire the integration into the consuming flake and migrate state versions. | [Integration](../composition.md) |
 | H02 Standalone Home Manager | — | — | Choose a user and home directory, select a standalone output and review state version and activation. | [Schema experiment only](../research/schema.md) |
 | H03 Programs and shells | Per-profile Git, Neovim, direnv, Bash and Zsh toggles. | More program toggles | Configure program settings such as Git identity. | [Profile](../composition.md) |
-| H04 Packages and environment | Search a curated package list and choose EDITOR, VISUAL and PAGER values. | Additional curated packages and presets | Browse arbitrary packages, edit session paths and custom variables. | [Profile](../composition.md) |
+| H04 Packages and environment | Search the pinned package index, choose EDITOR, VISUAL and PAGER values. | Additional presets | Edit session paths and custom variables. | [Profile](../composition.md) |
 | H05 Files and XDG | — | — | Map sources or text to destinations. Preview ownership, collisions, symlinks, executable bits and backups. | [Custom option work](https://github.com/r0whammer/haenix/issues/62) |
 | H06 Personal services and desktop | — | — | Configure user units, agents, themes, fonts, terminals, window managers, bindings and application settings per profile. | [Home catalog](../../nix/options.nix) |
 | H07 Home lifecycle | — | — | Build, activate, compare and roll back homes independently. Show failed activation hooks and file conflicts. | [Roadmap](../roadmap.md) |
-| H08 Reusable home profiles | Save programs, packages and variables in a folder, link users across configurations and machines, copy or detach, review shared edits. | More starters | Compose multiple profiles or share across folders. | [Home profiles](../composition.md#reuse-a-home-profile) |
+| H08 Reusable home profiles | Save programs, packages and variables in a folder, link users across configurations and machines, copy or detach, review shared edits. | More starters | Share across folders. | [Home profiles](../composition.md#reuse-a-home-profile) |
+| H09 Profile composition | Map links, combine several profiles and personal settings, deduplicate, show sources and resolve conflicting session variables. | More program toggles | Nested profile imports and arbitrary option merging. | [Composition](../composition.md#reuse-a-home-profile) |
 
 ## NixOS systems and services
 
 | ID and task | Today | Add a module | Needs new UI | Evidence or requirement |
 | --- | --- | --- | --- | --- |
 | S01 System defaults | Essentials offers six time zones | Locale, keyboard and more time zones | Enter a real hostname, custom locale and state version. Review version changes. | [Controls](../../src/composition.blood) |
-| S02 Packages | System-wide Git toggle | Curated bundles, app toggles, unfree policy presets | Search, add, remove and override packages. Show license and platform restrictions. | [Catalog](../../nix/options.nix) |
+| S02 Packages | System-wide Git toggle and searchable system, profile and personal packages. Machine overrides, saved and frequent picks. | Curated bundles, app toggles, unfree policy presets | Evaluate package availability and show license and platform restrictions. | [Packages](../composition.md#choose-packages) |
 | S03 Desktop | — | Desktop, display manager, fonts, printing and audio presets | Pick sessions per user, configure displays and manage device-specific settings. | [Option scope](https://github.com/r0whammer/haenix/issues/62) |
 | S04 SSH | Enable OpenSSH on 22, 2222 or 2200. Password login and automatic firewall opening are fixed off. | More port choices | Enter multiple ports, bind addresses and configure matches. Check access before activation. | [Generated policy](../../src/composition_source.blood) |
 | S05 Firewall | Service toggles for Jellyfin and Syncthing | Fixed rule sets | Edit interface-specific TCP and UDP lists, ranges, forwarding and exposure. | [Service evaluation](../../tests/combined.nix) |

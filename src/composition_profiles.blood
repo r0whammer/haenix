@@ -25,27 +25,13 @@ priv fn home_from_user(name: str, user: Account) -> HomeProfile {
         variables: user.variables.clone() }
 }
 
-// Only display values are expanded. The saved account holds one reference.
-priv fn display_users(profiles: Vec<HomeProfile>, users: Vec<Account>) -> Vec<Account> {
-    let result = users.clone()
-    for i in 0..result.len() {
-        if result[i].profile == "" { continue }
-        if find_home(profiles, result[i].profile) is .Some(p) {
-            result[i].programs = p.programs.clone()
-            result[i].packages = p.packages.clone()
-            result[i].variables = p.variables.clone()
-        }
-    }
-    result
-}
-
 // Include stored overrides even when their machine is assigned elsewhere.
 // A local replacement shadows the complete inherited account.
 priv fn profile_uses(lib: Library, name: str) -> Vec<str> {
     let uses: Vec<str> = []
     for c in lib.configs {
         for u in c.users {
-            if u.profile != name { continue }
+            if !listed(u.links, name) { continue }
             let machines: Vec<str> = []
             for m in lib.machines {
                 if m.config == c.name && !listed(account_names(local_edits(c, m.name).users), u.name) {
@@ -58,7 +44,7 @@ priv fn profile_uses(lib: Library, name: str) -> Vec<str> {
         }
         for t in c.targets {
             for u in t.users {
-                if u.profile != name { continue }
+                if !listed(u.links, name) { continue }
                 let active = false
                 for m in lib.machines { if m.name == t.machine && m.config == c.name { active = true } }
                 let label = "${c.name} · ${t.machine} · ${u.name}"
@@ -66,6 +52,9 @@ priv fn profile_uses(lib: Library, name: str) -> Vec<str> {
                 uses.push(label)
             }
         }
+    }
+    for person in lib.savedPeople {
+        if listed(person.links, name) { uses.push("Saved person · ${person.name}") }
     }
     uses
 }
@@ -80,11 +69,11 @@ priv fn home_copies(lib: Library) -> Vec<HomeProfile> {
     let list: Vec<HomeProfile> = []
     for c in lib.configs {
         for u in c.users {
-            if u.home && u.profile == "" { list.push(home_from_user("${c.name} · ${u.name}", u)) }
+            if u.home && u.links.len() == 0 { list.push(home_from_user("${c.name} · ${u.name}", u)) }
         }
         for t in c.targets {
             for u in t.users {
-                if u.home && u.profile == "" { list.push(home_from_user("${c.name} · ${t.machine} · ${u.name}", u)) }
+                if u.home && u.links.len() == 0 { list.push(home_from_user("${c.name} · ${t.machine} · ${u.name}", u)) }
             }
         }
     }

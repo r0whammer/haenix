@@ -19,13 +19,15 @@ priv struct FieldView {
 priv struct ConfigurationView {
     name: str, parts: Vec<ComponentView>, machines: Vec<str>, problem: bool,
     destination: str, site: str, proxy: bool = false,
-    machine: str = "", users: Vec<Account> = [], localUsers: Vec<str> = [], inheritedUsers: Vec<str> = [],
+    machine: str = "", users: Vec<AccountView> = [], localUsers: Vec<str> = [], inheritedUsers: Vec<str> = [],
+    systemPackages: Vec<str>, localPackages: bool,
     hasOverrides: bool = false, exposure: Vec<str> = [],
 }
 
 @derive(std.Json)
 priv struct LibraryView {
     profiles: Vec<ProfileView>, copies: Vec<HomeProfile>, starters: Vec<HomeProfile>,
+    people: Vec<AccountView>, savedPeople: Vec<AccountView>, stars: Vec<str>, frequent: Vec<str>,
     revision: u64, writable: bool, dirty: bool, exists: bool, undo: bool, redo: bool,
     configs: Vec<ConfigurationView>, machines: Vec<Assignment>, catalog: Vec<Component>,
     choices: AccountChoices, targets: Vec<ConfigurationView>,
@@ -41,7 +43,9 @@ priv fn describe_scope(lib: Library, base: Configuration, machine: str) -> Confi
     let c = effective(base, edits)
     let scoped = machine != ""
     let view = ConfigurationView {
-        machine: machine.clone(), users: display_users(lib.profiles, c.users), hasOverrides: edits.overrides.len() > 0 || edits.users.len() > 0,
+        machine: machine.clone(), users: display_users(lib.profiles, c.users),
+        systemPackages: c.systemPackages.clone(), localPackages: edits.systemPackages is .Some { .. },
+        hasOverrides: edits.overrides.len() > 0 || edits.users.len() > 0 || edits.systemPackages is .Some { .. },
         localUsers: if scoped { account_names(edits.users) } else { account_names(c.users) },
         inheritedUsers: if scoped { account_names(base.users) } else { [] },
         name: c.name.clone(), machines: [], parts: [], problem: missing_target(lib, c),
@@ -86,8 +90,12 @@ priv fn describe_scope(lib: Library, base: Configuration, machine: str) -> Confi
 priv fn blocked(lib: Library) -> bool {
     for c in lib.configs {
         if missing_target(lib, c) { return true }
+        for u in c.users { if display_account(lib.profiles, u, "").conflicts.len() > 0 { return true } }
         for m in lib.machines {
-            if m.config == c.name && missing_target(lib, effective(c, local_edits(c, m.name))) { return true }
+            if m.config != c.name { continue }
+            let edits = local_edits(c, m.name)
+            if missing_target(lib, effective(c, edits)) { return true }
+            for u in edits.users { if display_account(lib.profiles, u, "").conflicts.len() > 0 { return true } }
         }
     }
     false
@@ -108,7 +116,7 @@ priv fn account_summary(user: Account) -> str {
     if user.groups.len() > 0 { detail.push(" · ${std.text.join(user.groups, ", ")}") }
     if !user.home { return "$detail · account only" }
     detail.push(" · Home Manager 26.05")
-    if user.profile != "" { return "$detail · linked to ${user.profile}" }
+    if user.links.len() > 0 { detail.push(" · linked to ${std.text.join(user.links, " + ")}") }
     for program in user.programs { detail.push(" · enable $program") }
     for package in user.packages { detail.push(" · install $package") }
     for item in user.variables { detail.push(" · ${item.key}=${item.value}") }
@@ -138,12 +146,22 @@ priv fn user_notes(mut notes: Vec<str>, label: str, old: Vec<Account>, users: Ve
 }
 
 priv fn scoped_notes(mut notes: Vec<str>, lib: Library, old: Configuration, c: Configuration) {
+    if old.systemPackages != c.systemPackages {
+        notes.push("${c.name} · System packages · ${std.text.join(old.systemPackages, ", ")} → ${std.text.join(c.systemPackages, ", ")}")
+    }
     user_notes(mut notes, c.name, old.users, c.users, [])
     for host in lib.machines {
         let prior = local_edits(old, host.name)
         let edits = local_edits(c, host.name)
         if edits == prior { continue }
         let label = "${c.name} · ${host.name}"
+        if prior.systemPackages != edits.systemPackages {
+            let left = "inherit"
+            let right = "inherit"
+            if prior.systemPackages is .Some(items) { left = "override [${std.text.join(items, ", ")}]" }
+            if edits.systemPackages is .Some(items) { right = "override [${std.text.join(items, ", ")}]" }
+            notes.push("$label · System packages · $left → $right")
+        }
         user_notes(mut notes, label, prior.users, edits.users, c.users)
         for part in components() {
             for field in part.controls {
@@ -158,6 +176,10 @@ priv fn scoped_notes(mut notes: Vec<str>, lib: Library, old: Configuration, c: C
 priv fn review_notes(before: Library, after: Library) -> Vec<str> {
     let notes: Vec<str> = []
     profile_notes(mut notes, before, after)
+    user_notes(mut notes, "Saved person", before.savedPeople, after.savedPeople, [])
+    if before.stars != after.stars {
+        notes.push("Saved packages · ${std.text.join(before.stars, ", ")} → ${std.text.join(after.stars, ", ")}")
+    }
     for part in components() {
         for field in part.controls {
             let old = lookup(before.defaults, field.key) ?? ""
@@ -221,6 +243,8 @@ priv fn composition_response(state: Composition, writable: bool, review: bool, s
     let dirty = if state.baseline == "" { lib != initial_library() } else { source != state.baseline }
     std.json.encode(LibraryView {
         profiles: profile_views(lib), copies: home_copies(lib), starters: home_starters(),
+        people: reusable_people(lib), savedPeople: display_users(lib.profiles, lib.savedPeople),
+        stars: lib.stars.clone(), frequent: frequent_packages(lib),
         revision: state.revision, writable, dirty, exists: state.baseline != "", undo: state.cursor > 0,
         redo: state.cursor + 1 < state.history.len(), configs, machines: lib.machines.clone(),
         catalog: components(), choices: account_choices(), targets, source, changes, before: if review { state.baseline.clone() } else { "" },
@@ -273,7 +297,8 @@ priv fn compose_request(root: str, mut state: Composition, req: ComposeAction, w
     } else if req.action == "redo" && state.cursor + 1 < state.history.len() {
         state.cursor += 1
     } else {
-        if !amend(mut lib, req) || !valid_library(lib) || library_source(lib).len > 65536 { fail .InvalidInput }
+        if !amend(mut lib, req) || !valid_library(lib) { fail .InvalidInput }
+        if library_source(lib).len > 65536 { return "{\"error\":\"tooLarge\"}" }
         if lib == state.history[state.cursor] { return composition_response(state, writable, false, false) }
         let kept: Vec<Library> = []
         let start = if state.cursor >= 30 { state.cursor - 29 } else { 0u64 }

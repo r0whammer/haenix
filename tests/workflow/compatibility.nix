@@ -63,11 +63,23 @@ in
   editor = home.home.sessionVariables.EDITOR;
   hasHtop = has home "htop";
   sharedHomes = has home "jq" && has linked "jq" && linked.programs.neovim.enable
-    && linked.home.sessionVariables.EDITOR == "nvim"
+    && linked.home.sessionVariables.EDITOR == "nano"
     && has independent "htop" && !(has independent "jq") && independent.home.sessionVariables.EDITOR == "vim"
     && b.users.users.dev.shell.outPath == pkgs.bashInteractive.outPath
     && !(builtins.elem "wheel" b.users.users.dev.extraGroups)
     && !(builtins.elem "audio" b.users.users.copy.extraGroups);
+  reusablePerson = b.users.users.alice.description == "Alice Müller"
+    && !(builtins.elem "wheel" b.users.users.alice.extraGroups)
+    && !(builtins.elem "audio" b.users.users.alice.extraGroups)
+    && b.home-manager.users.alice.home.sessionVariables.EDITOR == "nvim";
+  composed = has linked "ripgrep" && has linked "tree" && has home "tree"
+    && !(has independent "tree") && !(has home "ripgrep")
+    && builtins.length (builtins.filter (p: lib.getName p == "htop") linked.home.packages) == 1;
+  scopedPackages = builtins.elem "hello" (map lib.getName b.environment.systemPackages)
+    && !(builtins.elem "hello" (map lib.getName a.environment.systemPackages))
+    && builtins.elem "btop" (map lib.getName o.environment.systemPackages)
+    && !(builtins.elem "btop" (map lib.getName a.environment.systemPackages))
+    && builtins.elem pkgs.python3Packages.pip.outPath (map (p: p.outPath) linked.home.packages);
   zone = a.time.timeZone;
   inherited = b.time.timeZone;
   overridden = override.time.timeZone;

@@ -5,9 +5,9 @@
 Open [People and packages](people-and-packages.html) for an interactive design
 with a small sample of packages. All edits, stars, saved people and usage counts
 live in memory. Reload or choose **Reset demo** to restore the sample.
-The [current app](../composition.md#reuse-a-home-profile) supports one linked
-profile or an independent home per account. Its system package control is
-**Essentials → Install Git**. The following flows are proposals.
+The [current app](../composition.md#reuse-a-home-profile) implements profile
+composition, reusable people and the [package picker](../composition.md#choose-packages).
+The prototype retains its original demo data and simulated save.
 
 - **Users** shows a map and a compact list. Select Maya and link **Design**
   to try resolving two definitions of `EDITOR`. Open **Home settings** to see
@@ -116,8 +116,8 @@ See [target validation](../targets.md), [preview and installation boundaries](..
 Open the [scoped composer mockup](scoped-composer.html) locally in a browser.
 The [current composer](../composition.md) implements the three map levels,
 per-machine edits and optional homes. This mockup preserves the original
-design. The app uses curated package and variable choices and confirms
-profile removal before clearing settings.
+design. The app now includes search across the pinned package index,
+session variable presets and a map of linked home profiles.
 The accounts, package results and machines are fictional. Edits live only
 in this page. The source view illustrates the selected scope. It does not
 evaluate code, write files, read a project or contact a machine.

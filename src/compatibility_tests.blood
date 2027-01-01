@@ -123,17 +123,19 @@ test "composer compatibility unit evidence matches the workflow matrix" {
         let reopened = open_library(root)? ?? fail Conflict.Ownership
         let matrix = std.sys.Fs.read_text("docs/compatibility/matrix.md")?
         verify_matrix(matrix, [
-            proof("A01", orion.users == [login.clone()] && plain.contains("isNormalUser = true")),
+            proof("A01", orion.users == display_users([], [login.clone()]) && plain.contains("isNormalUser = true")),
             proof("A02", atlas.users[0].role == "admin" && atlas.users[0].groups == ["audio"] && library_source(lib).contains("wheel")),
             proof("A04", atlas.localUsers == ["alice"] && orion.localUsers.len() == 0 && library_source(restored) == plain),
+            proof("A05", people_evidence()?),
             proof("H01", atlas.users[0].home && !orion.users[0].home && library_source(result).contains("home-manager.users")),
             proof("H03", atlas.users[0].programs == home.programs && atlas.users[0].shell == "zsh"),
             proof("H04", atlas.users[0].packages == home.packages && atlas.users[0].variables == home.variables),
             proof("H08", profile_evidence()?),
+            proof("H09", composition_evidence()?),
             proof("D11", atlas.exposure.len() == 1 && atlas.exposure[0].contains("8096") && orion.exposure.len() == 0 &&
                 atlas.hasOverrides && !orion.hasOverrides && atlas.proxy && !atlas.problem),
             proof("S01", setting(lib, lib.configs[0], "zone") == "Asia/Tokyo" && setting(lib, lib.configs[1], "zone") == "Europe/London"),
-            proof("S02", setting(empty, c, "git") == "On" && source.contains("programs.git.enable")),
+            proof("S02", setting(empty, c, "git") == "On" && source.contains("programs.git.enable") && packages_evidence()?),
             proof("S04", setting(empty, c, "port") == "22" && source.contains("services.openssh")),
             proof("S05", setting(empty, c, "firewall") == "Off" && setting(empty, c, "syncPorts") == "Off"),
             proof("S07", setting(empty, c, "dataDir") == "/var/lib/jellyfin" && source.contains("services.jellyfin")),

@@ -1,0 +1,192 @@
+namespace haenix.project
+
+// Stored accounts contain just their links and personal additions. The UI
+// receives both the editable inputs and the resolved, deduplicated home.
+@derive(std.Json, std.Eq)
+priv struct AccountView {
+    name: str, full: str, role: str, shell: str, groups: Vec<str>, home: bool, links: Vec<str>,
+    programs: Vec<str> = [], packages: Vec<str> = [], variables: Vec<Setting> = [],
+    personalPrograms: Vec<str>, personalPackages: Vec<str>, personalVariables: Vec<Setting>,
+    conflicts: Vec<str> = [], origin: str,
+}
+
+priv fn reusable(u: Account) -> Account {
+    let person = u.clone()
+    person.role = "member"
+    person.groups = []
+    person
+}
+
+priv fn include_names(mut into: Vec<str>, items: Vec<str>) {
+    for item in items {
+        if !listed(into, item) { into.push(item.clone()) }
+    }
+}
+
+priv fn display_account(profiles: Vec<HomeProfile>, u: Account, origin: str) -> AccountView {
+    let view = AccountView {
+        name: u.name.clone(), full: u.full.clone(), role: u.role.clone(), shell: u.shell.clone(), groups: u.groups.clone(),
+        home: u.home, links: u.links.clone(), origin: origin.clone(), personalPrograms: u.programs.clone(),
+        personalPackages: u.packages.clone(), personalVariables: u.variables.clone(),
+    }
+    for name in u.links {
+        if find_home(profiles, name) is .Some(p) {
+            include_names(mut view.programs, p.programs)
+            include_names(mut view.packages, p.packages)
+            for item in p.variables {
+                if lookup(u.variables, item.key) is .Some { .. } || listed(view.conflicts, item.key) { continue }
+                if lookup(view.variables, item.key) is .Some(old) {
+                    if old != item.value {
+                        view.conflicts.push(item.key.clone())
+                        view.variables = replace_setting(view.variables, item.key, "")
+                    }
+                } else { view.variables.push(item.clone()) }
+            }
+        }
+    }
+    include_names(mut view.programs, u.programs)
+    include_names(mut view.packages, u.packages)
+    for item in u.variables { view.variables.push(item.clone()) }
+    view
+}
+
+priv fn display_users(profiles: Vec<HomeProfile>, users: Vec<Account>) -> Vec<AccountView> {
+    let result: Vec<AccountView> = []
+    for u in users { result.push(display_account(profiles, u, u.name)) }
+    result
+}
+
+priv fn reusable_people(lib: Library) -> Vec<AccountView> {
+    let result: Vec<AccountView> = []
+    for c in lib.configs {
+        for u in c.users {
+            result.push(display_account(lib.profiles, reusable(u), "${c.name} · ${u.name}"))
+        }
+        for t in c.targets {
+            for u in t.users {
+                result.push(display_account(lib.profiles, reusable(u), "${c.name} · ${t.machine} · ${u.name}"))
+            }
+        }
+    }
+    result
+}
+
+priv fn valid_packages(items: Vec<str>) -> bool {
+    let seen = Set.new<str>()
+    for item in items {
+        if !haenix.catalog.package_path(item) || seen.contains(item) { return false }
+        seen.insert(item.clone())
+    }
+    true
+}
+
+priv fn toggle_name(items: Vec<str>, name: str) -> Vec<str> {
+    let next: Vec<str> = []
+    for item in items { if item != name { next.push(item.clone()) } }
+    if next.len() == items.len() { next.push(name.clone()) }
+    next
+}
+
+// Measure use in the current folder. Each stored declaration counts once,
+// regardless of how many machines inherit it. No activity log is collected.
+priv fn frequent_packages(lib: Library) -> Vec<str> {
+    let all: Vec<str> = []
+    for p in lib.profiles { for item in p.packages { all.push(item.clone()) } }
+    for c in lib.configs {
+        for item in c.systemPackages { all.push(item.clone()) }
+        for u in c.users { for item in u.packages { all.push(item.clone()) } }
+        for t in c.targets {
+            if t.systemPackages is .Some(items) { for item in items { all.push(item.clone()) } }
+            for u in t.users { for item in u.packages { all.push(item.clone()) } }
+        }
+    }
+    let counts = Map.new<str, u64>()
+    for item in all {
+        let count = counts.get(item) ?? 0u64
+        counts.insert(item.clone(), count + 1)
+    }
+    let result: Vec<str> = []
+    for i in 0..12 {
+        let best = ""
+        let score = 0u64
+        for item in all {
+            let n = counts.get(item) ?? 0u64
+            if n > score && !listed(result, item) { best = item.clone(); score = n }
+        }
+        if score == 0 { break }
+        result.push(best)
+    }
+    result
+}
+
+priv fn amend_selection(mut lib: Library, req: ComposeAction) -> bool {
+    if req.shared || req.account is .Some { .. } { return false }
+    let name = req.value
+    let local = req.machine != ""
+    if req.action == "forget-person" {
+        if local || !listed(account_names(lib.savedPeople), name) { return false }
+        let kept: Vec<Account> = []
+        for u in lib.savedPeople { if u.name != name { kept.push(u.clone()) } }
+        lib.savedPeople = kept
+        return true
+    }
+    if req.action == "package" || req.action == "star" {
+        if !haenix.catalog.package_path(name) { return false }
+        if req.action == "star" {
+            if local { return false }
+            lib.stars = toggle_name(lib.stars, name)
+            return true
+        }
+        if req.field.starts_with("profile:") {
+            if local { return false }
+            for i in 0..lib.profiles.len() {
+                if req.field == "profile:${lib.profiles[i].name}" {
+                    lib.profiles[i].packages = toggle_name(lib.profiles[i].packages, name)
+                    return true
+                }
+            }
+            return false
+        }
+    }
+    let c = lib.configs[req.config].clone()
+    let edits = local_edits(c, req.machine)
+    let current = effective(c, edits)
+    if req.action == "inherit-packages" {
+        if !local || edits.systemPackages is .None { return false }
+        edits.systemPackages = .None
+    } else if req.action == "package" && req.field == "system" {
+        let items = toggle_name(current.systemPackages, name)
+        if local { edits.systemPackages = .Some(items) }
+        else { c.systemPackages = items }
+    } else {
+        let matched = false
+        for prior in current.users {
+            if req.field != "user:${prior.name}" { continue }
+            // A direct home edit on a machine also freezes the inherited
+            // role and groups. Require the explicit account replacement.
+            if local && !listed(account_names(edits.users), prior.name) && !req.replaceInherited { return false }
+            let u = prior.clone()
+            if req.action == "link" {
+                if find_home(lib.profiles, name) is .None { return false }
+                u.home = true
+                u.links = toggle_name(u.links, name)
+            } else if req.action == "resolve-variable" {
+                let view = display_account(lib.profiles, u, "")
+                if name == "" || !listed(view.conflicts, req.module) { return false }
+                u.variables = replace_setting(u.variables, req.module, name)
+            } else if req.action == "package" && u.home {
+                let view = display_account(lib.profiles, u, "")
+                if !listed(u.packages, name) && (listed(view.packages, name) || listed(view.programs, name) ||
+                    listed(current.systemPackages, name)) { return false }
+                u.packages = toggle_name(u.packages, name)
+            } else { return false }
+            if !valid_account(u) { return false }
+            if local { replace_user(mut edits.users, u) } else { replace_user(mut c.users, u) }
+            matched = true
+        }
+        if !matched { return false }
+    }
+    if local { replace_target(mut c, edits) }
+    lib.configs[req.config] = c
+    true
+}

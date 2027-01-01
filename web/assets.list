@@ -1,5 +1,7 @@
 host.js
 accounts.js
+people.js
+packages.js
 machines.js
 composer.js
 app.css

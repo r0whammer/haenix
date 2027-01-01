@@ -27,12 +27,17 @@
     if (find("#setup, #workspace, #editor") || part("[data-act=flake]")) throw new Error("old editor");
     if (part(".metaLine")?.textContent.includes("Read only")) {
       if (!part(".proxy") || !part("[data-node=essentials]")) throw new Error("reopen library");
+      part("[data-tab=packages]").click();
+      part("[data-package-filter=selected]").click();
+      await wait(() => part('[data-package-toggle="hello"][aria-pressed=true]'));
+      part("#package-close").click();
+      await wait(() => !part("#package-dialog"));
       part("[data-view=map]").click();
       if (!part(".connection [data-jump=jellyfin]")) throw new Error("missing map connection");
       if (!part("[data-account=alice]") || part("[data-home=alice]")) throw new Error("plain account");
       part("[data-home=dev]").click();
-      if (part("#home-linked strong").textContent !== "Linked to Toolkit" || !part("#account-settings").disabled ||
-          !part("input[name=programs][value=git]").checked || part("select[name=value]").value !== "less") {
+      if (part("#home-linked strong").textContent !== "Linked to Toolkit" || part("#account-settings").disabled ||
+          !part("input[name=programs][value=git]").checked || !part("#home-linked-values").textContent.includes("PAGER=less")) {
         throw new Error("reopen linked home");
       }
       part("#account-cancel").click();
@@ -110,6 +115,14 @@
     part("#home-new-name").value = "Toolkit";
     part("#account-save").click();
     await wait(() => part("[data-home=dev]") && part("[data-profile='0']"));
+    part("[data-tab=packages]").click();
+    part("#package-search").value = "pkgs.hello";
+    part("#package-search").dispatchEvent(new Event("input"));
+    await wait(() => part('[data-package-toggle="hello"]'));
+    part('[data-package-toggle="hello"]').click();
+    await wait(() => part('[data-package-toggle="hello"][aria-pressed=true]'));
+    part("#package-close").click();
+    await wait(() => !part("#package-dialog"));
     part("[data-act=register]").click();
     part("dialog [name=entry]").value = "server.home.arpa";
     part("dialog [name=assignment]").selectedIndex = 1;

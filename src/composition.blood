@@ -8,6 +8,7 @@ priv struct Setting { key: str, value: str }
 @derive(std.Json, std.Eq)
 priv struct Configuration {
     name: str, modules: Vec<str> = [], overrides: Vec<Setting> = [],
+    systemPackages: Vec<str> = [],
     users: Vec<Account> = [], targets: Vec<HostEdits> = [],
 }
 @derive(std.Json, std.Eq)
@@ -16,6 +17,7 @@ priv struct Assignment { name: str, config: str = "" }
 priv struct Library {
     defaults: Vec<Setting> = [], configs: Vec<Configuration> = [],
     machines: Vec<Assignment> = [], profiles: Vec<HomeProfile> = [],
+    savedPeople: Vec<Account> = [], stars: Vec<str> = [],
 }
 
 @derive(std.Json)
@@ -118,6 +120,10 @@ priv fn valid_settings(items: Vec<Setting>, owner: Option<Configuration>) -> boo
 }
 
 priv fn valid_library(lib: Library) -> bool {
+    if !valid_packages(lib.stars) || !valid_users(lib.savedPeople, lib.profiles) { return false }
+    for person in lib.savedPeople {
+        if person.role != "member" || person.groups.len() > 0 { return false }
+    }
     let profiles = Set.new<str>()
     for p in lib.profiles {
         if !valid_profile(p) || profiles.contains(p.name) { return false }
@@ -133,6 +139,7 @@ priv fn valid_library(lib: Library) -> bool {
     }
     let names = Set.new<str>()
     for c in lib.configs {
+        if !valid_packages(c.systemPackages) { return false }
         if !valid_title(c.name) || names.contains(c.name) || !valid_settings(c.overrides, .Some(c.clone())) { return false }
         names.insert(c.name.clone())
         let count = 0u64
@@ -140,6 +147,7 @@ priv fn valid_library(lib: Library) -> bool {
         if count != c.modules.len() || !valid_users(c.users, lib.profiles) { return false }
         let targets = Set.new<str>()
         for entry in c.targets {
+            if entry.systemPackages is .Some(items) && !valid_packages(items) { return false }
             if !hosts.contains(entry.machine) || targets.contains(entry.machine) { return false }
             targets.insert(entry.machine.clone())
             if !valid_settings(entry.overrides, .Some(c.clone())) || !valid_users(entry.users, lib.profiles) { return false }
@@ -167,28 +175,39 @@ priv struct ComposeAction {
     action: str, revision: u64 = 0, config: u64 = 0, module: str = "",
     field: str = "", value: str = "", shared: bool = false, approval: str = "",
     machine: str = "", assignment: str = "", account: Option<Account> = .None,
-    profile: Option<HomeProfile> = .None, saveAs: str = "",
+    profile: Option<HomeProfile> = .None, saveAs: str = "", remember: bool = false,
+    replaceInherited: bool = false,
 }
 
 priv fn amend(mut lib: Library, req: ComposeAction) -> bool {
     let i = req.config
     if i >= lib.configs.len() { return false }
+    if (req.remember || req.saveAs != "") && req.action != "add-user" && req.action != "edit-user" { return false }
     if listed(["add-profile", "edit-profile", "remove-profile"], req.action) {
         return amend_profiles(mut lib, req)
     }
-    if req.profile is .Some { .. } || req.saveAs != "" && req.action != "add-user" && req.action != "edit-user" { return false }
+    if req.profile is .Some { .. } { return false }
     let user_action = listed(["add-user", "edit-user", "remove-user", "inherit-user"], req.action)
+    let direct = listed(["star", "package", "inherit-packages", "forget-person", "link", "resolve-variable"], req.action)
     if req.machine != "" {
-        if req.shared || !user_action && req.action != "set" && req.action != "inherit" { return false }
+        if req.shared || !user_action && !direct && req.action != "set" && req.action != "inherit" { return false }
         let assigned = false
         for m in lib.machines {
             if m.name == req.machine && m.config == lib.configs[i].name { assigned = true }
         }
         if !assigned { return false }
     }
+    if direct { return amend_selection(mut lib, req) }
     if user_action {
         let c = lib.configs[i].clone()
         if req.shared || !amend_users(mut c, mut lib.profiles, req) { return false }
+        if req.remember {
+            let account = req.account ?? return false
+            let users = if req.machine == "" { c.users.clone() } else { local_edits(c, req.machine).users }
+            for u in users {
+                if u.name == account.name { replace_user(mut lib.savedPeople, reusable(u)) }
+            }
+        }
         lib.configs[i] = c
         return true
     }

@@ -12,6 +12,7 @@ shadow.append(sheet,app);
 const $ = selector => app.querySelector(selector);
 let data, index, selected, shared, view, mode, previousMode, previousView, positions, error, busy, folder, query;
 let machineScope='', zoom=1;
+let personFocus='', peopleList=false;
 let inspectEnabled=false, interactive=false, machineName='', machineTab='overview';
 let terminal='command', launchId=0;
 const launches=new Map();
@@ -42,6 +43,7 @@ const messages = {
   address:"Enter a hostname such as server.home.arpa, or a valid IP address. Leave out the username, port and protocol.",
   duplicateMachine:"This machine is already in this folder. Choose it in Assignments to change its configuration.",
   machineLimit:"This folder already has 64 machines.",
+  tooLarge:"This change would exceed the 64 KiB limit for haenix.nix. Remove unused items or share repeated settings in a profile.",
   stale:"The draft or folder changed. Reopen the folder before saving. Your changes have not been written.",
   denied:"Saving needs write access and a fresh review.",
   unavailable:"Could not verify the file. Reopen the folder and check its contents."
@@ -177,7 +179,7 @@ function editorHeader(c) {
       ${scopePicker()}
       <button class="outline" data-act="preview">${mode==='preview'?icon('editor')+'Edit':icon('preview')+'Preview'}</button>
     </div>
-    <nav class="tabs" aria-label="Editor tabs">${[['settings','Settings'],['graph','Compose'],['users','Users'],['nix','View Nix'],['assign','Assign']].map(([key,name])=>
+    <nav class="tabs" aria-label="Editor tabs">${[['settings','Settings'],['graph','Compose'],['users','Users'],['profiles','Home profiles'],['packages','Packages'],['nix','View Nix'],['assign','Assign']].map(([key,name])=>
       `<button data-tab="${key}" aria-pressed="${mode===key}">${name}${key==='graph'&&c.problem?icon('warning'):''}</button>`).join('')}
     </nav>
   </header>`;
@@ -239,8 +241,87 @@ function settingsView(c) {
   </section>`;
 }
 function openAccount(name,homeTab,editing) {
-  const {choices,profiles,copies,starters}=data;
-  showComposerAccount({app,view:current(),choices,profiles,copies,starters,requestChange,escapeText,icon},name,homeTab,editing);
+  const {choices,profiles,copies,starters,people,savedPeople}=data;
+  const change=(action,fields,done)=>requestChange(action,fields,()=>{
+    if(fields.account)personFocus=fields.account.name;
+    done();
+  });
+  showComposerAccount({app,view:current(),choices,profiles,copies,starters,people,savedPeople,requestChange:change,escapeText,icon},name,homeTab,editing);
+}
+async function searchPackages(query,offset) {
+  const key=session;
+  const response=await fetch('/api/packages',{
+    method:'POST', mode:'same-origin', redirect:'error', credentials:'omit',cache:'no-store',
+    headers:{Authorization:'Bearer '+key,'X-Haenix-Packages':headerJSON({query,offset})},
+    signal:AbortSignal.timeout(15000)
+  });
+  if(!response.ok||key!==session)throw new Error('Search unavailable');
+  const result=await response.json();
+  if(result.code)throw new Error(result.code);
+  return result;
+}
+function openPackages(destination,state) {
+  const {profiles,choices,stars:saved,frequent}=data;
+  async function change(action,fields,done) {
+    if(fields.machine && fields.field.startsWith('user:')) {
+      const login=fields.field.slice(5);
+      if(inheritsAccount(login)){
+        if(!await confirmChoice('Override '+login+' on '+machineScope+'?', [overrideNote()], 'Override account'))return;
+        fields.replaceInherited=true;
+      }
+    }
+    let reopen;
+    await requestChange(action,fields,()=>{
+      reopen=picker.snapshot();
+      picker.close();
+      done?.();
+    });
+    if(reopen&&session)openPackages(reopen.target,reopen);
+  }
+  const picker=showComposerPackages({app,view:current(),profiles,choices,saved,frequent,requestChange:change,searchPackages,escapeText,icon},destination,state);
+}
+function inheritsAccount(login) {
+  return !!machineScope && !current().localUsers.includes(login);
+}
+function overrideNote() {
+  return 'This creates a full account override on '+machineScope+'. Its role, groups and home settings will stop following the configuration, including later changes to admin access.';
+}
+async function changeLink(login,i) {
+  const c=current(), user=c.users.find(u=>u.name===login);
+  const p=data.profiles[i].home, linked=user.links.includes(p.name);
+  const inherited=inheritsAccount(login);
+  const note=[];
+  if(inherited)note.push(overrideNote());
+  if(!user.home)note.push('This enables Home Manager for '+login+'.');
+  if(linked){
+    const kept=p.packages.filter(item=>user.personalPackages.includes(item)||data.profiles.some(x=>
+      x.home.name!==p.name&&user.links.includes(x.home.name)&&x.home.packages.includes(item)));
+    const removed=p.packages.filter(item=>!kept.includes(item));
+    if(removed.length)note.push('Removed from this home · '+removed.join(', '));
+    if(kept.length)note.push('Kept through other sources · '+kept.join(', '));
+    note.push('Other settings supplied only by this profile will also be removed.');
+  }
+  const verb=linked?'Unlink':'Link';
+  if(note.length&&!await confirmChoice(verb+' '+p.name+(linked?' from ':' to ')+login+'?',note,verb+' profile'))return;
+  return requestChange('link',{field:'user:'+login,value:p.name,machine:machineScope,replaceInherited:inherited},()=>{personFocus=login});
+}
+async function resolveVariable(d) {
+  const inherited=inheritsAccount(d.for);
+  if(inherited&&!await confirmChoice('Override '+d.for+' on '+machineScope+'?', [overrideNote()], 'Override account'))return;
+  return requestChange('resolve-variable',{field:'user:'+d.for,module:d.resolve,value:d.value,machine:machineScope,replaceInherited:inherited});
+}
+function confirmChoice(title,note,label) {
+  const dialog=document.createElement('dialog');
+  dialog.className='dialog';
+  dialog.innerHTML=`<form method="dialog"><h2>${escapeText(title)}</h2>
+    ${note.map(n=>`<p>${escapeText(n)}</p>`).join('')}<div class="between"><button value="cancel" autofocus>Cancel</button>
+    <button value="apply" class="primary" data-confirm-link>${escapeText(label)}</button></div></form>`;
+  dialog.onclick=ev=>ev.stopPropagation();
+  return new Promise(resolve=>{
+    dialog.onclose=()=>{dialog.remove();resolve(dialog.returnValue==='apply')};
+    app.append(dialog);
+    dialog.showModal();
+  });
 }
 function userRows(c) {
   return c.users.map(u=>{
@@ -252,31 +333,17 @@ function userRows(c) {
         <span>${name}${u.full?' · '+escapeText(u.full):''}
           <small>${[u.role==='admin'?'Admin (wheel)':'Member',u.shell,...u.groups,origin].filter(Boolean).map(escapeText).join(' · ')}</small></span>
       </button>
-      ${u.home?`<button class="profileLink" data-home="${name}">${icon('home')}${u.profile?'Linked · '+escapeText(u.profile):'Home Manager'}${icon('arrow')}</button>`:'<small>Account only</small>'}
+      ${u.home?`<button class="profileLink" data-home="${name}">${icon('home')}${u.links.length?'Linked · '+escapeText(u.links.join(' + ')):'Home Manager'}${icon('arrow')}</button>`:'<small>Account only</small>'}
     </div>`;
   }).join('');
 }
 function usersView(c) {
-  return `<section class="details users">
-    <div class="between"><h3>Users</h3><button class="primary" data-act="add-user">${icon('add')}Add user</button></div>
-    <p class="sub">${c.machine?'Account changes apply only to '+escapeText(c.machine)+'. Editing an inherited user replaces the whole account and its profile.':
-      'Machines inherit these NixOS accounts. You can enable Home Manager separately for each user.'}</p>
-    ${userRows(c)||'<div class="info">No users yet. Add an account to set its login shell, groups and role.</div>'}
-    <p class="sub">Set up credentials or authorized keys separately before relying on a login.</p>
-    <div class="between profilesHeading"><h3>Home profiles</h3><button class="outline" data-act="new-profile">${icon('add')}New profile</button></div>
-    <p class="sub">Reuse programs, packages and session variables across this folder. Link a user to follow updates or take an independent copy.</p>
-    ${data.profiles.map(({home,usedBy},i)=>`<div class="between rowLine userRow">
-      <button class="rowLink" data-profile="${i}">${icon('home')}
-        <span>${escapeText(home.name)}
-          <small>${escapeText([...home.programs,...home.packages,...home.variables.map(v=>v.key)].join(' · ')||'No settings yet')}</small>
-          <small>${usedBy.length?'Linked · '+escapeText(usedBy.join(' / ')):'No linked users'}</small>
-        </span>${icon('arrow')}</button>
-    </div>`).join('')}
-  </section>`;
+  return composerPeople({c,profiles:data.profiles,focus:personFocus,list:peopleList,profileMode:mode==='profiles',icon,escapeText});
 }
 function previewView(c) {
   return `<section class="details preview">
     <h3>Proposed settings</h3>
+    ${c.systemPackages.length?`<p>System packages · ${escapeText(c.systemPackages.join(', '))}</p>`:''}
     <small>These are the values declared in this library. Hardware and other NixOS modules may change the result. No evaluation has run.</small>
     ${c.problem?issue():''}
     ${c.parts.map(p=>`<div class="rowLine"><button data-pick="${p.id}">${tile(p.id)}${catalog(p.id).name}</button>
@@ -299,7 +366,7 @@ function sourceView() {
     <pre>${escapeText(data.source)}</pre></section>`;
 }
 function editorView(c) {
-  const tabs={users:usersView,nix:sourceView,settings:settingsView,preview:previewView,assign:assignView};
+  const tabs={users:usersView,profiles:usersView,nix:sourceView,settings:settingsView,preview:previewView,assign:assignView};
   return `<div class="editor">${shelf()}<div class="document">${editorHeader(c)}
     ${mode==='graph'?`<div class="work">${canvas(c)}${inspector(c)}</div>${machineScope?'':library()}`:tabs[mode](c)}
     </div></div>`;
@@ -470,6 +537,9 @@ function assignments() {
 function review() {
   return `<section class="review">
     <h2>Review changes</h2><p class="sub">${data.exists?'Update':'Create'} haenix.nix in ${escapeText(folder)}. Saving updates this file only.</p>
+    ${[...data.configs,...data.targets].flatMap(c=>c.users.filter(u=>u.conflicts.length&&(!c.machine||c.localUsers.includes(u.name))).map(u=>
+      `<div class="between conflict info">Choose ${escapeText(u.conflicts.join(', '))} for ${escapeText(u.name)} · ${escapeText(c.machine||c.name)}
+        <button class="outline" data-conflict="${escapeText(u.name)}" data-group="${data.configs.findIndex(x=>x.name===c.name)}" data-hostname="${escapeText(c.machine)}">Resolve ${icon('arrow')}</button></div>`)).join('')}
     ${data.configs.map((c,i)=>`<div class="summary">
       <div class="between"><button class="routeTitle" data-open="${i}">${title(c)}${icon('arrow')}</button>
         <span class="sub">${c.machines.join(', ')||'Unassigned'}</span></div>
@@ -488,7 +558,7 @@ function review() {
     <h3>Proposed file</h3><pre>${escapeText(data.source)}</pre>
     ${data.approval?`<label class="confirm"><input type="checkbox" id="trust">I trust this folder and approve saving the proposed file.</label>
       <button data-act="save" class="primary" disabled>Accept and save</button>`:
-      `<p>${!data.writable?'Read only. Saving is unavailable.':data.blocked?'Resolve the missing connections before saving.':'No file changes.'}</p>`}
+      `<p>${!data.writable?'Read only. Saving is unavailable.':data.blocked?'Resolve the issues above before saving.':'No file changes.'}</p>`}
   </section>`;
 }
 
@@ -498,6 +568,7 @@ function place(el,x,y) {
   el.style.top = Math.round(y*(area.clientHeight-el.offsetHeight))+'px';
 }
 function layout() {
+  if (data && $('.peopleLines')) drawPeopleConnections(app,current().users,data.profiles,personFocus);
   const board = $('.board');
   if (!board) return drawMap();
   const nodes = board.querySelectorAll('.node');
@@ -739,9 +810,13 @@ async function requestChange(action, fields={}, done=()=>{}) {
   const saving=action==='save';
   const request={action,revision:data?.revision??0,config:index,...fields};
   const send=async()=>{
+    // A complete account can carry a long package list. Keep small requests
+    // compatible with header-only clients, using exactly one payload channel.
+    const payload=headerJSON(request), body=payload.length>4096;
     const response=await fetch('/api/compose',{
       method:'POST', mode:'same-origin', redirect:'error', credentials:'omit',cache:'no-store',
-      headers:{Authorization:'Bearer '+key,'X-Haenix-Compose':headerJSON(request)},
+      headers:{Authorization:'Bearer '+key,...(body?{'Content-Type':'application/json'}:{'X-Haenix-Compose':payload})},
+      body:body?JSON.stringify(request):undefined,
       signal:saving?undefined:AbortSignal.timeout(15000)
     });
     if (!response.ok) throw new Error('Composer unavailable');
@@ -851,6 +926,16 @@ app.onclick=e=>{
     view=d.view;
     if (view==='map') { zoom=1; shared=false; }
     focus=`.tabbar [data-view="${view}"]`;
+  } else if(d.tab==='packages'||d.packages) return openPackages(d.packages||'system');
+  else if(d.people){peopleList=d.people==='list';focus=`[data-people="${d.people}"]`}
+  else if(d.person){personFocus=d.person;focus=`[data-person="${d.person}"]`}
+  else if(d.editLinks||d.editUser)return openAccount(d.editLinks||d.editUser,!!d.editLinks);
+  else if(d.link!==undefined)return changeLink(d.for,+d.link);
+  else if(d.resolve)return resolveVariable(d);
+  else if(a==='inherit-packages')return requestChange('inherit-packages',{machine:machineScope});
+  else if(d.conflict){
+    chooseConfig(+d.group,d.hostname);
+    view='editor';mode='users';personFocus=d.conflict;
   } else if (d.tab) {
     view='editor';
     mode=d.tab;
@@ -1007,6 +1092,7 @@ return async project=>{
   terminal=project.mosh||'command';
   readings.clear();
   machineName='';
+  personFocus='';peopleList=false;
   data=null;index=0;selected='';shared=false;
   machineScope='';zoom=1;wheelAt=-Infinity;pinch=0;
   view=previousView='editor';mode=previousMode='graph';

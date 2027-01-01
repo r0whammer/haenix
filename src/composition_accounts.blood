@@ -1,24 +1,24 @@
 namespace haenix.project
 
-// An account is the unit of inheritance. Its optional home is never merged
-// field by field with another profile or included for a plain NixOS login.
+// Replace an inherited account as a unit before composing its Home Manager settings.
 @derive(std.Json, std.Eq)
 @std.Json(deny_unknown_fields: true)
 priv struct Account {
     name: str, full: str, role: str, shell: str, groups: Vec<str>,
     home: bool, programs: Vec<str>, packages: Vec<str>, variables: Vec<Setting>,
-    profile: str = "",
+    links: Vec<str> = [],
 }
 
 @derive(std.Json, std.Eq)
 priv struct HostEdits {
     machine: str, overrides: Vec<Setting> = [], users: Vec<Account> = [],
+    systemPackages: Option<Vec<str>> = .None,
 }
 
 @derive(std.Json)
 priv struct AccountChoices {
     roles: Vec<str>, shells: Vec<str>, groups: Vec<str>, programs: Vec<str>,
-    packages: Vec<str>, variables: Vec<Control>,
+    packages: Vec<str>, suggestions: Vec<str>, variables: Vec<Control>,
 }
 
 priv fn account_choices() -> AccountChoices {
@@ -27,6 +27,7 @@ priv fn account_choices() -> AccountChoices {
         roles: ["member", "admin"], shells: ["bash", "zsh", "fish"], groups: ["audio", "video", "input"],
         programs: ["git", "neovim", "direnv", "bash", "zsh"],
         packages: ["bat", "btop", "curl", "eza", "fd", "fzf", "htop", "jq", "ripgrep", "tmux", "tree", "zoxide"],
+        suggestions: ["firefox", "neovim", "git", "ripgrep", "vlc", "btop", "fzf", "inkscape", "htop", "bat", "jq", "curl"],
         variables: [
             Control { key: "EDITOR", label: "Editor", choices: editors.clone() },
             Control { key: "VISUAL", label: "Visual editor", choices: editors },
@@ -61,16 +62,20 @@ priv fn valid_account(user: Account) -> bool {
     }
     let choices = account_choices()
     if !listed(choices.roles, user.role) || !listed(choices.shells, user.shell) || !subset(user.groups, choices.groups) { return false }
-    if !user.home || user.profile != "" {
-        if user.profile != "" && (!user.home || !valid_title(user.profile)) { return false }
-        return user.programs.len() == 0 && user.packages.len() == 0 && user.variables.len() == 0
+    if !user.home {
+        return user.links.len() == 0 && user.programs.len() == 0 && user.packages.len() == 0 && user.variables.len() == 0
+    }
+    let seen = Set.new<str>()
+    for link in user.links {
+        if !valid_title(link) || seen.contains(link) { return false }
+        seen.insert(link.clone())
     }
     valid_home(user.programs, user.packages, user.variables)
 }
 
 priv fn valid_home(programs: Vec<str>, packages: Vec<str>, variables: Vec<Setting>) -> bool {
     let choices = account_choices()
-    if !subset(programs, choices.programs) || !subset(packages, choices.packages) { return false }
+    if !subset(programs, choices.programs) || !valid_packages(packages) { return false }
     let keys = Set.new<str>()
     for item in variables {
         if keys.contains(item.key) { return false }
@@ -94,7 +99,7 @@ priv fn valid_users(users: Vec<Account>, profiles: Vec<HomeProfile>) -> bool {
     let names = Set.new<str>()
     for user in users {
         if !valid_account(user) || names.contains(user.name) { return false }
-        if user.profile != "" && find_home(profiles, user.profile) is .None { return false }
+        for link in user.links { if find_home(profiles, link) is .None { return false } }
         names.insert(user.name.clone())
     }
     true
@@ -106,7 +111,7 @@ priv fn local_edits(c: Configuration, machine: str) -> HostEdits {
 }
 
 priv fn replace_target(mut c: Configuration, edits: HostEdits) {
-    let keep = edits.overrides.len() != 0 || edits.users.len() != 0
+    let keep = edits.overrides.len() != 0 || edits.users.len() != 0 || edits.systemPackages is .Some { .. }
     let next: Vec<HostEdits> = []
     let found = false
     for old in c.targets {
@@ -127,6 +132,7 @@ priv fn replace_user(mut users: Vec<Account>, account: Account) {
 
 priv fn effective(c: Configuration, edits: HostEdits) -> Configuration {
     let result = c.clone()
+    if edits.systemPackages is .Some(items) { result.systemPackages = items.clone() }
     for item in edits.overrides {
         result.overrides = replace_setting(result.overrides, item.key, item.value)
     }
@@ -143,12 +149,12 @@ priv fn amend_users(mut c: Configuration, mut profiles: Vec<HomeProfile>, req: C
         let user = req.account.clone() ?? return false
         let exists = listed(inherited, user.name) || listed(account_names(users), user.name)
         if exists != (req.action == "edit-user") || !valid_account(user) { return false }
-        if user.profile != "" && find_home(profiles, user.profile) is .None { return false }
+        for link in user.links { if find_home(profiles, link) is .None { return false } }
         // Saving and linking from the account form is a single undoable edit.
         if req.saveAs != "" {
-            if !user.home || user.profile != "" || !valid_title(req.saveAs) || find_home(profiles, req.saveAs) is .Some { .. } { return false }
+            if !user.home || user.links.len() != 0 || !valid_title(req.saveAs) || find_home(profiles, req.saveAs) is .Some { .. } { return false }
             profiles.push(home_from_user(req.saveAs, user))
-            user.profile = req.saveAs.clone()
+            user.links.push(req.saveAs.clone())
             user.programs = []
             user.packages = []
             user.variables = []

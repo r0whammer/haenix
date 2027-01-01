@@ -175,8 +175,8 @@ priv fn load_assets(dir: str) -> Vec<Asset> needs { std.sys.Fs } fails { std.sys
     pages
 }
 
-// Authenticate the header before reading beyond 8 KiB. Only /api/options
-// accepts a body, with a single unambiguous length. Never reuse a connection.
+// Authenticate the header before reading beyond 8 KiB. Only options and
+// composition accept bounded bodies. Never reuse a connection.
 priv fn route(raw: str, host: str, token: str) -> str {
     if !raw.ends_with("\r\n\r\n") { return "" }
     let head = std.text.split_once(raw, "\r\n\r\n") ?? return ""
@@ -222,16 +222,21 @@ priv fn route(raw: str, host: str, token: str) -> str {
         } else if key == "content-length" {
             if length != "" || value == "" { return "" }
             length = value.clone()
-        } else if key == "content-type" && request == "POST /api/options HTTP/1.1" {
+        } else if key == "content-type" && (request == "POST /api/options HTTP/1.1" || request == "POST /api/compose HTTP/1.1") {
             if json || value != "application/json" { return "" }
             json = true
         } else if key == "transfer-encoding" || key == "expect" { return "" }
     }
     if !seen_host { return "" }
-    if request == "POST /api/options HTTP/1.1" {
+    let compose_body = request == "POST /api/compose HTTP/1.1" && json
+    if request == "POST /api/options HTTP/1.1" || compose_body {
         if !auth || !origin || !json || payload != "" { return "" }
         let count = std.num.parse_u64(length) ?? return ""
         if count < 2 || count > 2097152 || "$count" != length { return "" }
+        if compose_body {
+            if count > 131072 { return "" }
+            return "compose-body:$length"
+        }
         return "options:$length"
     }
     if length != "" && length != "0" { return "" }
@@ -279,12 +284,19 @@ priv fn respond(fd: std.os.Fd, status: str, mime: str, body: [u8]) needs { std.s
     }
 }
 
+priv fn compose_reply(mut state: Browser, raw: str) -> str needs { std.sys.Fs } {
+    let reply = haenix.project.compose(state.root, mut state.composition, raw, state.scope.writable)
+    haenix.project.prune_inspections(mut state.inspections, state.composition)
+    reply
+}
+
 priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state: Browser)
     needs { std.sys.Net, std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Net.set_nonblocking(fd, true)?
     let rx = std.bytes.Bytes.new()
     let start: u64 = 0
     let limit: u64 = 8192
+    let composing = false
     for _ in 0..250 {
         let count = try { std.sys.Net.recv_upto(fd, mut rx, limit - rx.len())? } catch {
             std.sys.IoError { kind: .WouldBlock, .. } => {
@@ -302,17 +314,22 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
             }
             let raw = std.text.from_utf8_slice(rx.view_of()[0..end]) ?? return
             let action = route(raw, host, token)
+            composing = action.starts_with("compose-body:")
+            if composing && !(state.library && state.scope.plan) {
+                return respond(fd, "403 Forbidden", "text/plain", b"Forbidden")?
+            }
             // Library assignments never authorize machine operations, even
             // when other Nix files happen to exist in the same directory.
-            if state.library && action != "machines" && !action.starts_with("compose:") &&
+            if state.library && action != "machines" && !composing && !action.starts_with("compose:") &&
                 !action.starts_with("packages:") && !action.starts_with("mosh:") &&
                 !(state.scope.inspect && action.starts_with("inspect:")) &&
                 !action.starts_with("host:") && action != "" && !action.starts_with("GET ") {
                 return respond(fd, "403 Forbidden", "text/plain", b"Forbidden")?
             }
-            if action.starts_with("options:") {
+            if composing || action.starts_with("options:") {
                 start = end
-                limit = start + (std.num.parse_u64(action[8..]) ?? return)
+                let body_size = std.text.split_once(action, ":") ?? return
+                limit = start + (std.num.parse_u64(body_size.after) ?? return)
                 if rx.len() > limit { return respond(fd, "403 Forbidden", "text/plain", b"Forbidden")? }
                 if rx.len() < limit { continue }
             } else if rx.len() != end { return respond(fd, "403 Forbidden", "text/plain", b"Forbidden")? }
@@ -375,8 +392,7 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
                     return respond(fd, "200 OK", "application/json", reply)?
                 }
                 if parts.before == "compose" && state.library && state.scope.plan {
-                    let reply = haenix.project.compose(state.root, mut state.composition, parts.after, state.scope.writable)
-                    haenix.project.prune_inspections(mut state.inspections, state.composition)
+                    let reply = compose_reply(mut state, parts.after)
                     return respond(fd, "200 OK", "application/json", reply)?
                 }
                 if parts.before == "review" {
@@ -393,7 +409,7 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
         }
         if rx.len() == limit {
             let body = std.text.from_utf8_slice(rx.view_of()[start..limit]) ?? return
-            let reply = options_request(mut state, body)
+            let reply = if composing { compose_reply(mut state, body) } else { options_request(mut state, body) }
             return respond(fd, "200 OK", "application/json", reply)?
         }
     }

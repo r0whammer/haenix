@@ -2,6 +2,7 @@ namespace haenix.project
 
 @derive(std.Json)
 priv struct EvaluatedLibrary {
+    reusablePerson: bool, composed: bool, scopedPackages: bool,
     sharedHomes: bool,
     plain: bool, name: str, groups: Vec<str>, shell: str, localShell: str, localAdmin: bool,
     localFirewall: bool, localPlain: bool, state: str, programs: Vec<str>, editor: str, hasHtop: bool,
@@ -14,6 +15,9 @@ priv struct EvaluatedLibrary {
 
 @derive(std.Json)
 priv struct BrowserLibrary {
+    copiedLogin: str, copiedRole: str, savedLogin: str, connections: u64, blockedHome: bool, linkList: Vec<str>,
+    inheritedPackage: bool, savedStar: str,
+    resetRole: str, resetGroups: u64, overridePrompt: str, filteredPackage: bool, stillSelected: str, programSource: bool,
     linked: bool, independent: bool, starter: bool, userCopy: str, profileUsers: str, profileLink: str,
     moshLogin: str, moshLaunchers: u64, moshError: str, moshCommand: str, sshPort: str,
     moshPreserved: str, commandHidden: bool, moshReopened: str, moshDenied: str,
@@ -44,12 +48,17 @@ test "composer compatibility e2e evidence matches the workflow matrix" {
             proof("H04", nix.hasHtop && nix.editor == "nvim"),
             proof("H08", nix.sharedHomes && ui.linked && ui.independent && ui.starter && ui.userCopy == "vim" &&
                 ui.profileUsers.contains("Main · alice") && ui.profileUsers.contains("Backup · dev") &&
-                ui.profileLink == "Linked to Developer tools" && lib.profiles.len() == 1 &&
-                lib.configs[1].users[0].profile == "Developer tools" && lib.configs[1].users[1].profile == ""),
+                ui.profileLink == "Linked to Developer tools" && lib.profiles.len() == 2 &&
+                lib.configs[1].users[0].links == ["Developer tools", "Console"] && lib.configs[1].users[1].links.len() == 0),
+            proof("H09", nix.composed && ui.connections == 3 && ui.blockedHome && ui.linkList == ["Developer tools", "Console"]),
+            proof("A05", nix.reusablePerson && ui.copiedLogin == "" && ui.copiedRole == "member" && ui.savedLogin == "alice" &&
+                ui.resetRole == "member" && ui.resetGroups == 0),
             proof("D11", ui.links >= 9 && ui.resetFirewall == "On" && ui.atlasPorts.contains("8096") &&
                 !ui.serverPorts.contains("8096") && ui.serverPorts.contains("22000") && !nix.localFirewall),
             proof("S01", nix.zone == "Europe/London" && nix.inherited == "Europe/Berlin"),
-            proof("S02", !nix.git && nix.backupGit),
+            proof("S02", !nix.git && nix.backupGit && nix.scopedPackages && ui.inheritedPackage &&
+                ui.overridePrompt.contains("admin access") && ui.filteredPackage && ui.stillSelected == "true" && ui.programSource &&
+                ui.savedStar == "true" && lib.stars == ["hello"]),
             proof("S04", nix.ports == [2222]),
             proof("S05", nix.mediaFirewall && nix.syncFirewall && !nix.webFirewall),
             proof("S07", nix.media && nix.folder == "/srv/jellyfin"),

@@ -1,0 +1,94 @@
+namespace haenix.project
+
+priv fn sample_person() -> Account {
+    Account { name: "mira", full: "Mira Chen", role: "admin", shell: "fish", groups: ["audio"],
+        home: true, programs: ["git"], packages: ["htop"], variables: [Setting { key: "EDITOR", value: "vim" }] }
+}
+
+priv fn people_evidence() -> bool fails { Conflict } {
+    let lib = initial_library()
+    let u = sample_person()
+    assert amend(mut lib, ComposeAction { action: "add-user", account: .Some(u.clone()), remember: true, saveAs: "Desktop" })
+    let saved = decode_library(library_source(lib))?
+    assert saved.savedPeople.len() == 1 && saved.configs[0].users[0].role == "admin"
+    let person = saved.savedPeople[0]
+    assert person.role == "member" && person.groups.len() == 0 && person.links == ["Desktop"]
+    assert person.full == u.full && person.shell == u.shell
+    assert reusable_people(lib)[0].role == "member" && reusable_people(lib)[0].groups.len() == 0
+    assert amend(mut lib, ComposeAction { action: "remove-user", value: u.name.clone() })
+    assert !library_source(lib).contains("home-manager.users")
+    assert !amend(mut lib, ComposeAction { action: "remove-profile", value: "Desktop" })
+    assert amend(mut lib, ComposeAction { action: "add-user", account: .Some(person.clone()) })
+    assert amend(mut lib, ComposeAction { action: "forget-person", value: u.name.clone() })
+    let poisoned = lib.clone()
+    poisoned.savedPeople.push(u.clone())
+    assert !valid_library(poisoned)
+    lib.savedPeople.len() == 0 && describe(lib, lib.configs[0]).users[0].packages == u.packages
+}
+
+priv fn composition_evidence() -> bool fails { Conflict } {
+    let lib = initial_library()
+    let u = sample_person()
+    assert amend(mut lib, ComposeAction { action: "add-user", account: .Some(u.clone()), saveAs: "Base" })
+    let p = home_starters()[1].clone()
+    p.packages.push("htop")
+    assert amend(mut lib, ComposeAction { action: "add-profile", profile: .Some(p.clone()) })
+    let link = ComposeAction { action: "link", field: "user:mira", value: p.name.clone() }
+    assert amend(mut lib, link) && blocked(lib)
+    let preview = describe(lib, lib.configs[0]).users[0]
+    assert preview.conflicts == ["EDITOR"] && lookup(preview.variables, "EDITOR") is .None
+    assert preview.programs == ["git", "neovim", "direnv"] && preview.packages.len() == 4
+    assert !amend(mut lib, ComposeAction { action: "resolve-variable", field: "user:mira", module: "EDITOR", value: "unsafe" })
+    assert !amend(mut lib, ComposeAction { action: "resolve-variable", field: "user:mira", module: "EDITOR" })
+    assert amend(mut lib, ComposeAction { action: "resolve-variable", field: "user:mira", module: "EDITOR", value: "nvim" })
+    assert !blocked(lib)
+    let reopened = decode_library(library_source(lib))?
+    assert reopened == lib
+    assert lookup(reopened.profiles[0].variables, "EDITOR") == .Some("vim")
+    assert lookup(describe(reopened, reopened.configs[0]).users[0].variables, "EDITOR") == .Some("nvim")
+    assert amend(mut lib, link)
+    let remaining = describe(lib, lib.configs[0]).users[0]
+    remaining.links == ["Base"] && remaining.packages == ["htop"] && remaining.personalVariables.len() == 1
+}
+
+priv fn packages_evidence() -> bool fails { Conflict } {
+    let lib = initial_library()
+    assert amend(mut lib, ComposeAction { action: "rename", value: "Desktop" })
+    assert amend(mut lib, ComposeAction { action: "register", value: "atlas", assignment: "Desktop" })
+    assert amend(mut lib, ComposeAction { action: "register", value: "other" })
+    let initial = library_source(lib)
+    let system = ComposeAction { action: "package", field: "system", value: "hello" }
+    assert amend(mut lib, system)
+    assert library_source(lib).contains("environment.systemPackages") && !library_source(lib).contains("home-manager")
+    let local = system.clone()
+    local.machine = "atlas"
+    assert amend(mut lib, local)
+    let result = decode_library(library_source(lib))?
+    assert result == lib && result.configs[0].systemPackages == ["hello"]
+    assert describe_scope(result, result.configs[0], "atlas").systemPackages.len() == 0
+    assert amend(mut lib, ComposeAction { action: "inherit-packages", machine: "atlas" })
+    assert lib.configs[0].targets.len() == 0
+    local.machine = "other"
+    assert !amend(mut lib, local)
+    assert amend(mut lib, system) && library_source(lib) == initial
+    for bad in ["", "../foo", "pkgs.foo", "lib..foo", "foo; bar", "a b", "1name", "inherit"] {
+        assert !amend(mut lib, ComposeAction { action: "package", field: "system", value: bad.clone() })
+    }
+    assert amend(mut lib, ComposeAction { action: "add-user", account: .Some(sample_person()), saveAs: "Editor" })
+    assert !amend(mut lib, ComposeAction { action: "package", field: "user:mira", value: "htop" })
+    assert !amend(mut lib, ComposeAction { action: "package", field: "user:mira", value: "git" })
+    let personal = ComposeAction { action: "package", field: "user:mira", machine: "atlas", value: "nano" }
+    assert !amend(mut lib, personal) && lib.configs[0].targets.len() == 0
+    personal.replaceInherited = true
+    assert amend(mut lib, personal)
+    assert amend(mut lib, ComposeAction { action: "inherit-user", value: "mira", machine: "atlas" })
+    assert amend(mut lib, ComposeAction { action: "package", field: "profile:Editor", value: "tree" })
+    assert amend(mut lib, ComposeAction { action: "package", field: "user:mira", value: "python3Packages.pip" })
+    assert amend(mut lib, ComposeAction { action: "package", field: "system", value: "tree" })
+    assert amend(mut lib, ComposeAction { action: "star", value: "hello" })
+    let saved = decode_library(library_source(lib))?
+    assert saved == lib && frequent_packages(saved)[0] == "tree"
+    assert saved.stars == ["hello"] && saved.configs[0].systemPackages == ["tree"]
+    assert amend(mut lib, ComposeAction { action: "star", value: "hello" }) && lib.stars.len() == 0
+    describe(saved, saved.configs[0]).users[0].packages == ["htop", "tree", "python3Packages.pip"]
+}

@@ -80,6 +80,10 @@ function showComposerPackages({app, view, profiles, choices, saved, frequent, re
     const identity = `${view.machine ? `Machine · ${view.machine} · ` : ''}Configuration · ${view.name}`;
     $('#package-scope').textContent = profile ? `${profile.home.name} · Shared in this folder · ${links(profile)}`
       : `${identity} · ${user?`Personal home for ${user.name}`:'All users, including accounts without Home Manager'}`;
+    if(view.machine && user && !view.localUsers.includes(user.name))
+      $('#package-scope').textContent+=' · Inherited account. Editing replaces the whole account here.';
+    if(view.machine && system)
+      $('#package-scope').textContent+=view.localPackages?' · Machine override':' · Editing replaces the inherited list here.';
 
     selected = [...new Set(system ? view.systemPackages : user ? user.packages : profile.home.packages)];
     explicit = new Set(user ? user.personalPackages : selected);
@@ -90,8 +94,9 @@ function showComposerPackages({app, view, profiles, choices, saved, frequent, re
         inherited.get(name).push(source);
       };
       for (const p of profiles) {
-        if (user.links.includes(p.home.name)) for (const name of p.home.packages) addSource(name, p.home.name);
+        if (user.links.includes(p.home.name)) for (const name of new Set([...p.home.packages,...p.home.programs])) addSource(name, p.home.name);
       }
+      for (const name of user.personalPrograms) addSource(name, 'Program settings');
       for (const name of view.systemPackages) addSource(name, 'System');
     }
     $('#package-count').textContent = selected.length;
@@ -148,7 +153,7 @@ function showComposerPackages({app, view, profiles, choices, saved, frequent, re
   function showPage(hits, count, total, restore) {
     summary = filter==='all' ? `${count.toLocaleString()+(count===1?' match':' matches')} · ${total.toLocaleString()} names`
       : {suggested:'Suggestions · choose what you need', saved:'Saved in this folder',
-        frequent:'Most added in this folder', selected:`Selected for ${label}`}[filter];
+        frequent:'Most used in this folder', selected:`Selected for ${label}`}[filter];
     status.textContent = summary;
     results.removeAttribute('aria-busy');
     results.innerHTML = hits.map(card).join('') || `<div class="package-empty">
@@ -181,7 +186,9 @@ function showComposerPackages({app, view, profiles, choices, saved, frequent, re
       button.setAttribute('aria-pressed', String(button.dataset.packageFilter===filter));
     setLayout();
     if (filter!=='all') {
-      const names = {suggested:choices.packages, saved, frequent, selected}[filter];
+      const term=input.value.trim().toLowerCase().replace(/^pkgs\./,'');
+      const names = {suggested:choices.suggestions, saved, frequent, selected}[filter]
+        .filter(name=>name.toLowerCase().includes(term));
       offset = Math.min(offset, Math.max(0, Math.floor((names.length-1)/pageSize)*pageSize));
       showPage(names.slice(offset,offset+pageSize).map(name=>({name})), names.length, null, restore);
       return;
@@ -243,7 +250,7 @@ function showComposerPackages({app, view, profiles, choices, saved, frequent, re
     refresh();
   };
   input.oninput = () => {
-    filter = input.value.trim() ? 'all' : 'suggested';
+    if (filter==='suggested'||filter==='all') filter = input.value.trim() ? 'all' : 'suggested';
     offset = 0;
     layout = undefined;
     refresh(null,true);
@@ -262,7 +269,7 @@ function showComposerPackages({app, view, profiles, choices, saved, frequent, re
     }
     if (data.packageFilter || button.id==='package-reset') {
       filter = data.packageFilter || 'suggested';
-      if (filter!=='all') input.value = '';
+      if (filter==='suggested') input.value = '';
       offset = 0;
       layout = undefined;
     } else if (button===prev || button===next) offset += button===prev ? -pageSize : pageSize;

@@ -49,7 +49,7 @@ Caddy combines two choices into one path. The runtime choice selects either
 the Docker or Podman path. The starting revision generated no Home Manager settings.
 
 The current composer also includes [users and optional profiles](../composition.md#add-users-and-optional-homes).
-Across all alternatives it can emit **25 NixOS paths** (14 choices, five
+Across all alternatives it can emit **26 NixOS paths** (15 choices, five
 module-driven paths, five constants and a display name) and **eight Home
 Manager paths** (seven choices and one constant). The integration point
 counts once in NixOS. The profile's options count separately in Home Manager.
@@ -133,8 +133,9 @@ nix develop --no-update-lock-file .#quality -c bash tests/quality.sh
 - **End to end** drives [Chromium](../../tests/workflow/browser.mjs) through
   two configurations, seven cards, two assigned hosts including a dotted
   hostname, and unassigned IPv4 and IPv6 addresses. It creates plain and managed
-  users, shares a home profile across configurations, verifies that an independent
-  copy keeps its settings after a shared edit, overrides an account
+  users, reuses a saved person, combines home profiles, resolves a variable
+  conflict and checks system, personal and shared package selections. It
+  verifies that an independent copy keeps its settings after a shared edit, overrides an account
   and a firewall setting, restores inheritance and detaches a home on only
   one host. It restarts read-only, compares the inspected fields, proposed
   and saved bytes, and [evaluates the exports](../../tests/workflow/compatibility.nix)

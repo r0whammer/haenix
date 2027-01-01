@@ -6,7 +6,7 @@ priv const SEPARATOR: str = ";\n\n  modules = "
 
 // The data and the modules consuming it are both native Nix. Names are never
 // filesystem paths. Machine modules deliberately leave hardware to the host.
-priv fn module_definitions(scoped: bool, users: bool, homes: bool, profiles: bool) -> str {
+priv fn module_definitions(scoped: bool, users: bool, homes: bool, profiles: bool, composed: bool, system: bool) -> str {
     let text = ""
     text.push("  modules = {\n")
     text.push("    essentials = s: { lib, ... }: {\n")
@@ -47,7 +47,7 @@ priv fn module_definitions(scoped: bool, users: bool, homes: bool, profiles: boo
     text.push("      services.syncthing = { enable = true; openDefaultPorts = s.syncPorts == \"On\"; };\n")
     text.push("    };\n")
     text.push("  };\n")
-    if scoped { scoped_modules(mut text, users, homes, profiles) } else {
+    if scoped { scoped_modules(mut text, users, homes, profiles, composed, system) } else {
         text.push("  configurations = builtins.mapAttrs (_: profile: {\n")
         text.push("    imports = map (id: modules.$${id} (library.defaults // profile)) profile.modules;\n")
         text.push("  }) library.configurations;\n")
@@ -63,12 +63,26 @@ priv fn module_definitions(scoped: bool, users: bool, homes: bool, profiles: boo
 
 // Keep the original renderer for libraries without scoped edits. A machine
 // selects a configuration and overlays only its own values before imports.
-priv fn scoped_modules(mut text: str, users: bool, homes: bool, profiles: bool) {
+priv fn scoped_modules(mut text: str, users: bool, homes: bool, profiles: bool, composed: bool, system: bool) {
+    if system || composed {
+        text.push("  packages = lib: pkgs: map (name: lib.getAttrFromPath (lib.splitString \".\" name) pkgs);\n")
+    }
     if users {
         text.push("  accounts = people: { lib, pkgs, ... }:\n")
         text.push("    let\n")
         text.push("      shells = map (u: u.shell) (builtins.attrValues people);\n")
-        if homes && profiles {
+        if homes && composed {
+            text.push("      resolve = _: u:\n")
+            text.push("        let\n")
+            text.push("          names = u.homeProfiles or (lib.optional (u ? homeProfile) u.homeProfile);\n")
+            text.push("          parts = map (name: library.homeProfiles.$${name}) names ++ lib.optional (u ? home) u.home;\n")
+            text.push("        in if parts == [] then u else u // { home = {\n")
+            text.push("          programs = lib.unique (lib.concatMap (p: p.programs) parts);\n")
+            text.push("          packages = lib.unique (lib.concatMap (p: p.packages) parts);\n")
+            text.push("          variables = lib.foldl' (acc: p: acc // p.variables) {} parts;\n")
+            text.push("        }; };\n")
+            text.push("      managed = lib.filterAttrs (_: u: u ? home) (builtins.mapAttrs resolve people);\n")
+        } else if homes && profiles {
             text.push("      resolve = _: u: if u ? homeProfile then u // { home = library.homeProfiles.$${u.homeProfile}; } else u;\n")
             text.push("      managed = lib.filterAttrs (_: u: u ? home) (builtins.mapAttrs resolve people);\n")
         } else if homes { text.push("      managed = lib.filterAttrs (_: u: u ? home) people;\n") }
@@ -86,7 +100,11 @@ priv fn scoped_modules(mut text: str, users: bool, homes: bool, profiles: bool) 
             text.push("    // lib.optionalAttrs (managed != {}) {\n")
             text.push("      home-manager.users = builtins.mapAttrs (_: u: {\n")
             text.push("        home.stateVersion = \"26.05\";\n")
-            text.push("        home.packages = map (name: pkgs.$${name}) u.home.packages;\n")
+            if composed {
+                text.push("        home.packages = packages lib pkgs u.home.packages;\n")
+            } else {
+                text.push("        home.packages = map (name: pkgs.$${name}) u.home.packages;\n")
+            }
             text.push("        home.sessionVariables = u.home.variables;\n")
             text.push("        programs = builtins.listToAttrs (map (name: { inherit name; value.enable = true; }) u.home.programs);\n")
             text.push("      }) managed;\n")
@@ -100,6 +118,11 @@ priv fn scoped_modules(mut text: str, users: bool, homes: bool, profiles: bool) 
     if users { text.push("      people = (profile.users or {}) // (local.users or {});\n") }
     text.push("    in {\n      imports = map (id: modules.$${id} settings) profile.modules")
     if users { text.push("\n        ++ (if people == {} then [] else [ (accounts people) ])") }
+    if system {
+        text.push("\n        ++ (if settings ? systemPackages then [ ({ lib, pkgs, ... }: {\n")
+        text.push("          environment.systemPackages = packages lib pkgs settings.systemPackages;\n")
+        text.push("        }) ] else [])")
+    }
     text.push(";\n    };\n")
     text.push("  configurations = builtins.mapAttrs (_: profile: build profile {}) library.configurations;\n")
     text.push("in {\n")
@@ -131,6 +154,18 @@ priv fn write_home(mut out: str, p: HomeProfile, indent: str) {
     out.push("$indent  };\n$indent};\n")
 }
 
+priv fn has_personal(u: Account) -> bool {
+    u.programs.len() > 0 || u.packages.len() > 0 || u.variables.len() > 0
+}
+
+priv fn needs_composition(users: Vec<Account>) -> bool {
+    for u in users {
+        if u.links.len() > 1 || u.links.len() == 1 && has_personal(u) { return true }
+        for name in u.packages { if name.contains(".") { return true } }
+    }
+    false
+}
+
 priv fn write_users(mut out: str, users: Vec<Account>, indent: str) -> bool {
     if users.len() == 0 { return false }
     let managed = false
@@ -144,9 +179,14 @@ priv fn write_users(mut out: str, users: Vec<Account>, indent: str) -> bool {
         write_list(mut out, user.groups)
         if user.home {
             managed = true
-            if user.profile != "" {
-                out.push("$indent    homeProfile = ${haenix.render.quoted(user.profile)};\n")
-            } else {
+            // Preserve the original one-link form and old generated module bytes.
+            if user.links.len() == 1 && !has_personal(user) {
+                out.push("$indent    homeProfile = ${haenix.render.quoted(user.links[0])};\n")
+            } else if user.links.len() > 0 {
+                out.push("$indent    homeProfiles = ")
+                write_list(mut out, user.links)
+            }
+            if user.links.len() == 0 || has_personal(user) {
                 out.push("$indent    home = ")
                 write_home(mut out, home_from_user("", user), "$indent    ")
             }
@@ -196,7 +236,10 @@ priv fn read_users(value: haenix.syntax.Node) -> Vec<Account> fails { Conflict }
             else if key == "groups" { user.groups = read_list(v)? }
             else if key == "homeProfile" {
                 user.home = true
-                user.profile = fixed(v)?
+                user.links = [fixed(v)?]
+            } else if key == "homeProfiles" {
+                user.home = true
+                user.links = read_list(v)?
             } else if key == "home" {
                 user.home = true
                 let p = read_home("", v)?
@@ -219,6 +262,7 @@ priv fn read_targets(value: haenix.syntax.Node) -> Vec<HostEdits> fails { Confli
         for item in b.c[1].c {
             let key = key_of(item)?
             if key == "users" { edits.users = read_users(item.c[1])? }
+            else if key == "systemPackages" { edits.systemPackages = .Some(read_list(item.c[1])?) }
             else { edits.overrides.push(Setting { key, value: fixed(item.c[1])? }) }
         }
         targets.push(edits)
@@ -227,6 +271,8 @@ priv fn read_targets(value: haenix.syntax.Node) -> Vec<HostEdits> fails { Confli
 }
 
 priv fn library_source(lib: Library) -> str {
+    let composed = false
+    let system = false
     let scoped = false
     let users = false
     let homes = false
@@ -236,15 +282,28 @@ priv fn library_source(lib: Library) -> str {
     if lib.profiles.len() > 0 {
         out.push("    homeProfiles = {\n")
         for p in lib.profiles {
+            for name in p.packages { if name.contains(".") { composed = true } }
             out.push("      ${haenix.render.quoted(p.name)} = ")
             write_home(mut out, p, "      ")
         }
+        out.push("    };\n")
+    }
+    if lib.savedPeople.len() > 0 || lib.stars.len() > 0 {
+        out.push("    preferences = {\n      stars = ")
+        write_list(mut out, lib.stars)
+        let _ = write_users(mut out, lib.savedPeople, "      ")
         out.push("    };\n")
     }
     out.push("    configurations = {\n")
     for c in lib.configs {
         out.push("      ${haenix.render.quoted(c.name)} = {\n        modules = ")
         write_list(mut out, c.modules)
+        if c.systemPackages.len() > 0 {
+            system = true
+            out.push("        systemPackages = ")
+            write_list(mut out, c.systemPackages)
+        }
+        if needs_composition(c.users) { composed = true }
         write_settings(mut out, c.overrides, "        ")
         if c.users.len() > 0 { users = true }
         if write_users(mut out, c.users, "        ") { homes = true }
@@ -254,6 +313,12 @@ priv fn library_source(lib: Library) -> str {
             for entry in c.targets {
                 out.push("          ${haenix.render.quoted(entry.machine)} = {\n")
                 write_settings(mut out, entry.overrides, "            ")
+                if entry.systemPackages is .Some(items) {
+                    system = true
+                    out.push("            systemPackages = ")
+                    write_list(mut out, items)
+                }
+                if needs_composition(entry.users) { composed = true }
                 if entry.users.len() > 0 { users = true }
                 if write_users(mut out, entry.users, "            ") { homes = true }
                 out.push("          };\n")
@@ -267,7 +332,7 @@ priv fn library_source(lib: Library) -> str {
         out.push("      ${haenix.render.quoted(m.name)} = ${haenix.render.quoted(m.config)};\n")
     }
     out.push("    };\n  };\n\n")
-    out.push(module_definitions(scoped || users, users, homes, lib.profiles.len() > 0))
+    out.push(module_definitions(scoped || users || system, users, homes, lib.profiles.len() > 0, composed, system))
     out
 }
 
@@ -286,7 +351,7 @@ priv fn decode_library(text: str) -> Library fails { Conflict } {
     if text.len > 65536 || !text.starts_with(INTRO) { fail .Ownership }
     let raw = std.text.split_once(text[INTRO.len..].clone(), SEPARATOR) ?? fail .Ownership
     let attrs = try { haenix.syntax.parse(raw.before)? } catch { _ => fail .Ownership }
-    if attrs.k != "set" || (attrs.c.len() != 3 && attrs.c.len() != 4) { fail .Ownership }
+    if attrs.k != "set" || attrs.c.len() < 3 || attrs.c.len() > 5 { fail .Ownership }
     let lib = Library {}
     for group in attrs.c {
         let key = key_of(group)?
@@ -299,6 +364,10 @@ priv fn decode_library(text: str) -> Library fails { Conflict } {
                 lib.defaults.push(Setting { key: name.clone(), value: fixed(value)? })
             } else if key == "homeProfiles" {
                 lib.profiles.push(read_home(name, value)?)
+            } else if key == "preferences" {
+                if name == "stars" { lib.stars = read_list(value)? }
+                else if name == "users" { lib.savedPeople = read_users(value)? }
+                else { fail .Ownership }
             } else if key == "machines" {
                 lib.machines.push(Assignment { name: name.clone(), config: fixed(value)? })
             } else if key == "configurations" {
@@ -308,6 +377,8 @@ priv fn decode_library(text: str) -> Library fails { Conflict } {
                     let field = key_of(item)?
                     if field == "modules" {
                         config.modules = read_list(item.c[1])?
+                    } else if field == "systemPackages" {
+                        config.systemPackages = read_list(item.c[1])?
                     } else if field == "users" {
                         config.users = read_users(item.c[1])?
                     } else if field == "targets" {

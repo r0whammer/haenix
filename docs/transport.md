@@ -26,12 +26,19 @@ For an empty folder or a [configuration library](composition.md),
 `/api/machines` returns `library: true`. A library requires a planning grant
 and accepts composition, discovery and launcher requests, including
 separately scoped SSH inspection and Mosh access. Authenticated `POST /api/compose`
-uses a single `X-Haenix-Compose` JSON header. A read returns the current
+uses a single `X-Haenix-Compose` JSON header or an authenticated UTF-8 JSON
+body for large accounts and profiles. A read returns the current
 configuration, module and assignment views plus proposed Nix. The worker
 owns the draft. Edits, undo, redo, review and save carry the current revision.
 Only an edit-enabled worker can issue or accept a save approval. The approval
 binds the root, prior file, proposed bytes and revision. Each save consumes it
 and checks the on-disk file. A library has no machine-operation targets.
+
+`POST /api/packages` uses `X-Haenix-Packages` with a query and offset. A
+library with planning access can search up to 32 terms in 512 bytes. The
+worker reads the pinned, bundled catalog once and returns up to 24 candidate
+names and descriptions, the match count and the catalog size. This read
+does not modify the draft, evaluate Nix or contact a package registry.
 
 ## Startup and scope
 
@@ -96,10 +103,15 @@ is false. No target state or approved workflow is inferred.
 
 The adapter accepts one HTTP/1.1 request per connection with at most 8192
 header bytes. It rejects duplicate authority, origin, authorization or length
-fields, transfer encoding, bodies on routes other than `/api/options` and unknown routes. Denials return
+fields, transfer encoding, bodies on routes other than `/api/options` and `/api/compose`, and unknown routes. Denials return
 403 or close the connection. Responses disable caching, cross-origin resource
 sharing, framing and referrers. CSP restricts scripts, Wasm and connections to
 the serving origin. No CORS permissions are granted.
+
+`POST /api/compose` accepts an optional body of 2 to 131,072 bytes when
+`Content-Type: application/json` and a single decimal `Content-Length` are
+present. A body and a payload header cannot be combined. The same origin,
+authorization and capability checks apply to either representation.
 
 `POST /api/options` accepts a UTF-8 JSON body with one `Content-Type: application/json`
 and one decimal `Content-Length` between 2 and 2,097,152 bytes. It requires the

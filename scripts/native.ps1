@@ -83,7 +83,10 @@ try {
     }
     Copy-Item web\mark.svg $assets
     Copy-Item scripts\packages\packages.tsv.gz,scripts\packages\PACKAGES-NOTICES.txt $assets
-    $styles = [IO.File]::ReadAllText("$PWD\web\composer.css") + [IO.File]::ReadAllText("$PWD\web\accounts.css") + [IO.File]::ReadAllText("$PWD\web\machines.css")
+    $styles = foreach ($part in 'composer','accounts','people','packages','machines') {
+        [IO.File]::ReadAllText("$PWD\web\$part.css")
+    }
+    $styles = $styles -join [Environment]::NewLine
     [IO.File]::WriteAllText("$assets\composer.css", $styles, $utf8)
     $page = [IO.File]::ReadAllText("$PWD\web\index.html").Replace('<body>', '<body data-launch="native">').Replace('<section id="login"', '<section hidden id="login"')
     [IO.File]::WriteAllText("$assets\index.html", $page, $utf8)

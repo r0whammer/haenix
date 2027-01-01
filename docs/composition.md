@@ -79,15 +79,23 @@ grant sudo access. Review device group permissions as well. Haenix creates
 normal account declarations only. Provide authorized keys or credentials
 through a separate mechanism. Keep secrets out of this library.
 
+**Add user** offers **Blank**, **Saved people** and **Copy user**. Copy a
+user to reuse their shell, home links and personal additions. Choose whether
+to reuse their login and display name. A saved person pre-fills both. All
+reused accounts start as members with no extra groups. Review any new grants
+separately. Check the save-person option to keep a reusable starting point
+in this folder. A saved person does not create a login on its own. Editing
+the saved person leaves accounts already created from it unchanged.
+
 Leave **Enable Home Manager** off for a plain account. Turn it on for one user
 and choose **Edit profile** to enable programs, select packages and set
 `EDITOR`, `VISUAL` or `PAGER` from presets. Select a program or package
 separately if the command needs installing. Disabling Home Manager asks for
-confirmation and clears this account's home settings or link from the draft.
+confirmation and clears this account's home settings and links from the draft.
 The account and any shared profile remain. Undo is available until the folder closes.
 
 Editing an inherited account in machine scope replaces that whole account,
-including its profile. **Inherit account** removes this override. A machine
+including its profile links. **Inherit account** removes this override. A machine
 can add and remove its own users. Removing a configuration account also
 removes it from machines that inherit it. A machine's explicit replacement
 remains in place as a machine-only user.
@@ -98,10 +106,10 @@ remains in place as a machine-only user.
    profile and link this user**, give it a name such as `Developer tools`,
    then update the user. You can also start with **Users → New profile**.
 2. In any configuration or assigned machine in this folder, add or edit a
-   user and enable Home Manager. Under **Start from**, choose the profile
-   and check the preview.
-3. Choose **Link profile** to follow shared edits or **Use a copy** to
-   customize this account independently. Copies can also start from a user's
+   user and enable Home Manager. Under **Link home profiles**, check one
+   or more profiles to follow shared edits.
+3. For independent settings, select a profile under **Start from a profile,
+   user or starter** and choose **Use a copy**. Copies can also start from a user's
    individual settings or the **Command line** and **Development** starters.
    Save the user, then **Review → Accept and save** to write the draft.
 
@@ -110,15 +118,54 @@ Login name, full name, login shell, role and groups stay with each account.
 For example, an administrator and a regular user can share an editor and
 shell tools while retaining different privileges.
 
-Edit a shared profile under **Users → Home profiles**. Check the linked
-users and machines before confirming. **Make independent** keeps the current
-values and breaks the link when you update that account. Remove a profile
-once no users reference it. An inactive machine override still holds its link.
+In **Users**, select an account on the map. Use the buttons on the right to
+link or unlink profiles. **List** offers a compact alternative. Choose **Show
+sources** to trace a setting back to a profile or a personal addition. Open
+**Home profiles** to see everyone affected by a shared edit. An inactive
+machine override or saved person can still hold a link. Remove all references
+before deleting a profile.
 
-Profiles live in `haenix.nix` under `library.homeProfiles`. Linked accounts
-hold a `homeProfile` name. Each managed account uses one profile or its own
-inline settings. The generated Nix resolves links after applying machine
-overrides. Saving a profile alone adds no users or Home Manager requirement.
+The home combines the programs and packages of every linked profile and
+personal additions, keeping each name once. Identical variables are shared.
+If profiles disagree, choose one value for that account or edit the shared
+values. A personal choice wins and survives later edits. Remove the personal
+variable to follow the profiles again. **Review** blocks saving until conflicts
+in configurations and active machine overrides are resolved. Updating a draft
+and reopening the user makes the combined settings available to **Make
+independent**, which snapshots them and removes the links.
+
+Profiles live in `haenix.nix` under `library.homeProfiles`. The generated Nix
+accepts both the original `homeProfile` and multiple `homeProfiles` alongside
+personal `home` values. It resolves links after applying machine overrides.
+Saving a profile alone adds no users or Home Manager requirement.
+
+## Choose packages
+
+Open **Packages**. **Install for** starts at everyone in the current
+configuration or machine. This writes `environment.systemPackages` and works
+without Home Manager. Choose a managed account or shared home profile to
+target `home.packages` instead. **Programs** in Home Manager and
+**Essentials → Install Git** are separate module controls. Turning them on
+can also supply software.
+
+Suggestions are opt-in. Use **+** to add a package to the draft, or the
+checkmark to remove an explicit selection. A star saves a shortcut. Saved
+people and stars are stored in the folder's `library.preferences` and visible
+to everyone who can read the file. **Frequent** ranks packages by the number
+of declarations in this folder, without collecting activity history.
+
+Type to search the [pinned offline index](../scripts/packages/update.sh).
+Exact names, short aliases like `rg`, prefixes, substrings and description
+terms are ranked in that order. Results are paged in groups of 24.
+Use **All** for the full catalog or filter names within **Saved**, **Frequent**
+or **Selected**. Use the arrow keys and Enter to change a selection.
+
+Machine-level system edits replace the inherited package list. Restore it
+with **Users → Inherit packages**. A personal edit on an inherited account
+requires confirming a full account override, including its role and groups.
+Check the scope before saving. A catalog hit can be a package set or have
+license or platform restrictions. Saving does not evaluate, install or deploy
+the selection. Evaluate it against your own flake before activation.
 
 ## Use the saved modules
 

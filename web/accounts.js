@@ -449,7 +449,7 @@ function showComposerAccount({app, view, choices, profiles, copies, starters, pe
         : (saved ? 'Fill in the name, login, shell and optional home settings.' : 'Copy the shell, profile links and personal home settings.') +
           ' Starts as a member with no extra groups. Credentials are never copied.';
       $('#account-reuse-id').hidden = $('#account-forget').hidden = true;
-      if (kind==='blank' || index!=='') start(list[index],true);
+      start(list[index],true);
     }
     for (const btn of modes) btn.onclick = () => {
       const kind = btn.dataset.accountSource;
