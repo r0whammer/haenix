@@ -4,12 +4,12 @@ cd "$(dirname "$0")/.."
 out=$(realpath -m -- "${1:?Supply a fresh package directory}")
 mkdir -p "$out/assets"
 # The composer has its own pinned package list, even in --no-catalog builds.
-cp scripts/packages/{packages.tsv.gz,PACKAGES-NOTICES.txt} "$out/assets/"
+cp scripts/packages/{packages.tsv.gz,PACKAGES-NOTICES.txt} flake.lock nix/rehearse.nix "$out/assets/"
 for asset in index.html mark.svg composer.css; do
   test -s "web/$asset" || { echo "Missing web/$asset. Restore the web assets from this revision." >&2; exit 1; }
   cp "web/$asset" "$out/assets/"
 done
-cat web/accounts.css web/people.css web/packages.css web/machines.css >> "$out/assets/composer.css"
+cat web/{accounts,people,packages,machines,layers,impact,deployment}.css >> "$out/assets/composer.css"
 : > "$out/assets/host.js"
 : > "$out/assets/app.css"
 while read -r asset; do

@@ -1,0 +1,26 @@
+#deployment-preview { border-bottom:1px solid var(--line); padding-bottom:16px; margin-bottom:18px; overflow-wrap:anywhere; container-type:inline-size }
+#deployment-preview h3, #deployment-preview h4 { margin:0 }
+#deployment-preview p { margin:8px 0 0 }
+#deployment-preview small { display:block; margin:5px 0; line-height:1.5 }
+#deployment-preview label { display:flex; align-items:center; gap:6px; margin-top:12px }
+#deployment-preview input { accent-color:var(--primary) }
+.trialState, .trialIndex { display:inline-grid; place-items:center; font-weight:600; font-size:11px; background:var(--soft); border-radius:20px; padding:4px 9px }
+[data-code=running] .trialState { color:var(--blue) }
+[data-code=failed] .trialState, [data-code=timeout] .trialState { color:var(--destructive) }
+.trialIndex.complete, :is([data-code=built],[data-code=evaluated],[data-code=passed]) .trialState { color:var(--mint); background:var(--tint) }
+.trialIndex { padding:0; width:22px; height:22px }
+.trialSteps { margin-top:15px; border:1px solid var(--line); border-radius:10px; background:var(--paper) }
+.trialSteps>div { display:grid; gap:10px; grid-template-columns:22px 1fr auto; align-items:center; padding:12px }
+.trialSteps>div+div { border-top:1px solid var(--line) }
+.trialSteps button { margin:0 }
+.trialHint { color:var(--amber); font-size:12px }
+.trialReport { margin-top:15px; padding:14px; border-radius:9px; background:var(--soft) }
+.trialReport dl>div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px; margin:6px 0 }
+.trialReport dt { color:var(--dim) }
+.trialReport dd { margin:0 }
+.trialReport summary { margin-top:8px; cursor:pointer; color:var(--blue) }
+.trialReport code { display:block; font:12px/1.6 var(--mono); margin-top:6px }
+@container (max-width:390px) {
+  .trialSteps>div { grid-template-columns:22px 1fr }
+  .trialSteps button { grid-column:2; justify-self:start }
+}

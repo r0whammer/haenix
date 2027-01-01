@@ -83,7 +83,8 @@ try {
     }
     Copy-Item web\mark.svg $assets
     Copy-Item scripts\packages\packages.tsv.gz,scripts\packages\PACKAGES-NOTICES.txt $assets
-    $styles = foreach ($part in 'composer','accounts','people','packages','machines') {
+    Copy-Item flake.lock,nix\rehearse.nix $assets
+    $styles = foreach ($part in 'composer','accounts','people','packages','machines','layers','impact','deployment') {
         [IO.File]::ReadAllText("$PWD\web\$part.css")
     }
     $styles = $styles -join [Environment]::NewLine

@@ -3,5 +3,7 @@ accounts.js
 people.js
 packages.js
 machines.js
+impact.js
+deployment.js
 composer.js
 app.css

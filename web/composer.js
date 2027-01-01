@@ -394,9 +394,10 @@ function usersView(c) {
 }
 function previewView(c) {
   return `<section class="details preview">
+    <div id="deployment-preview"></div>
     <h3>Proposed settings</h3>
     ${c.systemPackages.length?`<p>System packages · ${escapeText(c.systemPackages.join(', '))}</p>`:''}
-    <small>These are the values declared in this library. Hardware and other NixOS modules may change the result. No evaluation has run.</small>
+    <small>Declared by the library. Hardware and other NixOS modules may change the result.</small>
     ${c.problem?issue():''}
     ${c.parts.map(p=>`<div class="rowLine"><button data-pick="${p.id}">${tile(p.id)}${catalog(p.id).name}</button>
       ${p.fields.map(f=>`<div class="between"><span>${f.label}</span><b>${escapeText(f.value)} · ${escapeText(f.origin)}</b></div>`).join('')}</div>`).join('')||'<p>No modules included.</p>'}
@@ -880,6 +881,9 @@ function drawEditor(focus) {
     </footer>`;
   $('.matrix')?.style.setProperty('--machines',data.machines.length);
   if (view==='machine') renderMachine(machine);
+  const preview=$('#deployment-preview');
+  if (preview) renderRehearsal(preview, {key:session,revision:data.revision,config:index,
+    machine:machineScope,info:reading(machineScope),escapeText,headerJSON});
   layout();
   const active=focus && $(focus);
   (active||$('.zoom [aria-pressed=true]'))?.focus({preventScroll:true});
