@@ -80,7 +80,7 @@ function showComposerPackages({app, view, profiles, choices, saved, frequent, re
     const identity = `${view.machine ? `Machine · ${view.machine} · ` : ''}Configuration · ${view.name}`;
     $('#package-scope').textContent = profile ? `${profile.home.name} · Shared in this folder · ${links(profile)}`
       : `${identity} · ${user?`Personal home for ${user.name}`:'All users, including accounts without Home Manager'}`;
-    if(view.machine && user && !view.localUsers.includes(user.name))
+    if(user && !view.localUsers.includes(user.name))
       $('#package-scope').textContent+=' · Inherited account. Editing replaces the whole account here.';
     if(view.machine && system)
       $('#package-scope').textContent+=view.localPackages?' · Machine override':' · Editing replaces the inherited list here.';
@@ -88,6 +88,10 @@ function showComposerPackages({app, view, profiles, choices, saved, frequent, re
     selected = [...new Set(system ? view.systemPackages : user ? user.packages : profile.home.packages)];
     explicit = new Set(user ? user.personalPackages : selected);
     inherited = new Map();
+    if (system && !view.machine && view.includes.length) {
+      explicit = new Set(view.ownPackages);
+      for (const {key,names} of view.packageOrigins) inherited.set(key,names);
+    }
     if (user) {
       const addSource = (name, source) => {
         if (!inherited.has(name)) inherited.set(name, []);
@@ -120,7 +124,7 @@ function showComposerPackages({app, view, profiles, choices, saved, frequent, re
     const active = explicit.has(name), favorite = saved.includes(name);
     const sources = inherited.get(name) || [];
     const supplied = !active && sources.length>0;
-    const via = escapeText((active?['Personal',...sources]:sources).join(' + '));
+    const via = escapeText((active?[target==='system'?'Local':'Personal',...sources]:sources).join(' + '));
     const action = supplied ? `${key} · Already supplied by ${via}` :
       (active?'Remove ':'Add ')+key+(active?' from ':' to ')+escapeText(label);
     const save = (favorite?'Unsave ':'Save ')+key;

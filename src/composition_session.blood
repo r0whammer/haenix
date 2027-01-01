@@ -8,11 +8,13 @@ pub struct Composition {
 @derive(std.Json)
 priv struct ComponentView {
     id: str, summary: str, sharedBy: Vec<str>, fields: Vec<FieldView>,
+    origins: Vec<str> = [], local: bool,
 }
 
 @derive(std.Json)
 priv struct FieldView {
     key: str, label: str, choices: Vec<str>, value: str, shared: str, local: bool,
+    origin: str, inherited: str, conflict: bool,
 }
 
 @derive(std.Json)
@@ -21,6 +23,8 @@ priv struct ConfigurationView {
     destination: str, site: str, proxy: bool = false,
     machine: str = "", users: Vec<AccountView> = [], localUsers: Vec<str> = [], inheritedUsers: Vec<str> = [],
     systemPackages: Vec<str>, localPackages: bool,
+    includes: Vec<str>, includedBy: Vec<str> = [], accountConflicts: Vec<str> = [],
+    ownPackages: Vec<str>, packageOrigins: Vec<LayerOrigin> = [],
     hasOverrides: bool = false, exposure: Vec<str> = [],
 }
 
@@ -39,18 +43,41 @@ priv fn describe(lib: Library, c: Configuration) -> ConfigurationView {
 }
 
 priv fn describe_scope(lib: Library, base: Configuration, machine: str) -> ConfigurationView {
+    describe_layer(lib, resolve_layers(lib), base, machine)
+}
+
+priv fn describe_layer(lib: Library, layers: Layers, base: Configuration, machine: str) -> ConfigurationView {
+    let layer = layer_for(layers, base)
     let edits = local_edits(base, machine)
-    let c = effective(base, edits)
+    let c = effective(layer.profile, edits)
     let scoped = machine != ""
     let view = ConfigurationView {
-        machine: machine.clone(), users: display_users(lib.profiles, c.users),
+        machine: machine.clone(), includes: base.includes.clone(), ownPackages: base.systemPackages.clone(),
+        accountConflicts: if scoped { [] } else { layer.accountConflicts.clone() },
         systemPackages: c.systemPackages.clone(), localPackages: edits.systemPackages is .Some { .. },
         hasOverrides: edits.overrides.len() > 0 || edits.users.len() > 0 || edits.systemPackages is .Some { .. },
-        localUsers: if scoped { account_names(edits.users) } else { account_names(c.users) },
-        inheritedUsers: if scoped { account_names(base.users) } else { [] },
+        localUsers: if scoped { account_names(edits.users) } else { account_names(base.users) },
+        inheritedUsers: if scoped { account_names(layer.profile.users) } else { account_names(layer.inherited.users) },
         name: c.name.clone(), machines: [], parts: [], problem: missing_target(lib, c),
         destination: if has_module(c, "caddy") { setting(lib, c, "target") } else { "" },
         site: if has_module(c, "caddy") { setting(lib, c, "site") } else { "" },
+    }
+    for u in c.users {
+        let origin = if base.includes.len() == 0 { u.name.clone() }
+            else if scoped && listed(view.localUsers, u.name) { machine.clone() }
+            else { std.text.join(origins(layer.users, u.name), " + ") }
+        view.users.push(display_account(lib.profiles, u, origin))
+    }
+    for other in layers.entries {
+        if other.profile.name != c.name && listed(other.sources, c.name) { view.includedBy.push(other.profile.name.clone()) }
+    }
+    if !scoped && base.includes.len() > 0 {
+        for source in lib.configs {
+            if source.name == c.name || !listed(layer.sources, source.name) { continue }
+            for pkg in source.systemPackages {
+                add_origins(mut view.packageOrigins, pkg, [source.name.clone()])
+            }
+        }
     }
     // These are the openings requested by the pinned modules, never live probes.
     if has_module(c, "jellyfin") && setting(lib, c, "firewall") == "On" {
@@ -65,17 +92,24 @@ priv fn describe_scope(lib: Library, base: Configuration, machine: str) -> Confi
     // position of a card has no effect on Nix option precedence.
     for part in components() {
         if !has_module(c, part.id) { continue }
-        let item = ComponentView { id: part.id.clone(), summary: "", sharedBy: [], fields: [] }
+        let item = ComponentView { id: part.id.clone(), summary: "", sharedBy: [], fields: [], local: has_module(base, part.id) }
         for other in lib.configs {
-            if has_module(other, part.id) { item.sharedBy.push(other.name.clone()) }
+            if listed(layer.sources, other.name) && has_module(other, part.id) { item.origins.push(other.name.clone()) }
+        }
+        for other in layers.entries {
+            if has_module(other.profile, part.id) { item.sharedBy.push(other.profile.name.clone()) }
         }
         for control in part.controls {
             let key = control.key
             let value = setting(lib, c, key)
+            let local = if scoped { lookup(edits.overrides, key) is .Some { .. } } else { lookup(base.overrides, key) is .Some { .. } }
+            let names = origins(layer.fields, key)
+            let origin = if scoped && local { machine.clone() } else if names.len() == 0 { "Folder default" } else { std.text.join(names, " + ") }
+            let inherited = if scoped { setting(lib, layer.profile, key) } else { setting(lib, layer.inherited, key) }
             if item.summary == "" { item.summary = value.clone() }
             item.fields.push(FieldView { key: key.clone(), label: control.label.clone(),
-                choices: control.choices.clone(), value, shared: if scoped { setting(lib, base, key) } else { lookup(lib.defaults, key) ?? "" },
-                local: if scoped { lookup(edits.overrides, key) is .Some { .. } } else { lookup(c.overrides, key) is .Some { .. } } })
+                choices: control.choices.clone(), value, origin, local, conflict: !scoped && listed(layer.conflicts, key),
+                shared: if scoped { inherited.clone() } else { lookup(lib.defaults, key) ?? "" }, inherited })
         }
         if part.id == "ssh" { item.summary = "Port ${item.summary}" }
         if part.id == "sync" { item.summary = "File sync" }
@@ -88,7 +122,10 @@ priv fn describe_scope(lib: Library, base: Configuration, machine: str) -> Confi
 }
 
 priv fn blocked(lib: Library) -> bool {
-    for c in lib.configs {
+    let layers = resolve_layers(lib)
+    if layers.issue != "" { return true }
+    for layer in layers.entries {
+        let c = layer.profile
         if missing_target(lib, c) { return true }
         for u in c.users { if display_account(lib.profiles, u, "").conflicts.len() > 0 { return true } }
         for m in lib.machines {
@@ -103,9 +140,11 @@ priv fn blocked(lib: Library) -> bool {
 
 // Explain both the shared default and the effective change for each consumer.
 // Preserve the distinction between an override and inheriting the same value.
-priv fn display_value(lib: Library, config: Configuration, key: str) -> str {
-    let value = setting(lib, config, key)
+priv fn display_value(lib: Library, layer: Layer, config: Configuration, key: str) -> str {
+    let value = setting(lib, layer.profile, key)
     if lookup(config.overrides, key) is .Some { .. } { return "$value (local)" }
+    let names = origins(layer.fields, key)
+    if names.len() > 0 { return "$value (from ${std.text.join(names, " + ")})" }
     value
 }
 
@@ -175,6 +214,8 @@ priv fn scoped_notes(mut notes: Vec<str>, lib: Library, old: Configuration, c: C
 
 priv fn review_notes(before: Library, after: Library) -> Vec<str> {
     let notes: Vec<str> = []
+    let saved = resolve_layers(before)
+    let draft = resolve_layers(after)
     profile_notes(mut notes, before, after)
     user_notes(mut notes, "Saved person", before.savedPeople, after.savedPeople, [])
     if before.stars != after.stars {
@@ -198,18 +239,30 @@ priv fn review_notes(before: Library, after: Library) -> Vec<str> {
             if c.name == previous.name { old = previous.clone(); break }
         }
         if old.name == "" { notes.push("Add configuration · ${c.name}") }
-        scoped_notes(mut notes, after, old, c)
+        if old.includes != c.includes {
+            notes.push("${c.name} · Includes · [${std.text.join(old.includes, ", ")}] → [${std.text.join(c.includes, ", ")}]")
+        }
+        let prior_layer = layer_for(saved, old)
+        let layer = layer_for(draft, c)
+        scoped_notes(mut notes, after, prior_layer.profile, layer.profile)
+        if c.includes.len() > 0 || old.includes.len() > 0 {
+            if old.modules != c.modules { notes.push("${c.name} · Local modules · [${std.text.join(c.modules, ", ")}]") }
+            if old.systemPackages != c.systemPackages { notes.push("${c.name} · Local packages · [${std.text.join(c.systemPackages, ", ")}]") }
+            if account_names(old.users) != account_names(c.users) {
+                notes.push("${c.name} · Local accounts · [${std.text.join(account_names(c.users), ", ")}]")
+            }
+        }
         for part in components() {
-            let included = has_module(old, part.id)
-            if !has_module(c, part.id) {
+            let included = has_module(prior_layer.profile, part.id)
+            if !has_module(layer.profile, part.id) {
                 if included { notes.push("${c.name} · Remove ${part.name}") }
                 continue
             }
             for field in part.controls {
                 let label = "${c.name} · ${part.name} · ${field.label}"
-                let value = display_value(after, c, field.key)
+                let value = display_value(after, layer, c, field.key)
                 if !included { notes.push("$label   $value"); continue }
-                let prior = display_value(before, old, field.key)
+                let prior = display_value(before, prior_layer, old, field.key)
                 if prior != value { notes.push("$label   $prior → $value") }
             }
         }
@@ -232,10 +285,11 @@ priv fn composition_response(state: Composition, writable: bool, review: bool, s
     let lib = state.history[state.cursor]
     let configs: Vec<ConfigurationView> = []
     let targets: Vec<ConfigurationView> = []
+    let layers = resolve_layers(lib)
     for c in lib.configs {
-        configs.push(describe(lib, c))
+        configs.push(describe_layer(lib, layers, c, ""))
         for m in lib.machines {
-            if c.name == m.config { targets.push(describe_scope(lib, c, m.name)) }
+            if c.name == m.config { targets.push(describe_layer(lib, layers, c, m.name)) }
         }
     }
     let source = library_source(lib)
@@ -297,7 +351,14 @@ priv fn compose_request(root: str, mut state: Composition, req: ComposeAction, w
     } else if req.action == "redo" && state.cursor + 1 < state.history.len() {
         state.cursor += 1
     } else {
-        if !amend(mut lib, req) || !valid_library(lib) { fail .InvalidInput }
+        if !amend(mut lib, req) { fail .InvalidInput }
+        if !valid_library(lib) {
+            let rejected = resolve_layers(lib)
+            let detail = rejected.issue.clone()
+            if detail == "" && (req.action == "exclude" || req.action == "remove") { detail = orphaned_override(rejected) }
+            if detail != "" { return std.json.encode(LayerError { detail }) }
+            fail .InvalidInput
+        }
         if library_source(lib).len > 65536 { return "{\"error\":\"tooLarge\"}" }
         if lib == state.history[state.cursor] { return composition_response(state, writable, false, false) }
         let kept: Vec<Library> = []

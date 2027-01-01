@@ -8,6 +8,7 @@ priv struct Setting { key: str, value: str }
 @derive(std.Json, std.Eq)
 priv struct Configuration {
     name: str, modules: Vec<str> = [], overrides: Vec<Setting> = [],
+    includes: Vec<str> = [],
     systemPackages: Vec<str> = [],
     users: Vec<Account> = [], targets: Vec<HostEdits> = [],
 }
@@ -130,6 +131,8 @@ priv fn valid_library(lib: Library) -> bool {
         profiles.insert(p.name.clone())
     }
     if lib.configs.len() == 0 || lib.configs.len() > 32 || lib.machines.len() > 64 { return false }
+    let layers = resolve_layers(lib)
+    if layers.issue != "" { return false }
     if lib.defaults.len() != initial_library().defaults.len() || !valid_settings(lib.defaults, .None) { return false }
     let hosts = Set.new<str>()
     for m in lib.machines {
@@ -140,7 +143,8 @@ priv fn valid_library(lib: Library) -> bool {
     let names = Set.new<str>()
     for c in lib.configs {
         if !valid_packages(c.systemPackages) { return false }
-        if !valid_title(c.name) || names.contains(c.name) || !valid_settings(c.overrides, .Some(c.clone())) { return false }
+        let resolved = layer_for(layers, c).profile
+        if !valid_title(c.name) || names.contains(c.name) || !valid_settings(c.overrides, .Some(resolved.clone())) { return false }
         names.insert(c.name.clone())
         let count = 0u64
         for part in components() { if has_module(c, part.id) { count += 1 } }
@@ -150,7 +154,7 @@ priv fn valid_library(lib: Library) -> bool {
             if entry.systemPackages is .Some(items) && !valid_packages(items) { return false }
             if !hosts.contains(entry.machine) || targets.contains(entry.machine) { return false }
             targets.insert(entry.machine.clone())
-            if !valid_settings(entry.overrides, .Some(c.clone())) || !valid_users(entry.users, lib.profiles) { return false }
+            if !valid_settings(entry.overrides, .Some(resolved.clone())) || !valid_users(entry.users, lib.profiles) { return false }
         }
     }
     true
@@ -200,7 +204,9 @@ priv fn amend(mut lib: Library, req: ComposeAction) -> bool {
     if direct { return amend_selection(mut lib, req) }
     if user_action {
         let c = lib.configs[i].clone()
-        if req.shared || !amend_users(mut c, mut lib.profiles, req) { return false }
+        let layer = layer_for(resolve_layers(lib), c)
+        let inherited = if req.machine == "" { account_names(layer.inherited.users) } else { account_names(layer.profile.users) }
+        if req.shared || !amend_users(mut c, mut lib.profiles, req, inherited) { return false }
         if req.remember {
             let account = req.account ?? return false
             let users = if req.machine == "" { c.users.clone() } else { local_edits(c, req.machine).users }
@@ -211,11 +217,20 @@ priv fn amend(mut lib: Library, req: ComposeAction) -> bool {
         lib.configs[i] = c
         return true
     }
-    if req.action == "new" {
+    if req.action == "include" || req.action == "exclude" {
+        if req.shared || req.account is .Some { .. } || !known_config(lib, req.value) { return false }
+        if listed(lib.configs[i].includes, req.value) != (req.action == "exclude") { return false }
+        lib.configs[i].includes = toggle_name(lib.configs[i].includes, req.value)
+    } else if req.action == "new" {
         lib.configs.push(Configuration { name: req.value.clone() })
     } else if req.action == "rename" {
         let old = lib.configs[i].name.clone()
         lib.configs[i].name = req.value.clone()
+        for j in 0..lib.configs.len() {
+            for k in 0..lib.configs[j].includes.len() {
+                if lib.configs[j].includes[k] == old { lib.configs[j].includes[k] = req.value.clone() }
+            }
+        }
         for j in 0..lib.machines.len() {
             if lib.machines[j].config == old { lib.machines[j].config = req.value.clone() }
         }
@@ -236,15 +251,18 @@ priv fn amend(mut lib: Library, req: ComposeAction) -> bool {
         for part in components() {
             if part.id != id { continue }
             let c = lib.configs[i].clone()
+            let layer = layer_for(resolve_layers(lib), c)
             if req.action == "add" && !has_module(c, id) {
                 lib.configs[i].modules.push(id.clone())
                 return true
             }
-            if !has_module(c, id) { return false }
+            if !has_module(layer.profile, id) { return false }
             if req.action == "remove" {
+                if !has_module(c, id) { return false }
                 let kept: Vec<str> = []
                 for name in c.modules { if name != id { kept.push(name.clone()) } }
                 lib.configs[i].modules = kept
+                if has_module(layer.inherited, id) { return true }
                 for field in part.controls {
                     lib.configs[i].overrides = replace_setting(lib.configs[i].overrides, field.key, "")
                 }

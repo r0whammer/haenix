@@ -150,21 +150,24 @@ priv fn amend_selection(mut lib: Library, req: ComposeAction) -> bool {
     }
     let c = lib.configs[req.config].clone()
     let edits = local_edits(c, req.machine)
-    let current = effective(c, edits)
+    let current = effective(layer_for(resolve_layers(lib), c).profile, edits)
     if req.action == "inherit-packages" {
         if !local || edits.systemPackages is .None { return false }
         edits.systemPackages = .None
     } else if req.action == "package" && req.field == "system" {
-        let items = toggle_name(current.systemPackages, name)
-        if local { edits.systemPackages = .Some(items) }
-        else { c.systemPackages = items }
+        if local { edits.systemPackages = .Some(toggle_name(current.systemPackages, name)) }
+        else {
+            if listed(current.systemPackages, name) && !listed(c.systemPackages, name) { return false }
+            c.systemPackages = toggle_name(c.systemPackages, name)
+        }
     } else {
         let matched = false
         for prior in current.users {
             if req.field != "user:${prior.name}" { continue }
-            // A direct home edit on a machine also freezes the inherited
+            // A direct home edit in a narrower scope also freezes the inherited
             // role and groups. Require the explicit account replacement.
-            if local && !listed(account_names(edits.users), prior.name) && !req.replaceInherited { return false }
+            let own = if local { account_names(edits.users) } else { account_names(c.users) }
+            if !listed(own, prior.name) && !req.replaceInherited { return false }
             let u = prior.clone()
             if req.action == "link" {
                 if find_home(lib.profiles, name) is .None { return false }

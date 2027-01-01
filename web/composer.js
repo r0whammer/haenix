@@ -196,15 +196,60 @@ function library() {
       <input class="find" type="search" aria-label="Search modules" placeholder="Search modules" value="${escapeText(query)}">
     </div><div class="modules">${choices()}</div></section>`;
 }
+function layerSource(name, node=false) {
+  const source=data.configs.find(c=>c.name===name), text=title(source);
+  const label=`Open ${text} in configuration scope`;
+  return `<div class="layerSource${node?' layerNode':''}">
+    <button data-open-layer="${text}" title="${label}" aria-label="${label}"
+      ${node?`class="mapNode violet" data-source="layer:${text}"`:''}>
+      ${icon('layers')}<span>${text}${node?`<small>${moduleCount(source)} · ${source.users.length} users · ${source.systemPackages.length} packages</small>`:''}</span>
+    </button>
+    ${machineScope?'':`<button data-exclude-layer="${text}" aria-label="Stop including ${text}" title="Stop including ${text}">${icon('cancel')}</button>`}
+  </div>`;
+}
+function layerBar(c, map=false) {
+  if (data.configs.length===1 || (machineScope && !c.includes.length)) return '';
+  const choices=data.configs.filter(x=>x.name!==c.name&&!c.includes.includes(x.name));
+  const links=map?'':c.includes.map(name=>layerSource(name)).join('');
+  return `<section class="layers" aria-label="Included configurations">
+    <div class="layerList">
+      <span class="kicker">${machineScope?'Included by '+title(c):'Include configurations'}</span>
+      ${links}
+      ${machineScope?`<button class="smallbtn" data-act="base">Edit configuration ${icon('arrow')}</button>`:
+        choices.length?`<div class="layerPicker">
+          <select id="layer-source" aria-label="Configuration to include">
+            ${choices.map(x=>`<option value="${title(x)}">${title(x)} · ${moduleCount(x)}${x.users.length?' · '+x.users.length+' users':''}</option>`).join('')}
+          </select>
+          <button id="include-layer" class="outline">${icon('add')}Include</button>
+        </div>`:'<small>All other configurations included</small>'}
+    </div>
+    ${!machineScope?`<small>Includes follow changes to modules, settings, users and packages. Machine overrides stay separate.</small>`:''}
+    ${c.includedBy.length?`<small>Used by ${escapeText(c.includedBy.join(' · '))}</small>`:''}
+  </section>`;
+}
+function changeLayer(action, value) {
+  if (machineScope) return;
+  return requestChange(action,{value},()=>{
+    positions={};
+    shared=false;
+    selected='root';
+    if (view==='map') zoom=1;
+  });
+}
 function fieldControl(control) {
   const currentValue=shared?control.shared:control.value;
-  const inherited=control.shared;
+  const layered=current().includes.length>0;
+  const source=escapeText(control.origin);
   return `<div class="field">
     <div class="between"><label for="opt-${control.key}">${control.label}</label>
-      ${!shared&&control.local?`<button class="smallbtn" data-inherit="${control.key}">Inherit</button>`:''}</div>
+      ${!shared&&control.local&&!control.conflict?`<button class="smallbtn" data-inherit="${control.key}">Inherit</button>`:''}
+      ${layered&&!shared&&!control.local&&!machineScope?`<button class="smallbtn" data-pin="${control.key}" title="Keep this value even if sources change">Pin here</button>`:''}</div>
     <select data-field="${control.key}" id="opt-${control.key}">${control.choices.map(v=>
       `<option ${currentValue===v?'selected':''}>${escapeText(v)}</option>`).join('')}</select>
-    ${control.local?`<small>${shared?'Local override · '+escapeText(control.value):(machineScope?'Configuration':'Shared value')+' · '+escapeText(inherited)}</small>`:''}
+    ${shared?`<small>Effective · ${escapeText(control.value)} from ${source}</small>`:
+      control.conflict?'<small class="override">Pinned here because included values disagree. Align the sources before inheriting.</small>':
+      control.local?`<small>${machineScope?'Configuration':layered?'Inherited value':'Shared value'} · ${escapeText(control.inherited)}</small>`:
+      layered?`<small class="layerOrigin">From ${source}</small>`:''}
   </div>`;
 }
 function inspector(c) {
@@ -213,22 +258,25 @@ function inspector(c) {
     <div class="row top"><span class="tile teal">${icon('layers')}</span><h2>${title(c)}</h2></div>
     <div><h3>Included modules</h3>
     ${c.parts.map(p=>`<button data-pick="${p.id}" class="jump">${tile(p.id)}${catalog(p.id).name}${icon('arrow')}</button>`).join('')||
-    (machineScope?'<small>Edit the configuration to add modules.</small>':'<small>Add a module from the library to get started. You can name and save this configuration before assigning any machines.</small>')}</div>
+    (machineScope?'<small>Edit the configuration to add modules.</small>':'<small>Add a module from the library or reuse another configuration. Create a second configuration to combine them.</small>')}</div>
     ${c.problem?issue():''}
     <button class="outline" data-tab="assign">Assign machines ${icon('arrow')}</button>
   </aside>`;
   return `<aside class="inspector" aria-label="Module settings">
     <div class="row top">${tile(item.id)}<div><h2>${catalog(item.id).name}</h2><small>${escapeText(item.summary)}</small></div></div>
+    ${c.includes.length?`<small class="layerOrigin">Module from ${escapeText(item.origins.join(' + '))}</small>`:''}
     ${machineScope?`<div class="scopeblock"><span class="kicker">${escapeText(machineScope)} only</span>
       <small>Inherits from ${title(c)}. Changes here affect only this machine.</small></div>`:
     `<div class="scopeblock"><span class="kicker">Edit scope</span><div class="scope">
-      <button data-scope="local" aria-pressed="${!shared}">Only here</button>
+      <button data-scope="local" aria-pressed="${!shared}">${c.includedBy.length?'This config':'Only here'}</button>
       <button data-scope="shared" aria-pressed="${shared}">Shared · ${item.sharedBy.length}</button></div>
-      <small>${shared?'Used by '+escapeText(item.sharedBy.join(', '))+'. Local overrides stay in place.':'Edits apply only to '+title(c)+'.'}</small></div>`}
+      <small>${shared?'Used by '+escapeText(item.sharedBy.join(', '))+'. Local overrides stay in place.':
+        c.includedBy.length?'Also included in '+escapeText(c.includedBy.join(', '))+'.':'Edits apply only to '+title(c)+'.'}</small></div>`}
     ${item.fields.map(fieldControl).join('')}
     ${c.problem?issue():c.proxy&&['caddy','jellyfin'].includes(selected)?
       `<button class="relation" data-pick="${selected==='caddy'?'jellyfin':'caddy'}">${icon('globe')}Caddy ${icon('arrow')} Jellyfin</button>`:''}
-    ${machineScope?'':`<button class="remove" data-act="remove">${icon('remove')}Remove module</button>`}
+    ${machineScope?'':item.local?`<button class="remove" data-act="remove">${icon('remove')}${item.origins.length>1?'Inherit module':'Remove module'}</button>`:
+      `<button class="outline" data-keep="${item.id}" title="Keep the module when you stop including its source">${icon('add')}Keep module here</button>`}
   </aside>`;
 }
 function settingsView(c) {
@@ -236,7 +284,8 @@ function settingsView(c) {
     ${data.catalog.map(m=>`<div class="rowLine between">
       <button class="rowLink" data-pick="${m.id}" ${part(m.id)?'':'disabled'}>${tile(m.id)}
       <span>${m.name}<small>${part(m.id)?escapeText(part(m.id).summary):'Not included'}</small></span></button>
-      ${machineScope?'':`<button role="switch" class="toggle" aria-label="${m.name}" aria-checked="${!!part(m.id)}" data-membership="${m.id}"></button>`}
+      ${machineScope?'':part(m.id)&&!part(m.id).local?`<small>From ${escapeText(part(m.id).origins.join(' + '))}</small>`:
+        `<button role="switch" class="toggle" aria-label="${m.name}" aria-checked="${!!part(m.id)}" data-membership="${m.id}"></button>`}
     </div>`).join('')}
   </section>`;
 }
@@ -263,10 +312,10 @@ async function searchPackages(query,offset) {
 function openPackages(destination,state) {
   const {profiles,choices,stars:saved,frequent}=data;
   async function change(action,fields,done) {
-    if(fields.machine && fields.field.startsWith('user:')) {
+    if(fields.field?.startsWith('user:')) {
       const login=fields.field.slice(5);
       if(inheritsAccount(login)){
-        if(!await confirmChoice('Override '+login+' on '+machineScope+'?', [overrideNote()], 'Override account'))return;
+        if(!await confirmChoice('Override '+login+' on '+(machineScope||current().name)+'?', [overrideNote()], 'Override account'))return;
         fields.replaceInherited=true;
       }
     }
@@ -281,10 +330,10 @@ function openPackages(destination,state) {
   const picker=showComposerPackages({app,view:current(),profiles,choices,saved,frequent,requestChange:change,searchPackages,escapeText,icon},destination,state);
 }
 function inheritsAccount(login) {
-  return !!machineScope && !current().localUsers.includes(login);
+  return !current().localUsers.includes(login) && current().inheritedUsers.includes(login);
 }
 function overrideNote() {
-  return 'This creates a full account override on '+machineScope+'. Its role, groups and home settings will stop following the configuration, including later changes to admin access.';
+  return 'This creates a full account override on '+(machineScope||current().name)+'. Its role, groups and home settings will stop following the source, including later changes to admin access.';
 }
 async function changeLink(login,i) {
   const c=current(), user=c.users.find(u=>u.name===login);
@@ -307,7 +356,7 @@ async function changeLink(login,i) {
 }
 async function resolveVariable(d) {
   const inherited=inheritsAccount(d.for);
-  if(inherited&&!await confirmChoice('Override '+d.for+' on '+machineScope+'?', [overrideNote()], 'Override account'))return;
+  if(inherited&&!await confirmChoice('Override '+d.for+' on '+(machineScope||current().name)+'?', [overrideNote()], 'Override account'))return;
   return requestChange('resolve-variable',{field:'user:'+d.for,module:d.resolve,value:d.value,machine:machineScope,replaceInherited:inherited});
 }
 function confirmChoice(title,note,label) {
@@ -326,7 +375,8 @@ function confirmChoice(title,note,label) {
 function userRows(c) {
   return c.users.map(u=>{
     const name=escapeText(u.name);
-    const origin=machineScope?(c.localUsers.includes(u.name)?(c.inheritedUsers.includes(u.name)?'Overridden':'Machine only'):'Inherited'):'';
+    const origin=machineScope?(c.localUsers.includes(u.name)?(c.inheritedUsers.includes(u.name)?'Overridden':'Machine only'):'Inherited'):
+      c.includes.length?'From '+u.origin:'';
     return `<div class="between rowLine userRow">
       <button class="rowLink" data-account="${name}">
         <span class="tile ocean avatar" aria-hidden="true">${name.slice(0,2).toUpperCase()}</span>
@@ -347,7 +397,7 @@ function previewView(c) {
     <small>These are the values declared in this library. Hardware and other NixOS modules may change the result. No evaluation has run.</small>
     ${c.problem?issue():''}
     ${c.parts.map(p=>`<div class="rowLine"><button data-pick="${p.id}">${tile(p.id)}${catalog(p.id).name}</button>
-      ${p.fields.map(f=>`<div class="between"><span>${f.label}</span><b>${escapeText(f.value)} · ${machineScope?(f.local?'Machine':'Inherited'):(f.local?'Local':'Shared')}</b></div>`).join('')}</div>`).join('')||'<p>No modules included.</p>'}
+      ${p.fields.map(f=>`<div class="between"><span>${f.label}</span><b>${escapeText(f.value)} · ${escapeText(f.origin)}</b></div>`).join('')}</div>`).join('')||'<p>No modules included.</p>'}
     ${c.users.length?'<h3>Users</h3>'+userRows(c):''}
   </section>`;
 }
@@ -368,7 +418,7 @@ function sourceView() {
 function editorView(c) {
   const tabs={users:usersView,profiles:usersView,nix:sourceView,settings:settingsView,preview:previewView,assign:assignView};
   return `<div class="editor">${shelf()}<div class="document">${editorHeader(c)}
-    ${mode==='graph'?`<div class="work">${canvas(c)}${inspector(c)}</div>${machineScope?'':library()}`:tabs[mode](c)}
+    ${mode==='graph'?`${layerBar(c)}<div class="work">${canvas(c)}${inspector(c)}</div>${machineScope?'':library()}`:tabs[mode](c)}
     </div></div>`;
 }
 function tally(c) {
@@ -383,6 +433,7 @@ function configCard(c,i) {
   return `<button class="mapNode bundle ocean" data-config="${i}" aria-pressed="${i===index&&!machineScope}">
     <span class="tile">${icon('layers')}</span><span class="kicker">Configuration</span>
     <b>${title(c)}</b><span class="tally">${tally(c)}</span>
+    ${c.includes.length?`<small>Includes ${escapeText(c.includes.join(' + '))}</small>`:''}
     ${c.problem?'<small class="warn">Caddy needs Jellyfin</small>':''}
     ${!targets(c).length?exposure(c):''}
     <span class="row">${!zoom?'Explore modules':machineScope?'Edit configuration':'Open editor'}${icon('arrow')}</span>
@@ -415,6 +466,7 @@ function mapModule(p) {
   const local=machineScope && p.fields.some(f=>f.local);
   return `<button class="mapNode ${visuals[p.id][1]}" data-source="${p.id}" data-jump="${p.id}" aria-pressed="${selected===p.id}">
     ${tile(p.id)}<span>${catalog(p.id).name}<small>${escapeText(p.id==='caddy'?current().site:p.summary)}</small>
+    ${current().includes.length?`<small class="layerOrigin">From ${escapeText(p.origins.join(' + '))}</small>`:''}
     ${local?'<small class="override">Machine override</small>':''}</span>
   </button>`;
 }
@@ -434,6 +486,7 @@ function accountCards(c) {
       <button class="mapNode ocean" data-source="user:${name}" data-account="${name}">
         <span class="tile avatar" aria-hidden="true">${escapeText(u.name.slice(0,2).toUpperCase())}</span>
         <span>${name}<small>${escapeText(u.role)} · ${escapeText(u.shell)}</small>
+        ${c.includes.length?`<small class="layerOrigin">From ${escapeText(u.origin)}</small>`:''}
         ${c.machine&&c.localUsers.includes(u.name)?`<small class="override">${c.inheritedUsers.includes(u.name)?'Machine override':'Machine only'}</small>`:''}</span>
       </button>
       ${u.home?`<button class="homeLink violet" data-home="${name}" aria-label="Home Manager for ${name}">${icon('home')}Home Manager</button>`:
@@ -445,6 +498,7 @@ function compositionMap(c) {
   const modules=c.parts.filter(p=>p.id!=='jellyfin'||!c.proxy);
   return `<div class="topology composition"><svg aria-hidden="true" class="links"></svg>
     <div class="mapGroup sources">
+      ${c.includes.length?`<span class="kicker">Configurations</span>${c.includes.map(name=>layerSource(name,true)).join('')}`:''}
       <span class="kicker">Modules</span>
       ${modules.map(p=>p.id==='caddy'?connection(c):mapModule(p)).join('')||'<small>No modules included</small>'}
       ${!c.destination?'<small>Add Caddy to the configuration to show a service route.</small>':''}
@@ -490,6 +544,7 @@ function mapView() {
         `<div class="row">${machineScope?`<button data-host="${data.machines.findIndex(m=>m.name===machineScope)}">${icon('server')}Machine details</button>`:''}
           <button data-tab="nix">${icon('code')}View Nix</button></div>`}
     </div>
+    ${zoom===1?layerBar(c,true):''}
     ${[fleetMap,compositionMap,detailMap][zoom](c)}
     ${zoom?`<div class="between mapActions"><span class="kicker">Add to ${escapeText(machineScope||c.name)}</span>
       <div class="row"><button class="outline" data-act="add-user">${icon('add')}Add user</button>
@@ -515,7 +570,7 @@ function drawMap() {
   const sources=app.querySelectorAll('.topology [data-source]');
   for (const root of app.querySelectorAll('.topology [data-config]')) {
     const machines=app.querySelectorAll(`.topology [data-group="${root.dataset.config}"]`);
-    sources.forEach((el,i)=>connect(el,root,visuals[el.dataset.source]?.[1]||'ocean',.5,(i+1)/(sources.length+1)));
+    sources.forEach((el,i)=>connect(el,root,el.dataset.openLayer?'violet':visuals[el.dataset.source]?.[1]||'ocean',.5,(i+1)/(sources.length+1)));
     machines.forEach((el,i)=>connect(root,el,machineScope&&el.dataset.machine!==machineScope?'muted':'ocean',(i+1)/(machines.length+1)));
   }
   svg.innerHTML=paths.join('');
@@ -544,6 +599,7 @@ function review() {
       <div class="between"><button class="routeTitle" data-open="${i}">${title(c)}${icon('arrow')}</button>
         <span class="sub">${c.machines.join(', ')||'Unassigned'}</span></div>
         <small>${c.parts.map(p=>catalog(p.id).name).join(' · ')||'No modules'}</small>
+        ${c.includes.length?`<small>Includes ${escapeText(c.includes.join(' + '))}</small>`:''}
         <small>${tally(c)}</small>
         ${data.targets.filter(t=>t.name===c.name&&t.hasOverrides).map(t=>
           `<small>${escapeText(t.machine)} · Machine overrides · ${tally(t)}</small>
@@ -831,7 +887,12 @@ async function requestChange(action, fields={}, done=()=>{}) {
     if (key!==session) return;
     if (result.error) {
       if (!data) throw new Error('Library unavailable');
-      report(result.error==='invalid'&&(action.endsWith('-profile')||fields.saveAs)?
+      if (action==='set') {
+        const control=part(selected)?.fields.find(f=>f.key===fields.field);
+        const input=$('#opt-'+CSS.escape(fields.field));
+        if (control&&input) input.value=shared?control.shared:control.value;
+      }
+      report(result.error==='layers'?result.detail:result.error==='invalid'&&(action.endsWith('-profile')||fields.saveAs)?
         'Check the profile name, user details and variables. Use a unique profile name of up to 48 letters, numbers, spaces, dots, dashes or underscores.':
         result.error==='invalid'&&action.endsWith('-user')?
         'Check for a duplicate or reserved username, unsupported full name or repeated variable.':messages[result.error]||messages.unavailable);
@@ -922,7 +983,15 @@ app.onclick=e=>{
   if (!b || busy || (skipClick&&e.detail)) return;
   const d=b.dataset, a=d.act;
   let focus=a?`[data-act="${a}"]`:null;
-  if (d.view) {
+  if (b.id==='include-layer') return changeLayer('include',$('#layer-source').value);
+  if (d.excludeLayer) return changeLayer('exclude',d.excludeLayer);
+  if (d.keep) return membership(d.keep,true);
+  if (d.pin) return requestChange('set',{module:selected,field:d.pin,value:part(selected).fields.find(f=>f.key===d.pin).value});
+  if (d.openLayer) {
+    chooseConfig(data.configs.findIndex(c=>c.name===d.openLayer));
+    selected='root';
+    focus=view==='map'?'#config':'[data-node=root]';
+  } else if (d.view) {
     view=d.view;
     if (view==='map') { zoom=1; shared=false; }
     focus=`.tabbar [data-view="${view}"]`;

@@ -140,11 +140,10 @@ priv fn effective(c: Configuration, edits: HostEdits) -> Configuration {
     result
 }
 
-priv fn amend_users(mut c: Configuration, mut profiles: Vec<HomeProfile>, req: ComposeAction) -> bool {
+priv fn amend_users(mut c: Configuration, mut profiles: Vec<HomeProfile>, req: ComposeAction, inherited: Vec<str>) -> bool {
     let local = req.machine != ""
     let edits = local_edits(c, req.machine)
     let users = if local { edits.users.clone() } else { c.users.clone() }
-    let inherited = if local { account_names(c.users) } else { [] }
     if req.action == "add-user" || req.action == "edit-user" {
         let user = req.account.clone() ?? return false
         let exists = listed(inherited, user.name) || listed(account_names(users), user.name)

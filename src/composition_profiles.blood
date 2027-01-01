@@ -28,8 +28,13 @@ priv fn home_from_user(name: str, user: Account) -> HomeProfile {
 // Include stored overrides even when their machine is assigned elsewhere.
 // A local replacement shadows the complete inherited account.
 priv fn profile_uses(lib: Library, name: str) -> Vec<str> {
+    resolved_profile_uses(lib, resolve_layers(lib), name)
+}
+
+priv fn resolved_profile_uses(lib: Library, layers: Layers, name: str) -> Vec<str> {
     let uses: Vec<str> = []
-    for c in lib.configs {
+    for base in lib.configs {
+        let c = layer_for(layers, base).profile
         for u in c.users {
             if !listed(u.links, name) { continue }
             let machines: Vec<str> = []
@@ -61,7 +66,8 @@ priv fn profile_uses(lib: Library, name: str) -> Vec<str> {
 
 priv fn profile_views(lib: Library) -> Vec<ProfileView> {
     let rows: Vec<ProfileView> = []
-    for p in lib.profiles { rows.push(ProfileView { home: p.clone(), usedBy: profile_uses(lib, p.name) }) }
+    let layers = resolve_layers(lib)
+    for p in lib.profiles { rows.push(ProfileView { home: p.clone(), usedBy: resolved_profile_uses(lib, layers, p.name) }) }
     rows
 }
 

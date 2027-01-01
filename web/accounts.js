@@ -5,10 +5,14 @@ function showComposerAccount({app, view, choices, profiles, copies, starters, pe
   const machine = managing ? '' : view.machine;
   const user = managing ? null : view.users.find(u => u.name === name);
   const adding = !managing && !user;
-  const local = machine && view.localUsers.includes(name);
-  const inherited = machine && view.inheritedUsers.includes(name);
+  const local = view.localUsers.includes(name);
+  const inherited = view.inheritedUsers.includes(name);
+  const conflict = view.accountConflicts.includes(name);
   const config = escapeText(view.name);
-  const scope = !machine ? 'Assigned machines inherit this account unless they override it.'
+  const scope = conflict ? 'This account resolves a conflict between included configurations. Align the sources before inheriting.'
+    : !machine && inherited ? local ? 'This configuration overrides the entire included account and home settings.'
+      : `Inherited from ${escapeText(user.origin)}. Editing here replaces the entire account, including admin access, groups and home settings.`
+    : !machine ? 'Assigned machines and configurations that include this one inherit the account unless they override it.'
     : !inherited ? 'This account belongs to this machine only.'
     : local ? `This machine overrides the entire account and home profile from ${config}.`
     : `Inherited from ${config}. Editing here overrides the entire account and home profile on this machine.`;
@@ -178,7 +182,7 @@ function showComposerAccount({app, view, choices, profiles, copies, starters, pe
       <div class="error" role="alert" tabindex="-1"></div>
       <div class="account-actions">
         ${editing && !editing.usedBy.length ? `<button type="button" id="home-remove">${icon('remove')}Remove profile</button>` : ''}
-        ${user && (!machine || local) ? inherited
+        ${user && local && !conflict ? inherited
           ? `<button type="button" id="account-inherit">${icon('undo')}Inherit account</button>`
           : `<button type="button" id="account-remove">${icon('remove')}Remove user</button>` : ''}
         <button type="button" id="account-cancel">Cancel</button>
@@ -517,7 +521,7 @@ function showComposerAccount({app, view, choices, profiles, copies, starters, pe
     confirmChange(`Remove ${name}?`, `Remove this account and its home settings from ${machine || view.name} in the draft. ${machine?'':'Machines with their own replacement keep that account. '}Personal files stay untouched.`,
       'Remove user', () => send('remove-user',{value:name}));
   if ($('#account-inherit')) $('#account-inherit').onclick = () =>
-    confirmChange(`Inherit ${name} from ${view.name}?`, `Discard the entire account override on ${machine}, including its role, groups and home settings.`,
+    confirmChange(`Inherit ${name} from ${machine?view.name:'included configurations'}?`, `Discard the entire account override on ${machine||view.name}, including its role, groups and home settings.`,
       'Inherit account', () => send('inherit-user',{value:name}));
   if ($('#home-remove')) $('#home-remove').onclick = () =>
     confirmChange(`Remove ${editing.home.name}?`, 'Remove this unused profile from the draft. Independent copies stay unchanged.',

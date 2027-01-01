@@ -6,7 +6,7 @@ priv const SEPARATOR: str = ";\n\n  modules = "
 
 // The data and the modules consuming it are both native Nix. Names are never
 // filesystem paths. Machine modules deliberately leave hardware to the host.
-priv fn module_definitions(scoped: bool, users: bool, homes: bool, profiles: bool, composed: bool, system: bool) -> str {
+priv fn module_definitions(scoped: bool, users: bool, homes: bool, profiles: bool, composed: bool, system: bool, layered: bool) -> str {
     let text = ""
     text.push("  modules = {\n")
     text.push("    essentials = s: { lib, ... }: {\n")
@@ -47,7 +47,7 @@ priv fn module_definitions(scoped: bool, users: bool, homes: bool, profiles: boo
     text.push("      services.syncthing = { enable = true; openDefaultPorts = s.syncPorts == \"On\"; };\n")
     text.push("    };\n")
     text.push("  };\n")
-    if scoped { scoped_modules(mut text, users, homes, profiles, composed, system) } else {
+    if scoped { scoped_modules(mut text, users, homes, profiles, composed, system, layered) } else {
         text.push("  configurations = builtins.mapAttrs (_: profile: {\n")
         text.push("    imports = map (id: modules.$${id} (library.defaults // profile)) profile.modules;\n")
         text.push("  }) library.configurations;\n")
@@ -61,9 +61,34 @@ priv fn module_definitions(scoped: bool, users: bool, homes: bool, profiles: boo
     text
 }
 
+// Use the declarations as the only source of truth in ordinary Nix too.
+// Never carry a parent's targets or fold folder defaults into its overrides.
+priv fn layered_modules(mut text: str, users: bool, system: bool) {
+    text.push("  unique = builtins.foldl' (xs: x: if builtins.elem x xs then xs else xs ++ [ x ]) [];\n")
+    text.push("  combine = own: builtins.foldl' (acc: next:\n")
+    text.push("    acc // builtins.mapAttrs (key: value:\n")
+    text.push("      if builtins.hasAttr key acc && acc.$${key} != value\n")
+    text.push("      then throw \"Conflicting configuration values for $${key}\" else value)\n")
+    text.push("      (builtins.removeAttrs next (builtins.attrNames own))) own;\n")
+    text.push("  fields = builtins.intersectAttrs library.defaults;\n")
+    text.push("  resolved = builtins.mapAttrs (_: own:\n")
+    text.push("    let parents = map (name: resolved.$${name}) (own.includes or []);\n")
+    text.push("    in own // combine (fields own) (map fields parents) // {\n")
+    text.push("      modules = unique (builtins.concatMap (p: p.modules) parents ++ own.modules);\n")
+    if users {
+        text.push("      users = combine (own.users or {}) (map (p: p.users) parents);\n")
+    }
+    if system {
+        text.push("      systemPackages = unique (builtins.concatMap (p: p.systemPackages) parents ++ (own.systemPackages or []));\n")
+    }
+    text.push("    }) library.configurations;\n")
+}
+
 // Keep the original renderer for libraries without scoped edits. A machine
 // selects a configuration and overlays only its own values before imports.
-priv fn scoped_modules(mut text: str, users: bool, homes: bool, profiles: bool, composed: bool, system: bool) {
+priv fn scoped_modules(mut text: str, users: bool, homes: bool, profiles: bool, composed: bool, system: bool, layered: bool) {
+    if layered { layered_modules(mut text, users, system) }
+    let configs = if layered { "resolved" } else { "library.configurations" }
     if system || composed {
         text.push("  packages = lib: pkgs: map (name: lib.getAttrFromPath (lib.splitString \".\" name) pkgs);\n")
     }
@@ -124,11 +149,11 @@ priv fn scoped_modules(mut text: str, users: bool, homes: bool, profiles: bool, 
         text.push("        }) ] else [])")
     }
     text.push(";\n    };\n")
-    text.push("  configurations = builtins.mapAttrs (_: profile: build profile {}) library.configurations;\n")
+    text.push("  configurations = builtins.mapAttrs (_: profile: build profile {}) $configs;\n")
     text.push("in {\n")
     text.push("  inherit configurations;\n")
     text.push("  machines = builtins.mapAttrs (host: name:\n")
-    text.push("    let profile = library.configurations.$${name};\n")
+    text.push("    let profile = ${configs}.$${name};\n")
     text.push("    in build profile (profile.targets.$${host} or {}))\n")
 }
 
@@ -271,6 +296,7 @@ priv fn read_targets(value: haenix.syntax.Node) -> Vec<HostEdits> fails { Confli
 }
 
 priv fn library_source(lib: Library) -> str {
+    let layered = false
     let composed = false
     let system = false
     let scoped = false
@@ -298,6 +324,11 @@ priv fn library_source(lib: Library) -> str {
     for c in lib.configs {
         out.push("      ${haenix.render.quoted(c.name)} = {\n        modules = ")
         write_list(mut out, c.modules)
+        if c.includes.len() > 0 {
+            layered = true
+            out.push("        includes = ")
+            write_list(mut out, c.includes)
+        }
         if c.systemPackages.len() > 0 {
             system = true
             out.push("        systemPackages = ")
@@ -332,7 +363,7 @@ priv fn library_source(lib: Library) -> str {
         out.push("      ${haenix.render.quoted(m.name)} = ${haenix.render.quoted(m.config)};\n")
     }
     out.push("    };\n  };\n\n")
-    out.push(module_definitions(scoped || users || system, users, homes, lib.profiles.len() > 0, composed, system))
+    out.push(module_definitions(scoped || users || system || layered, users, homes, lib.profiles.len() > 0, composed, system, layered))
     out
 }
 
@@ -377,6 +408,8 @@ priv fn decode_library(text: str) -> Library fails { Conflict } {
                     let field = key_of(item)?
                     if field == "modules" {
                         config.modules = read_list(item.c[1])?
+                    } else if field == "includes" {
+                        config.includes = read_list(item.c[1])?
                     } else if field == "systemPackages" {
                         config.systemPackages = read_list(item.c[1])?
                     } else if field == "users" {

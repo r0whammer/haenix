@@ -1,0 +1,32 @@
+.layers {
+  display:grid; gap:6px; padding:12px clamp(12px,2vw,20px);
+  background:color-mix(in srgb,var(--chart-4) 3%,var(--paper)); border-bottom:1px solid var(--line);
+  overflow-wrap:anywhere;
+}
+.atlas .layers { border-block:1px solid var(--line); border-bottom:0 }
+.layers small { font-size:11.5px }
+.layerList,.layerPicker,.layerSource { display:flex; align-items:center; min-width:0 }
+.layerList { gap:8px; flex-wrap:wrap }
+.layerPicker { gap:6px; margin-left:auto }
+.layerPicker select {
+  min-width:0; width:clamp(125px,21vw,235px); padding:7px 8px; background:var(--paper);
+  border:1px solid var(--line); border-radius:7px; font-size:12px; text-overflow:ellipsis
+}
+.layerSource {
+  max-width:100%; color:color-mix(in srgb,var(--chart-4) 75%,var(--ink));
+  border:1px solid color-mix(in srgb,currentColor 35%,var(--line)); border-radius:9px;
+  background:var(--paper)
+}
+.layerSource button { white-space:normal; text-align:left; overflow-wrap:anywhere; min-width:0 }
+.layerSource button:first-child { flex:1; justify-content:flex-start }
+.layerSource button[data-exclude-layer] { flex:none; padding:8px; color:var(--dim) }
+.layerSource [data-exclude-layer]:hover { color:var(--destructive) }
+.layerNode .mapNode { border:0; box-shadow:none; color:inherit; background:transparent }
+.layerNode:has([data-exclude-layer]) .mapNode { padding-right:0 }
+.layerOrigin { color:color-mix(in srgb,var(--chart-4) 70%,var(--ink)) }
+.inspector .layerOrigin { margin-top:-4px }
+@media (max-width:690px) {
+  .layerPicker { flex:1 0 100% }
+  .layerPicker select { width:0; flex:1 }
+  .layerSource button[data-exclude-layer] { padding:11px }
+}

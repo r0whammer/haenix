@@ -28,7 +28,8 @@ function composerPeople({c,profiles,focus,list,profileMode,icon,escapeText:e}) {
   </section>`;
   function account(u,i){
     const name=e(u.name);
-    const local=c.machine?(c.localUsers.includes(u.name)?(c.inheritedUsers.includes(u.name)?'Overridden':'Machine only'):'Inherited'):'';
+    const local=c.machine?(c.localUsers.includes(u.name)?(c.inheritedUsers.includes(u.name)?'Overridden':'Machine only'):'Inherited'):
+      c.includes.length?(c.localUsers.includes(u.name)?(c.inheritedUsers.includes(u.name)?'Overridden':'Local'):'From '+e(u.origin)):'';
     const identity=[u.role==='admin'?'Admin':'Member',u.home?count(u.links,'link'):'Account only',local];
     return `<div class="personNode ${chosen===u?'personActive':''}" data-person-node="${i}">
       <button data-person="${name}" class="personSelect" aria-pressed="${chosen===u}">
@@ -74,7 +75,7 @@ function composerPeople({c,profiles,focus,list,profileMode,icon,escapeText:e}) {
       <button data-people="list" aria-pressed="${list}">${icon('matrix')}List</button></div>
       <button class="primary" data-act="add-user">${icon('add')}Add user</button></div>
     </div>
-    <p class="sub">${c.machine?'Editing an inherited user replaces the entire account on '+e(c.machine)+'.':
+    <p class="sub">${c.machine||c.includes.length?'Editing an inherited user replaces the entire account on '+e(c.machine||c.name)+'.':
       'Assigned machines inherit these accounts. Home Manager is optional for each user.'}</p>
     <div class="peopleMap ${list?'peopleList':''}">
       <div class="peopleLabels"><span>Accounts</span><span>Home profiles</span></div>

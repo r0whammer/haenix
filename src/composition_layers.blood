@@ -1,0 +1,167 @@
+namespace haenix.project
+
+// Keep declarations separate from the resolved values. A child receives a
+// parent's configuration, never its machine-specific replacements. Folder
+// defaults are applied only after combining explicit settings.
+@derive(std.Json)
+priv struct LayerOrigin { key: str, names: Vec<str> }
+
+@derive(std.Json)
+priv struct LayerError { error: str = "layers", detail: str }
+
+priv struct Layer {
+    profile: Configuration, inherited: Configuration,
+    sources: Vec<str> = [], fields: Vec<LayerOrigin> = [], users: Vec<LayerOrigin> = [],
+    conflicts: Vec<str> = [], accountConflicts: Vec<str> = [],
+}
+
+priv struct Layers { entries: Vec<Layer> = [], issue: str = "" }
+
+priv fn layer_for(layers: Layers, c: Configuration) -> Layer {
+    for layer in layers.entries {
+        if layer.profile.name == c.name { return layer.clone() }
+    }
+    Layer { profile: c.clone(), inherited: Configuration { name: c.name.clone() } }
+}
+
+priv fn origins(items: Vec<LayerOrigin>, key: str) -> Vec<str> {
+    for item in items { if item.key == key { return item.names.clone() } }
+    []
+}
+
+priv fn add_origins(mut items: Vec<LayerOrigin>, key: str, names: Vec<str>, replace: bool = false) {
+    for i in 0..items.len() {
+        if items[i].key == key {
+            if replace { items[i].names = names.clone() }
+            else { include_names(mut items[i].names, names) }
+            return
+        }
+    }
+    items.push(LayerOrigin { key: key.clone(), names: names.clone() })
+}
+
+priv fn layer_field_name(key: str) -> str {
+    for part in components() {
+        for field in part.controls { if field.key == key { return "${part.name} · ${field.label}" } }
+    }
+    key.clone()
+}
+
+// Called only on a refused edit. Identify the dependent configuration even
+// when the orphaned setting is on a machine that is assigned elsewhere.
+priv fn orphaned_override(layers: Layers) -> str {
+    for layer in layers.entries {
+        let c = layer.profile
+        for part in components() {
+            if has_module(c, part.id) { continue }
+            for field in part.controls {
+                let scope = ""
+                if lookup(c.overrides, field.key) is .Some { .. } { scope = c.name.clone() }
+                for t in c.targets {
+                    if lookup(t.overrides, field.key) is .Some { .. } { scope = "${c.name} · ${t.machine}" }
+                }
+                if scope != "" {
+                    return "$scope still overrides ${field.label}. Open ${part.name} in ${c.name} and choose Keep module here, or restore the inherited setting first."
+                }
+            }
+        }
+    }
+    ""
+}
+
+priv fn join_parent(mut child: Layer, own: Configuration, parent: Layer) -> str {
+    let base = parent.profile
+    include_names(mut child.sources, parent.sources)
+    include_names(mut child.inherited.modules, base.modules)
+    include_names(mut child.inherited.systemPackages, base.systemPackages)
+    for item in base.overrides {
+        let names = origins(parent.fields, item.key)
+        if lookup(child.inherited.overrides, item.key) is .Some(prior) {
+            if prior != item.value {
+                if lookup(own.overrides, item.key) is .None {
+                    let left = std.text.join(origins(child.fields, item.key), " + ")
+                    let right = std.text.join(names, " + ")
+                    return "${own.name} inherits different values for ${layer_field_name(item.key)} from $left ($prior) and $right (${item.value}). Set the value on ${own.name} first or align the sources."
+                }
+                child.conflicts.push(item.key.clone())
+            }
+        } else { child.inherited.overrides.push(item.clone()) }
+        add_origins(mut child.fields, item.key, names)
+    }
+    for user in base.users {
+        let names = origins(parent.users, user.name)
+        let found = false
+        for prior in child.inherited.users {
+            if prior.name != user.name { continue }
+            found = true
+            if prior != user {
+                if !listed(account_names(own.users), user.name) {
+                    let left = std.text.join(origins(child.users, user.name), " + ")
+                    let right = std.text.join(names, " + ")
+                    return "${own.name} inherits different accounts for ${user.name} from $left and $right. Set a complete account on ${own.name} first or align the sources. Roles and groups cannot be combined."
+                }
+                child.accountConflicts.push(user.name.clone())
+            }
+        }
+        if !found { child.inherited.users.push(user.clone()) }
+        add_origins(mut child.users, user.name, names)
+    }
+    ""
+}
+
+priv fn finish_layer(mut layer: Layer, own: Configuration) {
+    layer.sources.push(own.name.clone())
+    layer.profile = effective(layer.inherited, HostEdits {
+        machine: "", overrides: own.overrides.clone(), users: own.users.clone(),
+    })
+    include_names(mut layer.profile.modules, own.modules)
+    include_names(mut layer.profile.systemPackages, own.systemPackages)
+    layer.profile.targets = own.targets.clone()
+    layer.profile.includes = own.includes.clone()
+    for item in own.overrides {
+        add_origins(mut layer.fields, item.key, [own.name.clone()], true)
+    }
+    for user in own.users {
+        add_origins(mut layer.users, user.name, [own.name.clone()], true)
+    }
+}
+
+// Resolve each node once, even in a dense diamond. A pass without progress
+// means a cycle. The library limit bounds both the number and length of passes.
+priv fn resolve_layers(lib: Library) -> Layers {
+    if lib.configs.len() > 32 { return Layers { issue: "A folder holds up to 32 configurations." } }
+    let all: Vec<str> = []
+    for c in lib.configs {
+        if listed(all, c.name) { return Layers { issue: "Choose a unique configuration name." } }
+        all.push(c.name.clone())
+    }
+    for c in lib.configs {
+        if !subset(c.includes, all) {
+            return Layers { issue: "Choose an existing configuration that is not already included." }
+        }
+    }
+    let result = Layers {}
+    let done: Vec<str> = []
+    for pass in 0..lib.configs.len() {
+        let start = done.len()
+        for c in lib.configs {
+            if listed(done, c.name) || !subset(c.includes, done) { continue }
+            let layer = Layer { profile: Configuration { name: c.name.clone() }, inherited: Configuration { name: c.name.clone() } }
+            for name in c.includes {
+                for parent in result.entries {
+                    if parent.profile.name != name { continue }
+                    let issue = join_parent(mut layer, c, parent)
+                    if issue != "" { return Layers { issue } }
+                }
+            }
+            finish_layer(mut layer, c)
+            done.push(c.name.clone())
+            result.entries.push(layer)
+        }
+        if done.len() == all.len() { break }
+        if done.len() == start {
+            return Layers { issue: "This would create an include cycle. A configuration cannot include itself, even through another configuration." }
+        }
+    }
+    result
+}
