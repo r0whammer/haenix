@@ -31,11 +31,14 @@ test "package search uses the bundled snapshot without the options catalog and r
         let catalog = Packages {}
         let reply = search_packages(mut catalog, "scripts/packages", "{\"query\":\" PKGS.Python3Packages.PIP \",\"offset\":0}")
         let pip = std.json.decode<PackagePage>(reply)?
-        // This pin has 41,151 package names, including two quoted selections.
-        assert pip.total == 41149 && pip.hits[0].name == "python3Packages.pip"
+        // This pin has 107,597 names, including 23 quoted selections.
+        assert pip.total == 107574 && pip.hits[0].name == "python3Packages.pip"
+        let leaf = std.json.decode<PackagePage>(search_packages(mut catalog, "absent", "{\"query\":\"ggplot2\",\"offset\":0}"))?
+        assert leaf.hits[0].name == "rPackages.ggplot2"
         let first = std.json.decode<PackagePage>(search_packages(mut catalog, "absent", "{\"query\":\"\",\"offset\":0}"))?
         assert first.count == first.total && first.hits.len() == 24
-        let last = std.json.decode<PackagePage>(search_packages(mut catalog, "absent", "{\"query\":\"\",\"offset\":41148}"))?
+        let tail = std.json.encode(PackageQuery { query: "", offset: first.total - 1 })
+        let last = std.json.decode<PackagePage>(search_packages(mut catalog, "absent", tail))?
         assert last.hits.len() == 1 && last.count == first.count
         let beyond = std.json.decode<PackagePage>(search_packages(mut catalog, "absent", "{\"query\":\"git\",\"offset\":18446744073709551615}"))?
         assert beyond.count > 24 && beyond.hits.len() == 0

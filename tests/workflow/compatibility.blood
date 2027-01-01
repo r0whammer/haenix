@@ -17,6 +17,7 @@ priv struct EvaluatedLibrary {
 priv struct BrowserLibrary {
     copiedLogin: str, copiedRole: str, savedLogin: str, connections: u64, blockedHome: bool, linkList: Vec<str>,
     inheritedPackage: bool, savedStar: str,
+    family: str, pageSize: u64, frequent: str,
     resetRole: str, resetGroups: u64, overridePrompt: str, filteredPackage: bool, stillSelected: str, programSource: bool,
     linked: bool, independent: bool, starter: bool, userCopy: str, profileUsers: str, profileLink: str,
     moshLogin: str, moshLaunchers: u64, moshError: str, moshCommand: str, sshPort: str,
@@ -57,6 +58,7 @@ test "composer compatibility e2e evidence matches the workflow matrix" {
                 !ui.serverPorts.contains("8096") && ui.serverPorts.contains("22000") && !nix.localFirewall),
             proof("S01", nix.zone == "Europe/London" && nix.inherited == "Europe/Berlin"),
             proof("S02", !nix.git && nix.backupGit && nix.scopedPackages && ui.inheritedPackage &&
+                ui.family == "emacsPackages.magit" && ui.pageSize == 24 && ui.frequent == "true" &&
                 ui.overridePrompt.contains("admin access") && ui.filteredPackage && ui.stillSelected == "true" && ui.programSource &&
                 ui.savedStar == "true" && lib.stars == ["hello"]),
             proof("S04", nix.ports == [2222]),

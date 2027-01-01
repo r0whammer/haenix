@@ -26,7 +26,8 @@ Before importing any source, record its exact revision, paths, local changes and
 
 ## Graphical option catalog
 
-The composer bundles the `pkgs.` rows of the pinned catalog in
+The composer bundles the `pkgs.` rows of the pinned catalog and additional
+package family names from the same [Nixpkgs input](nix/options.nix) in
 [packages.tsv.gz](scripts/packages/packages.tsv.gz). Distribute
 [PACKAGES-NOTICES.txt](scripts/packages/PACKAGES-NOTICES.txt) with this index.
 Regenerate both from the same source with `nix develop -c bash scripts/packages/update.sh`.

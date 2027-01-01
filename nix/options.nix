@@ -243,6 +243,9 @@ let
     lib.optionalString (found.success && found.value != null) "pkgs.${lib.strings.escapeNixIdentifier name}\t${plain found.value}\n";
   # Removed names stay in lib as errors.
   functions = set: lib.filter (name: (builtins.tryEval (lib.isFunction set.${name})).value) (lib.attrNames set);
+  packageSetNames = lib.concatMapStrings (
+    set: lib.concatMapStrings (name: "pkgs.${set}.${lib.strings.escapeNixIdentifier name}\n") (lib.attrNames every.${set})
+  );
 in
 {
   nixos = lib.concatMapStrings line (
@@ -288,12 +291,30 @@ in
   names =
     lib.concatMapStrings (name: "lib.${lib.strings.escapeNixIdentifier name}\n") (functions lib)
     + lib.concatMapStrings (name: "builtins.${lib.strings.escapeNixIdentifier name}\n") (functions builtins)
-    + lib.concatMapStrings (set: lib.concatMapStrings (name: "pkgs.${set}.${lib.strings.escapeNixIdentifier name}\n") (lib.attrNames every.${set})) [
+    + packageSetNames [
       "gnomeExtensions"
       "kdePackages"
       "python3Packages"
       "vimPlugins"
     ];
+
+  # The standalone package picker can page through larger families without
+  # adding them to general expression completion. Read only attribute names.
+  packageFamilies = packageSetNames [
+    "emacsPackages"
+    "fishPlugins"
+    "gimpPlugins"
+    "haskellPackages"
+    "hyprlandPlugins"
+    "kakounePlugins"
+    "nerd-fonts"
+    "ocamlPackages"
+    "perlPackages"
+    "postgresqlPackages"
+    "rPackages"
+    "rubyPackages"
+    "tmuxPlugins"
+  ];
 
   source = "${nixpkgs}";
 

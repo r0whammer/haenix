@@ -32,19 +32,21 @@ priv fn package_page(rows: Vec<Row>, query: str, terms: Vec<str>, offset: u64) -
         "ff" => "firefox",
         _ => "",
     }
-    let ranks: Vec<Vec<u64>> = [[], [], [], [], []]
+    let leaf = ".$query"
+    let ranks: Vec<Vec<u64>> = [[], [], [], [], [], []]
     for i in 0..rows.len() {
-        let rank: u64 = 4
+        let rank: u64 = 5
         if rows[i].key == query { rank = 0 }
         else if rows[i].key == alias { rank = 1 }
-        else if rows[i].key.starts_with(query) { rank = 2 }
-        else if rows[i].key.contains(query) { rank = 3 }
+        else if query != "" && rows[i].key.ends_with(leaf) { rank = 2 }
+        else if rows[i].key.starts_with(query) { rank = 3 }
+        else if rows[i].key.contains(query) { rank = 4 }
         else {
             for word in terms {
-                if !rows[i].key.contains(word) && !rows[i].description.contains(word) { rank = 5; break }
+                if !rows[i].key.contains(word) && !rows[i].description.contains(word) { rank = 6; break }
             }
         }
-        if rank == 5 { continue }
+        if rank == 6 { continue }
         ranks[rank].push(i)
         result.count += 1
     }
@@ -74,8 +76,8 @@ pub fn search_packages(mut catalog: Packages, dir: str, raw: str) -> str needs {
     if catalog.rows.len() == 0 {
         let unavailable = "{\"code\":\"unavailable\"}"
         let text = try {
-            let archive = std.sys.Fs.read_regular_bounded_nofollow("$dir/packages.tsv.gz", 2097152)?
-            std.text.from_utf8(std.compress.gzip.decompress(archive.view_of(), 4194304)?)?
+            let archive = std.sys.Fs.read_regular_bounded_nofollow("$dir/packages.tsv.gz", 4194304)?
+            std.text.from_utf8(std.compress.gzip.decompress(archive.view_of(), 16777216)?)?
         } catch { _ => return unavailable }
         catalog.rows = name_rows(text, true)
         if catalog.rows.len() == 0 { return unavailable }

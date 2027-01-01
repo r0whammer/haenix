@@ -155,8 +155,10 @@ to everyone who can read the file. **Frequent** ranks packages by the number
 of declarations in this folder, without collecting activity history.
 
 Type to search the [pinned offline index](../scripts/packages/update.sh).
-Exact names, short aliases like `rg`, prefixes, substrings and description
-terms are ranked in that order. Results are paged in groups of 24.
+The current snapshot includes 107,574 searchable attribute paths. Search
+matches full paths, shortcuts like `rg` and names inside package sets like
+`magit` in `emacsPackages.magit` before prefixes, substrings and description
+terms. Some entries only have a name. Results are paged in groups of 24.
 Use **All** for the full catalog or filter names within **Saved**, **Frequent**
 or **Selected**. Use the arrow keys and Enter to change a selection.
 

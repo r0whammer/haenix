@@ -28,7 +28,7 @@ function composerPeople({c,profiles,focus,list,profileMode,icon,escapeText:e}) {
   </section>`;
   function account(u,i){
     const name=e(u.name);
-    const local=c.machine?(c.localUsers.includes(u.name)?'Machine only':'Inherited'):'';
+    const local=c.machine?(c.localUsers.includes(u.name)?(c.inheritedUsers.includes(u.name)?'Overridden':'Machine only'):'Inherited'):'';
     const identity=[u.role==='admin'?'Admin':'Member',u.home?count(u.links,'link'):'Account only',local];
     return `<div class="personNode ${chosen===u?'personActive':''}" data-person-node="${i}">
       <button data-person="${name}" class="personSelect" aria-pressed="${chosen===u}">

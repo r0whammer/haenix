@@ -9,7 +9,7 @@ function showComposerPackages({app, view, profiles, choices, saved, frequent, re
   const filters = {suggested:'Suggested', all:'All', saved:`${star}Saved`, frequent:`${icon('clock')}Frequent`,
     selected:'Selected <span id="package-count"></span>'};
   const option = (value, label) => `<option value="${escapeText(value)}">${escapeText(label)}</option>`;
-  const links = profile => `${profile.usedBy.length} linked user${profile.usedBy.length===1?'':'s'}`;
+  const links = profile => `${profile.usedBy.length} link${profile.usedBy.length===1?'':'s'}`;
   const dialog = document.createElement('dialog');
   dialog.id = 'package-dialog';
   dialog.className = 'dialog';
@@ -156,11 +156,14 @@ function showComposerPackages({app, view, profiles, choices, saved, frequent, re
         frequent:'Most used in this folder', selected:`Selected for ${label}`}[filter];
     status.textContent = summary;
     results.removeAttribute('aria-busy');
+    const filtered = filter!=='all' && input.value.trim()!=='';
     results.innerHTML = hits.map(card).join('') || `<div class="package-empty">
-      <h3>${filter==='all'?'No matching packages':'No packages here yet'}</h3>
-      <small>${filter==='saved'?'Use a star to save a shortcut without adding a package.':
+      <h3>${filtered||filter==='all'?'No matching packages':'No packages here yet'}</h3>
+      <small>${filtered?'Try this search across the full catalog.':
+        filter==='saved'?'Use a star to save a shortcut without adding a package.':
         filter==='frequent'?'Packages you add frequently will appear here.':'Search the catalog or browse suggestions.'}</small>
-      <button class="outline" id="package-reset">Show suggestions</button></div>`;
+      ${filtered?'<button class="outline" id="package-expand">Search all packages</button>':
+        '<button class="outline" id="package-reset">Show suggestions</button>'}</div>`;
     for (const item of results.querySelectorAll('article')) {
       if (restore?.expanded?.includes(item.dataset.package)) item.querySelector('details').open = true;
     }
@@ -182,6 +185,7 @@ function showComposerPackages({app, view, profiles, choices, saved, frequent, re
     clearTimeout(timer);
     cursor = -1;
     error.textContent = '';
+    input.placeholder = filter==='all'||filter==='suggested'?'Search names and descriptions':`Filter ${filter} packages by name`;
     for (const button of dialog.querySelectorAll('.package-filters button'))
       button.setAttribute('aria-pressed', String(button.dataset.packageFilter===filter));
     setLayout();
@@ -252,7 +256,6 @@ function showComposerPackages({app, view, profiles, choices, saved, frequent, re
   input.oninput = () => {
     if (filter==='suggested'||filter==='all') filter = input.value.trim() ? 'all' : 'suggested';
     offset = 0;
-    layout = undefined;
     refresh(null,true);
   };
   dialog.onclick = event => {
@@ -267,11 +270,10 @@ function showComposerPackages({app, view, profiles, choices, saved, frequent, re
       layout = data.packageLayout;
       return setLayout();
     }
-    if (data.packageFilter || button.id==='package-reset') {
-      filter = data.packageFilter || 'suggested';
+    if (data.packageFilter || button.id==='package-reset' || button.id==='package-expand') {
+      filter = data.packageFilter || (button.id==='package-expand'?'all':'suggested');
       if (filter==='suggested') input.value = '';
       offset = 0;
-      layout = undefined;
     } else if (button===prev || button===next) offset += button===prev ? -pageSize : pageSize;
     if (!data.packageFilter) input.focus({preventScroll:true});
     refresh();
