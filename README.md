@@ -4,6 +4,11 @@ Haenix is an early-stage project for creating, understanding, and deploying NixO
 
 ## Open Haenix
 
+On an **Android phone or tablet**, use the [offline Android app](docs/android.md).
+Choose **Build Android APK (WSL)** in T3 Code to make a local installable
+APK. Each device keeps its own library. Choose **Review** to save changes
+and **Export saved** to take a copy of `haenix.nix` to your computer.
+
 Choose **Run native GUI** in T3 Code or run `./scripts/native.cmd` from the checkout root.
 On Windows x64 it builds and starts Haenix.exe with WebView2. On Ubuntu x86-64
 it uses the locked GTK and WebKit build. See [desktop requirements](docs/graphical.md#start-with-a-workspace).

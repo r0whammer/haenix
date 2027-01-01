@@ -102,6 +102,12 @@ on suitable builders and report missing coverage explicitly.
 See the [compatibility tracker](compatibility/README.md) for individual
 workflows, pinned option coverage and the procedure for recording changes.
 
+The [Android development build](android.md) runs the composer and both
+catalogs offline, with one private library per installation. The browser
+suite exercises the packaged editor at phone and tablet sizes. Android
+WebView, document export and physical hardware still need device tests.
+The separate [PR review pilot](engineering/android-review.md) remains open.
+
 The [native desktop](graphical.md#start-with-a-workspace) reopens local folders
 on Windows x64 and Ubuntu x86-64. New folders start in the
 [configuration editor](composition.md). The Blood core handles module composition,

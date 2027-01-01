@@ -1,5 +1,10 @@
 # Reviewing Haenix PRs from Android
 
+The [local Android editor](../android.md) is a separate development build
+for a trusted checkout. It runs the current composer and saves real data.
+Keep its package, signing key and storage separate from the proposed
+review-only APK. Never use that build script to sign untrusted candidates.
+
 [E3 proposal and tickets](https://github.com/r0whammer/haenix/issues/76) ·
 Research baseline [`0c21ede`](https://github.com/r0whammer/haenix/commit/0c21ede590c74dbc2eb41c8e328bc1f71d64ac04) · 29 December 2026
 

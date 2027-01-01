@@ -2,6 +2,24 @@
 
 Reviewed [upstream 0dcae5e](https://github.com/anomalyco/blood/tree/0dcae5ee85d9eefcf4204f1474747be670412dad) and tested the [v0.0.23 Linux x86-64 release](https://github.com/anomalyco/blood/releases/tag/v0.0.23). The release tag resolved to f3fc22cb0beab5bef698feaf274a7d472deb61af. Development HEAD and the binary release differ. Treat the checked-in experiments as the compatibility gate.
 
+## Android WebView
+
+On Ubuntu x86-64, Blood 0.0.23 (304e45c1, store ce5d0f30) lists Android
+outside its native static library targets in `blood guide ffi`. The locked
+Wasm toolchain supports the full configuration editor. Run
+`nix develop -c bash scripts/android-assets.sh /tmp/new-haenix-assets`
+with a fresh output path. The [export](../../android/editor.blood) takes
+five byte slices and one disjoint output slice. The caller refreshes
+memory views after allocations, calls the module constructors once and
+frees the per-request buffers. The module imports no host functions.
+
+In the locked Chromium harness the same `std.sys.MemFs` adapter exercised
+first creation, subsequent replacement, both pinned gzip catalogs and
+reopening a saved library. Run `nix develop -c bash tests/workflow/check.sh`
+from a Linux filesystem. On a Windows-mounted source tree a nested
+`nix build .#playwright` can report a Git input `narHash` mismatch. A fresh
+Ubuntu clone of the same commit avoids differences in filesystem modes.
+
 ## Windows desktop host
 
 On x86-64 Windows with the [Blood 0.0.23 release](https://github.com/anomalyco/blood/releases/tag/v0.0.23)

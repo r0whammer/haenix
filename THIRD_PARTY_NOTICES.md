@@ -24,6 +24,22 @@ Before importing any source, record its exact revision, paths, local changes and
   [Apache 2.0 with LLVM exceptions](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/llvm/LICENSE.TXT).
   The build uses LLD’s wasm-ld invocation name. No LLVM tools ship in the app folder.
 
+## Android development build
+
+The APK includes the [Blood runtime](https://github.com/anomalyco/blood/tree/f3fc22cb0beab5bef698feaf274a7d472deb61af)
+and the two graphical catalogs below. [Asset packaging](scripts/android-assets.sh)
+includes the Blood release's three notice files and both catalogs' MIT
+credits in `assets/notices.txt`. The launcher adapts Haenix's [own mark](web/mark.svg).
+
+The build uses [SDK Platform 35](https://developer.android.com/tools/releases/platforms)
+revision 2 and [Build Tools 35.0.0](https://developer.android.com/tools/releases/build-tools)
+under the [Android SDK terms](https://developer.android.com/studio#terms), including
+the components listed in `build-tools/35.0.0/NOTICE.txt`. The tested
+[Temurin JDK](https://adoptium.net/temurin/releases/?version=17) was
+17.0.21.1+2 (GPL v2 with Classpath exception, see `legal/java.base/LICENSE`).
+These are build tools. Android supplies System WebView. The APK bundles
+no JDK, AndroidX library, SDK or browser runtime.
+
 ## Graphical option catalog
 
 The composer bundles the `pkgs.` rows of the pinned catalog and additional
