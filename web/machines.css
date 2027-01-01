@@ -154,6 +154,22 @@
 .machine-search { position:relative; display:block }
 .machine-search svg { position:absolute; left:11px; top:11px; color:var(--dim) }
 
+/* SSH verification and systemd health are separate observations. */
+#machine-history .machine-connection>div { color:var(--ink) }
+#machine-history [data-health] { text-transform:capitalize }
+#machine-history [data-health=running] { color:var(--mint) }
+#machine-history :is([data-health=degraded],[data-health=maintenance],[data-health=offline]) { color:var(--amber) }
+#machine-history details { font-size:12px }
+.generation-paths { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:10px }
+.generation-paths>div { padding:10px 12px; border-radius:8px; background:var(--soft) }
+.generation-paths code { display:block; margin-top:5px; font-size:11.5px; line-height:1.5 }
+#generation-diff { font-size:12px }
+.generation-list { table-layout:fixed }
+.generation-list th b { color:var(--ink) }
+.generation-list :is(th,td):not(:last-child) { padding-right:10px }
+.generation-list :is(th,td):last-child { text-align:right }
+.generation-list time { font-size:11.5px }
+
 /* Native controls preserve the local draft, including advanced options. */
 .machine-card .field { font-size:13px }
 .machine-card :is(input,select) {
@@ -210,6 +226,9 @@
   .machine-processes button { padding-inline:0 }
   .machine-pair { grid-template-columns:1fr 76px }
   .machine-card details .machine-pair { grid-template-columns:1fr }
+  #machine-history .machine-connection { grid-template-columns:1fr }
+  #machine-history .machine-connection>div { border:0; padding:0 }
+  .generation-list :is(th,td,small,time) { font-size:11px }
 }
 @media (max-width:690px) {
   #machine-panel { padding:0 }

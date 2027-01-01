@@ -22,12 +22,12 @@ function machineBadge(info) {
     `<span class="machine-warning" role="img" aria-label="${warning}" title="${warning}">${glyph('M12 3 2 21h20zM12 9v5m0 3v.1')}</span>`:''}</span>`;
 }
 
-function machinePanel({app, host, view, configs, info, enabled, interactive, terminal, escapeText, icon, onInspect, onMosh, onAssign, onOpen}, initialTab) {
+function machinePanel({app, host, view, configs, info, revision, enabled, interactive, terminal, escapeText, icon, onInspect, onMosh, onAssign, onOpen}, initialTab) {
   const panel = app.querySelector('#machine-panel');
   const {state='missing', message, sample, settings, pressure, history=[], measuredAt, durationMs} = info || {};
   const checked = state==='good' || state==='slow', pending = state==='pending';
   const esc = escapeText;
-  const tabs = {overview:'Overview',processes:'Processes',hardware:'Hardware',ssh:'SSH',mosh:'Mosh'};
+  const tabs = {overview:'Overview',processes:'Processes',hardware:'Hardware',history:'History',ssh:'SSH',mosh:'Mosh'};
   const symbols = {
     cpu:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
     memory:'M2 6h20v11H2zM5 10h2v3H5zm6 0h2v3h-2zm6 0h2v3h-2zM5 17v2m4-2v2m6-2v2m4-2v2',
@@ -170,6 +170,67 @@ function machinePanel({app, host, view, configs, info, enabled, interactive, ter
         ${meter(sample.disk)}<small>${esc(sample.disk)}% used on /</small>
       </section>
       ${note('Read-only observations. Inspecting this machine leaves its disks and your configuration unchanged.')}`;
+  }
+
+  function generationDiff(snapshot,row) {
+    const target = (title,system) => `<div><small>${title}</small><b>${esc(system.label||'Unknown')}</b>
+      <code>${esc(system.path||'Store path unavailable')}</code></div>`;
+    return `<b>${esc(row.comparison)}</b><div class="generation-paths">
+      ${target('Running system',snapshot.running)}${target('Generation '+esc(row.number),row.system)}
+    </div>`;
+  }
+
+  function generationHistory() {
+    const ready = enabled && checked && info.verifiedRevision===revision;
+    const snapshot = ready && info.generations;
+    const time = ms => ms ? `<time datetime="${new Date(ms).toISOString()}">${esc(new Date(ms).toLocaleString())}</time>` : 'Unknown';
+    const title = `<div class="between machine-heading">
+      <div class="row"><h3>Generation history</h3>
+        ${snapshot?`<span class="machine-stamp">${time(snapshot.measuredAt)}</span>`:''}</div>
+      <button type="button" class="outline" data-inspect="history" ${ready?'':'disabled'}>${icon('sync')}Refresh history</button>
+    </div>`;
+    const readOnly = note('Read only. Refresh runs a separate SSH check. Comparing generations leaves the machine, saved configuration and application data unchanged.');
+    if (!snapshot) {
+      const hint = pending ? 'Waiting for the SSH check…' : ready ?
+        'Refresh history to see the running NixOS system, selected profile and previous generations.' :
+        checked ? 'The draft changed. Refresh the SSH check before reading history.' :
+        'A successful SSH check is required to read history.';
+      return `${title}<div class="between"><small role="status">${hint}</small>${!ready&&!pending?refresh:''}</div>${readOnly}`;
+    }
+    const {running,runningMatch,profile,selected,health,entries} = snapshot;
+    return `${title}
+      <section id="machine-history" class="machine-stack compact" aria-label="System observations">
+        <div class="machine-connection">
+          <div><small>Running system</small><b>${esc(runningMatch)}</b><small>${esc(running.label||'Unknown')}</small></div>
+          <div><small>Selected profile</small><b>${esc(selected)}</b><small>${esc(profile.label||'Unknown')}</small></div>
+          <div><small>System health</small><b data-health="${esc(health)}">${esc(health)}</b><small>systemd · Current host</small></div>
+        </div>
+        <details><summary>Selected profile · ${esc(snapshot.comparison)}</summary>
+          <div class="generation-paths">
+            <div><small>/run/current-system</small><code>${esc(running.path||'Unknown')}</code></div>
+            <div><small>/nix/var/nix/profiles/system</small><code>${esc(profile.path||'Unknown')}</code></div>
+          </div>
+        </details>
+        <small>Health describes this system now. Previous generations have no recorded health checks here.</small>
+      </section>
+      ${entries.length?`<section class="machine-stack compact machine-section">
+        <label class="field">Compare with the running system
+          <select id="generation-compare">${entries.map(row=>`<option value="${esc(row.number)}">Generation ${esc(row.number)} · ${esc(row.system.label||'Unavailable')}</option>`).join('')}</select>
+        </label>
+        <div id="generation-diff" class="machine-stack compact" role="status" aria-atomic="true">${generationDiff(snapshot,entries[0])}</div>
+      </section>
+      <section class="machine-section machine-stack compact">
+        <h3>System generations</h3>
+        <table class="generation-list" aria-label="System generations, highest number first">
+          <thead><tr><th scope="col">Generation</th><th scope="col">System label</th><th scope="col">Link modified</th></tr></thead>
+          <tbody>${entries.map(row=>`<tr data-generation="${esc(row.number)}">
+            <th scope="row"><b>${esc(row.number)}</b><small>${esc(row.status)}</small></th>
+            <td>${esc(row.system.label||'Unavailable')}</td><td>${time(row.modifiedAt)}</td>
+          </tr>`).join('')}</tbody>
+        </table>
+        <small>Link times can differ from activation times. Missing or unreadable targets appear as unavailable.</small>
+      </section>`:`<div class="info" role="status">No numbered system profiles were readable. Check that this is a NixOS machine and the SSH user can read its profiles.</div>`}
+      ${readOnly}`;
   }
 
   const columns = {name:'Process',pid:'PID',user:'UID',cpu:'CPU',rss:'Memory'};
@@ -334,7 +395,7 @@ function machinePanel({app, host, view, configs, info, enabled, interactive, ter
     <div id="machine-page"></div>
   </article>`;
   const card = panel.firstElementChild, $ = selector => card.querySelector(selector);
-  const pages = {overview,processes,hardware,ssh,mosh};
+  const pages = {overview,processes,hardware,history:generationHistory,ssh,mosh};
   const buttons = [...card.querySelectorAll('[data-machine-tab]')];
   // Keep the two unsent forms separate while moving between tabs.
   const accessPages = new Map();
@@ -370,6 +431,10 @@ function machinePanel({app, host, view, configs, info, enabled, interactive, ter
   card.onchange = e => {
     if (e.target.name==='config') onAssign(e.target.value);
     if (e.target.name==='method') updateMethod();
+    if (e.target.id==='generation-compare') {
+      const row = info.generations.entries[e.target.selectedIndex];
+      $('#generation-diff').innerHTML = generationDiff(info.generations,row);
+    }
   };
   card.oninput = e => {
     if (e.target.form?.id==='machine-mosh') {

@@ -15,6 +15,11 @@ priv struct InspectRequest {
     action: str, revision: u64, host: str, settings: Option<SshSettings> = .None,
 }
 
+// A history read cannot carry even a null settings field.
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct HistoryRequest { action: str, revision: u64, host: str }
+
 @derive(std.Json)
 priv struct Usage { cpu: u64, memory: u64, disk: u64 }
 
@@ -23,6 +28,7 @@ priv struct Reading {
     host: str, state: str = "missing", message: str = "",
     settings: Option<SshSettings> = .None, sample: Option<haenix.telemetry.Sample> = .None,
     measuredAt: i64 = 0, durationMs: u64 = 0, pressure: str = "", history: Vec<Usage> = [],
+    verifiedRevision: u64 = 0, generations: Option<GenerationHistory> = .None,
 }
 
 pub struct Inspections { entries: Vec<Reading> = [] }
@@ -100,9 +106,12 @@ priv fn ssh_arguments(s: SshSettings) -> Vec<str> {
     args
 }
 
+priv enum InspectionProbe { Linux, Generations }
+
 // No client-supplied command, ssh config, shell fragment or local pathname.
-// The only remote command is a fixed Linux probe. Never add a host key here.
-priv fn inspection_command(host: str, s: SshSettings, interactive: bool) -> std.sys.Command needs { std.sys.Env } {
+// Both fixed probes use the same verification and sign-in options.
+priv fn inspection_command(host: str, s: SshSettings, interactive: bool, probe: InspectionProbe)
+    -> std.sys.Command needs { std.sys.Env } {
     let program = if std.os.target() is .Windows {
         let root = std.sys.Env.var("SystemRoot") ?? "C:\\Windows"
         "$root\\System32\\OpenSSH\\ssh.exe"
@@ -128,7 +137,10 @@ priv fn inspection_command(host: str, s: SshSettings, interactive: bool) -> std.
     std.sys.arg(mut cmd, s.user)
     if !interactive { std.sys.arg(mut cmd, "-oBatchMode=yes") }
     std.sys.arg(mut cmd, host)
-    std.sys.arg(mut cmd, haenix.telemetry.probe())
+    std.sys.arg(mut cmd, match probe {
+        .Linux => haenix.telemetry.probe(),
+        .Generations => generation_probe(),
+    })
     cmd
 }
 
@@ -167,14 +179,16 @@ priv fn record_sample(mut r: Reading, sample: haenix.telemetry.Sample, now: i64)
     r.sample = .Some(sample.clone())
 }
 
-priv fn inspect_linux(mut r: Reading, s: SshSettings, interactive: bool)
+priv fn inspect_remote(mut r: Reading, s: SshSettings, interactive: bool, probe: InspectionProbe, revision: u64)
     needs { std.sys.Env, std.sys.Process, std.sys.Clock } {
-    let cmd = inspection_command(r.host, s, interactive)
+    r.generations = .None
+    let cmd = inspection_command(r.host, s, interactive, probe)
     let start = std.sys.Clock.now()
-    let output = try { std.sys.run_bytes(cmd, 131072)? } catch {
+    let limit = if probe is .Generations { 65536u64 } else { 131072u64 }
+    let output = try { std.sys.run_bytes(cmd, limit)? } catch {
         _ => { inspection_failure(mut r, ""); return }
     }
-    r.durationMs = (std.sys.Clock.now() - start) / 1000000
+    if probe is .Linux { r.durationMs = (std.sys.Clock.now() - start) / 1000000 }
     if output.timed_out || output.truncated {
         inspection_failure(mut r, "")
         r.message = if output.timed_out { "SSH inspection timed out. Check for a pending prompt." }
@@ -191,14 +205,23 @@ priv fn inspect_linux(mut r: Reading, s: SshSettings, interactive: bool)
         }
         if code == 0 {
             let raw = try { output.stdout.to_str()? } catch { _ => "" }
-            if haenix.telemetry.parse(raw) is .Some(sample) {
-                record_sample(mut r, sample, std.sys.Clock.wall().ns / 1000000)
+            let now = std.sys.Clock.wall().ns / 1000000
+            if probe is .Generations {
+                if parse_generations(raw, now) is .Some(snapshot) {
+                    r.generations = .Some(snapshot)
+                    return
+                }
+            } else if haenix.telemetry.parse(raw) is .Some(sample) {
+                record_sample(mut r, sample, now)
+                r.verifiedRevision = revision
                 return
             }
         }
     }
     inspection_failure(mut r, "")
-    r.message = "No complete Linux snapshot was returned. Check /proc and access to the remote utilities."
+    r.message = if probe is .Generations {
+        "Could not verify generation history. Check access to the system profiles and refresh the SSH check."
+    } else { "No complete Linux snapshot was returned. Check /proc and access to the remote utilities." }
 }
 
 priv fn registered(c: Composition, host: str) -> bool {
@@ -213,6 +236,12 @@ pub fn prune_inspections(mut session: Inspections, c: Composition) {
         if registered(c, entry.host) { keep.push(entry.clone()) }
     }
     session.entries = keep
+}
+
+priv fn history_ready(r: Reading, revision: u64, interactive: bool) -> bool {
+    let s = r.settings ?? return false
+    r.verifiedRevision == revision && r.sample is .Some { .. } &&
+        (r.state == "good" || r.state == "slow") && valid_ssh(s, interactive)
 }
 
 pub fn inspect(mut session: Inspections, c: Composition, raw: str, interactive: bool) -> str
@@ -239,10 +268,19 @@ pub fn inspect(mut session: Inspections, c: Composition, raw: str, interactive: 
             r.state = "disconnected"
             r.message = ""
             r.pressure = ""
+            r.generations = .None
         },
         "connect" | "refresh" => {
             let s = r.settings.clone() ?? return invalid
-            inspect_linux(mut r, s, interactive)
+            inspect_remote(mut r, s, interactive, .Linux, c.revision)
+        },
+        "history" => {
+            try { let _ = std.json.decode<HistoryRequest>(raw)? } catch { _ => return invalid }
+            if !history_ready(r, c.revision, interactive) {
+                return "{\"error\":\"Refresh the SSH check for this machine before reading generation history.\"}"
+            }
+            let s = r.settings.clone() ?? return invalid
+            inspect_remote(mut r, s, interactive, .Generations, c.revision)
         },
         _ => return invalid,
     }

@@ -40,7 +40,7 @@ test "SSH options are bounded, scoped and never select arbitrary local paths" {
             if method == "cert" { s.certificate = "reader-cert.pub" }
             assert valid_ssh(s, true)
             assert valid_ssh(s, false) == (method != "password" && method != "mfa")
-            let cmd = inspection_command("server.home.arpa", s, true)
+            let cmd = inspection_command("server.home.arpa", s, true, .Linux)
             let args = cmd.args
             assert args[args.len() - 1] == haenix.telemetry.probe() && args[args.len() - 2] == "server.home.arpa"
             assert cmd.timeout_ns == 75000000000 && args[2] == "-F" && args[3] == "none"
@@ -58,6 +58,10 @@ test "SSH options are bounded, scoped and never select arbitrary local paths" {
                 if arg == "StrictHostKeyChecking=yes" { strict = true }
             }
             assert found && strict
+            let history = inspection_command("server.home.arpa", s, true, .Generations)
+            assert history.args.len() == args.len() && history.timeout_ns == cmd.timeout_ns
+            for i in 0..args.len() - 1 { assert history.args[i] == args[i] }
+            assert history.args[args.len() - 1] == generation_probe()
         }
         let s = test_ssh("key")
         for key in ["", "../id", "/etc/shadow", ".hidden", "C:\\test", "two words", "%h", "-i", "id\n"] {

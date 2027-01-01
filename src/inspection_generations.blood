@@ -1,0 +1,150 @@
+namespace haenix.project
+
+@derive(std.Json)
+priv struct SystemTarget { path: str = "", label: str = "" }
+
+@derive(std.Json)
+priv struct GenerationEntry {
+    number: u64, modifiedAt: u64, system: SystemTarget, status: str, comparison: str,
+}
+
+@derive(std.Json)
+priv struct GenerationHistory {
+    measuredAt: i64, health: str, running: SystemTarget, profile: SystemTarget,
+    runningMatch: str, selected: str, comparison: str, entries: Vec<GenerationEntry>,
+}
+
+// Read link metadata only. A profile can point ahead of the running system,
+// or several numbered links can resolve to exactly the same system.
+// Reject a change to either live reference during the scan.
+priv fn generation_probe() -> str {
+    r#"export LC_ALL=C
+set -e
+profile=/nix/var/nix/profiles/system
+target() {
+    path=$(readlink -e -- "$1" 2>/dev/null) || path=-
+    case "$path" in *[!a-zA-Z0-9./_+=?-]*) exit 1 ;; esac
+    printf '%s' "$path"
+}
+selection() {
+    link=$(readlink -- "$profile" 2>/dev/null) || link=-
+    link=${link#"/nix/var/nix/profiles/"}
+    case "$link" in
+        system-*-link)
+            n=${link#system-}
+            n=${n%-link}
+            case "$n" in ''|*[!0-9]*) exit 1 ;; esac
+            printf '%s' "$n" ;;
+        *) printf '-' ;;
+    esac
+}
+running=$(target /run/current-system)
+selected=$(selection)
+system=$(target "$profile")
+health=$(systemctl is-system-running 2>/dev/null || :)
+case "$health" in
+    running|degraded|maintenance|initializing|starting|stopping|offline) ;;
+    *) health=unknown ;;
+esac
+printf 'HXG1 %s %s\nrunning %s\nprofile %s\n' "$health" "$selected" "$running" "$system"
+count=0
+for file in "$profile"-[0-9]*-link; do
+    [ -L "$file" ] || continue
+    count=$((count + 1))
+    [ "$count" -le 128 ] || exit 1
+    n=${file#"$profile"-}
+    n=${n%-link}
+    case "$n" in ''|*[!0-9]*) exit 1 ;; esac
+    when=$(stat -c %Y -- "$file" 2>/dev/null) || when=-
+    store=$(target "$file")
+    printf 'generation %s %s %s\n' "$n" "$when" "$store"
+done
+[ "$running" = "$(target /run/current-system)" ] &&
+    [ "$selected" = "$(selection)" ] &&
+    [ "$system" = "$(target "$profile")" ] || exit 1
+printf 'end\n'"#
+}
+
+// Accept only a direct NixOS store object with a Nix base32 hash. Never
+// return unparsed stdout, arbitrary path fragments or diagnostic strings.
+priv fn system_target(value: str) -> Option<SystemTarget> {
+    if value == "-" { return .Some(SystemTarget {}) }
+    if value.len > 255 || !value.starts_with("/nix/store/") { return .None }
+    let parts = std.text.split_once(value, "-nixos-system-") ?? return .None
+    if parts.before.len != 43 || parts.after == "" { return .None }
+    for i in 11..43 {
+        let b = value.byte(i)
+        if !(b >= '0' && b <= '9' || b >= 'a' && b <= 'z' &&
+            b != 'e' && b != 'o' && b != 't' && b != 'u') { return .None }
+    }
+    for i in 0..parts.after.len {
+        let b = parts.after.byte(i)
+        if b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' { continue }
+        if !(b == '-' || b == '.' || b == '_' || b == '+' || b == '=' || b == '?') { return .None }
+    }
+    .Some(SystemTarget { path: value.clone(), label: parts.after.clone() })
+}
+
+priv fn system_comparison(running: SystemTarget, other: SystemTarget) -> str {
+    if running.path == "" || other.path == "" { return "Comparison unavailable" }
+    if running.path == other.path { return "Same system as running" }
+    if running.label == other.label { return "Same label, different store path" }
+    "Different system label and store path"
+}
+
+priv fn parse_generations(raw: str, now: i64) -> Option<GenerationHistory> {
+    if raw.len > 65536 || !raw.ends_with("\nend\n") { return .None }
+    let lines = raw[0..raw.len - 1].clone().split("\n")
+    if lines.len() < 4 || lines.len() > 132 { return .None }
+    for line in lines { if line.len > 300 { return .None } }
+    let header = lines[0].split(" ")
+    if header.len() != 3 || header[0] != "HXG1" ||
+        !lines[1].starts_with("running ") || !lines[2].starts_with("profile ") { return .None }
+    match header[1] {
+        "running" | "degraded" | "maintenance" | "initializing" | "starting" | "stopping" |
+        "offline" | "unknown" => {},
+        _ => return .None,
+    }
+    let chosen = header[2]
+    if chosen != "-" && !ssh_number(chosen, 1, 4294967295) { return .None }
+    let running = system_target(lines[1][8..lines[1].len].clone()) ?? return .None
+    let profile = system_target(lines[2][8..lines[2].len].clone()) ?? return .None
+    let entries: Vec<GenerationEntry> = []
+    let seen = Set.new<u64>()
+    let matches = 0u64
+    let runningMatch = if running.path == "" { "Unknown" } else { "No matching link" }
+    for i in 3..lines.len() - 1 {
+        let fields = lines[i].split(" ")
+        if fields.len() != 4 || fields[0] != "generation" ||
+            !ssh_number(fields[1], 1, 4294967295) { return .None }
+        let number = std.num.parse_u64(fields[1]) ?? return .None
+        if seen.contains(number) { return .None }
+        seen.insert(number)
+        let modifiedAt = 0u64
+        if fields[2] != "-" {
+            if !ssh_number(fields[2], 1, 253402300799) { return .None }
+            modifiedAt = (std.num.parse_u64(fields[2]) ?? return .None) * 1000
+        }
+        let system = system_target(fields[3]) ?? return .None
+        let selected = fields[1] == chosen
+        if selected && system.path != profile.path { return .None }
+        let same = running.path != "" && running.path == system.path
+        if same {
+            matches += 1
+            runningMatch = if matches == 1 { "Generation $number" } else { "Multiple matching links" }
+        }
+        let status = if selected && same { "Selected · Matches running" }
+            else if selected && system.path == "" { "Selected · Unavailable" }
+            else if selected { "Selected profile" }
+            else if same { "Matches running" }
+            else if system.path == "" { "Unavailable" }
+            else { "Retained" }
+        entries.push(GenerationEntry { number, modifiedAt, system, status, comparison: system_comparison(running, system) })
+    }
+    entries.sort_by(|a: GenerationEntry, b: GenerationEntry| -> Ordering { b.number.cmp(a.number) })
+    .Some(GenerationHistory {
+        measuredAt: now, health: header[1].clone(), running, profile, runningMatch, entries,
+        selected: if chosen == "-" { "Unknown" } else { "Generation $chosen" },
+        comparison: system_comparison(running, profile),
+    })
+}
