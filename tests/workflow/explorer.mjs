@@ -1,0 +1,78 @@
+// Chromium bindings only. The companion Blood test checks the observations
+// and the reviewed library in this disposable empty folder.
+import { mkdirSync } from "node:fs";
+
+export async function explorer(session, write, out=process.argv[2]) {
+  mkdirSync(out+"/explorer");
+  const seen = {};
+  await session("explorer", ["--composer","--allow-plan","--allow-write"], async page => {
+    page.setDefaultTimeout(15000);
+    const at = selector => page.locator("#composer "+selector);
+    const press = selector => at(selector).click();
+    const search = at("#explorer-search");
+    const title = at("#explorer-detail h3");
+    const branch = path => at('[data-group="'+path+'"]');
+    const paths = () => at("#explorer [data-option]").evaluateAll(items => items.map(item => item.dataset.option));
+    await press("[data-tab=settings]");
+    await press("[data-act=explore]");
+    await press("#explorer [data-browse=groups]");
+    await branch("services").waitFor();
+    seen.groups = await at("#explorer [data-group]").count();
+    seen.totals = await at("#explorer-status").innerText();
+    seen.groupSizes = await at("#explorer [data-group] .count").allTextContents();
+    await branch("networking").click();
+    await search.fill("networking.hostName");
+    await title.filter({hasText:"networking.hostName"}).waitFor();
+    seen.host = await at("#explorer-value").getAttribute("type");
+    await at("#explorer-value").fill("studio");
+    await press("#explorer-apply");
+    await at(".explorer-feedback").waitFor();
+    seen.hostPath = await title.textContent();
+    await press("#explorer-back");
+    await branch("services").waitFor();
+    await press("#explorer [data-browse=services]");
+    await branch("services.printing").waitFor();
+    seen.serviceTotals = await at("#explorer-status").innerText();
+    await press("#explorer-next");
+    await at("#explorer-page").filter({hasText:"21–40"}).waitFor();
+    seen.more = await at("#explorer [data-group]").count();
+    await search.fill("missing-service-for-testing");
+    seen.empty = await at("#explorer-results p").innerText();
+    await search.fill("Docker");
+    await branch("virtualisation.docker").click();
+    seen.docker = await title.textContent();
+    await press("#explorer-back");
+    await branch("virtualisation.docker").waitFor();
+    seen.restored = await search.inputValue();
+    await search.fill("Podman");
+    await branch("virtualisation.podman").click();
+    seen.podman = await title.textContent();
+    await press("#explorer-back");
+    await page.setViewportSize({width:375,height:780});
+    await search.fill("CUPS printer");
+    seen.printing = await branch("services.printing").innerText();
+    seen.mobile = await at("#explorer").evaluate(el => el.scrollWidth <= el.clientWidth);
+    await search.press("Enter");
+    seen.enable = await title.textContent();
+    seen.first = await paths();
+    await press("#explorer-next");
+    await at("#explorer-page").filter({hasText:"21–35"}).waitFor();
+    seen.last = await paths();
+    await press("#explorer-prev");
+    await at("#explorer-value").selectOption("true");
+    await press("#explorer-apply");
+    await at(".explorer-feedback").waitFor();
+    seen.local = await at(".explorer-origin").innerText();
+    await at("#explorer-scope").selectOption("home");
+    await search.fill("programs.bat.enable");
+    await title.filter({hasText:"programs.bat.enable"}).waitFor();
+    seen.home = await at(".explorer-readonly").innerText();
+    await search.press("Escape");
+    await page.setViewportSize({width:1280,height:720});
+    await press("[data-act=review]");
+    await at("#trust").check();
+    await press("[data-act=save]");
+    await at(".metaLine").filter({hasText:"Saved haenix.nix"}).waitFor();
+  });
+  write("explorer.json",JSON.stringify(seen));
+}

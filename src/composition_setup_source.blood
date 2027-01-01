@@ -1,0 +1,55 @@
+namespace haenix.project
+
+// The catalog is data under the same reviewed preferences as stars and
+// reusable people. Only an explicitly included configuration affects NixOS.
+priv fn write_releases(mut out: str, all: Vec<SetupRelease>) {
+    if all.len() == 0 { return }
+    out.push("      setups = [\n")
+    for entry in all {
+        let s = entry.setup
+        out.push("        {\n          source = ${haenix.render.quoted(entry.source)};\n")
+        out.push("          format = ${haenix.render.quoted(s.format)};\n")
+        out.push("          name = ${haenix.render.quoted(s.name)};\n")
+        out.push("          version = ${haenix.render.quoted(s.version)};\n")
+        out.push("          modules = ")
+        write_list(mut out, s.modules)
+        out.push("          settings = {\n")
+        write_settings(mut out, s.settings, "            ")
+        out.push("          };\n          ask = ")
+        write_list(mut out, s.ask)
+        out.push("          packages = ")
+        write_list(mut out, s.packages)
+        if s.options.len() > 0 { write_options(mut out, s.options, "          ") }
+        out.push("        }\n")
+    }
+    out.push("      ];\n")
+}
+
+priv fn read_releases(node: haenix.syntax.Node) -> Vec<SetupRelease> fails { Conflict } {
+    if node.k != "list" || node.c.len() > 32 { fail .Ownership }
+    let all: Vec<SetupRelease> = []
+    for item in node.c {
+        if item.k != "set" { fail .Ownership }
+        let s = SetupDefinition { name: "", version: "" }
+        let source = ""
+        for pair in item.c {
+            let key = key_of(pair)?
+            let v = pair.c[1]
+            if key == "source" { source = fixed(v)? }
+            else if key == "format" { s.format = fixed(v)? }
+            else if key == "name" { s.name = fixed(v)? }
+            else if key == "version" { s.version = fixed(v)? }
+            else if key == "modules" { s.modules = read_list(v)? }
+            else if key == "ask" { s.ask = read_list(v)? }
+            else if key == "packages" { s.packages = read_list(v)? }
+            else if key == "options" { s.options = read_options(v)? }
+            else if key == "settings" && v.k == "set" {
+                for field in v.c {
+                    s.settings.push(Setting { key: key_of(field)?, value: fixed(field.c[1])? })
+                }
+            } else { fail .Ownership }
+        }
+        all.push(SetupRelease { source, setup: s })
+    }
+    all
+}

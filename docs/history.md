@@ -4,11 +4,15 @@
 
 ## Browser reads
 
+The [deployment console](recovery.md) reads this journal on connection,
+machine selection and refresh. A library's [generation history](generations.md)
+comes from a separate read-only SSH observation.
+
 Call `haenix.operation.open(names)` once for the authenticated launcher's frozen project, machine list and snapshot. Keep that Runtime across connections. The single principal, project and snapshot each use process-local handle 1. Targets use one-based machine positions. The resulting dotted IDs are meaningful only within that launch. Multi-session hosts must allocate distinct scope handles and share the same serialized journal for a physical target.
 
 After the same authentication and origin checks as machine discovery, route a bodyless `POST /api/operations` with exactly one `X-Haenix-Machine` header to `haenix.operation.response(runtime, machine)`. Deny unknown selections. The v1 response includes the machine, oldest-first operations, target state, active generation or null, available generations, observed health, hub step and status. Operator actions describe the workflow. The browser has no execution controls. An empty launcher has no worker evidence and returns empty history with stale target state.
 
-The [browser host](../web/operations.js) expects a section with ID `operations`. Call `window.haenixOperations(machine, session)` on selection and refresh. It polls every two seconds, clears failed reads, aborts on reselection or disconnect and emits `haenix-observation` for the hub. Reauthentication retrieves retained operations by scope. No credential or operation is persisted in the browser.
+Use the [machine API](transport.md) to retrieve retained operations by scope. The configuration editor does not run a deployment worker or present a deployment history.
 
 ## Worker handoff
 

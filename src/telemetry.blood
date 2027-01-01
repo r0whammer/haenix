@@ -1,0 +1,214 @@
+namespace haenix.telemetry
+
+@derive(std.Json)
+pub struct Task {
+    name: str, pid: u64, user: str, cpuTenths: u64, rssKiB: u64, state: str,
+}
+
+@derive(std.Json)
+pub struct Sample {
+    system: str, kernel: str, architecture: str, cores: u64, uptimeSec: u64,
+    cpu: u64, memory: u64, disk: u64, totalMiB: u64, usedMiB: u64,
+    totalGiB: u64, usedGiB: u64, rootFs: str, firmware: str,
+    processes: Vec<Task>, processAccess: bool,
+    services: Vec<Service> = [], servicesStatus: str = "unavailable",
+    listeners: Vec<Listener> = [], listenersStatus: str = "unavailable",
+}
+
+// Fixed OpenSSH command. Never source os-release, resolve users through NSS,
+// or request argv. Use only the short kernel name and numeric effective UID.
+// In /proc/PID/stat, removing PID and (comm) shifts fields 14, 15 and 22
+// to 12, 13 and 20. Compare start times so a recycled PID cannot mix samples.
+pub fn probe() -> str {
+    std.text.join([
+    r#"{
+export LC_ALL=C
+set -e
+os=/etc/os-release
+[ -r "$os" ] || os=/dev/null
+fw=unknown
+if [ -d /sys/firmware/efi ]; then fw=UEFI; fi
+awk -F= -v k="$(uname -r)" -v a="$(uname -m)" -v fw="$fw" '
+    $1=="ID" {id=$2}
+    $1=="VERSION_ID" {v=$2}
+    END {
+        gsub(/"/,"",id); gsub(/"/,"",v)
+        print "HX2", (id=="" ? "linux" : id), (v=="" ? "-" : v), k, a, fw
+    }
+' "$os"
+awk '
+    /^cpu[0-9]+ / {n++}
+    /^MemTotal:/ {m=$2}
+    /^MemAvailable:/ {a=$2}
+    FILENAME=="/proc/uptime" {split($1,u,"[.]")}
+    END {print "host", n, u[1], m, a}
+' /proc/stat /proc/meminfo /proc/uptime
+df -k --output=fstype,size,used / | awk 'NR==2 {print "root",$1,$2,$3}'
+printf '%s\n' /proc/[0-9]* | awk '
+    function cpu(    line,c) {
+        if ((getline line < "/proc/stat")!=1) exit 1
+        close("/proc/stat")
+        split(line,c)
+        print c[1],c[2],c[3],c[4],c[5],c[6],c[7],c[8],c[9]
+    }
+    function ticks(d,    path,line,ok) {
+        path=d "/stat"
+        ok=(getline line < path)
+        close(path)
+        return ok==1 && sub(/^[0-9]+ \(.*\) /,"",line) && split(line,t)>=20
+    }
+    BEGIN {cpu()}
+    NR>768 {exit}
+    ticks($1) {dir[++n]=$1; start[n]=t[20]; first[n]=t[12] " " t[13]}
+    END {
+        if (system("sleep 0.25")!=0) exit 1
+        for (i=1;i<=n;i++) {
+            if (ticks(dir[i]) && t[20]==start[i]) {
+                state[i]=t[1]; last[i]=t[12] " " t[13]
+            }
+        }
+        cpu()
+        for (i in last) {
+            path=dir[i] "/status"
+            name=uid=""; rss=0
+            while ((getline < path)>0) {
+                if ($1=="Name:") name=substr($0,7,15)
+                if ($1=="Uid:") uid=$3
+                if ($1=="VmRSS:") {rss=$2; break}
+            }
+            close(path)
+            if (name=="" || uid=="" || !ticks(dir[i]) || t[20]!=start[i]) continue
+            gsub(/[^A-Za-z0-9._+-]/,"_",name)
+            print "pid",substr(dir[i],7),uid,state[i],rss,first[i],last[i],name
+        }
+    }
+'
+"#, observation_probe(), r#"printf 'end\n'
+} | head -c 126976"#], "")
+}
+
+priv fn token(value: str, limit: u64) -> bool {
+    if value.len == 0 || value.len > limit { return false }
+    for i in 0..value.len {
+        let c = value.byte(i)
+        if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
+            c == '_' || c == '.' || c == '-' || c == '+') { return false }
+    }
+    true
+}
+
+// Fifteen digits leave room for adding eight counters and scaling by 1000.
+priv fn number(value: str) -> Option<u64> {
+    if value.len == 0 || value.len > 15 || value.len > 1 && value.starts_with("0") { return .None }
+    for i in 0..value.len {
+        if value.byte(i) < '0' || value.byte(i) > '9' { return .None }
+    }
+    .Some(std.num.parse_u64(value) ?? return .None)
+}
+
+priv fn share(used: u64, total: u64, scale: u64) -> u64 {
+    (used * scale + total / 2) / total
+}
+
+priv struct Interval { total: u64, busy: u64 }
+
+priv fn interval(before: str, after: str) -> Option<Interval> {
+    let a = before.split(" ")
+    let b = after.split(" ")
+    if a.len() != 9 || b.len() != 9 || a[0] != "cpu" || b[0] != "cpu" { return .None }
+    let total = 0u64
+    let idle = 0u64
+    // Guest time is already included in user/nice. Linux iowait can decrease.
+    for i in 1..9 {
+        let first = number(a[i]) ?? return .None
+        let last = number(b[i]) ?? return .None
+        if i == 5 && last < first { continue }
+        if last < first { return .None }
+        total += last - first
+        if i == 4 || i == 5 { idle += last - first }
+    }
+    if total == 0 { return .None }
+    .Some(Interval { total, busy: total - idle })
+}
+
+priv fn task(line: str, total: u64) -> Option<Task> {
+    let p = line.split(" ")
+    if p.len() != 10 || p[0] != "pid" || !token(p[9], 15) ||
+        p[3].len != 1 || !"RSDZTtXxKWPIN".contains(p[3]) { return .None }
+    let pid = number(p[1]) ?? return .None
+    let uid = number(p[2]) ?? return .None
+    let rss = number(p[4]) ?? return .None
+    let u0 = number(p[5]) ?? return .None
+    let s0 = number(p[6]) ?? return .None
+    let u1 = number(p[7]) ?? return .None
+    let s1 = number(p[8]) ?? return .None
+    if pid == 0 || pid > 4194304 || uid > 4294967294 || u1 < u0 || s1 < s0 { return .None }
+    let ticks = (u1 - u0) + (s1 - s0)
+    if ticks > total { return .None }
+    .Some(Task {
+        name: p[9].clone(), pid, user: p[2].clone(), cpuTenths: share(ticks, total, 1000),
+        rssKiB: rss, state: p[3].clone(),
+    })
+}
+
+pub fn parse(raw: str) -> Option<Sample> {
+    if raw.len > 126976 || !raw.ends_with("\nend\n") { return .None }
+    let lines = raw[0..raw.len - 1].clone().split("\n")
+    if lines.len() < 6 || lines.len() > 774 + 128 + 64 + 2 { return .None }
+    for line in lines { if line.len > 192 { return .None } }
+    let id = lines[0].split(" ")
+    let host = lines[1].split(" ")
+    let root = lines[2].split(" ")
+    if id.len() != 6 || !(id[0] == "HX1" || id[0] == "HX2") || !token(id[1], 32) || !token(id[2], 32) ||
+        !token(id[3], 64) || !token(id[4], 32) || !(id[5] == "UEFI" || id[5] == "unknown") ||
+        host.len() != 5 || host[0] != "host" || root.len() != 4 ||
+        root[0] != "root" || !token(root[1], 32) { return .None }
+    let system = match id[1] {
+        "nixos" => "NixOS", "ubuntu" => "Ubuntu", "linux" => "Linux",
+        _ => id[1].clone(),
+    }
+    if id[2] != "-" { system.push(" "); system.push(id[2]) }
+    let cores = number(host[1]) ?? return .None
+    let uptime = number(host[2]) ?? return .None
+    let memory = number(host[3]) ?? return .None
+    let available = number(host[4]) ?? return .None
+    let size = number(root[2]) ?? return .None
+    let used = number(root[3]) ?? return .None
+    if cores == 0 || cores > 1048576 || uptime > 9999999999 ||
+        memory == 0 || available > memory || size == 0 || used > size { return .None }
+    let cpu = interval(lines[3], lines[4]) ?? return .None
+    let tasks: Vec<Task> = []
+    let seen = Set.new<u64>()
+    let i = 5u64
+    while lines[i].starts_with("pid ") {
+        if tasks.len() == 768 { return .None }
+        let row = task(lines[i], cpu.total) ?? return .None
+        if seen.contains(row.pid) { return .None }
+        seen.insert(row.pid)
+        tasks.push(row)
+        i += 1
+    }
+    tasks.sort_by(|a: Task, b: Task| -> Ordering {
+        if a.cpuTenths != b.cpuTenths { return b.cpuTenths.cmp(a.cpuTenths) }
+        if a.rssKiB != b.rssKiB { return b.rssKiB.cmp(a.rssKiB) }
+        a.pid.cmp(b.pid)
+    })
+    let processes: Vec<Task> = []
+    for item in tasks {
+        if processes.len() == 64 { break }
+        processes.push(item.clone())
+    }
+    let occupied = memory - available
+    let sample = Sample {
+        system, kernel: id[3].clone(), architecture: id[4].clone(), cores, uptimeSec: uptime,
+        cpu: share(cpu.busy, cpu.total, 100), memory: share(occupied, memory, 100),
+        disk: share(used, size, 100), totalMiB: memory / 1024, usedMiB: occupied / 1024,
+        totalGiB: size / 1048576, usedGiB: used / 1048576,
+        rootFs: root[1].clone(), firmware: id[5].clone(),
+        processAccess: processes.len() > 0, processes,
+    }
+    if id[0] == "HX1" {
+        if i != lines.len() - 1 { return .None }
+    } else if !observations(mut sample, lines, i) { return .None }
+    .Some(sample)
+}

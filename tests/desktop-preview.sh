@@ -6,9 +6,9 @@ umask 077
 root=$(mktemp -d /tmp/haenix-gtk-test.XXXXXXXX)
 export TMPDIR="$root/run" XDG_STATE_HOME="$root/state" XDG_CONFIG_HOME="$root/config"
 export HAENIX_BROWSER_SMOKE=desktop-preview
-sample=$XDG_STATE_HOME/haenix/manual-review/atlas
-mkdir -p "$sample" "$TMPDIR" "$XDG_CONFIG_HOME/haenix" "$root/expected"
-echo persistent >"$sample/haenix.json"
+sample=$XDG_STATE_HOME/haenix/manual-review/library
+mkdir -p "$sample" "$TMPDIR" "$XDG_CONFIG_HOME/haenix"
+echo persistent >"$sample/flake.nix"
 echo light >"$XDG_CONFIG_HOME/haenix/theme"
 pids=()
 cleanup() {
@@ -49,9 +49,10 @@ for i in 0 1; do
         if [[ $(cat "$dir/owner") == "$pid" ]]; then dirs[i]=$dir; fi
     done
     dir=${dirs[i]}
-    if (( i == 0 )); then (cd "$dir/source" && "$dir/seed" "$root/expected"); fi
+    if (( i == 0 )); then
+        cp -R "$dir/source/tests/fixtures/library" "$root/expected"
+    fi
     diff -qr "$root/expected" "$dir/atlas"
-    cmp "$dir/source/combined.json" "$dir/atlas/haenix.json"
     groups[i]=$(ps -o pid=,pgid= --ppid "$pid" | awk '$1 == $2 { print $1 }')
     [[ ${groups[i]} =~ ^[0-9]+$ ]]
     pgrep -g "${groups[i]}" -x server >/dev/null
@@ -82,7 +83,7 @@ grep -Fqx 'Atlas server started. Opening GTK.' "$root/fail.log"
 # The listening socket belongs to the native process, even if its tree was removed.
 if pgrep -f "^$TMPDIR/haenix-desktop\.[[:alnum:]]+/haenix-browser\.[[:alnum:]]+/server " >/dev/null; then exit 1; fi
 if compgen -G "$TMPDIR/haenix-desktop.*" >/dev/null; then exit 1; fi
-[[ $(cat "$sample/haenix.json") == persistent && $(cat "$XDG_CONFIG_HOME/haenix/theme") == light ]]
+[[ $(cat "$sample/flake.nix") == persistent && $(cat "$XDG_CONFIG_HOME/haenix/theme") == light ]]
 # Model the unlocked directory left after a supervisor is forcibly lost.
 mkdir "$TMPDIR/haenix-desktop.abandoned"
 touch "$TMPDIR/haenix-desktop.abandoned/owner"

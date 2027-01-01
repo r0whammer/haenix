@@ -1,6 +1,6 @@
 # Reviewing Jellyfin and Caddy
 
-The [v2 service model](services.md) supports one Jellyfin instance. Caddy
+The [service model](services.md) supports one Jellyfin instance. Caddy
 becomes configured when the instance has a route. The editor reads saved
 values from the project and builds a proposed configuration in memory.
 It cannot observe the running machine. A saved service can be stopped,
@@ -13,13 +13,29 @@ and an unconfigured service can still be enabled by handwritten Nix.
 | `exposure` | `local` | Adds no port. `lan` opens a TCP port on **all interfaces**. |
 | `route` | empty | Enter a hostname for HTTPS or clear to remove the proxy. |
 
-New instances use ID `jellyfin`. Existing IDs and credential references
-survive edits. Submit changes together in any order. With no instance,
-include enable when changing other fields. To disable, discard pending
-service edits and submit enable alone as false. The generated service,
-its route and firewall addition disappear together. No data is deleted.
-Discarding the draft restores the saved configuration. Once a removal
-is saved, re-enabling starts from defaults.
+Use `services.jellyfin.*` when adding an instance and `services.media.*`
+for a configured instance. The [native reader](decisions/native-projects.md)
+assigns the editor ID `media`. The generated module omits historical service
+IDs and credential references. Submit changes together in any order. Include
+enable when adding a service. To disable, discard pending service edits and
+submit enable alone as false. Removing the scaffold's service also removes
+its route and firewall addition. No data is deleted. Discarding the draft
+restores the saved configuration. Once a removal is saved, re-enabling
+starts from defaults.
+
+A standalone `services.jellyfin.enable` boolean supports toggling only.
+The reader checks declarations in the machine module and its inline module
+sets before offering a guided edit. Repeated Jellyfin sets, computed names
+that could change the service, and conflicting inline service or firewall
+settings require manual review. For example, a separate declaration of
+`openFirewall` makes the simple toggle unsafe. An explicit TCP port list
+containing only 8080 can stay in place. A machine with its own firewall
+policy can open without Jellyfin. The editor checks that policy again
+when you propose enabling the service. Inline module calls and computed
+nested import lists can supply arbitrary settings, so they also prevent
+guided Jellyfin edits and exposure summaries. The reader rejects inherited
+top-level import lists. A pending or rejected service draft shows unknown
+exposure until a successful source preview supplies the reviewed summary.
 
 **Check the exposure before review.** With `lan`, clearing a route changes
 the opening from HTTPS 443 to direct HTTP 8096. Local mode relies on
@@ -31,8 +47,9 @@ do not restrict which networks can connect.
 The exposure inspector reports the proposed network changes. The editor
 rejects unsupported ports, invalid paths and names, duplicate providers
 and competing managed instances. Review handwritten virtual hosts, merged
-firewall rules and active sockets separately. These checks, DNS resolution
-and CA trust remain unverified by a preview.
+firewall rules and active sockets separately. Opening a project does not
+follow imported files or evaluate arbitrary expressions. A preview cannot
+verify DNS resolution or CA trust.
 
 ## Verification
 

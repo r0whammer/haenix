@@ -1,0 +1,42 @@
+namespace haenix.project
+
+@derive(std.Json)
+priv struct ExplorerEvidence {
+    groups: u64, totals: str, groupSizes: Vec<str>, host: str, hostPath: str,
+    serviceTotals: str, more: u64, empty: str, docker: str, restored: str, podman: str,
+    mobile: bool, printing: str, enable: str, first: Vec<str>, last: Vec<str>, local: str, home: str,
+}
+
+priv fn explorer_digits(text: str) -> str {
+    let digits = ""
+    for i in 0..text.len {
+        let b = text.byte(i)
+        if b >= '0' && b <= '9' { digits.push(text[i..i+1]) }
+    }
+    digits
+}
+
+test "composer compatibility e2e explorer groups and service discovery" {
+    provide { std.sys.SystemFs } {
+        let ui = std.json.decode<ExplorerEvidence>(std.sys.Fs.read_text("explorer.json")?)?
+        assert ui.groups == 55 && ui.groupSizes.len() == 55 && explorer_digits(ui.totals).contains("26897")
+        let count = 0u64
+        for label in ui.groupSizes { count += std.num.parse_u64(explorer_digits(label)) ?? 0 }
+        assert count == 26897
+        assert ui.host == "text" && ui.hostPath == "networking.hostName"
+        assert explorer_digits(ui.serviceTotals).contains("1569") && ui.more == 20 && ui.empty.contains("No matching")
+        assert ui.docker == "virtualisation.docker.enable" && ui.restored == "Docker"
+        assert ui.podman == "virtualisation.podman.enable"
+        assert ui.mobile && ui.printing.contains("Printing") && ui.printing.contains("CUPS") && ui.printing.contains("35 settings")
+        assert ui.enable == "services.printing.enable" && ui.first[0] == ui.enable
+        assert ui.first.len() == 20 && ui.last.len() == 15
+        let paths = Set.new<str>()
+        for name in ui.first { assert name.starts_with("services.printing."); paths.insert(name.clone()) }
+        for name in ui.last { assert name.starts_with("services.printing."); paths.insert(name.clone()) }
+        assert paths.len() == 35 && ui.local.contains("true") && ui.home.contains("Home Manager")
+        let lib = decode_library(std.sys.Fs.read_text("explorer/haenix.nix")?)?
+        assert lib.configs[0].modules.len() == 0 && lib.configs[0].options.len() == 2
+        assert lookup(lib.configs[0].options, ui.enable) == .Some("true")
+        assert lookup(lib.configs[0].options, ui.hostPath) == .Some("\"studio\"")
+    }
+}

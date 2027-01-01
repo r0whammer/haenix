@@ -1,8 +1,25 @@
 # 0003 — A machine hub with guided changes and optional Nix inspection
 
-Preferred design direction for M5. M2 is still underway.
+The host and authorization boundaries below still apply. The
+[configuration editor](../composition.md) supersedes the machine-first
+navigation proposal. M2 is still underway.
 
-## Decision
+## Current editor
+
+A folder holds configurations that can be edited before assignment. Machines
+have one assignment at a time. The map shows fleet, composition and service
+detail using the same draft as the editor. It describes proposed settings.
+Only external evaluation and observation can establish runtime behavior.
+
+Keep settings at the narrowest scope the user selected. A machine can
+override an individual service field. Its replacement for a named account
+is a complete snapshot including the role, groups and optional profile.
+This allows disabling Home Manager for a single machine without mixing
+settings from two homes. Later configuration edits to that account,
+including privilege changes, do not propagate until inheritance is restored.
+Surface overrides during review. Use a plain NixOS login by default.
+
+## Original decision
 
 Use [one workspace in two hosts](../graphical.md). GTK embeds WebKit on the desktop. WSL opens the registered Windows browser to use the familiar window and pointer. Isolated Chromium remains available for automation, separate profiles and Ubuntu desktops. Both hosts use the same HTML, CSS, host bindings, Blood/Wasm controls and authenticated native Blood server. This replaces the separate Zenity menu so new editor features reach both hosts together. The tradeoff is a web engine and loopback listener for desktop sessions. Keep authorization in the native core.
 

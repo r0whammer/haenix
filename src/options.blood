@@ -42,10 +42,26 @@ priv fn literal(node: haenix.syntax.Node) -> bool {
     false
 }
 
-priv fn contains_credential(node: haenix.syntax.Node) -> bool {
+// Apply the same check to every native binding before selecting editable
+// declarations. Unrecognized imports still appear in an exact file review.
+pub fn contains_credential(node: haenix.syntax.Node) -> bool {
     if node.k == "bind" && credential(node.c[0]) && literal(node.c[1]) { return true }
     for child in node.c { if contains_credential(child) { return true } }
     false
+}
+
+// Check the exact module bytes before accepting overrides or staging a
+// validation snapshot. Empty and comment-only overrides have no bindings.
+pub fn screened_module(text: str) -> bool {
+    let tree = try { haenix.syntax.parse_source(text)? } catch {
+        _ => {
+            for line in text.split("\n") {
+                if line.trim() != "" && !line.trim().starts_with("#") { return false }
+            }
+            return true
+        },
+    }
+    !contains_credential(tree)
 }
 
 pub fn problem(entry: Entry) -> str {
@@ -79,7 +95,7 @@ pub fn check(options: Vec<Entry>, users: Vec<haenix.managed.User>) -> str {
     ""
 }
 
-// Construct only the proposed haenix.json bytes. The caller still has to
+// Construct only an in-memory proposal. The caller still has to
 // review the plan and obtain separate permission to write arbitrary Nix.
 pub fn propose(input: str, machine: str, options: Vec<Entry>) -> Result<str, str> {
     let .Ok(project) = haenix.managed.decode(input) else { return .Err("Invalid project input.") }

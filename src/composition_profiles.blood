@@ -1,0 +1,143 @@
+namespace haenix.project
+
+// A home can be reused across unrelated accounts. System identity and
+// privileges never enter a profile, including when copying from another user.
+@derive(std.Json, std.Eq)
+@std.Json(deny_unknown_fields: true)
+priv struct HomeProfile {
+    name: str, programs: Vec<str>, packages: Vec<str>, variables: Vec<Setting>,
+}
+
+@derive(std.Json)
+priv struct ProfileView { home: HomeProfile, usedBy: Vec<str> }
+
+priv fn valid_profile(p: HomeProfile) -> bool {
+    valid_title(p.name) && valid_home(p.programs, p.packages, p.variables)
+}
+
+priv fn find_home(profiles: Vec<HomeProfile>, name: str) -> Option<HomeProfile> {
+    for p in profiles { if p.name == name { return .Some(p.clone()) } }
+    .None
+}
+
+priv fn home_from_user(name: str, user: Account) -> HomeProfile {
+    HomeProfile { name: name.clone(), programs: user.programs.clone(), packages: user.packages.clone(),
+        variables: user.variables.clone() }
+}
+
+// Include stored overrides even when their machine is assigned elsewhere.
+// A local replacement shadows the complete inherited account.
+priv fn profile_uses(lib: Library, name: str) -> Vec<str> {
+    resolved_profile_uses(lib, resolve_layers(lib), name)
+}
+
+priv fn resolved_profile_uses(lib: Library, layers: Layers, name: str) -> Vec<str> {
+    let uses: Vec<str> = []
+    for base in lib.configs {
+        let c = layer_for(layers, base).profile
+        for u in c.users {
+            if !listed(u.links, name) { continue }
+            let machines: Vec<str> = []
+            for m in lib.machines {
+                if m.config == c.name && !listed(account_names(local_edits(c, m.name).users), u.name) {
+                    machines.push(m.name.clone())
+                }
+            }
+            let label = "${c.name} · ${u.name}"
+            if machines.len() > 0 { label.push(" → ${std.text.join(machines, ", ")}") }
+            uses.push(label)
+        }
+        for t in c.targets {
+            for u in t.users {
+                if !listed(u.links, name) { continue }
+                let active = false
+                for m in lib.machines { if m.name == t.machine && m.config == c.name { active = true } }
+                let label = "${c.name} · ${t.machine} · ${u.name}"
+                if !active { label.push(" (inactive override)") }
+                uses.push(label)
+            }
+        }
+    }
+    for person in lib.savedPeople {
+        if listed(person.links, name) { uses.push("Saved person · ${person.name}") }
+    }
+    uses
+}
+
+priv fn profile_views(lib: Library) -> Vec<ProfileView> {
+    let rows: Vec<ProfileView> = []
+    let layers = resolve_layers(lib)
+    for p in lib.profiles { rows.push(ProfileView { home: p.clone(), usedBy: resolved_profile_uses(lib, layers, p.name) }) }
+    rows
+}
+
+priv fn home_copies(lib: Library) -> Vec<HomeProfile> {
+    let list: Vec<HomeProfile> = []
+    for c in lib.configs {
+        for u in c.users {
+            if u.home && u.links.len() == 0 { list.push(home_from_user("${c.name} · ${u.name}", u)) }
+        }
+        for t in c.targets {
+            for u in t.users {
+                if u.home && u.links.len() == 0 { list.push(home_from_user("${c.name} · ${t.machine} · ${u.name}", u)) }
+            }
+        }
+    }
+    list
+}
+
+priv fn home_starters() -> Vec<HomeProfile> {
+    [
+        HomeProfile { name: "Command line", programs: ["git", "bash"], packages: ["bat", "fzf", "ripgrep", "tmux"],
+            variables: [Setting { key: "PAGER", value: "less" }] },
+        HomeProfile { name: "Development", programs: ["git", "neovim", "direnv"], packages: ["fd", "jq", "ripgrep"],
+            variables: [Setting { key: "EDITOR", value: "nvim" }, Setting { key: "VISUAL", value: "nvim" }] },
+    ]
+}
+
+priv fn amend_profiles(mut lib: Library, req: ComposeAction) -> bool {
+    if req.machine != "" || req.shared || req.saveAs != "" || req.account is .Some { .. } { return false }
+    if req.action == "remove-profile" {
+        if req.profile is .Some { .. } || profile_uses(lib, req.value).len() > 0 { return false }
+        let keep: Vec<HomeProfile> = []
+        for p in lib.profiles { if p.name != req.value { keep.push(p.clone()) } }
+        if keep.len() == lib.profiles.len() { return false }
+        lib.profiles = keep
+        return true
+    }
+    let p = req.profile ?? return false
+    if !valid_profile(p) { return false }
+    for i in 0..lib.profiles.len() {
+        if lib.profiles[i].name != p.name { continue }
+        if req.action != "edit-profile" { return false }
+        lib.profiles[i] = p.clone()
+        return true
+    }
+    if req.action != "add-profile" { return false }
+    lib.profiles.push(p.clone())
+    true
+}
+
+priv fn profile_summary(p: HomeProfile) -> str {
+    let items: Vec<str> = []
+    for program in p.programs { items.push("enable $program") }
+    for package in p.packages { items.push("install $package") }
+    for item in p.variables { items.push("${item.key}=${item.value}") }
+    if items.len() == 0 { return "empty" }
+    std.text.join(items, ", ")
+}
+
+priv fn profile_notes(mut notes: Vec<str>, before: Library, after: Library) {
+    for previous in before.profiles {
+        if find_home(after.profiles, previous.name) is .None { notes.push("Remove home profile · ${previous.name}") }
+    }
+    for p in after.profiles {
+        let old = "new profile"
+        if find_home(before.profiles, p.name) is .Some(previous) {
+            if previous == p { continue }
+            old = profile_summary(previous)
+        }
+        notes.push("Home profile · ${p.name} · $old → ${profile_summary(p)}")
+        for account in profile_uses(after, p.name) { notes.push("${p.name} · linked to $account") }
+    }
+}

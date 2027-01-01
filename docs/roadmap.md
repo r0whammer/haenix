@@ -2,13 +2,20 @@
 
 [GitHub milestones](https://github.com/r0whammer/haenix/milestones?state=all) track progress. This document defines the exit criteria. Within each milestone, P0 issues unblock dependent work, P1 issues deliver core functionality and P2 issues cover follow-up work.
 
-[M2](https://github.com/r0whammer/haenix/milestone/3) is in progress. The [project API](decisions/0003-project-writes.md) separates preview, approved writes and recovery. The [inspector](../src/inspect.blood) reports effective settings and the test suite verifies generated projects from a clean clone.
+[M2](https://github.com/r0whammer/haenix/milestone/3) is in progress. The [native reader and editor](decisions/native-projects.md) now use machine modules directly in the supported layout. Arbitrary project layout discovery remains open. The [project API](decisions/0003-project-writes.md) separates preview, approved writes and recovery. The [inspector](../src/inspect.blood) reports effective settings and the test suite verifies generated projects from a clean clone.
+
+The editor now supports [configuration includes](layers.md), a
+[local setup marketplace](setups.md), [service and network views](composition.md#overview-and-network-map),
+the [settings explorer](explorer.md), [impact review](impact.md) and
+[guest previews](previews.md). [Observed generations](generations.md) and
+[worker recovery](recovery.md) remain separate from activation authority.
+The [compatibility tracker](compatibility/README.md) records the verified scope.
 
 | Phase | Deliverable | Exit check |
 | --- | --- | --- |
 | M0 · research | [Blood experiments](research/blood.md), [Clan review](research/clan.md) and [provenance](../THIRD_PARTY_NOTICES.md) | Every proposed import has a disposition, reason and test. No runtime dependency on Clan. |
 | M1 · foundation | Locked development shell, native CLI, Nix process test, Wasm probe | Run the check script on x86-64 Ubuntu. Verify stdout, stderr, exit codes, Nix result, module imports and boundary cases. |
-| M2 · configuration | One pinned flake and machine, ownership tracking, plan, staged write and inspect | Two renders are byte-identical. A clean Git clone evaluates with Nix alone. Hand edits, hostile strings, symlink escapes and stale plans have regression tests. |
+| M2 · configuration | One pinned flake and machine, source preservation, plan, staged write and inspect | Two renders are byte-identical. A clean Git clone evaluates with Nix alone. Hand edits, hostile strings, symlink escapes and stale plans have regression tests. |
 | M3 · services and homes | Homelab fixture with Caddy, Jellyfin, two users and distinct Home Manager profiles | Evaluate permissions, packages, firewall and proxy routes. Exercise an override and prove no secret marker leaks. Expose read and plan operations via stdio MCP with parity tests. |
 | M4 · deployment | Build, diff, explicit switch, health check and recovery | In disposable VMs exercise local and SSH activation, reject a changed plan, simulate failed health and verify generation rollback. Document data recovery separately. |
 | [M5 · visual editing](wireframes/README.md) | Blood/Wasm controls, local HTTP adapter and Blood TUI | Edit a boolean, enum and nested option in a browser. Show source and Nix diagnostics. Preserve unsupported expressions. Verify keyboard use, authorization and identical CLI, MCP and UI plan digests. |
@@ -46,6 +53,11 @@ and [first performance measurements](engineering/README.md#first-performance-mea
 | E5 · Integration | Enforce risk policy outside the candidate branch. Test merge groups against current main, invalidate stale reviews and pilot automatic merging on low-risk work. |
 | [E6 · Performance](https://github.com/r0whammer/haenix/milestone/14) | Repeat the [CLI and build baseline](https://github.com/r0whammer/haenix/issues/55) across a laptop, homelab and synthetic fleets. Gate reproducible regressions. |
 | E7 · Delivery | Verify signed artifacts, SBOM and provenance, isolated release credentials, staged distribution and recovery drills. |
+
+The proposed [Android review pilot](engineering/android-review.md) extends
+E3 under [#76](https://github.com/r0whammer/haenix/issues/76). On both a
+phone and a tablet, prompt the T3 host, test the real desktop remotely and
+install the same PR's UI locally. Record the three outcomes separately.
 
 ## Expanded delivery plan
 
@@ -87,17 +99,37 @@ on suitable builders and report missing coverage explicitly.
 
 ## Integration status
 
+See the [compatibility tracker](compatibility/README.md) for individual
+workflows, pinned option coverage and the procedure for recording changes.
+
+The [native desktop](graphical.md#start-with-a-workspace) reopens local folders
+on Windows x64 and Ubuntu x86-64. New folders start in the
+[configuration editor](composition.md). The Blood core handles module composition,
+shared defaults, configuration and machine overrides, normal user accounts,
+optional integrated Home Manager profiles, assignments and reviewed saves.
+The map connects declared settings, routes and firewall openings to assigned
+machines. Users can [compose home profiles](composition.md#reuse-a-home-profile),
+resolve variable conflicts and reuse account templates across the folder.
+The [package picker](composition.md#choose-packages) searches the pinned
+package index offline for system, personal and profile additions.
+The editor can register a DNS name or IP address and assign a configuration
+offline. Assignments export NixOS modules. [Native machine inspection](machine-inspection.md)
+reads Linux hardware facts, resource usage and processes via SSH. A separate
+[Mosh terminal](machine-inspection.md#open-a-mosh-terminal) offers interactive access.
+Importing hardware modules, evaluation of this draft
+and deployment from the editor remain open. The graphical launchers accept empty folders and saved configuration libraries. The Windows build does not include a Nix runtime.
+
 Start with the [writable review sample](graphical.md#manual-review). The [workflow lab](workflow.md) records browser and disposable guest acceptance. The [catalog assessment](research/catalog.md) covers Immich, Nextcloud and Tailscale.
 
-The [GTK desktop and browser launchers](graphical.md) share the machine hub, editor and review workflow. [All options](options.md) combines a catalog of the locked inputs with guided fields, expression blocks, custom paths and whole modules. The graphical parity test exercises both WebKit and Chromium.
+The [GTK desktop and browser launchers](graphical.md) use the same composition editor. The graphical parity test exercises both WebKit and Chromium. The machine wizard and machine editor have been retired.
 
 [Opening and scaffolding](project-opening.md), [service rendering](services.md) and [Home Manager profiles](homes.md) are implemented in the native core. The [Atlas fixture](combined.md) builds with ordinary Nix. [Schema measurements](research/schema.md) cover SSH options in both module systems.
 
 [Staged validation](validation.md), [target checks](targets.md) and [diagnostics](diagnostics.md) are native APIs. The [NixOS health drill](health.md) exercised test activation in a disposable QEMU guest. It detected an inactive service, handled a failed rollback and restored the exact prior generation. A file written under `/var/lib` survived the switch. The drill does not cover reboot persistence, SSH or data restoration.
 
-The CLI, [stdio MCP](mcp.md), [terminal](tui.md) and [browser API](transport.md) share plan authorization. The [machine hub](hub.md) supports individual account selection and [in-memory previews](editor.md). The browser, CLI and MCP can [review the same typed edit](review.md). A saved project can undergo [staged evaluation and build](compute.md) with explicit launcher grants. Evaluating an unsaved proposal remains open.
+The CLI, [stdio MCP](mcp.md), [terminal](tui.md) and [browser API](transport.md) share plan authorization. The graphical editor uses its own library review and does not expose the machine APIs. Those APIs still provide typed edits, option definitions and staged checks to explicitly authorized callers.
 
-The [switch](switch.md) and [recovery](recovery.md) panels use a native operation journal. The ordinary web launcher has no deployment worker. A passing browser test without a guest does not verify activation, service health or rollback.
+The [switch](switch.md) and [recovery](recovery.md) APIs use a native operation journal. The ordinary web launcher has no deployment worker. A passing browser test without a guest does not verify activation, service health or rollback.
 
 The [activation lab](vm-activation.md) verified local and SSH switches inside disposable NixOS guests. Both routes rejected a target mismatch and a failed transfer. After interruption between selecting the profile and switching, the driver checked the observed state before retrying and verified generation 2. Mid-switch crashes, boot persistence and production deployment remain unverified.
 

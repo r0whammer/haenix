@@ -1,0 +1,68 @@
+namespace haenix.transport
+
+test "the desktop advertises only known Mosh launchers and no executable paths" {
+    for name in ["linux", "msys2", "cygwin", "windows-missing", "linux-missing"] {
+        assert desktop_terminal(name) == name
+    }
+    assert desktop_terminal("") == "command" && desktop_terminal("/bin/sh") == "command"
+    assert permissions(["--composer", "--allow-plan", "--allow-mosh"]) is .None
+}
+
+test "desktop picker requires the requested layout and explicit write access" {
+    for pair in [["new", "empty"], ["open", "library"]] {
+        for kind in ["empty", "haenix", "standalone", "library", "unsupported"] {
+            if kind != pair[1] {
+                assert desktop_scope(pair[0], kind, "edit") is .None
+                continue
+            }
+            let .Some(scope) = desktop_scope(pair[0], kind, "edit") else { assert false; return }
+            assert scope.composer_only && scope.plan && scope.writable && !scope.admin && !scope.trusted
+            assert scope.inspect && !scope.build && !scope.options && !scope.browser_host
+            let .Some(recent) = desktop_scope("recent", kind, "read") else { assert false; return }
+            assert recent.plan && !recent.writable
+        }
+    }
+    for kind in ["unsupported", "haenix", "standalone"] {
+        assert desktop_scope("recent", kind, "edit") is .None
+    }
+    assert desktop_scope("import", "standalone", "edit") is .None
+    assert desktop_scope("open", "library", "--allow-admin") is .None
+    assert desktop_scope("unknown", "haenix", "edit") is .None
+}
+
+test "desktop composition is advertised only to the library editor" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let .Some(scope) = desktop_scope("new", "empty", "read") else { assert false; return }
+        let state = Browser { root: root.clone(), scope }
+        refresh(mut state)?
+        assert state.library && state.json.contains("\"library\":true")
+        assert state.json.contains("\"inspect\":true") && state.json.contains("\"interactive\":false")
+        let _ = seed_browser_project(root, "v2")?
+        assert (try { refresh(mut state)?; false } catch { _ => true })
+        state.scope = Permissions { plan: true }
+        refresh(mut state)?
+        assert !state.library && !state.json.contains("\"library\"")
+    }
+}
+
+test "a saved composition library is the only edit target even beside machine modules" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let original = seed_browser_project(root, "v2")?
+        let sample = std.sys.Fs.read_text("tests/fixtures/library/haenix.nix")?
+        std.sys.write_text("$root/haenix.nix", sample)?
+        let .Some(scope) = permissions(["--composer", "--allow-plan", "--allow-write"]) else { assert false; return }
+        let state = Browser { root: root.clone(), scope }
+        refresh(mut state)?
+        assert state.library && state.input == "" && state.runtime.targets.len() == 0
+        let info = haenix.project.compose(root, mut state.composition, "{\"action\":\"read\"}", true)
+        assert info.contains("Media server") && info.contains("atlas")
+        assert haenix.project.load(root)? == original
+        assert permissions(["--composer", "--allow-plan", "--allow-write", "--allow-options"]) is .None
+    }
+}

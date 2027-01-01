@@ -15,6 +15,8 @@ if grep -Fq HAENIX_TEST_MARKER "$out/blood.log"; then
 fi
 cat "$out/blood.log"
 if (( status != 0 )); then exit "$status"; fi
+source tests/compatibility-status.sh
+compatibility_status unit
 blood build -o "$out/haenix"
 bash tests/mcp.sh "$out/haenix"
 bash tests/sources.sh "$out/haenix"
@@ -55,12 +57,24 @@ invalid --help --version
 invalid open
 invalid open a b
 invalid runtime other
-mkdir "$out/project"
-cp tests/fixtures/combined.json "$out/project/haenix.json"
+cp -R tests/fixtures/combined "$out/project"
 cli open "$out/project"
-grep -Fq '"kind":"input"' "$out/stdout"
+grep -Fq '"kind":"haenix"' "$out/stdout"
 grep -Fq '"name":"atlas"' "$out/stdout"
-grep -Fq '"managed":false' "$out/stdout"
+grep -Fq '"managed":true' "$out/stdout"
+cli plan "$out/project"
+grep -Fq '"paths":[]' "$out/stdout"
+draft='{"machine":"atlas","changes":[{"path":"time.timeZone","value":"Europe/Berlin"}]}'
+cli plan "$out/project" --draft "$draft"
+grep -Fq '"paths":["machines/atlas/generated.nix"]' "$out/stdout"
+diff -qr tests/fixtures/combined "$out/project"
+# A supported edit made directly in Nix becomes the next CLI baseline.
+module=machines/atlas/generated.nix
+sed 's|mkDefault "UTC"|mkDefault "Europe/Berlin"|' "tests/fixtures/combined/$module" >"$out/edited"
+cp "$out/edited" "$out/project/$module"
+cli plan "$out/project" --draft "$draft"
+grep -Fq '"paths":[]' "$out/stdout"
+cmp "$out/edited" "$out/project/$module"
 invalid inspect
 invalid inspect ../outside
 invalid inspect homelab extra

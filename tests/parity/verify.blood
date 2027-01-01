@@ -25,12 +25,14 @@ pub fn main() needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.j
         assert std.json.encode(cli) == std.json.encode(web.body)
 
         let tui = std.sys.Fs.read_text("$mode/tui")?
+        assert std.text.contains(tui, "Project  haenix\n")
+        assert std.text.contains(tui, "Managed  true\n")
         assert std.text.contains(tui, "Generated  machines/atlas/generated.nix\n")
         if mode == "allowed" {
-            assert cli.ok && cli.code == "ok" && cli.digest.len == 64 && cli.paths.len() > 0
+            assert cli.ok && cli.code == "ok" && cli.digest.len == 64 && cli.paths.len() == 0 && !cli.manual
             assert std.text.contains(tui, "Plan digest  ${cli.digest}\n")
+            assert std.text.contains(tui, "No file changes.\n")
             assert !std.text.contains(tui, "Plan error")
-            for path in cli.paths { assert std.text.contains(tui, "  $path\n") }
         } else {
             assert !cli.ok && cli.code == "denied" && cli.digest == "" && cli.paths.len() == 0
             assert std.text.contains(tui, "Plan error  denied\n")

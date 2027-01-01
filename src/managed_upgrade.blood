@@ -1,7 +1,7 @@
 namespace haenix.managed
 
 @derive(std.Eq)
-pub struct Upgrade { path: str, before: str, after: str }
+pub struct Upgrade { before: str, after: str }
 
 // No filesystem authority. A caller can display this exact change or discard it.
 pub fn plan_upgrade(input: str) -> Result<Upgrade, Failure> {
@@ -9,7 +9,7 @@ pub fn plan_upgrade(input: str) -> Result<Upgrade, Failure> {
     if project.version != 1 { return .Err(.UnsupportedVersion) }
     project.version = 2
     let data = std.json.encode(project)
-    .Ok(Upgrade { path: "haenix.json", before: input.clone(), after: "$data\n" })
+    .Ok(Upgrade { before: input.clone(), after: "$data\n" })
 }
 
 // Return approved bytes only if neither the proposal nor its source changed.

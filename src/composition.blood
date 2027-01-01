@@ -1,0 +1,303 @@
+namespace haenix.project
+
+// A folder can contain ordinary NixOS modules before it has any targets.
+// No field accepts arbitrary source, commands, filesystem paths or credentials.
+@derive(std.Json, std.Eq)
+@std.Json(deny_unknown_fields: true)
+priv struct Setting { key: str, value: str }
+@derive(std.Json, std.Eq)
+priv struct Configuration {
+    name: str, modules: Vec<str> = [], overrides: Vec<Setting> = [],
+    includes: Vec<str> = [],
+    options: Vec<Setting> = [],
+    systemPackages: Vec<str> = [],
+    users: Vec<Account> = [], targets: Vec<HostEdits> = [],
+}
+@derive(std.Json, std.Eq)
+priv struct Assignment { name: str, config: str = "" }
+@derive(std.Json, std.Eq)
+priv struct Library {
+    defaults: Vec<Setting> = [], configs: Vec<Configuration> = [],
+    machines: Vec<Assignment> = [], profiles: Vec<HomeProfile> = [],
+    savedPeople: Vec<Account> = [], stars: Vec<str> = [],
+    setups: Vec<SetupRelease> = [],
+}
+
+@derive(std.Json)
+priv struct Control { key: str, label: str, choices: Vec<str> }
+@derive(std.Json)
+priv struct Component { id: str, name: str, controls: Vec<Control> }
+
+priv fn components() -> Vec<Component> {
+    [
+        Component { id: "essentials", name: "Essentials", controls: [
+            Control { key: "zone", label: "Time zone", choices: ["UTC", "Europe/London", "Europe/Berlin", "America/New_York", "America/Los_Angeles", "Asia/Tokyo"] },
+            Control { key: "git", label: "Install Git", choices: ["On", "Off"] },
+        ] },
+        Component { id: "jellyfin", name: "Jellyfin", controls: [
+            Control { key: "dataDir", label: "Data directory", choices: ["/var/lib/jellyfin", "/srv/jellyfin"] },
+            Control { key: "firewall", label: "Open Jellyfin firewall ports", choices: ["Off", "On"] },
+        ] },
+        Component { id: "caddy", name: "Caddy", controls: [
+            Control { key: "site", label: "Site address", choices: ["media.home.arpa", "tv.home.arpa", "watch.home.arpa"] },
+            Control { key: "target", label: "Destination", choices: ["Jellyfin", "Static page"] },
+        ] },
+        Component { id: "ssh", name: "SSH access", controls: [
+            Control { key: "port", label: "SSH port", choices: ["22", "2222", "2200"] },
+        ] },
+        Component { id: "containers", name: "Containers", controls: [
+            Control { key: "runtime", label: "Runtime", choices: ["Podman", "Docker"] },
+        ] },
+        Component { id: "maintenance", name: "Maintenance", controls: [
+            Control { key: "optimise", label: "Optimise the Nix store", choices: ["On", "Off"] },
+        ] },
+        Component { id: "sync", name: "Syncthing", controls: [
+            Control { key: "syncPorts", label: "Open default firewall ports", choices: ["Off", "On"] },
+        ] },
+    ]
+}
+
+priv fn initial_library() -> Library {
+    let library = Library { configs: [Configuration { name: "Untitled configuration" }] }
+    for part in components() {
+        for c in part.controls {
+            library.defaults.push(Setting { key: c.key.clone(), value: c.choices[0].clone() })
+        }
+    }
+    library
+}
+
+priv fn lookup(items: Vec<Setting>, key: str) -> Option<str> {
+    for item in items { if item.key == key { return .Some(item.value.clone()) } }
+    .None
+}
+
+priv fn setting(lib: Library, config: Configuration, key: str) -> str {
+    lookup(config.overrides, key) ?? lookup(lib.defaults, key) ?? ""
+}
+
+priv fn has_module(c: Configuration, id: str) -> bool {
+    for name in c.modules { if name == id { return true } }
+    false
+}
+
+priv fn missing_target(lib: Library, config: Configuration) -> bool {
+    has_module(config, "caddy") && setting(lib, config, "target") == "Jellyfin" && !has_module(config, "jellyfin")
+}
+
+priv fn valid_title(name: str) -> bool {
+    if name.len == 0 || name.len > 48 || name.trim() != name { return false }
+    for i in 0..name.len {
+        let c = name.byte(i)
+        if c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' { continue }
+        if c != ' ' && c != '-' && c != '_' && c != '.' { return false }
+    }
+    true
+}
+
+priv fn known_config(lib: Library, name: str) -> bool {
+    for c in lib.configs { if c.name == name { return true } }
+    false
+}
+
+priv fn permitted(control: Control, value: str) -> bool {
+    for v in control.choices { if v == value { return true } }
+    false
+}
+
+priv fn valid_settings(items: Vec<Setting>, owner: Option<Configuration>) -> bool {
+    let keys = Set.new<str>()
+    for item in items {
+        if keys.contains(item.key) { return false }
+        keys.insert(item.key.clone())
+        let found = false
+        for part in components() {
+            if owner is .Some(c) && !has_module(c, part.id) { continue }
+            for field in part.controls {
+                if item.key == field.key && permitted(field, item.value) { found = true }
+            }
+        }
+        if !found { return false }
+    }
+    true
+}
+
+priv fn valid_library(lib: Library) -> bool {
+    if !valid_releases(lib.setups) { return false }
+    if !valid_packages(lib.stars) || !valid_users(lib.savedPeople, lib.profiles) { return false }
+    for person in lib.savedPeople {
+        if person.role != "member" || person.groups.len() > 0 { return false }
+    }
+    let profiles = Set.new<str>()
+    for p in lib.profiles {
+        if !valid_profile(p) || profiles.contains(p.name) { return false }
+        profiles.insert(p.name.clone())
+    }
+    if lib.configs.len() == 0 || lib.configs.len() > 32 || lib.machines.len() > 64 { return false }
+    let layers = resolve_layers(lib)
+    if layers.issue != "" { return false }
+    if lib.defaults.len() != initial_library().defaults.len() || !valid_settings(lib.defaults, .None) { return false }
+    let hosts = Set.new<str>()
+    for m in lib.machines {
+        if !valid_machine_address(m.name) || hosts.contains(m.name) { return false }
+        hosts.insert(m.name.clone())
+        if m.config != "" && !known_config(lib, m.config) { return false }
+    }
+    let names = Set.new<str>()
+    for c in lib.configs {
+        if !valid_packages(c.systemPackages) { return false }
+        let resolved = layer_for(layers, c).profile
+        if !valid_title(c.name) || names.contains(c.name) || !valid_settings(c.overrides, .Some(resolved.clone())) { return false }
+        names.insert(c.name.clone())
+        let count = 0u64
+        for part in components() { if has_module(c, part.id) { count += 1 } }
+        if count != c.modules.len() || !valid_users(c.users, lib.profiles) { return false }
+        let targets = Set.new<str>()
+        for entry in c.targets {
+            if entry.systemPackages is .Some(items) && !valid_packages(items) { return false }
+            if !hosts.contains(entry.machine) || targets.contains(entry.machine) { return false }
+            targets.insert(entry.machine.clone())
+            if !valid_settings(entry.overrides, .Some(resolved.clone())) || !valid_users(entry.users, lib.profiles) { return false }
+        }
+    }
+    !option_conflict(lib)
+}
+
+// A local setting shadows a shared value until explicitly inherited again.
+priv fn replace_setting(items: Vec<Setting>, key: str, value: str) -> Vec<Setting> {
+    let next: Vec<Setting> = []
+    let found = false
+    for old in items {
+        if old.key != key { next.push(old.clone()); continue }
+        if value != "" { next.push(Setting { key: key.clone(), value: value.clone() }) }
+        found = true
+    }
+    if !found && value != "" { next.push(Setting { key: key.clone(), value: value.clone() }) }
+    next
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct ComposeAction {
+    action: str, revision: u64 = 0, config: u64 = 0, module: str = "",
+    field: str = "", value: str = "", shared: bool = false, approval: str = "",
+    machine: str = "", assignment: str = "", account: Option<Account> = .None,
+    profile: Option<HomeProfile> = .None, saveAs: str = "", remember: bool = false,
+    replaceInherited: bool = false,
+    scope: str = "", query: str = "", offset: u64 = 0, nullValue: bool = false,
+    setup: Option<SetupRequest> = .None,
+}
+
+priv fn amend(mut lib: Library, req: ComposeAction) -> bool {
+    let i = req.config
+    if i >= lib.configs.len() { return false }
+    if (req.remember || req.saveAs != "") && req.action != "add-user" && req.action != "edit-user" { return false }
+    if listed(["add-profile", "edit-profile", "remove-profile"], req.action) {
+        return amend_profiles(mut lib, req)
+    }
+    if req.profile is .Some { .. } { return false }
+    let user_action = listed(["add-user", "edit-user", "remove-user", "inherit-user"], req.action)
+    let direct = listed(["star", "package", "inherit-packages", "forget-person", "link", "resolve-variable"], req.action)
+    if req.machine != "" {
+        if req.shared || !user_action && !direct && req.action != "set" && req.action != "inherit" { return false }
+        let assigned = false
+        for m in lib.machines {
+            if m.name == req.machine && m.config == lib.configs[i].name { assigned = true }
+        }
+        if !assigned { return false }
+    }
+    if direct { return amend_selection(mut lib, req) }
+    if user_action {
+        let c = lib.configs[i].clone()
+        let layer = layer_for(resolve_layers(lib), c)
+        let inherited = if req.machine == "" { account_names(layer.inherited.users) } else { account_names(layer.profile.users) }
+        if req.shared || !amend_users(mut c, mut lib.profiles, req, inherited) { return false }
+        if req.remember {
+            let account = req.account ?? return false
+            let users = if req.machine == "" { c.users.clone() } else { local_edits(c, req.machine).users }
+            for u in users {
+                if u.name == account.name { replace_user(mut lib.savedPeople, reusable(u)) }
+            }
+        }
+        lib.configs[i] = c
+        return true
+    }
+    if req.action == "include" || req.action == "exclude" {
+        if req.shared || req.account is .Some { .. } || !known_config(lib, req.value) { return false }
+        if listed(lib.configs[i].includes, req.value) != (req.action == "exclude") { return false }
+        lib.configs[i].includes = toggle_name(lib.configs[i].includes, req.value)
+    } else if req.action == "new" {
+        lib.configs.push(Configuration { name: req.value.clone() })
+    } else if req.action == "rename" {
+        let old = lib.configs[i].name.clone()
+        lib.configs[i].name = req.value.clone()
+        for j in 0..lib.configs.len() {
+            for k in 0..lib.configs[j].includes.len() {
+                if lib.configs[j].includes[k] == old { lib.configs[j].includes[k] = req.value.clone() }
+            }
+        }
+        for j in 0..lib.machines.len() {
+            if lib.machines[j].config == old { lib.machines[j].config = req.value.clone() }
+        }
+    } else if req.action == "register" {
+        let name = std.text.ascii_lower_str(req.value)
+        if registration_error(lib, name) != "" || req.assignment != "" && !known_config(lib, req.assignment) { return false }
+        lib.machines.push(Assignment { name, config: req.assignment.clone() })
+    } else if req.action == "assign" {
+        for j in 0..lib.machines.len() {
+            if lib.machines[j].name != req.value { continue }
+            let name = lib.configs[i].name.clone()
+            lib.machines[j].config = if lib.machines[j].config == name { "" } else { name.clone() }
+            return true
+        }
+        return false
+    } else {
+        let id = req.module
+        for part in components() {
+            if part.id != id { continue }
+            let c = lib.configs[i].clone()
+            let layer = layer_for(resolve_layers(lib), c)
+            if req.action == "add" && !has_module(c, id) {
+                lib.configs[i].modules.push(id.clone())
+                return true
+            }
+            if !has_module(layer.profile, id) { return false }
+            if req.action == "remove" {
+                if !has_module(c, id) { return false }
+                let kept: Vec<str> = []
+                for name in c.modules { if name != id { kept.push(name.clone()) } }
+                lib.configs[i].modules = kept
+                if has_module(layer.inherited, id) { return true }
+                for field in part.controls {
+                    lib.configs[i].overrides = replace_setting(lib.configs[i].overrides, field.key, "")
+                }
+                let next = lib.configs[i].clone()
+                for prior in c.targets {
+                    let edits = prior.clone()
+                    for field in part.controls {
+                        edits.overrides = replace_setting(edits.overrides, field.key, "")
+                    }
+                    replace_target(mut next, edits)
+                }
+                lib.configs[i] = next
+                return true
+            }
+            for field in part.controls {
+                if field.key != req.field { continue }
+                let reset = req.action == "inherit"
+                if !reset && (req.action != "set" || !permitted(field, req.value)) { return false }
+                let value = if reset { "" } else { req.value.clone() }
+                if req.machine != "" {
+                    let edits = local_edits(c, req.machine)
+                    edits.overrides = replace_setting(edits.overrides, field.key, value)
+                    replace_target(mut c, edits)
+                    lib.configs[i] = c
+                } else if req.shared && !reset { lib.defaults = replace_setting(lib.defaults, field.key, value) }
+                else { lib.configs[i].overrides = replace_setting(c.overrides, field.key, value) }
+                return true
+            }
+        }
+        return false
+    }
+    true
+}

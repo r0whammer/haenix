@@ -35,7 +35,7 @@ try {
   for (let i = 0; i < 1000; i++) button.click();
   check(count === 1000 && memory?.buffer.byteLength === initial);
   check(typeof process === "undefined" && typeof require === "undefined");
-  for (const path of ["/api/machines", "/api/apply", "/api/exec", "/haenix.json"]) {
+  for (const path of ["/api/machines", "/api/apply", "/api/exec", "/flake.nix", "/machines/homelab/local.nix"]) {
     const response = await fetch(path, { method: "POST" });
     check(response.status === 403 && !response.headers.has("Access-Control-Allow-Origin"));
   }

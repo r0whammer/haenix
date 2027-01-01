@@ -76,6 +76,15 @@ test "invalid target, evaluation and builder failures stop before review" {
         let snapshot = fixture()?
         assert try { let _ = evaluate(snapshot, "../probe", limits)?; false }
             catch { Failure.InvalidTarget => true, _ => ? }
+        let unsafe = "{ services.lab.token = \"HAENIX_TEST_MARKER\"; }"
+        let blocked = snapshot.clone()
+        blocked.local = unsafe.clone()
+        assert try { let _ = evaluate(blocked, "probe", limits)?; false }
+            catch { Failure.InvalidSource => true, _ => ? }
+        blocked = snapshot.clone()
+        blocked.generated = unsafe.clone()
+        assert try { let _ = evaluate(blocked, "probe", limits)?; false }
+            catch { Failure.InvalidSource => true, _ => ? }
         snapshot.local = "throw \"invalid\""
         assert try { let _ = evaluate(snapshot, "probe", limits)?; false }
             catch { Failure.EvaluationFailed { reason: .Nonzero { .. } } => true, _ => ? }

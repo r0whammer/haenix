@@ -1,0 +1,103 @@
+/* Review has its own responsive canvas. It shares the composer's theme,
+   focus treatment and controls with the editor. */
+.impactProfile { display:grid; min-width:0; flex:1; gap:2px }
+button.impactBadge {
+  padding:3px 7px; justify-self:start; color:var(--blue); font-size:11.5px; white-space:normal;
+  background:color-mix(in srgb,var(--blue) 7%,var(--paper)); border-color:color-mix(in srgb,var(--blue) 20%,var(--line))
+}
+.impactReview {
+  container-type:inline-size; min-width:0; margin:0 0 18px; overflow-wrap:anywhere;
+  --impact-gap:clamp(28px,6cqi,80px)
+}
+.impactReview :is(.between,.row),.impactCount { flex-wrap:wrap }
+.impactCount { display:flex; align-items:baseline; gap:4px 12px; margin-bottom:12px }
+.impactCount strong { font-size:15px }
+.impactTools { gap:8px; margin-bottom:14px }
+.impactTools .tabbar { order:0 }
+.impactSelection { margin:0 0 9px }
+.impactCanvas {
+  border:1px solid var(--line); border-radius:var(--radius); padding:18px;
+  background:radial-gradient(circle,color-mix(in srgb,var(--dim) 18%,transparent) .8px,transparent 1px) center/15px 15px,
+    color-mix(in srgb,var(--soft) 54%,var(--paper))
+}
+.impactGraph,.impactLabels {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.84fr) minmax(0,1.1fr);
+  align-items:center; column-gap:var(--impact-gap); position:relative
+}
+.impactLabels { margin-bottom:10px }
+.impactGraph { isolation:isolate }
+.impactGraph .impactWires { position:absolute; width:100%; height:100%; pointer-events:none; z-index:-1; overflow:visible }
+.impactWires path { stroke:currentColor; stroke-width:1.7; fill:none }
+.impactWires circle { fill:currentColor }
+.impactWires [data-changed=false] path { stroke-dasharray:4 4 }
+.impactPaths { grid-column:2/4; display:grid; gap:13px }
+.impactLane { display:grid; align-items:center; grid-template-columns:minmax(0,.84fr) minmax(0,1.1fr); gap:var(--impact-gap) }
+.impactHosts { display:grid; gap:9px }
+.impactChoices,.impactWho,button.impactHost {
+  min-width:0; border-radius:var(--radius); border:1px solid var(--line); background:var(--paper);
+  box-shadow:0 1px 2px #0001; padding:10px
+}
+.impactChoices { max-height:320px; padding:6px; overflow:auto }
+.impactWho,button.impactHost { display:flex; align-items:center; gap:9px; min-height:62px }
+.impactReview button:not(.outline,.tabbar button) { white-space:normal; text-align:left; justify-content:space-between }
+.impactChoices button,.impactHost { width:100%; min-width:0 }
+.impactChoices button>span,.impactWho span,.impactHost span,.impactRow span,.impactRow small { min-width:0 }
+.impactChoices button>span,.impactHost span:nth-child(2) { flex:1 }
+.impactChoices button { padding:7px; margin:1px 0 }
+.impactChoices button>svg,.impactHost>svg { width:13px; color:var(--dim) }
+.impactDelta { display:block; font:11.5px/1.5 var(--mono); margin-top:2px }
+.impactDelta,.impactHost small,.impactRow button small {
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden
+}
+.impactChoices button[aria-pressed=true],.impactRow button[aria-pressed=true] {
+  color:var(--blue); background:color-mix(in srgb,var(--blue) 7%,var(--paper));
+  border-color:color-mix(in srgb,var(--blue) 36%,var(--line))
+}
+button.impactHost[aria-pressed=true] {
+  border-color:var(--blue); box-shadow:0 0 0 2px color-mix(in srgb,var(--blue) 15%,transparent)
+}
+.impactReview [data-changed=true] { --impact-tone:var(--mint) }
+.impactReview [data-changed=false] { --impact-tone:var(--amber) }
+.impactWires g,.impactReview [data-changed] small { color:var(--impact-tone); font-weight:550 }
+.impactDetail { display:flex; gap:11px; padding:16px 0 0; align-items:flex-start }
+.impactDetail>div { min-width:0 }
+.impactDetail button { white-space:normal; overflow-wrap:anywhere }
+.impactDetail h3 { font-size:14px }
+.impactReason { margin:3px 0 7px; color:var(--dim) }
+.impactValues { display:flex; flex-wrap:wrap; gap:6px 16px; margin-bottom:10px; font-size:12px }
+.impactValues strong { margin-left:4px }
+.impactLink { color:var(--blue) }
+.impactEmpty,.impactReach { padding:12px; font-size:12px; color:var(--dim) }
+.impactReach { margin:0 0 12px; background:var(--soft); border-radius:8px }
+.impactByMachine,.impactDiff { border:1px solid var(--line); border-radius:var(--radius); overflow:hidden }
+.impactRow { display:grid; align-items:center; grid-template-columns:minmax(0,1fr) minmax(0,2.8fr); gap:16px; padding:10px 13px }
+.impactRow+.impactRow { border-top:1px solid var(--line) }
+.impactRow button { width:100%; display:grid; grid-template-columns:1fr 1fr }
+.impactDiff>.between { padding:10px 13px; background:var(--soft); font:12px var(--mono) }
+.impactCode { max-height:440px; overflow:auto; font:12px/1.65 var(--mono); white-space:pre; padding:8px 0; outline-offset:-2px }
+.impactCode span { display:block; padding:0 11px; min-width:max-content }
+.impactCode .added { color:var(--mint); background:var(--tint) }
+.impactCode .removed { color:var(--destructive); background:color-mix(in srgb,var(--destructive) 8%,var(--paper)) }
+@container (max-width:790px) {
+  .impactWho .tile,.impactHost .tile { display:none }
+  .impactCanvas { padding:12px }
+}
+@container (max-width:595px) {
+  .impactTools .tabbar { width:100%; justify-content:space-between }
+  .impactTools .tabbar button { font-size:11.5px; flex:1; padding:6px 2px }
+  .impactGraph,.impactLane { display:grid; grid-template-columns:minmax(0,1fr); gap:9px }
+  .impactLabels,.impactGraph .impactWires { display:none }
+  .impactChoices { max-height:185px }
+  .impactPaths { grid-column:1 }
+  .impactWho { min-height:0; padding:3px; background:transparent; border:0; box-shadow:none }
+  .impactWho small { display:inline; margin-left:7px }
+  .impactHost .tile { display:inline-grid }
+  button.impactHost { min-height:48px; padding:7px }
+  .impactRow { grid-template-columns:minmax(0,1fr); gap:5px; padding:9px }
+  .impactDetail .tile { display:none }
+}
+@container (max-width:410px) {
+  .impactTools .tabbar svg { display:none }
+  .impactTools .tabbar button { white-space:normal }
+  .impactCanvas { padding:8px }
+}

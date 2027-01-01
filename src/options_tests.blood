@@ -83,9 +83,10 @@ test "review, save and evaluate custom definitions in NixOS and Home Manager" {
         let tmp = std.r#test.TempDir.new()?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = std.r#test.TempDir.path(tmp)
-        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
-        let initial = haenix.project.plan_initial(root, input, .Create)?
-        haenix.project.create_project(root, input, .Create, initial.approval)?
+        let fixture = std.sys.Fs.read_text("tests/fixtures/combined.json")?
+        let initial = haenix.project.plan_initial(root, fixture, .Create)?
+        haenix.project.create_project(root, fixture, .Create, initial.approval)?
+        let input = haenix.project.load(root)?
         let local = "$root/machines/atlas/local.nix"
         let hand = "{ time.timeZone = \"Europe/London\"; }\n"
         std.sys.write_text(local, hand)?
@@ -100,11 +101,14 @@ test "review, save and evaluate custom definitions in NixOS and Home Manager" {
         ]
         let .Ok(next) = propose(input, "atlas", entries) else { assert false; return }
         let review = haenix.project.review_edit(root, input, next)?
-        assert review.changes.len() == 3 && review.manual_flake is .None
-        assert std.sys.Fs.read_text("$root/haenix.json")? == input
+        assert review.changes.len() == 1 && review.manual_flake is .None
+        assert review.changes[0].path == "machines/atlas/generated.nix"
+        assert haenix.project.load(root)? == input
         haenix.project.save_edit(root, input, next, review.approval, true)?
         assert std.sys.Fs.read_text(local)? == hand && haenix.project.preview(root)?.changes.len() == 0
-        let .Some(saved) = list(std.sys.Fs.read_text("$root/haenix.json")?, "atlas") else { assert false; return }
+        let reopened = haenix.project.load(root)?
+        assert reopened == next
+        let .Some(saved) = list(reopened, "atlas") else { assert false; return }
         assert saved.options == entries
         let projection = "m: let c = m.config; h = c.home-manager.users; in "
         projection.push("c.time.timeZone == \"Europe/London\" && c.lab.text == \"first\\nsecond\" && c.services.openssh.enable && ")

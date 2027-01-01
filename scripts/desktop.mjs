@@ -68,8 +68,7 @@ app.connect("activate", () => {
       if (field.disabled || location.href !== url) return false;
       field.value = key;
       field.form.requestSubmit();
-      const connected = () => !document.getElementById("workspace").hidden ||
-        !document.getElementById("setup").hidden;
+      const connected = () => !!document.getElementById("composer").shadowRoot?.querySelector(".mast");
       for (let i = 0; !connected() && i < 600; i++) await wait();
       return connected() && await (${check});
     `, -1, new GLib.Variant("a{sv}", args), null, null, null, (_, result) => {

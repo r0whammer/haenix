@@ -1,0 +1,38 @@
+namespace haenix.project
+
+// Flat path keys keep the scope merge explicit. Only canonical literals
+// produced by option_literal or reconstructed below reach this writer.
+priv fn write_options(mut out: str, entries: Vec<Setting>, indent: str) {
+    out.push("${indent}options = {\n")
+    for item in entries {
+        out.push("$indent  ${haenix.render.quoted(item.key)} = ${item.value};\n")
+    }
+    out.push("$indent};\n")
+}
+
+priv fn read_option_value(node: haenix.syntax.Node) -> str fails { Conflict } {
+    if node.k == "list" {
+        if node.c.len() > 32 { fail .Ownership }
+        let value = "["
+        for n in node.c {
+            if n.k != "int" || !option_number(n.v, 0, 4294967295) { fail .Ownership }
+            value.push(" ${n.v}")
+        }
+        return "$value ]"
+    }
+    if node.k != "var" && node.k != "int" && node.k != "str" { fail .Ownership }
+    let value = if node.k == "str" { haenix.render.quoted(fixed(node)?) } else { node.v.clone() }
+    if !simple_choice(value) { fail .Ownership }
+    value
+}
+
+priv fn read_options(node: haenix.syntax.Node) -> Vec<Setting> fails { Conflict } {
+    if node.k != "set" || node.c.len() > 128 { fail .Ownership }
+    let entries: Vec<Setting> = []
+    for b in node.c {
+        let key = key_of(b)?
+        if lookup(entries, key) is .Some { .. } { fail .Ownership }
+        entries.push(Setting { key, value: read_option_value(b.c[1])? })
+    }
+    entries
+}

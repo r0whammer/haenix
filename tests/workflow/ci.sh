@@ -14,4 +14,6 @@ if [[ -n $changes ]]; then
     echo "Fixture changes detected after browser acceptance." >&2
     exit 1
 fi
+source tests/compatibility-status.sh
+compatibility_status e2e
 echo "Browser and clean-clone acceptance passed in $((SECONDS-start))s."

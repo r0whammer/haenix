@@ -1,5 +1,9 @@
 # All options
 
+> The machine editor described here has been retired. For the current app,
+> see [Compose a configuration](composition.md). The [machine API](transport.md)
+> remains available to separate clients. UI examples below refer to the previous interface.
+
 Open **All options** from the sidebar or the machine overview. To try it with
 the writable Atlas sample, run `bash scripts/review.sh browser` or
 `bash scripts/review.sh desktop`. Both open the same local project.
@@ -20,10 +24,9 @@ the writable Atlas sample, run `bash scripts/review.sh browser` or
    definitions in order, including the ones already saved. Use **Edit**
    to replace a definition or **Remove** to take it out. Adding the same
    option twice supplies two definitions to the Nix module system.
-5. Choose **Review files** and read the generated module and the changes
-   to `haenix.json`. **Accept and save** writes the approved files.
-   The first save of a custom definition upgrades the managed input to
-   [version 3](decisions/managed-v3.md). Your handwritten modules stay intact.
+5. Choose **Review files** and read the proposed machine module.
+   **Accept and save** writes the Nix definitions to that file.
+   Handwritten local modules stay intact.
 
 The option draft and guided settings draft are separate. Finish a guided
 draft before saving definitions on the same machine. Changing panels keeps
@@ -70,12 +73,9 @@ The first launch generates and caches this public metadata under
 
 For a separate trusted project, pass `--allow-plan --allow-write --allow-options`
 to a [graphical launcher](graphical.md) to permit reviewed option writes.
-A guided save also needs this grant to replace a generated module that was
-already out of sync before your edit, or to create one with custom definitions.
-The ownership manifest records file hashes, so it cannot tell whether external
-edits removed custom definitions. Ordinary write access still suffices for
-guided changes to synchronized modules. When trusted evaluation is enabled,
-a guided save returns to the overview. Reopen settings to evaluate the saved
+Guided changes preserve existing custom expressions. An external edit
+invalidates the session. Reopen the project before continuing.
+When trusted evaluation is enabled, a guided save returns to the overview. Reopen settings to evaluate the saved
 values.
 
 Arbitrary Nix can grant administrator privileges. Treat this grant as full

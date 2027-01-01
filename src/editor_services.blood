@@ -11,7 +11,7 @@ priv fn network_summary(service: haenix.managed.Service, enabled: bool) -> str {
     if service.exposure == "lan" {
         text.push("Opens TCP $port on ALL interfaces. Neither DNS nor TLS restricts access to the LAN. ")
     } else {
-        text.push("Adds no firewall port. Local relies on the firewall, not a loopback bind. ")
+        text.push("The managed settings request no open firewall port. Other rules may expose this listener. ")
     }
     text.push("Live listeners, port conflicts, other routes and merged firewall rules are unverified.")
     text
@@ -47,6 +47,7 @@ priv fn service_fields(mut m: haenix.managed.Machine, edits: Vec<Edit>, mut fiel
     if count > 0 {
         if enabled {
             // Keep custom options intact while checking the input and endpoint graph.
+            if !configured { draft.id = "media" }
             let candidate = m.clone()
             candidate.services = [draft.clone()]
             let project = haenix.managed.Project { version: 3, machines: [candidate] }

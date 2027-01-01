@@ -21,9 +21,9 @@ test "workspace creation, cancellation, clean clone and dirty detached opening" 
         assert open(root)?.kind == "empty"
         let input = std.sys.Fs.read_text("tests/fixtures/homelab.json")?
         let plan = plan_initial(root, input, .Create)?
-        assert plan.changes.len() == 6
+        assert plan.changes.len() == 4
         // A machine without Home Manager uses the NixOS-only project pin.
-        assert plan.changes[1].after == std.sys.Fs.read_text("tests/fixtures/homelab/flake.lock")?
+        assert plan.changes[0].after == std.sys.Fs.read_text("tests/fixtures/homelab/flake.lock")?
         assert std.sys.Fs.list(root)?.len() == 0
         assert try { create_project(root, "$input\n", .Create, plan.approval)?; false } catch { Conflict.Stale => true, _ => ? }
         assert std.sys.Fs.list(root)?.len() == 0
@@ -50,7 +50,7 @@ test "workspace creation, cancellation, clean clone and dirty detached opening" 
         assert dirty.detached && dirty.branch is .None
         assert std.sys.Fs.read("$clone/.git/index")? == index
         assert std.sys.Fs.read_text(path)? == "# unstaged"
-        std.sys.Fs.remove("$clone/$OWNER")?
+        std.sys.Fs.remove(path)?
         assert open(clone)?.kind == "unsupported"
         assert open(clone)?.readOnlyReason is .Some { .. }
     }
@@ -71,7 +71,7 @@ test "workspace adoption never claims existing files or executes a flake" {
         assert open(root)?.kind == "standalone"
         assert try { let _ = plan_initial(root, input, .Create)?; false } catch { Conflict.Ownership => true, _ => ? }
         let plan = plan_initial(root, input, .Adopt)?
-        assert plan.changes.len() == 3 && plan.manual_flake is .Some { .. }
+        assert plan.changes.len() == 1 && plan.manual_flake is .Some { .. }
         std.sys.write_text("$dir/generated.nix", "# mine")?
         assert try { create_project(root, input, .Adopt, plan.approval)?; false } catch { Conflict.Ownership => true, _ => ? }
         std.sys.Fs.remove("$dir/generated.nix")?
@@ -86,7 +86,7 @@ test "workspace adoption never claims existing files or executes a flake" {
     }
 }
 
-test "workspace recovery before input publication requires the reviewed proposal" {
+test "workspace recovery before module publication requires the reviewed proposal" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
         let tmp = std.r#test.TempDir.new()?
         defer std.r#test.TempDir.close_quiet(move tmp)

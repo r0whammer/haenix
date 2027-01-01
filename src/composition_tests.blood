@@ -1,0 +1,204 @@
+namespace haenix.project
+
+test "composition resolves shared values, local overrides, route targets and assignments" {
+    let lib = initial_library()
+    assert amend(mut lib, ComposeAction { action: "rename", value: "Media server" })
+    assert amend(mut lib, ComposeAction { action: "new", value: "Workstation" })
+    assert amend(mut lib, ComposeAction { action: "add", module: "caddy" })
+    assert blocked(lib)
+    assert amend(mut lib, ComposeAction { action: "set", module: "caddy", field: "target", value: "Static page" })
+    assert !blocked(lib)
+    assert amend(mut lib, ComposeAction { action: "add", module: "jellyfin" })
+    assert describe(lib, lib.configs[0]).destination == "Static page"
+    assert amend(mut lib, ComposeAction { action: "inherit", module: "caddy", field: "target" })
+    assert describe(lib, lib.configs[0]).destination == "Jellyfin"
+    assert !blocked(lib)
+    for i in 0..2 {
+        assert amend(mut lib, ComposeAction { action: "add", config: i, module: "essentials" })
+    }
+    assert amend(mut lib, ComposeAction { action: "set", module: "essentials", field: "zone", value: "Europe/London" })
+    let before = lib.clone()
+    assert amend(mut lib, ComposeAction { action: "set", shared: true, module: "essentials", field: "zone", value: "Europe/Berlin" })
+    let notes = review_notes(before, lib)
+    assert notes.len() == 2 && notes[0].starts_with("Shared") && notes[1].starts_with("Workstation")
+    assert setting(lib, lib.configs[0], "zone") == "Europe/London"
+    assert setting(lib, lib.configs[1], "zone") == "Europe/Berlin"
+    for name in ["atlas", "orion"] {
+        assert amend(mut lib, ComposeAction { action: "register", value: name.clone() })
+        assert amend(mut lib, ComposeAction { action: "assign", value: name.clone() })
+    }
+    assert describe(lib, lib.configs[0]).machines == ["atlas", "orion"]
+    assert amend(mut lib, ComposeAction { action: "assign", config: 1, value: "orion" })
+    assert amend(mut lib, ComposeAction { action: "rename", config: 1, value: "Laptop" })
+    assert describe(lib, lib.configs[1]).machines == ["orion"]
+    assert describe(lib, lib.configs[0]).machines == ["atlas"]
+    assert valid_library(lib)
+    let text = library_source(lib)
+    assert decode_library(text)? == lib
+    assert (try { let _ = decode_library("$text\n")?; false } catch { _ => true })
+    assert !amend(mut lib, ComposeAction { action: "set", module: "jellyfin", field: "dataDir", value: "../../bad" })
+    assert !valid_title("unsafe$$x") && !valid_title("../bad")
+    assert amend(mut lib, ComposeAction { action: "remove", module: "jellyfin" })
+    assert blocked(lib)
+}
+
+test "composition saves only reviewed native modules and rejects stale, malformed and read-only writes" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let s = Composition {}
+        let _ = compose_request(root, mut s, ComposeAction { action: "new", value: "Media" }, true)?
+        let _ = compose_request(root, mut s, ComposeAction { action: "undo", revision: 1 }, true)?
+        assert s.history[s.cursor].configs.len() == 1
+        let _ = compose_request(root, mut s, ComposeAction { action: "redo", revision: 2 }, true)?
+        let _ = compose_request(root, mut s, ComposeAction { action: "review", revision: 3 }, true)?
+        let save = ComposeAction { action: "save", revision: 3, approval: s.accepted.clone() }
+        assert save.approval.len == 64 && std.sys.Fs.list(root)?.len() == 0
+        assert (try { let _ = compose_request(root, mut s, save, false)?; false } catch { Conflict.Denied => true, _ => false })
+        let _ = compose_request(root, mut s, ComposeAction { action: "review", revision: 3 }, true)?
+        let _ = compose_request(root, mut s, save, true)?
+        assert open(root)?.kind == "library"
+        let other = Composition {}
+        std.sys.write_text("$root/flake.nix", "# user-owned flake\n")?
+        assert open(root)?.kind == "library"
+        let _ = compose_request(root, mut other, ComposeAction { action: "read" }, false)?
+        assert other.history[0].configs[1].name == "Media"
+        let _ = compose_request(root, mut s, ComposeAction { action: "add", module: "caddy", revision: 4 }, true)?
+        let _ = compose_request(root, mut s, ComposeAction { action: "review", revision: 5 }, true)?
+        assert s.accepted == ""
+        let _ = compose_request(root, mut s, ComposeAction { action: "add", module: "jellyfin", revision: 5 }, true)?
+        let _ = compose_request(root, mut s, ComposeAction { action: "review", revision: 6 }, true)?
+        let _ = compose_request(root, mut s, ComposeAction { action: "save", revision: 6, approval: s.accepted.clone() }, true)?
+        let _ = compose_request(root, mut s, ComposeAction { action: "assign", value: "missing", revision: 7 }, true) ?? ""
+        assert s.revision == 7
+        let _ = compose_request(root, mut s, ComposeAction { action: "undo", revision: 7 }, true)?
+        let _ = compose_request(root, mut s, ComposeAction { action: "undo", revision: 8 }, true)?
+        let _ = compose_request(root, mut s, ComposeAction { action: "review", revision: 9 }, true)?
+        let stale = ComposeAction { action: "save", revision: 9, approval: s.accepted.clone() }
+        assert stale.approval.len == 64
+        std.sys.write_text("$root/haenix.nix", "# hand edit\n")?
+        assert (try { let _ = compose_request(root, mut s, stale, true)?; false } catch { Conflict.Stale => true, _ => false })
+        assert std.sys.Fs.read_text("$root/haenix.nix")? == "# hand edit\n"
+        assert std.sys.Fs.read_text("$root/flake.nix")? == "# user-owned flake\n"
+        assert open(root)?.kind == "standalone"
+    }
+}
+
+test "composition requires a fresh review and never adopts competing files" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let s = Composition {}
+        let _ = compose_request(root, mut s, ComposeAction { action: "review" }, true)?
+        let approval = s.accepted.clone()
+        let _ = compose_request(root, mut s, ComposeAction { action: "rename", value: "Server" }, true)?
+        let stale = ComposeAction { action: "save", revision: 1, approval }
+        assert (try { let _ = compose_request(root, mut s, stale, true)?; false } catch { Conflict.Denied => true, _ => false })
+        assert std.sys.Fs.list(root)?.len() == 0
+        let _ = compose_request(root, mut s, ComposeAction { action: "review", revision: 1 }, true)?
+        std.sys.write_text("$root/haenix.nix", "# user module\n")?
+        let save = ComposeAction { action: "save", revision: 1, approval: s.accepted.clone() }
+        assert (try { let _ = compose_request(root, mut s, save, true)?; false } catch { Conflict.Stale => true, _ => false })
+        assert std.sys.Fs.read_text("$root/haenix.nix")? == "# user module\n"
+    }
+}
+
+test "account edits reject invalid data and enforce the assigned machine boundary" {
+    let lib = initial_library()
+    let login = Account { name: "alice", full: "", role: "member", shell: "bash", groups: [],
+        home: false, programs: [], packages: [], variables: [] }
+    for name in ["", "root", "nobody", "nixbld1", "jellyfin", "../home", "two words", "User", "1user"] {
+        let bad = login.clone()
+        bad.name = name.clone()
+        assert !amend(mut lib, ComposeAction { action: "add-user", account: .Some(bad) })
+    }
+    let bad = login.clone()
+    bad.full = "unexpected\nfield"
+    assert !valid_account(bad)
+    bad = login.clone()
+    bad.groups = ["wheel"]
+    assert !valid_account(bad)
+    bad = login.clone()
+    bad.programs = ["git"]
+    assert !valid_account(bad)
+    bad.home = true
+    bad.programs = ["git", "git"]
+    assert !valid_account(bad)
+    bad.programs = []
+    bad.variables = [Setting { key: "OTHER", value: "more" }]
+    assert !valid_account(bad)
+    bad.variables = [Setting { key: "EDITOR", value: "outside-list" }]
+    assert !valid_account(bad)
+    bad.variables = [Setting { key: "PAGER", value: "more" }, Setting { key: "PAGER", value: "less" }]
+    assert !valid_account(bad)
+    let add = ComposeAction { action: "add-user", account: .Some(login.clone()) }
+    assert amend(mut lib, add)
+    assert !amend(mut lib, add)
+    assert !amend(mut lib, ComposeAction { action: "edit-user", machine: "atlas", account: .Some(login.clone()) })
+    assert amend(mut lib, ComposeAction { action: "register", value: "atlas" })
+    let change = ComposeAction { action: "edit-user", machine: "atlas", account: .Some(login.clone()) }
+    assert !amend(mut lib, change)
+    assert amend(mut lib, ComposeAction { action: "assign", value: "atlas" })
+    assert !amend(mut lib, ComposeAction { action: "remove-user", machine: "atlas", value: "alice" })
+    assert amend(mut lib, change)
+    assert !amend(mut lib, ComposeAction { action: "remove-user", machine: "atlas", value: "alice" })
+    assert amend(mut lib, ComposeAction { action: "inherit-user", machine: "atlas", value: "alice" })
+    assert lib.configs[0].targets.len() == 0
+    assert amend(mut lib, ComposeAction { action: "remove-user", value: "alice" })
+    assert lib.configs[0].users.len() == 0
+}
+
+test "machine settings survive reassignment, validate routes and clear with the module" {
+    let lib = initial_library()
+    assert amend(mut lib, ComposeAction { action: "register", value: "atlas" })
+    assert amend(mut lib, ComposeAction { action: "assign", value: "atlas" })
+    assert !amend(mut lib, ComposeAction { action: "add", module: "caddy", machine: "atlas" })
+    assert amend(mut lib, ComposeAction { action: "add", module: "caddy" })
+    assert amend(mut lib, ComposeAction { action: "set", module: "caddy", field: "target", value: "Static page" })
+    let edit = ComposeAction { action: "set", machine: "atlas", module: "caddy", field: "target", value: "Jellyfin" }
+    assert amend(mut lib, edit)
+    edit.shared = true
+    assert !amend(mut lib, edit)
+    assert blocked(lib) && !describe(lib, lib.configs[0]).problem
+    assert amend(mut lib, ComposeAction { action: "new", value: "Other" })
+    assert amend(mut lib, ComposeAction { action: "assign", config: 1, value: "atlas" })
+    assert !blocked(lib)
+    edit.shared = false
+    assert !amend(mut lib, edit)
+    let saved = decode_library(library_source(lib))?
+    assert saved == lib
+    assert amend(mut lib, ComposeAction { action: "assign", value: "atlas" })
+    assert blocked(lib)
+    assert amend(mut lib, ComposeAction { action: "remove", module: "caddy" })
+    assert !blocked(lib) && lib.configs[0].targets.len() == 0
+}
+
+test "machine registration accepts dotted hosts and literal addresses without relaxing path names" {
+    let label = "abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0"
+    let longest = "$label.$label.$label.abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxy"
+    assert label.len == 63 && longest.len == 253
+    for address in ["atlas", "server.home.arpa", "3d-printer.room2", longest.clone(),
+        "192.0.2.1", "2001:db8::42", "::1", "::", "2001:db8:1:2:3:4:5:6", "::ffff:192.0.2.128"] {
+        std.r#test.assert_msg(valid_machine_address(address), "Rejected $address")
+    }
+    for invalid in ["", ".atlas", "host.", "two..dots", "-host", "host-.home", "a.-b.test", "a_b.home",
+        "ssh://host", "user@server.home.arpa", "host:22", "10.0.0.256", "192.0.2", "127.00.0.1",
+        "fe80::1%eth0", "[::1]", "2001::db8::1", "2001:::1", "1:2:3:4:5:6:7", "1:2:3:4:5:6:7:8::",
+        "2001:db8::zz", "2001:db8::12345", "::ffff:192.0.2.300", "${label}a.test", "${longest}a"] {
+        std.r#test.assert_msg(!valid_machine_address(invalid), "Accepted $invalid")
+    }
+    assert !haenix.render.valid_name("server.home.arpa")
+    let lib = initial_library()
+    let config = lib.configs[0].name.clone()
+    assert !amend(mut lib, ComposeAction { action: "register", value: "broken", assignment: "Unknown" })
+    assert amend(mut lib, ComposeAction { action: "register", value: "Server.Home.Arpa", assignment: config.clone() })
+    assert !amend(mut lib, ComposeAction { action: "register", value: "server.home.arpa" })
+    assert amend(mut lib, ComposeAction { action: "register", value: "2001:DB8::2" })
+    assert amend(mut lib, ComposeAction { action: "register", value: "192.0.2.10" })
+    let reopened = decode_library(library_source(lib))?
+    assert reopened.machines[0].name == "server.home.arpa" && reopened.machines[0].config == config
+    assert reopened.machines[1].name == "2001:db8::2" && reopened.machines[1].config == ""
+    assert reopened.machines[2].name == "192.0.2.10" && reopened == lib
+}

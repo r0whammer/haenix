@@ -1,4 +1,4 @@
-// Browser interop against a fresh, disposable Atlas review project.
+// The native machine API remains available independently of the graphical editor.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -22,138 +22,37 @@ try {
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
-  const panel = page.locator("#options");
-  const button = name => panel.getByRole("button", { name, exact: true });
-  const label = name => panel.getByLabel(name, { exact: true });
-  const entries = panel.locator(".opt-entry");
-  const select = async name => {
-    await label("Find an option").fill(name);
-    await panel.locator(".opt-results").getByText(name, { exact: true }).first().click();
-    await panel.getByRole("heading", { name, exact: true }).waitFor();
-  };
-  const connect = async () => {
-    await page.goto(origin);
-    await page.locator("#key:enabled").evaluate((input, value) => {
-      input.value = value;
-      input.form.requestSubmit();
-    }, key);
-    await page.locator("#all-options").click();
-    await panel.locator(".opt-results button").first().waitFor();
-  };
-  const project = () => JSON.parse(readFileSync(root + "/haenix.json", "utf8"));
-  const local = () => readFileSync(root + "/machines/atlas/local.nix", "utf8");
-  const before = local();
-  await connect();
-  let previews = 0;
-  page.on("request", request => { if (request.url() === origin + "api/preview") previews++; });
-  const openSystem = async () => {
-    await page.locator(".rail [data-edit=system]").click();
-    await page.locator("#editor .edit-row").first().waitFor({ timeout: 180000 });
-  };
-  await openSystem();
-  assert.equal(previews, 1);
-  await page.locator("#all-options").click();
-  await select("console.font");
-  await panel.locator(".opt-field .opt-field select").selectOption("1");
-  await label("Value · Nix").fill("./font.psf");
-  await button("Preview Nix").click();
-  assert.match(await panel.locator(".opt-preview pre").innerText(), /console.font = \.\/font.psf;/);
-  page.once("dialog", dialog => dialog.accept());
-  await button("Cancel").click();
-  await select("services.openssh.enable");
-  await label("Value").selectOption("true");
-  await label("Merge rule").selectOption("mkDefault");
-  await button("Preview Nix").click();
-  await panel.locator(".opt-preview pre").waitFor();
-  assert.match(await panel.locator(".opt-preview pre").innerText(), /lib.mkDefault true/);
-  await button("Add to draft").click();
-  await entries.first().waitFor();
-  await select("networking.firewall.allowedTCPPorts");
-  await button("+ Add item").click();
-  await label("Item value").fill("8080");
-  await button("Add to draft").click();
-  await entries.nth(1).waitFor();
-  await select("environment.systemPackages");
-  await button("+ Add item").click();
-  await label("Package").fill("ripgrep");
-  await panel.locator(".opt-names button").first().click();
-  assert.equal(await label("Package").inputValue(), "pkgs.ripgrep");
-  await button("Add to draft").click();
-  await entries.nth(2).waitFor();
-  await select("services.nginx.virtualHosts.<name>.enableACME");
-  await label("Name for <name>").fill("example.test");
-  await label("Value").selectOption("false");
-  for (const width of [1280, 820, 390, 320, 1280]) {
-    await page.setViewportSize({ width, height: 640 });
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Options overflow at " + width);
-  }
-  await button("Add to draft").click();
-  await entries.nth(3).waitFor();
-  await label("Option catalog").selectOption("home");
-  await label("Account").selectOption("mira");
-  await select("programs.starship.enable");
-  await button("Add to draft").click();
-  await entries.nth(4).waitFor();
-  await label("Option catalog").selectOption("system");
-  await button("Custom path").click();
-  await label("Option path").fill("environment.variables.HAENIX_TEST");
-  await label("Nix expression").fill("“hello”");
-  await button("Add to draft").click();
-  await panel.locator(".opt-error:not(:empty)").waitFor();
-  await label("Nix expression").fill('"hello"');
-  await label("Edit as").selectOption("blocks");
-  await panel.locator(".opt-block textarea").fill("Café");
-  await label("Edit as").selectOption("source");
-  assert.equal(await label("Nix expression").inputValue(), '"Café"');
-  await button("Add to draft").click();
-  await entries.nth(5).waitFor();
-  await button("Whole module").click();
-  await label("Module source").fill("{ lib, ... }: { services.cron.enable = true; }");
-  await button("Add to draft").click();
-  await entries.nth(6).waitFor();
-  await page.locator("#home").click();
-  await page.locator("#all-options").click();
-  await button("Review files").click();
-  await button("Accept and save").waitFor();
-  assert.match(await panel.locator(".opt-detail").innerText(), /generated\.nix/);
-  assert.equal(project().version, 2);
-  await button("Accept and save").click();
-  await panel.getByText(/Saved\. Check the project/).waitFor();
-  assert.equal(previews, 1, "Saving options must not request a hidden trusted preview");
-  await openSystem();
-  assert.equal(previews, 2, "Reopening settings loads the new snapshot");
-  assert.equal(project().version, 3);
-  const definitions = project().machines[0].options;
-  assert.equal(definitions.length, 7);
-  assert.equal(definitions[3].path, 'services.nginx.virtualHosts."example.test".enableACME');
-  assert.equal(definitions[4].user, "mira");
-  assert.equal(definitions[5].value, '"Café"');
-  const zone = page.locator("#editor .edit-row").filter({ hasText: "time.timeZone" }).locator("select");
-  await zone.selectOption("Europe/Berlin");
-  await page.locator("#editor").getByText("Review changes", { exact: true }).click();
-  const review = page.locator("#edit-review");
-  await review.getByText("Review files", { exact: true }).click({ timeout: 180000 });
-  const accept = review.getByText("Accept and save", { exact: true });
-  await accept.waitFor();
-  const count = previews;
-  const refreshed = page.waitForResponse(r => r.url() === origin + "api/machines");
-  await accept.click();
-  await refreshed;
-  assert.equal(previews, count, "A guided save must not automatically evaluate the new snapshot");
-  assert.equal(project().machines[0].timeZone, "Europe/Berlin");
-  await openSystem();
-  assert.equal(await zone.inputValue(), "Europe/Berlin");
-  assert.equal(previews, count + 1);
-  assert.equal(local(), before);
-  await connect();
-  assert.equal(await entries.count(), 7);
-  await entries.nth(1).getByText("Edit").click();
-  assert.equal(await label("Item value").inputValue(), "8080");
-  await button("Cancel").click();
-  await entries.first().getByText("Edit").click();
-  assert.match(await label("Nix expression").inputValue(), /lib.mkDefault true/);
-  assert.deepEqual(errors, []);
-  console.log("All options browser checks passed.");
+  await page.goto(origin);
+  const send = body => page.evaluate(async ({key, body}) => {
+    const response = await fetch("/api/options", {method:"POST",
+      headers:{Authorization:"Bearer " + key,"Content-Type":"application/json"},
+      body:JSON.stringify(body),
+    });
+    return response.json();
+  }, {key, body});
+  const list = () => send({machine:"atlas", action:"list", revision:"", approval:"", options:[]});
+  const initial = await list();
+  assert.ok(initial.writable);
+  const option = (path, value, user = "") => ({user, path, value});
+  const options = [
+    option("services.openssh.enable", "lib.mkDefault true"),
+    option("networking.firewall.allowedTCPPorts", "[ 8080 ]"),
+    option("environment.systemPackages", "[ pkgs.ripgrep ]"),
+    option('services.nginx.virtualHosts."example.test".enableACME', "false"),
+    option("programs.starship.enable", "true", "mira"),
+    option("environment.variables.HAENIX_TEST", '"Café"'),
+    option("", "{ lib, ... }: { services.cron.enable = true; }"),
+  ];
+  const draft = {action:"review", machine:"atlas", revision:initial.revision, options, approval:""};
+  const review = await send(draft);
+  assert.equal(review.code,"ok");
+  assert.equal(review.changes.length,1);
+  assert.deepEqual((await list()).view,initial.view);
+  assert.equal((await send({...draft,action:"save",approval:review.approval})).code,"ok");
+  assert.equal((await send(draft)).code,"stale");
+  assert.deepEqual((await list()).view.options,options);
+  assert.deepEqual(errors,[]);
+  console.log("Machine options API checks passed.");
 } finally {
   child.kill("SIGTERM");
   await stopped;

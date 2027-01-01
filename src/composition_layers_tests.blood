@@ -1,0 +1,183 @@
+namespace haenix.project
+
+// A forward reference and a shared ancestor exercise both resolution order
+// and deduplication. Atlas once belonged to Base Linux. Its dormant override
+// must never leak through an include into its new assignment.
+priv fn layered_library() -> Library {
+    let lib = initial_library()
+    lib.configs = [
+        Configuration { name: "Studio", includes: ["Development", "Media Server"], modules: ["caddy"],
+            systemPackages: ["tree"], targets: [HostEdits { machine: "atlas",
+                overrides: [Setting { key: "port", value: "2200" }] }] },
+        Configuration { name: "Development", includes: ["Base Linux"], modules: ["containers"],
+            systemPackages: ["hello", "ripgrep"] },
+        Configuration { name: "Media Server", includes: ["Base Linux"], modules: ["jellyfin"],
+            systemPackages: ["hello"] },
+        Configuration { name: "Base Linux", modules: ["ssh", "essentials"], systemPackages: ["hello"],
+            overrides: [Setting { key: "port", value: "2222" }],
+            targets: [HostEdits { machine: "atlas", overrides: [Setting { key: "git", value: "Off" }],
+                systemPackages: .Some(["vim"]) }] },
+    ]
+    lib.machines = [Assignment { name: "atlas", config: "Studio" }]
+    assert amend(mut lib, ComposeAction { action: "add-user", config: 3, account: .Some(sample_person()), saveAs: "Tools" })
+    lib
+}
+
+test "configuration layers resolve diamonds, provenance, homes, assignments and user scopes" {
+    let lib = layered_library()
+    assert valid_library(lib) && !blocked(lib)
+    let studio = describe(lib, lib.configs[0])
+    assert studio.includes == ["Development", "Media Server"]
+    assert studio.systemPackages == ["hello", "ripgrep", "tree"]
+    assert origins(studio.packageOrigins, "hello").len() == 3 && studio.ownPackages == ["tree"]
+    assert studio.proxy && !studio.problem && studio.parts.len() == 5
+    assert studio.parts[3].id == "ssh" && studio.parts[3].origins == ["Base Linux"]
+    let port = studio.parts[3].fields[0]
+    assert port.value == "2222" && port.origin == "Base Linux" && !port.local && port.shared == "22"
+    assert studio.users.len() == 1 && studio.users[0].packages == ["htop"] && studio.users[0].origin == "Base Linux"
+    assert studio.localUsers.len() == 0 && studio.inheritedUsers == ["mira"]
+    assert listed(profile_uses(lib, "Tools"), "Studio · mira → atlas")
+    let machine = describe_scope(lib, lib.configs[0], "atlas")
+    assert machine.parts[3].fields[0].value == "2200" && machine.parts[3].fields[0].shared == "2222"
+    assert machine.parts[0].fields[1].value == "On" && machine.systemPackages == studio.systemPackages
+    assert machine.inheritedUsers == ["mira"] && machine.users == studio.users
+    let old = lib.clone()
+    assert !amend(mut lib, ComposeAction { action: "add-user", account: .Some(sample_person()) })
+    assert !amend(mut lib, ComposeAction { action: "remove-user", value: "mira" })
+    let edit = ComposeAction { action: "package", field: "user:mira", value: "bat" }
+    assert !amend(mut lib, edit)
+    edit.replaceInherited = true
+    assert amend(mut lib, edit)
+    assert describe(lib, lib.configs[0]).users[0].packages == ["htop", "bat"]
+    assert lib.configs[3] == old.configs[3]
+    assert amend(mut lib, ComposeAction { action: "inherit-user", value: "mira" })
+    assert !amend(mut lib, ComposeAction { action: "package", field: "system", value: "hello" })
+    assert amend(mut lib, ComposeAction { action: "package", field: "system", value: "hello", machine: "atlas" })
+    assert describe_scope(lib, lib.configs[0], "atlas").systemPackages == ["ripgrep", "tree"]
+    assert amend(mut lib, ComposeAction { action: "inherit-packages", machine: "atlas" })
+    assert lib == old
+    assert amend(mut lib, ComposeAction { action: "rename", config: 3, value: "Common" })
+    assert lib.configs[1].includes == ["Common"] && lib.configs[2].includes == ["Common"]
+    assert amend(mut lib, ComposeAction { action: "set", config: 3, module: "ssh", field: "port", value: "22" })
+    assert describe(lib, lib.configs[0]).parts[3].fields[0].value == "22"
+    assert describe_scope(lib, lib.configs[0], "atlas").parts[3].fields[0].value == "2200"
+    let review = std.text.join(review_notes(old, lib), "\n")
+    assert review.contains("Studio · SSH access") && review.contains("Development · Includes")
+    assert amend(mut lib, ComposeAction { action: "exclude", value: "Media Server" })
+    assert blocked(lib) && describe(lib, lib.configs[0]).problem
+    assert amend(mut lib, ComposeAction { action: "include", value: "Media Server" })
+    assert valid_library(lib) && decode_library(library_source(lib))? == lib
+}
+
+test "configuration layers reject cycles, duplicate or missing names and orphaned overrides without changing the draft" {
+    let lib = layered_library()
+    let cases: Vec<Vec<str>> = [["Base Linux"], ["Studio"], ["missing"], ["Development", "Development"]]
+    for names in cases {
+        let bad = lib.clone()
+        bad.configs[3].includes = names.clone()
+        assert !valid_library(bad)
+        assert (try { let _ = decode_library(library_source(bad))?; false } catch { _ => true })
+    }
+    assert !amend(mut lib, ComposeAction { action: "include", machine: "atlas", value: "Base Linux" })
+    assert !amend(mut lib, ComposeAction { action: "include", shared: true, value: "Base Linux" })
+    assert !amend(mut lib, ComposeAction { action: "include", value: "Development" })
+    assert !amend(mut lib, ComposeAction { action: "remove", module: "ssh" })
+    provide { std.sys.SystemFs } {
+        let state = Composition { history: [lib.clone()] }
+        let cycle = compose("", mut state, "{\"action\":\"include\",\"config\":3,\"value\":\"Studio\"}", true)
+        assert cycle.contains("cycle") && state.revision == 0 && state.history.len() == 1
+        let orphan = compose("", mut state, "{\"action\":\"remove\",\"config\":3,\"module\":\"ssh\"}", true)
+        assert orphan.contains("still overrides") && state.history[0] == lib
+        // Keeping membership locally protects both the configuration and dormant machine edits.
+        let _ = compose("", mut state, "{\"action\":\"add\",\"module\":\"ssh\"}", true)
+        let _ = compose("", mut state, "{\"action\":\"remove\",\"revision\":1,\"config\":3,\"module\":\"ssh\"}", true)
+        assert state.revision == 2 && state.history[2].configs[0].targets == lib.configs[0].targets
+    }
+}
+
+test "configuration layers require explicit settings and whole accounts for conflicting declarations" {
+    let lib = layered_library()
+    assert amend(mut lib, ComposeAction { action: "set", config: 1, module: "ssh", field: "port", value: "22" })
+    assert !valid_library(lib) && blocked(lib)
+    let conflict = resolve_layers(lib).issue
+    assert conflict.contains("Development") && conflict.contains("Base Linux") && conflict.contains("port")
+    // The machine's value never resolves an ambiguous configuration.
+    lib.configs[0].overrides = [Setting { key: "port", value: "2222" }]
+    assert valid_library(lib) && describe(lib, lib.configs[0]).parts[3].fields[0].conflict
+    let member = sample_person()
+    member.role = "member"
+    member.groups = []
+    assert amend(mut lib, ComposeAction { action: "edit-user", config: 1, account: .Some(member.clone()) })
+    assert !valid_library(lib) && resolve_layers(lib).issue.contains("different accounts for mira")
+    lib.configs[0].users = [member.clone()]
+    assert valid_library(lib) && decode_library(library_source(lib))? == lib
+    let studio = describe(lib, lib.configs[0])
+    assert studio.accountConflicts == ["mira"] && studio.users[0].role == "member" && studio.users[0].groups.len() == 0
+    assert studio.users[0].origin == "Studio"
+    assert amend(mut lib, ComposeAction { action: "inherit-user", value: "mira" })
+    assert !valid_library(lib)
+}
+
+test "configuration layers settle a rejected join with an explicit pin and preserve undo" {
+    provide { std.sys.SystemFs } {
+        let lib = initial_library()
+        lib.configs = [
+            Configuration { name: "Studio", includes: ["Base"] },
+            Configuration { name: "Base", modules: ["ssh"], overrides: [Setting { key: "port", value: "2222" }] },
+            Configuration { name: "Dev", modules: ["ssh"], overrides: [Setting { key: "port", value: "22" }] },
+        ]
+        let state = Composition { history: [lib.clone()] }
+        let include = ComposeAction { action: "include", value: "Dev" }
+        let rejected = compose_request("", mut state, include, true)?
+        let error = std.json.decode<LayerError>(rejected)?
+        assert error.error == "layers" && error.detail.contains("Base") && error.detail.contains("Dev")
+        assert state.revision == 0 && state.history[0] == lib
+        let _ = compose_request("", mut state, ComposeAction { action: "set", module: "ssh", field: "port", value: "2222" }, true)?
+        include.revision = 1
+        let _ = compose_request("", mut state, include, true)?
+        assert state.revision == 2 && state.history[2].configs[0].includes == ["Base", "Dev"]
+        let inherit = ComposeAction { action: "inherit", module: "ssh", field: "port", revision: 2 }
+        assert compose_request("", mut state, inherit, true)?.contains("different values")
+        assert state.revision == 2 && state.history[2].configs[0].overrides.len() == 1
+        let _ = compose_request("", mut state, ComposeAction { action: "undo", revision: 2 }, true)?
+        assert state.history[state.cursor].configs[0].includes == ["Base"]
+        let _ = compose_request("", mut state, ComposeAction { action: "redo", revision: 3 }, true)?
+        let restored = state.history[state.cursor]
+        assert restored.configs[0].includes == ["Base", "Dev"] && decode_library(library_source(restored))? == restored
+    }
+}
+
+test "configuration layers resolve the maximum depth and dense shared ancestry" {
+    let lib = initial_library()
+    lib.configs = []
+    for i in 0..32 {
+        let c = Configuration { name: "Layer $i", modules: ["ssh"], systemPackages: ["hello"] }
+        for j in (i + 1)..32 { c.includes.push("Layer $j") }
+        lib.configs.push(c)
+    }
+    let layers = resolve_layers(lib)
+    assert layers.issue == "" && layers.entries.len() == 32
+    let first = layer_for(layers, lib.configs[0])
+    assert first.sources.len() == 32 && first.profile.modules == ["ssh"] && first.profile.systemPackages == ["hello"]
+    lib.configs[31].includes.push("Layer 0")
+    assert resolve_layers(lib).issue.contains("cycle")
+}
+
+test "configuration layers save, reopen and evaluate the same named Nix exports" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let lib = layered_library()
+        let state = Composition { history: [lib.clone()] }
+        let _ = compose_request(root, mut state, ComposeAction { action: "review" }, true)?
+        let save = ComposeAction { action: "save", approval: state.accepted.clone() }
+        let _ = compose_request(root, mut state, save, true)?
+        assert open_library(root)? == .Some(lib.clone())
+        assert library_source(lib) == std.sys.Fs.read_text("$root/haenix.nix")?
+        let expr = "let exports = import ./haenix.nix; studio = exports.configurations.Studio.imports; atlas = exports.machines.atlas.imports; in "
+        expr.push("builtins.length studio == 7 && (builtins.head studio).services.openssh.ports == [ 2222 ] && ")
+        expr.push("(builtins.head atlas).services.openssh.ports == [ 2200 ] && (builtins.elemAt atlas 3).services.jellyfin.enable")
+        assert haenix.nix.eval_json<bool>(root, ["--impure", "--expr", expr], haenix.nix.Limits {}) is .Ok(true)
+    }
+}

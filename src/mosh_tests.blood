@@ -1,0 +1,89 @@
+namespace haenix.project
+
+priv fn terminal_draft() -> Composition {
+    Composition { revision: 3, history: [Library { machines: [
+        Assignment { name: "server.home.arpa" }, Assignment { name: "2001:db8::1" },
+    ] }] }
+}
+
+priv fn terminal_request() -> MoshRequest {
+    MoshRequest { id: 7, host: "server.home.arpa", revision: 3, action: "open",
+        settings: test_ssh("auto"), udp: "60005:60009" }
+}
+
+priv fn mosh_evidence() -> bool {
+    let c = terminal_draft()
+    let req = terminal_request()
+    let raw = std.json.encode(req)
+    if mosh(c, raw, false).event != "" || !mosh(c, raw, false).json.contains("error") { return false }
+    let reply = mosh(c, raw, true)
+    let event = try { std.json.decode<MoshLaunch>(reply.event)? } catch { _ => return false }
+    if event.args.len() != 4 || event.id != 7 || event.args[1] != "--port=60005:60009" ||
+        event.args[2] != "--" || event.args[3] != "reader@server.home.arpa" { return false }
+    let ssh = event.args[0]
+    if !ssh.starts_with("--ssh=ssh -F none ") || !ssh.contains("StrictHostKeyChecking=yes") ||
+        !ssh.contains("UpdateHostKeys=no") || !ssh.contains(" -p 2202") ||
+        ssh.contains("BatchMode") || ssh.contains(" -T") || ssh.contains("PreferredAuthentications") { return false }
+    req.action = "preview"
+    let preview = mosh(c, std.json.encode(req), false)
+    preview.event == "" && preview.json == reply.json &&
+        preview.json.contains("mosh '$ssh' --port=60005:60009 -- reader@server.home.arpa")
+}
+
+test "Mosh terminal requests are distinct from SSH inspection and command previews" {
+    assert mosh_evidence()
+    let req = terminal_request()
+    assert !valid_ssh(req.settings, true)
+    req.host = "2001:db8::1"
+    req.udp = ""
+    req.settings.method = "cert"
+    req.settings.key = "reader_key"
+    req.settings.certificate = "reader-cert.pub"
+    let reply = mosh(terminal_draft(), std.json.encode(req), true)
+    let event = std.json.decode<MoshLaunch>(reply.event)?
+    assert event.args.len() == 3 && event.args[1] == "--" && event.args[2] == "reader@2001:db8::1"
+    assert event.args[0].contains("IdentityFile=~/.ssh/reader_key") && event.args[0].contains("CertificateFile=~/.ssh/reader-cert.pub")
+    assert !reply.json.contains("--port=") && !reply.json.contains("MOSH_KEY")
+    req.settings = test_ssh("password")
+    assert mosh(terminal_draft(), std.json.encode(req), true).event.contains("PreferredAuthentications=password")
+}
+
+priv fn rejected_terminal(req: MoshRequest) -> bool {
+    let reply = mosh(terminal_draft(), std.json.encode(req), true)
+    reply.event == "" && reply.json.contains("error") && !reply.json.contains("HAENIX_TEST_MARKER")
+}
+
+test "Mosh rejects stale and unregistered targets, option injection and jump hosts" {
+    let req = terminal_request()
+    req.revision = 2
+    assert rejected_terminal(req)
+    req.revision = 3
+    req.host = "unregistered"
+    assert rejected_terminal(req)
+    req.host = "server.home.arpa"
+    req.action = "deploy"
+    assert rejected_terminal(req)
+    req.action = "open"
+    req.settings.jump = "jump.home.arpa"
+    assert rejected_terminal(req)
+    req.settings.jump = ""
+    for bad in ["0", "1023", "65536", "60200:60199", "60001:65536", "60000:", "60000:60200:1",
+        "60001 -p 22", "60001;true", "60001\n", "--server=other", "HAENIX_TEST_MARKER"] {
+        req.udp = bad.clone()
+        assert rejected_terminal(req)
+    }
+    req.udp = "60001"
+    for bad in ["-oFoo", "me;true", "admin@atlas", "me\n", "me'", "me$()", "me -v", "me\""] {
+        req.settings.user = bad.clone()
+        assert rejected_terminal(req)
+    }
+    req.settings = test_ssh("key")
+    for bad in ["../other", "a'b", "a\"b", "$(id)", "a b", "-v", "key%h"] {
+        req.settings.key = bad.clone()
+        assert rejected_terminal(req)
+    }
+    let raw = std.json.encode(terminal_request())
+    let extra = raw[0..raw.len - 1].clone()
+    extra.push(",\"command\":\"HAENIX_TEST_MARKER\"}")
+    assert mosh(terminal_draft(), extra, true).event == ""
+}

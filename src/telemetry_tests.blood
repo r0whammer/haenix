@@ -1,0 +1,137 @@
+namespace haenix.telemetry
+
+priv fn fixture() -> str {
+    r#"HX1 nixos 25.11 6.12.3 x86_64 UEFI
+host 4 86400 8388608 2097152
+root ext4 104857600 41943040
+cpu 100 0 30 200 4 0 0 0
+cpu 120 0 35 275 4 0 0 0
+pid 42 1000 S 8192 10 2 14 3 worker
+end
+"#
+}
+
+test "telemetry converts KiB and measures CPU deltas against total capacity" {
+    let .Some(sample) = parse(fixture()) else { assert false; return }
+    assert sample.system == "NixOS 25.11" && sample.kernel == "6.12.3"
+    assert sample.architecture == "x86_64" && sample.cores == 4 && sample.uptimeSec == 86400
+    assert sample.rootFs == "ext4" && sample.firmware == "UEFI"
+    assert sample.cpu == 25 && sample.memory == 75 && sample.disk == 40
+    assert sample.totalMiB == 8192 && sample.usedMiB == 6144
+    assert sample.totalGiB == 100 && sample.usedGiB == 40
+    assert sample.processAccess && sample.processes.len() == 1
+    let row = sample.processes[0]
+    assert row.pid == 42 && row.name == "worker" && row.state == "S"
+    assert row.user == "1000" && row.rssKiB == 8192 && row.cpuTenths == 50
+    assert std.json.encode(sample).contains("\"cpuTenths\":50")
+}
+
+test "telemetry keeps host readings without visible processes or optional release data" {
+    let .Some(sample) = parse(r#"HX1 linux - 6.8.0-32-generic aarch64 unknown
+host 1 0 1024 1024
+root overlay 1048576 1048576
+cpu 5 0 0 10 0 0 0 0
+cpu 5 0 0 20 5 0 0 0
+end
+"#) else { assert false; return }
+    assert !sample.processAccess && sample.processes.len() == 0
+    assert sample.system == "Linux" && sample.firmware == "unknown"
+    assert sample.cpu == 0 && sample.memory == 0 && sample.disk == 100
+}
+
+test "telemetry rejects incomplete framing, hostile labels and invalid counters" {
+    let raw = fixture()
+    assert parse("") is .None
+    assert parse("banner\n$raw") is .None
+    assert parse("$raw\n") is .None
+    assert parse(std.text.replace(raw, "end\n", "")) is .None
+    for bad in ["", ".5", "+1", "-1", "00", "18446744073709551615", "1000000000000000"] {
+        assert parse(std.text.replace(raw, "86400", bad)) is .None
+    }
+    for bad in ["<svg>", "test\nextra", "hello there", "1234567890123456", "a/b", "a\tb"] {
+        assert parse(std.text.replace(raw, "worker", bad)) is .None
+    }
+    assert parse(std.text.replace(raw, "nixos", "<i>")) is .None
+    assert parse(std.text.replace(raw, "6.12.3", "a\\b")) is .None
+    assert parse(std.text.replace(raw, "x86_64", "a b")) is .None
+    assert parse(std.text.replace(raw, "ext4", "/dev/sda1")) is .None
+    assert parse(std.text.replace(raw, "UEFI", "other")) is .None
+    assert parse(std.text.replace(raw, "host 4", "host 0")) is .None
+    assert parse(std.text.replace(raw, "8388608", "1")) is .None
+    assert parse(std.text.replace(raw, "104857600", "0")) is .None
+    assert parse(std.text.replace(raw, "41943040", "104857601")) is .None
+    assert parse(std.text.replace(raw, "120 0 35 275", "100 0 30 200")) is .None
+    assert parse(std.text.replace(raw, "120 0 35", "99 0 35")) is .None
+    assert parse(std.text.replace(raw, "120 0 35", "120 35")) is .None
+    assert parse(std.text.replace(raw, "14 3 worker", "9 3 worker")) is .None
+    assert parse(std.text.replace(raw, "14 3 worker", "111 3 worker")) is .None
+    assert parse(std.text.replace(raw, "pid 42", "pid 0")) is .None
+    assert parse(std.text.replace(raw, "1000 S", "4294967295 S")) is .None
+    assert parse(std.text.replace(raw, "1000 S", "1000 Q")) is .None
+    assert parse(std.text.replace(raw, "end", "pid 42 0 R 0 0 0 0 0 other\nend")) is .None
+}
+
+test "telemetry bounds the wire and ranks all visible candidates before truncation" {
+    let raw = std.text.replace(fixture(), "end\n", "")
+    for i in 100..867 { raw.push("pid $i 0 R $i 0 0 1 0 web\n") }
+    let .Some(sample) = parse("${raw}end\n") else { assert false; return }
+    assert sample.processes.len() == 64
+    assert sample.processes[0].pid == 42
+    assert sample.processes[1].pid == 866 && sample.processes[63].pid == 804
+    raw.push("pid 867 0 R 1 0 0 1 0 web\nend\n")
+    assert parse(raw) is .None
+    for i in 0..4 { let copy = raw.clone(); raw.push(copy) }
+    assert raw.len > 131072 && parse(raw) is .None
+}
+
+test "telemetry rounds tenths and handles Linux iowait correction without underflow" {
+    let raw = std.text.replace(fixture(), "120 0 35 275 4", "132 0 35 266 3")
+    let .Some(sample) = parse(raw) else { assert false; return }
+    assert sample.cpu == 36 && sample.processes[0].cpuTenths == 49
+    let full = std.text.replace(fixture(), "120 0 35 275", "200 0 30 200")
+    let .Some(busy) = parse(std.text.replace(full, "14 3 worker", "110 2 worker")) else { assert false; return }
+    assert busy.cpu == 100 && busy.processes[0].cpuTenths == 1000
+}
+
+// Redirect only the collector's inputs to disposable files. Both reads of
+// one task see the same jiffies, while the aggregate counters advance.
+test "telemetry collects proc fields without evaluating release or process names" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        std.sys.Fs.make_dir_all("$root/mockp/42")?
+        std.sys.Fs.make_dir_all("$root/efi")?
+        std.sys.write_text("$root/release", "ID=nixos\nVERSION_ID=\"25.11\"\nexit 1\n")?
+        std.sys.write_text("$root/mockp/uptime", "86400.25 3000.12\n")?
+        std.sys.write_text("$root/mockp/meminfo", "MemTotal: 8388608 kB\nMemAvailable: 2097152 kB\n")?
+        std.sys.write_text("$root/mockp/stat", "cpu  100 0 30 200 4 0 0 0 0 0\ncpu0  1\ncpu1  1\n")?
+        std.sys.write_text("$root/after", "cpu  120 0 35 275 4 0 0 0 9 0\n")?
+        std.sys.write_text("$root/mockp/42/stat",
+            "42 (test ) <worker>) S 1 2 3 4 5 6 7 8 9 10 10 2 0 0 20 0 1 0 123 8192 20\n")?
+        std.sys.write_text("$root/mockp/42/status",
+            "Name:\ttest ) <worker>\nUid:\t1000\t1001\t1001\t1001\nVmRSS:\t8192 kB\n")?
+        let script = std.text.replace(probe(), "/proc/", "mockp/")
+        script = std.text.replace(script, "/etc/os-release", "release")
+        script = std.text.replace(script, "/sys/firmware/efi", "efi")
+        script = std.text.replace(script, "uname -r", "echo 6.12.3")
+        script = std.text.replace(script, "uname -m", "echo x86_64")
+        script = std.text.replace(script, "df -k --output=fstype,size,used /", "printf 'fs size used\\next4 104857600 41943040\\n'")
+        script = std.text.replace(script, "getline line < \"mockp/stat\"", "getline line < (phase++ ? \"after\" : \"mockp/stat\")")
+        script = "systemctl() { return 1; }\nss() { return 1; }\n$script"
+        let cmd = std.sys.command("sh")
+        std.sys.in_dir(mut cmd, root)
+        std.sys.arg(mut cmd, "-c")
+        std.sys.arg(mut cmd, script)
+        cmd.timeout_ns = 5000000000
+        let output = std.sys.run_bytes(cmd, 131072)?
+        assert !output.timed_out && !output.truncated && output.status == std.sys.Exit.Code { code: 0 }
+        let .Some(sample) = parse(output.stdout.to_str()?) else { assert false; return }
+        assert sample.cores == 2 && sample.uptimeSec == 86400 && sample.cpu == 25
+        assert sample.system == "NixOS 25.11" && sample.processes.len() == 1
+        assert sample.servicesStatus == "unavailable" && sample.listenersStatus == "unavailable"
+        let row = sample.processes[0]
+        assert row.pid == 42 && row.user == "1001" && row.rssKiB == 8192
+        assert row.name == "test____worker_" && row.state == "S" && row.cpuTenths == 0
+    }
+}

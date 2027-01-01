@@ -1,6 +1,8 @@
 # 0025 — Managed input for services and accounts
 
-[Issue #25](https://github.com/r0whammer/haenix/issues/25) extends [decision 0002](0002-managed-input.md). The [example](../../tests/fixtures/v2/haenix.json) is evaluation data. Native expressions, unsupported settings and overrides stay in user-owned modules.
+**Historical decision.** [Native project storage](native-projects.md) supersedes the on-disk schema. The examples below now exercise the in-memory model.
+
+[Issue #25](https://github.com/r0whammer/haenix/issues/25) extends [decision 0002](0002-managed-input.md). The [example](../../tests/fixtures/v2.json) is evaluation data. Native expressions, unsupported settings and overrides stay in user-owned modules.
 
 [Version 3](managed-v3.md) adds an optional list of NixOS and Home Manager definitions. The first reviewed option edit proposes the migration.
 

@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haenix · Configuration-first design options</title>
+<style>
+/* Standalone equivalents of the chat theme and preview width. */
+:root {
+  color-scheme: light dark;
+  --background: #fcfcfc;
+  --foreground: #27272a;
+  --muted-foreground: #71717b;
+  --border: #e4e4e7;
+  --card: #fff;
+  --secondary: #fafafa;
+  --muted: var(--secondary);
+  --primary: #1b4ed8;
+  --primary-foreground: #fff;
+  --ring: var(--primary);
+  --success: #10b981;
+  --warning: #fe9a00;
+  --warning-surface: #fcf4e8;
+  --font-mono: "Liberation Mono", Cousine, Menlo, Consolas, monospace;
+  --font-sans: "Liberation Sans", Arimo, Arial, Helvetica, sans-serif;
+  --radius: 0.625rem;
+  background: var(--background);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #000;
+    --foreground: #f5f5f5;
+    --muted-foreground: #818181;
+    --border: #191919;
+    --card: #111;
+    --secondary: #111;
+    --primary: #346bf1;
+    --warning-surface: #312108;
+  }
+}
+#demo {
+  max-width: 728px;
+  margin: clamp(0px, (100vw - 728px) / 8, 48px) auto;
+  padding: 8px;
+}
+</style>
+<style>
+:root{--ink:var(--foreground);--dim:var(--muted-foreground);--line:var(--border);--mint:color-mix(in srgb,var(--success) 79%,var(--foreground));--wash:color-mix(in srgb,var(--success) 10%,var(--card));--low:color-mix(in srgb,var(--secondary) 65%,var(--card));--mono:var(--font-mono)}
+*{box-sizing:border-box}body{font:13px/1.45 var(--font-sans);color:var(--ink);margin:0}
+button,select,input{font:inherit;color:inherit;outline-offset:3px}button,select{cursor:pointer}button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:none;background:transparent;white-space:nowrap;padding:7px 10px;border-radius:7px;font-weight:510}button:hover,select:hover{background:var(--secondary)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ring)}
+svg{display:block;width:16px;height:16px;flex-shrink:0}
+.row,.options,.bar,.foot,.spread,.toggleRow{display:flex;align-items:center;gap:8px}
+.options,.spread,.bar,.foot,.toggleRow{justify-content:space-between}
+.options{gap:9px;flex-wrap:wrap;margin:1px 0 12px}
+.chooser{display:inline-flex;border:1px solid var(--line);background:var(--muted);border-radius:9px;gap:2px;padding:3px}
+.chooser button{color:var(--dim);font-size:12px;min-height:31px;flex:1}
+.chooser button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 3px color-mix(in srgb,var(--ink) 12%,transparent);color:var(--ink);font-weight:620}
+select,.outline{border:1px solid var(--line);border-radius:7px;padding:7px 9px;background:var(--card);font-size:12px;min-height:32px}
+option{background:var(--card);color:var(--ink)}
+.muted,.note{color:var(--dim);font-size:12px}
+.frame{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.bar{padding:11px 15px;border-bottom:1px solid var(--line);gap:6px}
+.brand{letter-spacing:2.4px;font:700 14px var(--mono);display:flex;align-items:center;gap:9px;letter-spacing:2.3px}
+.brand svg{width:26px;height:26px}
+.bar button{font-size:12px}.bar .row{gap:4px}
+.eyebrow{font:600 10.5px var(--mono);letter-spacing:1.15px;color:var(--dim);text-transform:uppercase}
+.editor{display:grid;grid-template-columns:194px minmax(0,1fr);min-height:401px}
+aside{min-width:0;background:var(--low);border-right:1px solid var(--line);padding:16px 9px}
+aside .eyebrow{margin:0 0 7px 7px}
+.folder{color:var(--dim);display:flex;align-items:center;gap:6px;font-size:12px;font-weight:530;padding:10px 7px 5px}
+.folder svg{width:14px}
+.item{width:100%;justify-content:flex-start;padding:8px 9px;gap:9px;font-weight:460;min-height:34px;font-size:12.5px}
+.item .count{margin-left:auto;color:var(--dim);font:11px var(--mono)}
+.item .title,.clip{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item.sel{background:color-mix(in srgb,var(--success) 14%,var(--card));color:var(--mint);font-weight:620;box-shadow:inset 3px 0 var(--mint);border-radius:2px 6px 6px 2px}
+.item.sel .count{color:inherit}.item.new{margin-top:10px;color:var(--mint);font-size:12px}
+aside hr{margin:16px 7px 14px;border:none;border-top:1px solid var(--line)}
+.content{min-width:0;padding:20px 21px 16px}
+.content .crumb{font-size:11.5px;color:var(--dim);display:flex;align-items:center;gap:7px;margin-bottom:6px}
+.crumb svg{width:14px}
+.crumb i{font-style:normal;opacity:.5}
+h2,h3,p{margin:0}h2,.name{font-size:23px;font-weight:650;letter-spacing:-.8px;line-height:1.22}
+.name{display:block;margin-left:-4px;padding:3px;width:100%;min-width:0;border:1px solid transparent;border-radius:6px;background:transparent;text-overflow:ellipsis}
+.name:hover,.name:focus{border-color:var(--line)}
+.name::placeholder{color:var(--dim)}.namebox{flex:1;min-width:0}
+.action{font-weight:620;color:var(--primary-foreground);background:var(--primary);font-size:12px;padding:9px 12px}
+.action:hover{color:var(--primary-foreground);background:color-mix(in srgb,var(--primary) 85%,var(--muted-foreground))}
+.tabs{display:flex;gap:19px;margin:15px 0 16px;border-bottom:1px solid var(--line);white-space:nowrap;}
+.tabs button{padding:7px 0 9px;border-bottom:2px solid transparent;border-radius:0;color:var(--dim);margin-bottom:-1px;font-size:12px}
+.tabs button[aria-pressed=true]{color:var(--mint);border-color:var(--mint);font-weight:630}
+.tabs button:hover{background:none;color:var(--ink)}
+.toggleRow{gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+.toggleRow .start{display:flex;align-items:center;gap:10px}
+.icon{display:inline-grid;place-items:center;min-width:31px;height:31px;background:var(--low);border:1px solid var(--line);border-radius:8px;color:var(--ink)}
+strong{font-weight:600}small{display:block;color:var(--dim);font-size:11.5px;margin-top:2px}
+.switch{height:20px;width:34px;min-width:34px;border-radius:14px;background:color-mix(in srgb,var(--dim) 45%,var(--card));display:flex;align-items:center;justify-content:flex-start;padding:3px}
+.switch:after{content:'';display:block;width:14px;height:14px;background:var(--card);border-radius:50%}
+.switch[aria-checked=true]{justify-content:flex-end;background:var(--mint)}
+.switch:hover{background:var(--dim)}.switch[aria-checked=true]:hover{opacity:.85}
+.tag{font:11px var(--mono);color:var(--mint);display:inline-flex;align-items:center;gap:4px;background:var(--wash);border-radius:5px;padding:4px 6px}
+.value{font:12px var(--mono);overflow-wrap:anywhere;text-align:right}
+.all{padding:20px}
+.foot{padding:11px 15px;border-top:1px solid var(--line);color:var(--dim);font-size:11px;flex-wrap:wrap}
+.foot .row{gap:6px}.foot svg{width:14px;height:14px}
+.foot button{color:var(--ink);padding:2px;font-size:11px}
+.notice{margin-top:14px;color:var(--dim);font-size:12px;line-height:1.55}
+.notice b{color:var(--ink);font-weight:600}
+.callout{margin:14px 0 4px;background:var(--wash);padding:12px;border-radius:8px;font-size:12px}
+.callout strong{color:var(--mint)}
+.cardhead{margin-bottom:19px}.cardhead p{margin-top:6px}.detail{min-height:232px}
+.matrix{display:grid;grid-template-columns:minmax(105px,1.6fr) repeat(3,minmax(50px,1fr));align-items:stretch;margin-top:12px}
+.matrix>div{display:flex;justify-content:center;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);min-height:55px}
+.matrix>div:nth-child(4n+1){justify-content:flex-start;min-width:0}
+.matrix .box{border-radius:7px;min-height:35px;padding:6px;width:88%;font-size:12px;gap:5px;border:1px dashed transparent}
+.matrix .box:hover{border-color:var(--line)}
+.box.on{background:var(--wash);color:var(--mint)}.box.change{background:var(--warning-surface);color:var(--warning)}
+.matrix .heading{justify-content:center;font-weight:590;font-size:12px;flex-direction:column;gap:4px;color:var(--dim)}
+.matrix .jump{display:block;overflow:hidden;max-width:100%;text-overflow:ellipsis;text-align:left;padding-inline:4px;font-weight:615}
+.map{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(62px,.65fr) minmax(0,1fr);align-items:stretch;margin:22px 0}
+.mapcol{display:grid;gap:12px;align-content:space-around}
+.map button{display:flex;gap:8px;justify-content:flex-start;text-align:left;white-space:normal;min-height:63px;width:100%;background:var(--low);border:1px solid var(--line);border-radius:8px;padding:12px}
+.map button:hover{border-color:var(--mint)}
+.map button.sel{background:var(--wash);border-color:var(--mint)}
+.map svg.wires{width:100%;height:100%;overflow:visible}
+.map .wires path{fill:none;stroke:var(--dim);stroke-width:1.4;vector-effect:non-scaling-stroke}
+.map .wires .sel{stroke:var(--mint);stroke-width:2}
+.map .wires .dash{stroke-dasharray:4 4}
+.nix{white-space:pre-wrap;color:var(--ink);background:var(--low);font:12px/1.65 var(--mono);border-radius:8px;padding:14px;min-height:158px;overflow-wrap:anywhere}
+.mini{font-size:12px}.machineIcon{color:var(--dim)}
+@media(max-width:610px){
+ .options{gap:7px}.chooser{width:100%}.chooser button{padding-inline:5px}.editor{grid-template-columns:100%}
+ aside{border-right:0;border-bottom:1px solid var(--line);padding:9px 10px}
+ aside .eyebrow,aside hr,aside .hostlist{display:none}
+ aside .shelf{display:flex;gap:5px;overflow:auto;align-items:center;padding-bottom:2px}
+ aside .folder{display:none}aside .item{width:auto;flex:none;padding:6px 8px;border:1px solid var(--line)}.item.new{margin:0}
+ .bar{padding:10px}.brand{font-size:12px}.bar button{padding:7px}.content,.all{padding:14px}
+ h2,.name{font-size:20px}.action{padding:8px 9px}.tabs{gap:16px;margin-top:8px}
+ .matrix .box .word,.item .count,.map .icon,.toggleRow .icon,.bar .label{display:none}
+ .map button{font-size:12px;padding:8px;min-height:70px}
+ .matrix .heading{font-size:11px}.matrix .jump{white-space:normal;line-height:1.35;font-size:12px}
+ .map{grid-template-columns:minmax(0,1.1fr) 45px minmax(0,1fr)}
+ .all .cardhead{align-items:flex-start;flex-wrap:wrap}.toggleRow select{max-width:45%}
+ .tabs button{font-size:11.5px}
+}
+</style></head><body><div id="demo"></div><script>const icons={
+ layers:'<path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>',
+ folder:'<path d="M3 6h7l2 2h9v12H3zM3 10h18"/>',
+ server:'<rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M7 7h1m-1 10h1"/>',
+ screen:'<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4M8 21h8"/>',
+ play:'<path d="m7 4 12 8-12 8z"/>',add:'<path d="M12 5v14M5 12h14"/>',
+ editor:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+ graph:'<circle cx="5" cy="12" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="19" cy="19" r="3"/><path d="M8 12h4V5h4m-4 7v7h4"/>',
+ matrix:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 10h18M10 3v18"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
+ playbox:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 9 5 3-5 3z"/>',
+ lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/>',
+ shell:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/>',
+ check:'<path d="m5 12 4 4L19 6"/>', reset:'<path d="M4 4v6h6m-6 0a8 8 0 1 1 1 7"/>',
+ pencil:'<path d="m4 16 12-12 4 4L8 20H4zm10-10 4 4"/>',
+ save:'<path d="M20 12v8H4v-8M12 3v12m-5-5 5 5 5-5"/>',
+ arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>'
+};
+const svg=n=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+icons[n]+'</svg>';
+const mark='<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill="var(--foreground)" rx="5"/><path fill="var(--card)" d="M8 8h6v11h4v-2h4v-2h4V8h6v24h-6V21h-4v2h-4v2h-4v7H8z"/></svg>';
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const demo=document.getElementById('demo');
+let label='Configuration',view=0,tab=0,idx=0,where=-1,configs,machines,base,first=false;
+const names=['Jellyfin','Caddy','SSH access'];
+const desc=['Stream your media library','Serve over HTTPS','Allow remote administration'];
+const glyphs=['playbox','lock','shell'];
+const zones=['UTC','Europe/London','America/New_York','Europe/Berlin'];
+const blank=folder=>({name:'',folder,zone:'UTC',on:[false,false,false],draft:true});
+const title=i=>i<0?'Unassigned':esc(configs[i].name||'Untitled '+label.toLowerCase());
+const chip=t=>'<span class="tag">'+t+'</span>';
+const qty=i=>machines.filter(m=>m.cfg===i).length;
+function init(empty=false){
+  first=empty; view=tab=idx=0;where=-1;
+  configs=empty?[blank('Homelab')]:[
+    {name:'Media server',folder:'Homelab',zone:'UTC',on:[true,true,false]},
+    {name:'Backup server',folder:'Homelab',zone:'UTC',on:[false,false,true]},
+    {name:'Workstation',folder:'Personal',zone:'Europe/Berlin',on:[false,false,false]}];
+  machines=empty?[]:[{name:'Atlas',cfg:0,zone:'Europe/London',kind:'Mini PC'},{name:'Orion',cfg:0,kind:'Virtual machine'},{name:'Vega',cfg:2,kind:'Laptop'}];
+  base=machines.map(m=>m.cfg);render();
+}
+function options(items,sel){return items.map((x,i)=>'<option value="'+i+'" '+(i===sel?'selected':'')+'>'+esc(x)+'</option>').join('')}
+const ctrls=()=>'<div class="options"><div class="chooser">'+['Editor','Map','Assignments'].map((s,i)=>'<button data-do="view" data-i="'+i+'" aria-pressed="'+(view===i)+'">'+svg(['editor','graph','matrix'][i])+s+'</button>').join('')+'</div><label class="row muted">Try a name <select id="term">'+options(['Configuration','Blueprint','Setup','System'],['Configuration','Blueprint','Setup','System'].indexOf(label))+'</select></label></div>';
+function shelf(){
+ let side='<aside><div class="eyebrow">'+label+'s</div><div class="shelf">';
+ for(const folder of new Set(configs.map(c=>c.folder))){
+  side+='<div class="folder">'+svg('folder')+folder+'</div>';
+  configs.forEach((c,i)=>{if(c.folder===folder)side+='<button class="item '+(i===idx?'sel':'')+'" data-do="edit" data-i="'+i+'">'+svg('layers')+'<span class="title">'+title(i)+'</span><span class="count">'+qty(i)+'</span></button>'});
+ }
+ return side+'<button class="item new" data-do="new">'+svg('add')+'New '+label.toLowerCase()+'</button></div><div class="hostlist"><hr><div class="eyebrow">Machines</div>'+machines.map((m,i)=>'<button class="item" data-do="target" data-i="'+i+'">'+svg(i===2?'screen':'server')+m.name+'</button>').join('')+(!machines.length?'<small style="padding:6px 8px">None registered</small>':'')+'</div></aside>';
+}
+function display(){
+ const c=configs[idx],m=machines[where], count=qty(idx);
+ let head='<div class="crumb">'+svg('folder')+c.folder+' <i>/</i> '+label+(c.draft?' &nbsp; '+chip('Draft'):'')+'</div>';
+ head+='<div class="spread"><div class="namebox"><input class="name" aria-label="'+label+' name" id="name" maxlength="32" placeholder="Untitled '+label.toLowerCase()+'" value="'+esc(c.name)+'"></div><button class="action" data-do="'+(tab===1?'back':'preview')+'">'+svg(tab===1?'pencil':'play')+(tab===1?'Edit':'Preview')+'</button></div>';
+ head+='<div class="muted">'+(count?'Assigned to '+machines.filter(m=>m.cfg===idx).map(m=>m.name).join(' and '):'No machines assigned')+'</div>';
+ if(tab!==1)head+='<div class="tabs">'+['Settings','','View Nix','Assign'].map((s,i)=>!s?'':'<button data-do="tab" data-i="'+i+'" aria-pressed="'+(tab===i)+'">'+s+'</button>').join('')+'</div>';
+ let detail='';
+ if(tab===0) {
+  detail=names.map((s,i)=>'<div class="toggleRow"><div class="start"><span class="icon">'+svg(glyphs[i])+'</span><div><strong>'+s+'</strong><small>'+desc[i]+'</small></div></div><button class="switch" role="switch" aria-label="'+s+'" aria-checked="'+c.on[i]+'" data-do="toggle" data-i="'+i+'"></button></div>').join('');
+  detail+='<div class="toggleRow"><label class="row" for="zone"><span class="icon">'+svg('clock')+'</span><strong>Time zone</strong></label><select id="zone">'+options(zones,zones.indexOf(c.zone))+'</select></div>';
+ }else if(tab===1){
+  const rows=[['Host name',m?m.name:'Temporary VM'],['Time zone',m?.zone||c.zone],['Enabled',names.filter((_,i)=>c.on[i]).join(', ')||'No services selected']];
+  detail='<div class="spread" style="margin:24px 0 8px"><label for="where"><strong>Preview on</strong></label><select id="where">'+options(['Generic NixOS VM',...machines.map(m=>m.name)],where+1)+'</select></div>';
+  detail+=rows.map(([k,v])=>'<div class="toggleRow"><span class="muted">'+k+'</span><span class="value">'+v+'</span></div>').join('');
+  detail+='<div class="callout">'+(m?.zone?'<strong>Machine override</strong><br>'+m.name+' uses '+m.zone+'. The shared default is '+c.zone+'.':m?'Uses '+m.name+'’s details for this preview. Its assignment stays the same.':'A temporary machine lets you test your idea before registering hardware.')+'</div>';
+ }else if(tab===2){
+   detail='<pre class="nix">{ lib, ... }:\n{\n  time.timeZone = lib.mkDefault &quot;'+c.zone+'&quot;;\n'+c.on.map((v,i)=>'  services.'+['jellyfin','caddy','openssh'][i]+'.enable = '+v+';').join('\n')+'\n}</pre><small>Illustrative shared module. Host details stay with the machine.</small>';
+ }else{
+   detail='<p class="muted">Choose machines for '+title(idx)+'.</p>';
+   detail+=machines.map((m,i)=>'<div class="toggleRow"><div><strong>'+m.name+'</strong><small>'+m.kind+(m.cfg>=0&&m.cfg!==idx?' · Currently '+title(m.cfg):'')+'</small></div><button class="switch" aria-label="Assign '+m.name+'" role="switch" aria-checked="'+(m.cfg===idx)+'" data-do="assign" data-i="'+i+'"></button></div>').join('');
+   if(!machines.length)detail+='<div class="callout">No registered machines yet. You can keep editing and preview in a temporary VM.</div><button style="margin-top:10px" class="outline" data-do="register">'+svg('add')+'Register sample machine</button>';
+   else detail+='<div class="row" style="justify-content:end;margin-top:12px"><button class="outline" data-do="review">Review assignments '+svg('arrow')+'</button></div>';
+ }
+ return '<div class="editor">'+shelf()+'<section class="content">'+head+'<div class="detail">'+detail+'</div></section></div>'
+}function graph(){
+ let left=configs.map((c,i)=>'<button data-source="'+i+'" class="'+(i===idx?'sel':'')+'" data-do="edit" data-i="'+i+'"><span class="icon">'+svg('layers')+'</span><span class="clip"><strong>'+title(i)+'</strong><small>'+c.folder+' · '+qty(i)+' assigned</small></span></button>').join('');
+ let right=machines.map((m,i)=>'<button data-dest="'+i+'" class="'+(m.cfg===idx?'sel':'')+'" data-do="target" data-i="'+i+'"><span class="icon">'+svg(i===2?'screen':'server')+'</span><span class="clip"><strong>'+m.name+'</strong><small>'+(m.cfg===-1?'Unassigned':m.zone?'Local time zone':m.kind)+'</small></span></button>').join('');
+ return '<section class="all"><div class="spread cardhead"><div><h2>Machine map</h2><p class="muted">Choose a '+label.toLowerCase()+' to edit or a machine to preview.</p></div><button class="outline" data-do="matrix">Edit assignments '+svg('arrow')+'</button></div><div class="spread eyebrow"><span>'+label+'s</span><span>Machines</span></div><div class="map"><div class="mapcol">'+left+'</div><div style="position:relative"><svg style="position:absolute;inset:0" class="wires" aria-hidden="true"></svg></div><div class="mapcol">'+(right||'<button data-do="register">'+svg('add')+'Add Atlas</button>')+'</div></div><p class="note">'+(machines.length?'Lines show intended assignments. A dashed line marks a proposed change.':'You can design and preview without a registered machine.')+'</p></section>'
+}
+function draw(){
+ let wire=demo.querySelector('.wires');if(!wire)return;
+ let r=wire.getBoundingClientRect(),w=r.width;
+ const mid=el=>{let p=el.getBoundingClientRect();return p.top+p.height/2-r.top};
+ wire.innerHTML=machines.map((m,i)=>{
+  if(m.cfg===-1)return '';
+  let sy=mid(demo.querySelector('[data-source="'+m.cfg+'"]')),ty=mid(demo.querySelector('[data-dest="'+i+'"]'));
+  return '<path class="'+(idx===m.cfg?'sel ':'')+(m.cfg===base[i]?'':'dash')+'" d="M0 '+sy+' C'+w*.52+' '+sy+' '+w*.48+' '+ty+' '+w+' '+ty+'"/>';
+ }).join('');
+}
+function matrix(){
+ let changes=machines.map((m,i)=>m.cfg===base[i]?'':'<div class="toggleRow"><strong>'+m.name+'</strong><span class="value">'+title(base[i])+' → '+title(m.cfg)+'</span></div>').join('');
+ let grid='<div class="matrix" style="grid-template-columns:minmax(108px,1.5fr) repeat('+machines.length+',minmax(48px,1fr))"><div class="eyebrow">'+label+'</div>'+machines.map((m,i)=>'<div class="heading">'+svg(i===2?'screen':'server')+m.name+'</div>').join('');
+ configs.forEach((c,j)=>{
+   grid+='<div><button data-do="edit" class="jump" data-i="'+j+'">'+title(j)+'<small>'+c.folder+'</small></button></div>';
+   grid+=machines.map((m,i)=>{
+    const has=m.cfg===j,changed=has!==(base[i]===j);
+    return '<div><button class="box '+(changed?'change':has?'on':'')+'" data-do="cell" data-i="'+i+'" data-j="'+j+'" aria-label="'+title(j)+' for '+m.name+'" aria-pressed="'+has+'">'+svg(changed&&!has?'reset':has?'check':'add')+'<span class="word">'+(changed?has?'Proposed':'Remove':has?'Assigned':'')+'</span></button></div>';
+   }).join('');
+ });
+ grid+='</div>';
+ return '<section class="all"><div class="spread cardhead"><div><h2>Assignments</h2><p class="muted">Choose a cell to change what a machine should run.</p></div><button data-do="undo" class="outline">'+svg('reset')+'Undo changes</button></div>'+(machines.length?grid:'<button class="outline" data-do="register">'+svg('add')+'Register sample machine</button>')+
+ (changes?'<div class="callout"><strong>Proposed changes</strong>'+changes+'<small>Review each machine before applying. Nothing has been deployed.</small></div>':'<p class="notice">One main '+label.toLowerCase()+' per machine. Hardware and local overrides stay with each machine.</p>')+'</section>'
+}
+function render(){
+ let note=['<b>Editor.</b> Start with settings. Try changing the time zone, then preview on Atlas to see which value wins.','<b>Map.</b> See which machines share a '+label.toLowerCase()+' and which ideas have no machines yet.','<b>Assignments.</b> Compare several machines at once. Try moving Orion to Backup server.'][view];
+ if(first)note='<b>Empty folder.</b> Name your draft whenever you like. Preview works even with no registered machines.';
+ demo.innerHTML=ctrls()+'<div class="frame"><div class="bar"><span class="brand">'+mark+' HAENIX</span><div class="row"><button class="outline" data-do="first">'+svg('folder')+(first?'Load examples':'Try empty folder')+'</button><button aria-label="Reset example" title="Reset example" data-do="reset">'+svg('reset')+'</button></div></div>'+(view===0?display():view===1?graph():matrix())+'<div class="foot"><span class="row">'+svg('screen')+'Interactive concept · Sample data only</span><button data-do="'+(view===0?'matrix':'back')+'">'+(view===0?'All assignments':'Back to editor')+' '+svg('arrow')+'</button></div></div><p class="notice">'+note+'</p>';
+ draw()
+}
+demo.onclick=e=>{
+ const el=e.target.closest('button[data-do]');if(!el)return;
+ const i=Number(el.dataset.i),j=Number(el.dataset.j),a=el.dataset.do;
+ const set=(n,k)=>{machines[n].cfg=machines[n].cfg===k?-1:k};
+ if(a==='view')view=i;
+ if(a==='edit'){view=tab=0;idx=i;where=-1}
+ if(a==='target'){if(machines[i].cfg>=0)idx=machines[i].cfg;view=0;tab=1;where=i}
+ if(a==='new'){configs.push(blank(configs[idx].folder));idx=configs.length-1;where=-1;tab=0}
+ if(a==='reset')return init();
+ if(a==='first'){init(!first);if(first)demo.querySelector('#name')?.focus({preventScroll:true});return}
+ if(a==='preview')tab=1;
+ if(a==='back')view=tab=0;
+ if(a==='tab')tab=i;
+ if(a==='toggle'){configs[idx].on[i]=!configs[idx].on[i];configs[idx].draft=true}
+ if(a==='assign')set(i,idx);
+ if(a==='cell')set(i,j);
+ if(a==='matrix'||a==='review')view=2;
+ if(a==='register'&&!machines.length){machines.push({name:'Atlas',cfg:-1,kind:'Mini PC',zone:'Europe/London'});base.push(-1)}
+ if(a==='undo')machines.forEach((m,n)=>m.cfg=base[n]);
+ render();
+ if(a==='new')demo.querySelector('#name')?.focus({preventScroll:true});
+ else if(!['edit','target','matrix','back','review','register'].includes(a))demo.querySelector('[data-do="'+a+'"]'+(isNaN(i)?'':'[data-i="'+i+'"]')+(isNaN(j)?'':'[data-j="'+j+'"]'))?.focus({preventScroll:true});
+};
+demo.oninput=e=>{
+ if(e.target.id==='name'){
+  configs[idx].name=e.target.value;
+  configs[idx].draft=true;
+  demo.querySelector('.item.sel .title').textContent=e.target.value||'Untitled '+label.toLowerCase();
+  const crumb=demo.querySelector('.crumb');
+  if(!crumb.querySelector('.tag'))crumb.insertAdjacentHTML('beforeend',' &nbsp; '+chip('Draft'));
+ }
+};
+demo.onchange=e=>{
+ const id=e.target.id,i=e.target.selectedIndex;
+ if(id==='term')label=e.target.selectedOptions[0].text;
+ else if(id==='where')where=i-1;
+ else if(id==='zone'){configs[idx].zone=zones[i];configs[idx].draft=true}
+ else return;
+ render();demo.querySelector('#'+id)?.focus({preventScroll:true});
+};
+window.addEventListener('resize',draw);
+init();
+</script></body></html>

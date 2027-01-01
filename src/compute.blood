@@ -49,7 +49,7 @@ priv fn saved(root: str, machine: str) -> Option<Saved> needs { std.sys.Fs } {
         if std.sys.Fs.resolve(root)? != root || root == "/" { return .None }
         let dir = "$root/machines/$machine"
         if std.sys.Fs.resolve(dir)? != dir { return .None }
-        let input = read("$root/haenix.json")?
+        let input = haenix.project.load(root)?
         let .Ok(project) = haenix.managed.decode(input) else { return .None }
         let found = false
         for m in project.machines { if m.name == machine { found = true } }

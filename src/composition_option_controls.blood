@@ -1,0 +1,124 @@
+namespace haenix.project
+
+// The explorer accepts values, never a syntax tree or an expression. Even
+// choices from the pinned catalog must be simple literals we can read back.
+@derive(std.Json)
+priv struct OptionControl {
+    kind: str = "", reason: str = "", choices: Vec<str> = [],
+    min: i64 = 0, max: i64 = 0, nullable: bool = false, full: bool = false,
+    hint: str = "",
+}
+
+priv fn readonly_option(reason: str) -> OptionControl {
+    OptionControl { reason: reason.clone() }
+}
+
+priv fn simple_option_path(path: str) -> bool {
+    if path.len > 256 { return false }
+    let parts = path.split(".")
+    if parts.len() < 2 || parts.len() > 20 { return false }
+    for part in parts {
+        if !haenix.syntax.is_name(part) || part.starts_with("_") { return false }
+    }
+    if listed(["home-manager", "meta", "imports", "config", "options", "disabledModules"], parts[0]) { return false }
+    let lower = std.text.ascii_lower_str(std.text.replace(std.text.replace(path, "_", ""), "-", ""))
+    for token in ["password", "passwd", "secret", "token", "privatekey", "apikey", "accesskey", "passphrase", "credential", "psk", "authkey"] {
+        if lower.contains(token) { return false }
+    }
+    true
+}
+
+priv fn option_number(value: str, min: i64, max: i64) -> bool {
+    let n = try { std.num.parse_i64(value)? } catch { _ => return false }
+    n >= min && n <= max && "$n" == value
+}
+
+priv fn token_char(b: u8) -> bool {
+    b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '_' || b == '-' || b == '.'
+}
+
+priv fn simple_choice(value: str) -> bool {
+    if listed(["true", "false", "null"], value) || option_number(value, -2147483648, 4294967295) { return true }
+    if value.len < 2 || value.len > 130 || !value.starts_with("\"") || !value.ends_with("\"") { return false }
+    for i in 1..(value.len - 1) {
+        let b = value.byte(i)
+        if !token_char(b) && b != ' ' && b != '/' && b != '+' && b != ':' && b != '%' && b != '@' && b != ',' { return false }
+    }
+    true
+}
+
+priv fn option_control(meta: haenix.catalog.Definition) -> OptionControl {
+    let path = std.text.join(meta.p, ".")
+    if meta.r { return readonly_option("The upstream module marks this option read-only.") }
+    if meta.i { return readonly_option("Internal, hidden or renamed option. Check the upstream declaration.") }
+    for part in meta.p {
+        if part.contains(".") || !haenix.syntax.is_name(part) {
+            return readonly_option("This path needs a named instance, list item or quoted attribute. Use a separate native module.")
+        }
+    }
+    if !simple_option_path(path) {
+        return readonly_option("Reserved or sensitive setting. Keep credentials in a runtime secret provider.")
+    }
+    let t = meta.t.clone()
+    let nullable = t.k == "null" && t.c.len() == 1
+    if nullable { t = t.c[0].clone() }
+    if t.k == "bool" || t.k == "enum" {
+        let choices: Vec<str> = if t.k == "bool" { ["true", "false"] } else { t.o.clone() }
+        if choices.len() == 0 || choices.len() > 128 { return readonly_option("This choice set needs a native module.") }
+        for choice in choices {
+            if !simple_choice(choice) { return readonly_option("This choice set contains a complex Nix value.") }
+        }
+        if nullable && !listed(choices, "null") { choices.push("null") }
+        return OptionControl { kind: "select", choices }
+    }
+    if t.k == "int" { return OptionControl { kind: "integer", min: t.min, max: t.max, nullable } }
+    if t.k == "list" && t.c.len() == 1 && t.c[0].k == "int" {
+        let min = if t.c[0].min > 0 { t.c[0].min } else { 0i64 }
+        return OptionControl { kind: "numbers", min, max: t.c[0].max, nullable, full: t.full,
+            hint: "Up to 32 whole numbers separated by spaces or commas." }
+    }
+    if t.k == "str" {
+        let hint = ""
+        if !meta.h && path == "networking.hostName" { hint = "One DNS label, for example studio-1." }
+        if !meta.h && path == "i18n.defaultLocale" || meta.h && path.starts_with("home.language.") {
+            hint = "Locale name, for example en_GB.UTF-8."
+        }
+        if !meta.h && listed(["services.xserver.xkb.layout", "services.xserver.xkb.variant", "services.xserver.xkb.model"], path) {
+            hint = "One keyboard identifier, for example us."
+        }
+        if hint != "" { return OptionControl { kind: "text", hint, nullable } }
+        return readonly_option("Free text can contain secrets, paths or commands. Only selected identifiers have text controls.")
+    }
+    readonly_option("This type needs a separate native module. Haenix only writes bounded literal values here.")
+}
+
+priv fn option_text(path: str, raw: str) -> bool {
+    if raw.len == 0 || raw.len > 63 { return false }
+    if path == "networking.hostName" {
+        return !raw.contains(".") && !raw.contains(":") && valid_machine_address(std.text.ascii_lower_str(raw))
+    }
+    for i in 0..raw.len { if !token_char(raw.byte(i)) { return false } }
+    !raw.contains("..") && !raw.starts_with(".") && !raw.ends_with(".")
+}
+
+priv fn option_literal(control: OptionControl, path: str, raw: str, null_value: bool) -> Option<str> {
+    if raw.len > 512 || control.reason != "" { return .None }
+    if null_value {
+        if control.nullable && raw == "" { return .Some("null") }
+        return .None
+    }
+    if control.kind == "select" && listed(control.choices, raw) { return .Some(raw.clone()) }
+    if control.kind == "integer" && option_number(raw, control.min, control.max) { return .Some(raw.clone()) }
+    if control.kind == "text" && option_text(path, raw) { return .Some(haenix.render.quoted(raw)) }
+    if control.kind == "numbers" {
+        let items = std.text.split_whitespace(std.text.replace(raw, ",", " "))
+        if items.len() > 32 || items.len() == 0 && (control.full || raw.trim() != "") { return .None }
+        let text = "["
+        for item in items {
+            if !option_number(item, control.min, control.max) { return .None }
+            text.push(" $item")
+        }
+        return .Some("$text ]")
+    }
+    .None
+}

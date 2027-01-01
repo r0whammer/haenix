@@ -19,8 +19,7 @@ driver=$(nix build --no-link --print-out-paths .#playwright)
 browser=$(nix build --no-link --print-out-paths .#chromium)
 
 root="$tmp/project"
-mkdir "$root"
-cp tests/fixtures/combined.json "$root/haenix.json"
+cp -R tests/fixtures/combined "$root"
 for mode in allowed denied; do
   out="$tmp/$mode"
   mkdir "$out"
@@ -56,4 +55,5 @@ JSON
 done
 cp tests/parity/verify.blood "$tmp/"
 (cd "$tmp" && blood run verify.blood)
+diff -qr tests/fixtures/combined "$root"
 echo "Plan parity passed."

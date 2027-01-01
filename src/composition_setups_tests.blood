@@ -1,0 +1,187 @@
+namespace haenix.project
+
+priv fn setup_preview(mut state: Composition, r: SetupRequest) -> SetupPreview needs { std.sys.Fs } fails { std.json.Bad } {
+    let raw = std.json.encode(ComposeAction { action: "setups", setup: .Some(r.clone()), revision: state.revision })
+    std.json.decode<SetupPreview>(compose("", mut state, raw, true))?
+}
+
+priv fn accept_setup(mut state: Composition, result: SetupPreview) -> bool needs { std.sys.Fs } {
+    let revision = state.revision
+    let raw = std.json.encode(ComposeAction { action: "apply-setup", approval: result.approval.clone(), revision })
+    let reply = compose("", mut state, raw, true)
+    state.revision == revision + 1 && !reply.contains("\"error\"")
+}
+
+test "setups build a portable allowlist, persist reviewed versions and require a fresh preview" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let lib = layered_library()
+        lib.configs[0].options = [
+            Setting { key: "services.printing.enable", value: "true" },
+            Setting { key: "networking.hostName", value: "\"station\"" },
+            Setting { key: "home-manager.users.mira.programs.bat.enable", value: "true" },
+        ]
+        lib.configs.push(Configuration { name: "Office" })
+        let state = Composition { assets: "scripts/packages", history: [lib.clone()] }
+        let page = std.json.decode<SetupCatalog>(compose(root, mut state, "{\"action\":\"setups\"}", true))?
+        assert page.items.len() == 10 && page.options.len() == 1 && page.omitted == 2
+        assert page.packages == ["hello", "ripgrep", "tree"]
+        for item in page.items {
+            assert item.source == "Official" && setup_issue(item.setup) == "" && setup_compatible(mut state, item.setup)
+            assert import_setup(item.text) == .Some(item.setup.clone())
+        }
+        let r = SetupRequest { mode: "publish", name: "My tools", version: "1.0.0",
+            modules: ["ssh", "jellyfin", "caddy"], ask: ["port"], packages: ["ripgrep"], options: ["services.printing.enable"] }
+        let preview = setup_preview(mut state, r)?
+        assert preview.issue == "" && preview.approval.len == 64
+        assert state.revision == 0 && state.history[0] == lib
+        assert preview.text.contains("\"ask\":[\"port\",\"site\"]") && preview.text.contains("Jellyfin")
+        for private in ["hostName", "station", "home-manager", "Studio", "atlas", "mira", "home.arpa", "tree", "2200", "2222", "hello"] {
+            assert !preview.text.contains(private)
+        }
+        assert !accept_setup(mut state, SetupPreview {})
+        let changed = r.clone()
+        changed.version = "1.1.0"
+        let newer = setup_preview(mut state, changed)?
+        assert !accept_setup(mut state, preview) && accept_setup(mut state, newer)
+        assert !accept_setup(mut state, newer)
+        let first = setup_preview(mut state, r)?
+        assert accept_setup(mut state, first) && state.history[state.cursor].setups.len() == 2
+        let duplicate = setup_preview(mut state, r)?
+        assert duplicate.issue.contains("already") && duplicate.approval == ""
+        let community = setup_preview(mut state, SetupRequest { mode: "import", text: preview.text.clone() })?
+        assert community.text == preview.text && community.release == "Community My tools v1.0.0"
+        assert accept_setup(mut state, community)
+        assert state.history[state.cursor].configs == lib.configs && std.sys.Fs.list(root)?.len() == 0
+        let install = ComposeAction { action: "setups", config: 4, revision: state.revision,
+            setup: .Some(SetupRequest { mode: "install", release: community.release.clone(), answers: [
+                Setting { key: "port", value: "2200" }, Setting { key: "site", value: "tv.home.arpa" }] }) }
+        let review = std.json.decode<SetupPreview>(compose(root, mut state, std.json.encode(install), true))?
+        assert review.added.len() == 5 && review.consumers == ["Office"] && review.issue == ""
+        assert !accept_setup(mut state, review)
+        let approve = ComposeAction { action: "apply-setup", config: 4, revision: state.revision, approval: review.approval.clone() }
+        let _ = compose_request(root, mut state, approve, true)?
+        let draft = state.history[state.cursor].clone()
+        assert draft.configs[4].includes == [community.release.clone()] && draft.configs[5].users.len() == 0
+        assert draft.configs[5].options == page.options && draft.configs[5].systemPackages == ["ripgrep"]
+        assert setting(draft, draft.configs[5], "port") == "2200" && !blocked(draft)
+        assert decode_library(library_source(draft))? == draft
+        let _ = compose_request(root, mut state, ComposeAction { action: "undo", revision: state.revision }, true)?
+        assert state.history[state.cursor].configs == lib.configs
+        assert compose(root, mut state, std.json.encode(approve), true) == "{\"error\":\"stale\"}"
+        let _ = compose_request(root, mut state, ComposeAction { action: "redo", revision: state.revision }, true)?
+        let changes = compose_request(root, mut state, ComposeAction { action: "review", revision: state.revision }, true)?
+        assert changes.contains("Save setup in this folder") && state.accepted.len == 64
+        let _ = compose_request(root, mut state, ComposeAction { action: "save", revision: state.revision, approval: state.accepted.clone() }, true)?
+        let reopened = Composition { assets: "scripts/packages" }
+        let _ = compose_request(root, mut reopened, ComposeAction { action: "read" }, false)?
+        assert reopened.history[0] == draft
+        let forged = std.text.replace(library_source(draft), "source = \"Community\"", "source = \"Official\"")
+        assert (try { let _ = decode_library(forged)?; false } catch { _ => true })
+    }
+}
+
+test "setups reject unsupported portable data, tampering, unlisted packages and invalid answers" {
+    provide { std.sys.SystemFs } {
+        let state = Composition { assets: "scripts/packages", history: [initial_library()] }
+        let s = SetupDefinition { name: "Example", version: "1.0.0", modules: ["ssh"], ask: ["port"] }
+        let text = std.json.encode(s)
+        for bad in [
+            "", "{}", "[]", "$text$text", std.text.repeat("x", 8300),
+            std.text.replace(text, "{", "{\"source\":\"Official\","),
+            std.text.replace(text, "{", "{\"users\":[],"),
+            std.text.replace(text, "{", "{\"name\":\"Other\","),
+            std.text.replace(text, "1.0.0", "1.00.0"), std.text.replace(text, "Example", "lab.example"),
+            std.text.replace(text, "setup.v1", "setup.v2"), std.text.replace(text, "ssh", "import"),
+            std.text.replace(text, "port", "site"), std.text.replace(text, "port", "port\",\"port"),
+            std.json.encode(SetupDefinition { name: "Bad", version: "0.1.0", packages: ["local.unlisted"] }),
+            std.json.encode(SetupDefinition { name: "Bad", version: "0.1.0", packages: ["(abort 1)"] }),
+            std.json.encode(SetupDefinition { name: "Bad", version: "0.1.0", modules: ["caddy"], ask: ["target"],
+                settings: [Setting { key: "site", value: "media.home.arpa" }] }),
+            std.json.encode(SetupDefinition { name: "Bad", version: "0.1.0", modules: ["ssh"],
+                settings: [Setting { key: "port", value: "22" }], ask: ["port"] }),
+        ] {
+            let refusal = setup_preview(mut state, SetupRequest { mode: "import", text: bad.clone() })?
+            assert refusal.issue != "" && refusal.text == "" && !accept_setup(mut state, refusal)
+        }
+        for key in ["networking.hostName", "users.users.root", "hardware.graphics.enable",
+            "home-manager.users.mira.programs.bat.enable", "boot.loader.timeout", "services.ssh.secret"] {
+            let option = SetupDefinition { name: "Bad", version: "0.1.0", options: [Setting { key: key.clone(), value: "true" }] }
+            assert setup_issue(option) != ""
+        }
+        for pkg in ["hello", "local.unlisted"] {
+            let bad = SetupRequest { mode: "publish", name: "Bad", version: "0.1.0", packages: [pkg.clone()] }
+            assert setup_preview(mut state, bad)?.approval == ""
+        }
+        let install = SetupRequest { mode: "install", release: "Official SSH access v1.0.0" }
+        assert setup_preview(mut state, install)?.approval == ""
+        for a in [Setting { key: "site", value: "media.home.arpa" }, Setting { key: "port", value: "23" }] {
+            install.answers = [a.clone()]
+            assert setup_preview(mut state, install)?.approval == ""
+        }
+        assert state.history == [initial_library()] && state.revision == 0
+    }
+}
+
+test "setups keep overlapping declarations, protect indirect consumers and never reuse edited sources" {
+    provide { std.sys.SystemFs } {
+        let lib = initial_library()
+        lib.configs = [
+            Configuration { name: "Base", modules: ["containers"], systemPackages: ["jq"] },
+            Configuration { name: "Child", includes: ["Base"], modules: ["essentials"] },
+            Configuration { name: "Other" },
+        ]
+        lib.machines = [Assignment { name: "desk", config: "Child" }]
+        let state = Composition { history: [lib.clone()], assets: "scripts/packages" }
+        let r = SetupRequest { mode: "install", release: "Official Developer tools v1.0.0",
+            answers: [Setting { key: "runtime", value: "Docker" }, Setting { key: "zone", value: "Asia/Tokyo" }] }
+        let conflict = setup_preview(mut state, r)?
+        assert conflict.issue.contains("Child") && conflict.approval == "" && state.history[0] == lib
+        r.answers[1].value = "UTC"
+        let preview = setup_preview(mut state, r)?
+        assert preview.issue == "" && preview.kept.len() == 1 && preview.kept[0].contains("Podman") && preview.kept[0].contains("Docker")
+        assert preview.machines == ["desk"] && preview.reused == ["System package · jq"] && preview.added.len() == 3
+        assert accept_setup(mut state, preview)
+        let draft = state.history[state.cursor]
+        assert draft.configs[3].modules == ["essentials"] && draft.configs[3].systemPackages == ["ripgrep", "tree"]
+        assert draft.configs[0].modules == ["containers"] && draft.configs[0].overrides.len() == 0
+        assert setup_preview(mut state, r)?.approval == ""
+        let _ = compose_request("", mut state, ComposeAction { action: "add", config: 3, revision: state.revision, module: "ssh" }, true)?
+        let request = ComposeAction { action: "setups", config: 2, revision: state.revision, setup: .Some(r.clone()) }
+        let refusal = std.json.decode<SetupPreview>(compose("", mut state, std.json.encode(request), true))?
+        assert refusal.approval == "" && refusal.issue.contains("already exists")
+    }
+}
+
+test "setups reuse a Jellyfin dependency without replacing existing service or machine choices" {
+    provide { std.sys.SystemFs } {
+        let lib = initial_library()
+        lib.configs = [Configuration { name: "Studio", modules: ["jellyfin"],
+            overrides: [Setting { key: "dataDir", value: "/srv/jellyfin" }],
+            targets: [HostEdits { machine: "desk", overrides: [Setting { key: "firewall", value: "On" }] }] }]
+        lib.machines = [Assignment { name: "desk", config: "Studio" }]
+        let state = Composition { history: [lib.clone()] }
+        let media = SetupRequest { mode: "install", release: "Official Media room v1.0.0", answers: [
+            Setting { key: "site", value: "tv.home.arpa" }, Setting { key: "dataDir", value: "/var/lib/jellyfin" },
+            Setting { key: "firewall", value: "On" }] }
+        let preview = setup_preview(mut state, media)?
+        assert preview.issue == "" && preview.kept.len() == 1 && preview.reused[0].contains("requires Jellyfin")
+        assert accept_setup(mut state, preview)
+        let draft = state.history[1]
+        assert !blocked(draft) && decode_library(library_source(draft))? == draft
+        assert draft.configs[0].targets == lib.configs[0].targets
+        assert lookup(draft.configs[1].overrides, "dataDir") is .None && lookup(draft.configs[1].overrides, "firewall") is .None
+        let resolved = layer_for(resolve_layers(draft), draft.configs[0]).profile
+        assert setting(draft, resolved, "dataDir") == "/srv/jellyfin" && setting(draft, resolved, "firewall") == "Off"
+        assert describe_scope(draft, draft.configs[0], "desk").exposure.len() == 1
+        assert describe(draft, draft.configs[0]).proxy
+        let empty = initial_library()
+        empty.configs[0].options = [Setting { key: "services.jellyfin.enable", value: "false" }]
+        let owner = Composition { history: [empty.clone()] }
+        let refused = setup_preview(mut owner, media)?
+        assert refused.issue.contains("overlap") && !accept_setup(mut owner, refused)
+        assert owner.history[0] == empty
+    }
+}

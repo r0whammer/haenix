@@ -1,0 +1,227 @@
+namespace haenix.project
+
+priv fn impact_sample() -> Library {
+    let lib = initial_library()
+    let profile = HomeProfile { name: "Development", programs: ["git"], packages: ["ripgrep"],
+        variables: [Setting { key: "EDITOR", value: "vim" }] }
+    let terminal = HomeProfile { name: "Terminal", programs: ["git"], packages: ["ripgrep"], variables: [] }
+    lib.profiles = [profile, terminal]
+    let user = Account { name: "maya", full: "Maya", role: "member", shell: "bash", groups: [],
+        home: true, links: ["Development", "Terminal"], programs: [], packages: [], variables: [] }
+    let other = user.clone()
+    other.name = "theo"
+    other.links = ["Development"]
+    other.variables = [Setting { key: "EDITOR", value: "nano" }]
+    let replacement = user.clone()
+    replacement.links = []
+    replacement.packages = ["ripgrep"]
+    lib.configs = [Configuration { name: "Laptop", users: [user], modules: ["essentials"],
+        targets: [HostEdits { machine: "cedar", users: [replacement],
+            overrides: [Setting { key: "zone", value: "Asia/Tokyo" }], systemPackages: .Some(["tree"]) }] },
+        Configuration { name: "Studio", users: [other], modules: ["essentials"],
+            overrides: [Setting { key: "zone", value: "Europe/Berlin" }] }]
+    lib.machines = [Assignment { name: "atlas", config: "Laptop" }, Assignment { name: "cedar", config: "Laptop" },
+        Assignment { name: "orion", config: "Studio" }, Assignment { name: "spare" }]
+    lib
+}
+
+priv fn sample_impact(before: Library, after: Library) -> ImpactReview {
+    let configs: Vec<ConfigurationView> = []
+    let targets: Vec<ConfigurationView> = []
+    for c in after.configs {
+        configs.push(describe(after, c))
+        for m in after.machines {
+            if m.config == c.name { targets.push(describe_scope(after, c, m.name)) }
+        }
+    }
+    composition_impact(before, after, configs, targets, library_source(before), library_source(after))
+}
+
+test "composition impact explains personal overrides, redundant providers and replaced accounts" {
+    let before = impact_sample()
+    let after = before.clone()
+    after.profiles[0].variables[0].value = "nvim"
+    after.profiles[0].packages = []
+    after.profiles[0].programs = []
+    assert valid_library(before) && valid_library(after)
+    let report = sample_impact(before, after)
+    assert report.affected == 2 && report.changes.len() == 3 && report.machines.len() == 4
+    assert !report.machines[1].changed && !report.machines[3].changed
+    let editor = report.changes[0]
+    assert editor.key == "EDITOR" && editor.affected == 1 && editor.results.len() == 3
+    assert editor.results[0].before == "vim" && editor.results[0].after == "nvim"
+    assert editor.results[1].reason.contains("machine override") && !editor.results[1].changed
+    assert editor.results[2].reason.contains("personal") && editor.results[2].after == "nano"
+    for i in 1..3 {
+        let edit = report.changes[i]
+        assert edit.affected == 1 && edit.results[0].reason.contains("Terminal")
+        assert !edit.results[0].changed && edit.results[2].changed && edit.results[2].after == ""
+    }
+    assert std.text.join(report.diff, "\n").contains("EDITOR = \"vim\";")
+    assert report.added > 0 && report.removed > 0
+    after.configs[1].users[0].packages = ["ripgrep"]
+    let kept = sample_impact(before, after)
+    assert kept.changes[1].affected == 0 && kept.changes[1].results[2].reason.contains("personal copy")
+    let original = before.clone()
+    original.configs[1].users[0].packages = ["bat"]
+    let draft = original.clone()
+    draft.profiles[0].packages = []
+    draft.configs[1].users[0].packages.push("ripgrep")
+    assert sample_impact(original, draft).affected == 0
+}
+
+test "composition impact counts distinct machines, exposes conflicts and compares account permissions" {
+    let before = impact_sample()
+    let extra = before.configs[0].users[0].clone()
+    extra.name = "bob"
+    before.configs[0].users.push(extra)
+    let after = before.clone()
+    after.profiles[0].variables[0].value = "vi"
+    after.profiles[1].variables.push(Setting { key: "EDITOR", value: "nano" })
+    assert blocked(after)
+    let conflict = sample_impact(before, after)
+    assert conflict.affected == 2 && conflict.changes[0].affected == 2
+    assert conflict.changes[0].results[0].after == "Conflict"
+    assert conflict.changes[0].results[0].reason.contains("disagree")
+    after = before.clone()
+    after.configs[0].users[0].role = "admin"
+    let report = sample_impact(before, after)
+    assert report.affected == 1 && report.changes.len() == 1
+    assert report.changes[0].results[0].after.contains("admin (wheel)")
+    assert !report.changes[0].results[1].changed && report.changes[0].results[1].local
+}
+
+test "composition impact follows system settings and assignments across both snapshots" {
+    let before = impact_sample()
+    let after = before.clone()
+    let configs: Vec<ConfigurationView> = [describe(after, after.configs[0]), describe(after, after.configs[1])]
+    let targets: Vec<ConfigurationView> = [describe_scope(after, after.configs[0], "atlas"), describe_scope(after, after.configs[0], "cedar"),
+        describe_scope(after, after.configs[1], "orion")]
+    let reach = impact_reach(after, configs, targets)
+    assert reach[0].machines == ["atlas", "orion"]
+    assert reach[2].field == "zone" && reach[2].machines == ["atlas"]
+    assert amend(mut after, ComposeAction { action: "set", shared: true, module: "essentials", field: "zone", value: "Europe/London" })
+    after.configs[0].systemPackages = ["bat"]
+    let report = sample_impact(before, after)
+    assert report.affected == 1 && report.changes.len() == 2
+    assert report.changes[0].results[0].after == "Europe/London"
+    assert report.changes[0].results[1].reason.contains("machine override")
+    assert report.changes[0].results[2].reason.contains("configuration overrides")
+    assert report.changes[1].results[1].after == "tree" && !report.changes[1].results[1].changed
+    after = before.clone()
+    after.machines[0].config = ""
+    let unassigned = sample_impact(before, after)
+    assert unassigned.affected == 1 && unassigned.changes[0].kind == "assignment"
+    assert unassigned.changes[0].before == "Laptop" && unassigned.changes[0].after == ""
+    let same = sample_impact(before, before)
+    assert same.affected == 0 && same.changes.len() == 0 && same.diff.len() == 0
+}
+
+test "composition impact traces one source through a diamond and explains configuration and machine pins" {
+    let before = layered_library()
+    let printing = Setting { key: "services.printing.enable", value: "true" }
+    before.configs[3].options = [printing.clone()]
+    let user = before.configs[3].users[0].clone()
+    before.configs.push(Configuration { name: "Pinned", includes: ["Studio"],
+        overrides: [Setting { key: "port", value: "2222" }], options: [printing.clone()], users: [user.clone()] })
+    before.configs.push(Configuration { name: "Booth", includes: ["Pinned"] })
+    before.configs[0].targets[0].options = [printing]
+    before.configs[0].targets[0].users = [user]
+    before.configs[0].targets[0].systemPackages = .Some(["tree"])
+    before.machines.push(Assignment { name: "studio", config: "Studio" })
+    before.machines.push(Assignment { name: "booth", config: "Booth" })
+    before.machines.push(Assignment { name: "spare" })
+    let draft = before.clone()
+    draft.configs[3].overrides[0].value = "22"
+    draft.configs[3].options[0].value = "false"
+    draft.configs[3].users[0].role = "member"
+    draft.configs[3].systemPackages.push("bat")
+    assert valid_library(before) && valid_library(draft)
+    let report = sample_impact(before, draft)
+    assert report.affected == 2 && report.changes.len() == 4
+    for edit in report.changes {
+        assert edit.source == "Base Linux" && edit.results.len() == 3
+        let machine = edit.results[0]
+        assert machine.machine == "atlas" && !machine.changed && machine.local && machine.reason.contains("machine override")
+        let follower = edit.results[1]
+        assert follower.machine == "studio" && follower.config == "Studio" && follower.changed
+        assert follower.reason.contains("Base Linux") && follower.reason.contains("Studio")
+        let child = edit.results[2]
+        assert child.machine == "booth" && !child.local
+        if edit.kind == "system" {
+            assert edit.affected == 2 && child.changed && child.after.contains("bat")
+        } else {
+            assert edit.affected == 1 && !child.changed && child.reason.contains("Pinned")
+        }
+        if edit.key == "port" { assert follower.before == "2222" && follower.after == "22" }
+        if edit.kind == "account" { assert follower.login == "mira" && follower.after.contains("member") }
+        if edit.kind == "option" { assert follower.before == "true" && follower.after == "false" }
+    }
+}
+
+test "composition impact keeps the receiving option on a new include and inherited profile links" {
+    let draft = layered_library()
+    let key = "services.printing.enable"
+    draft.configs[3].options = [Setting { key: key.clone(), value: "true" }]
+    let created = sample_impact(initial_library(), draft)
+    let found = false
+    for edit in created.changes {
+        if edit.kind == "option" && edit.source == "Studio" && edit.key == key {
+            assert edit.affected == 1 && edit.results[0].machine == "atlas"
+            found = true
+        }
+    }
+    assert found
+    let saved = draft.clone()
+    draft.profiles[0].variables[0].value = "nano"
+    let report = sample_impact(saved, draft)
+    assert report.changes.len() == 1 && report.changes[0].key == "EDITOR"
+    let edit = report.changes[0]
+    assert edit.source == "Tools" && edit.results.len() == 1 && edit.affected == 1
+    assert edit.results[0].login == "mira" && edit.results[0].config == "Studio"
+}
+
+test "composition impact keeps a replaced profile account and redundant package visible as unchanged" {
+    let before = layered_library()
+    before.configs[0].users = [sample_person()]
+    let draft = before.clone()
+    draft.profiles[0].variables[0].value = "nano"
+    draft.configs[3].systemPackages.push("tree")
+    assert valid_library(before) && valid_library(draft)
+    let report = sample_impact(before, draft)
+    assert report.affected == 0 && report.changes.len() == 2
+    let user = report.changes[0].results[0]
+    assert user.login == "mira" && !user.changed && user.reason.contains("Studio")
+    let packages = report.changes[1].results[0]
+    assert !packages.changed && packages.reason.contains("same system packages")
+}
+
+test "composition impact preserves unchanged lines between Nix edits and handles new files" {
+    let report = ImpactReview {}
+    impact_diff(mut report, "a\nb\nc\nd\ne\n", "z\na\nb\nc\n  update\ne\n")
+    assert report.diff == ["+z", " a", " b", " c", "-d", "+  update", " e"]
+    assert report.added == 2 && report.removed == 1
+    let created = ImpactReview {}
+    impact_diff(mut created, "", "new\n\nend\n")
+    assert created.diff == ["+new", "+", "+end"] && created.removed == 0
+}
+
+test "composition impact review diff reconstructs the exact saved and proposed library" {
+    let saved = impact_sample()
+    let draft = saved.clone()
+    draft.profiles[0].variables[0].value = "nvim"
+    draft.configs[0].systemPackages = ["jq", "bat"]
+    draft.configs[1].users[0].role = "admin"
+    let state = Composition { history: [draft.clone()], saved: saved.clone(), baseline: library_source(saved) }
+    let response = std.json.decode<LibraryView>(composition_response(state, false, true, false))?
+    assert response.approval == "" && response.impact.affected == 2
+    let old = ""
+    let next = ""
+    for line in response.impact.diff {
+        if !line.starts_with("+") { old.push("${line[1..]}\n") }
+        if !line.starts_with("-") { next.push("${line[1..]}\n") }
+    }
+    assert old == state.baseline && next == library_source(draft)
+    let read = std.json.decode<LibraryView>(composition_response(state, false, false, false))?
+    assert read.impact.changes.len() == 0 && read.impact.diff.len() == 0 && read.reach[0].machines.len() == 2
+}

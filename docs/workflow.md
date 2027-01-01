@@ -1,6 +1,6 @@
-# Hybrid browser and recovery lab
+# Configuration editor and machine API lab
 
-Use a clean checkout of the integrated M5 branch with the [review](https://github.com/r0whammer/haenix/issues/36), [compute](https://github.com/r0whammer/haenix/issues/37), [switch](https://github.com/r0whammer/haenix/issues/38) and [recovery](https://github.com/r0whammer/haenix/issues/39) panels. Use x86-64 Ubuntu with Git, Bash and flake-enabled Nix. Under WSL keep the checkout and temporary files on Linux. Run each command from the root and finish one before starting another.
+Use a clean checkout. This lab tests the composition editor, followed by independent machine API clients. Use x86-64 Ubuntu with Git, Bash and flake-enabled Nix. Under WSL keep the checkout and temporary files on Linux. Run each command from the root and finish one before starting another.
 
 ```bash
 git status --short
@@ -12,14 +12,23 @@ The workflow builds the CLI, native server and Blood/Wasm bundle. It launches lo
 
 ## Browser acceptance
 
-1. Create `studio` with the setup controls. Reopen a separate disposable two-user Atlas project. Compare allowed and denied CLI, MCP and browser plans.
+The [compatibility exercise](compatibility/README.md#feature-checks) uses a
+separate empty library. Chromium configures every built-in card and saves
+two configurations. It creates a plain account and a managed home, edits
+one machine's Jellyfin setting on the map and detaches the profile there.
+It reopens the folder with writes disabled. The pinned evaluator checks the
+assigned exports and generated paths, importing Home Manager for Atlas
+and using plain NixOS for `server.home.arpa`.
+The following unassigned example and machine API exercises run separately.
+
+1. In the composition editor, name a configuration **Media server** and add Caddy. Resolve its missing destination by adding Jellyfin. Review and save without assigning a machine. Evaluate the exported module with the locked NixOS inputs and verify the route. Use the authenticated API in a separate disposable two-user Atlas project to compare allowed and denied CLI, MCP and browser plans.
 2. Evaluate the saved project. Its handwritten module requires a proxy, so the initial evaluation must fail. Change the default time zone to Berlin, set the Jellyfin route to `media.home.arpa` and add htop to Owen's profile. Review without writing. An external whitespace edit must invalidate the accepted plan and leave every other file unchanged.
-3. Reopen, repeat the edits, compare the browser's actual draft digest with the CLI and MCP and approve the replacement bytes. The saved evaluation should now succeed. Blood compares the complete input, module and ownership changes and checks that inspection attributes London to the handwritten module.
+3. Reopen, repeat the edits, compare the browser's actual draft digest with the CLI and MCP and approve the replacement bytes. The saved evaluation should now succeed. Blood compares the entire changed Nix module and checks that inspection attributes London to the handwritten module.
 4. Verify the lock and local module byte for byte. The [combined test](../tests/combined.sh) clones only the native files, forces the Caddy route, firewall, both home profiles and effective zone with Nix alone, and checks for leaks. The synthetic marker is untracked and excluded from the archived project. No browser session key is put in arguments or saved reports.
 
 Expect `Browser review and clean clone passed.` See [visual and keyboard acceptance #40](https://github.com/r0whammer/haenix/issues/40) for the separate interaction checks.
 
-## Verified run
+## Historical run with the retired machine editor
 
 The automated Chromium and guest workflow passed without intervention on Ubuntu under WSL using the source at `b182e0e` with the reconnect and Git checks integrated in `0be0336` and `4cdfaed`. The QEMU driver took about 27 minutes 29 seconds under software emulation. The browser rejected a stale save without offering resume, then completed a corrected review. The guest switched from generation 1 to 2. After the service failed, the browser reconnected, cancelled one recovery preview and requested a fresh rollback. The driver confirmed generation 1 and an active service. The data marker, source hashes, Git HEAD and clean working tree survived.
 
@@ -31,7 +40,7 @@ nix develop -c bash tests/workflow/check.sh --approve-vm
 
 This repeats the browser phase and explicitly authorizes the fixed local switch and recovery drill. It accepts no target, URL, device or project argument. Allow several GiB for two system closures, a disposable disk image and the store image. KVM is preferable. Emulated boots under WSL can take many minutes.
 
-The [lab flake](../tests/workflow/flake.nix) imports QEMU hardware with a private ext4 root UUID. It never imports a generated tmpfs module. The managed metadata provides a machine selector only. The four-file GUI snapshot reads the hardware through `machines/lab/local.nix`. The independent native review reads the same bytes through `hardware.nix` and verifies the actual root definition. The worker requires matching derivations, outputs and closure hashes. The driver preloads both closures, so Build explicitly realizes a cached system.
+The [lab flake](../tests/workflow/flake.nix) imports QEMU hardware with a private ext4 root UUID. It never imports a generated tmpfs module. The managed metadata provides a machine selector only. The four-file API snapshot reads the hardware through `machines/lab/local.nix`. The independent native review reads the same bytes through `hardware.nix` and verifies the actual root definition. The worker requires matching derivations, outputs and closure hashes. The driver preloads both closures, so Build explicitly realizes a cached system.
 
 Only the disposable copy of the HTTP server contains the [Blood worker](../tests/workflow/worker.blood). The worker exchanges fixed requests and fresh observations with the NixOS driver in a private directory. The driver has one guest with networking disabled. It checks the guest identity, profile and running system. The browser cannot supply shell commands, paths, permits or probes.
 

@@ -1,0 +1,138 @@
+namespace haenix.project
+
+@derive(std.Json)
+priv struct EvaluatedLibrary {
+    reusablePerson: bool, composed: bool, scopedPackages: bool,
+    sharedHomes: bool,
+    plain: bool, name: str, groups: Vec<str>, shell: str, localShell: str, localAdmin: bool,
+    localFirewall: bool, localPlain: bool, state: str, programs: Vec<str>, editor: str, hasHtop: bool,
+    covered: bool, exports: Vec<str>, zone: str, inherited: str, overridden: str,
+    git: bool, backupGit: bool, ports: Vec<u64>, password: bool, sshFirewall: bool,
+    media: bool, folder: str, mediaFirewall: bool, sync: bool, syncFirewall: bool,
+    caddy: bool, webFirewall: bool, global: str, proxy: str, staticReply: str,
+    docker: bool, podman: bool, optimise: bool, backupOptimise: bool,
+}
+
+@derive(std.Json)
+priv struct LayeredEvidence {
+    cycle: str, report: str, trial: str, readonly: str, origin: str, machine: str,
+    impact: str, added: Vec<str>, removed: Vec<str>,
+}
+
+@derive(std.Json)
+priv struct LayeredValues { enable: bool, bat: bool, ssh: bool, shells: bool }
+
+@derive(std.Json)
+priv struct BrowserLibrary {
+    historyDisabled: bool, history: str, comparison: str,
+    overview: str, machineSummary: str, setupScope: str, desired: str, routeMap: str, sections: Vec<str>,
+    copiedLogin: str, copiedRole: str, savedLogin: str, connections: u64, blockedHome: bool, linkList: Vec<str>,
+    inheritedPackage: bool, savedStar: str,
+    family: str, pageSize: u64, frequent: str,
+    resetRole: str, resetGroups: u64, overridePrompt: str, filteredPackage: bool, stillSelected: str, programSource: bool,
+    linked: bool, independent: bool, starter: bool, userCopy: str, profileUsers: str, profileLink: str,
+    moshLogin: str, moshLaunchers: u64, moshError: str, moshCommand: str, sshPort: str,
+    moshPreserved: str, commandHidden: bool, moshReopened: str, moshDenied: str,
+    checks: Vec<str>, methods: Vec<str>, noPrompt: u64, pressure: str, metrics: Vec<str>,
+    hardware: str, task: str, filtered: u64, stale: bool, offlineAssigned: str, noInspection: bool,
+    badAddress: str, overrideReview: str, homeDefault: bool, resetFirewall: str, atlasPorts: str, serverPorts: str, links: u64, detached: bool, program: bool,
+    search: Vec<str>, blocked: bool, route: str, fields: Vec<str>, preview: Vec<str>,
+    assignments: Vec<str>, beforeApproval: bool, saveDisabled: bool, reopened: str,
+    undone: str, redone: str,
+}
+
+@derive(std.Json)
+priv struct BrowserSetup {
+    portable: str, published: str, preview: str, installed: str, reopened: str,
+    sizeWarning: str, staleApply: u64,
+}
+
+// Run in the private workflow checkout after a real browser edit and restart.
+test "composer compatibility e2e evidence matches the workflow matrix" {
+    provide { std.sys.SystemFs } {
+        let nix = std.json.decode<EvaluatedLibrary>(std.sys.Fs.read_text("evaluated.json")?)?
+        let ui = std.json.decode<BrowserLibrary>(std.sys.Fs.read_text("observed.json")?)?
+        let flow = std.json.decode<LayeredEvidence>(std.sys.Fs.read_text("layers.json")?)?
+        let layer = std.json.decode<LayeredValues>(std.sys.Fs.read_text("layered.json")?)?
+        let proposed = std.sys.Fs.read_text("proposed.nix")?
+        let matrix = std.sys.Fs.read_text("matrix.md")?
+        let marketplace = std.json.decode<BrowserSetup>(std.sys.Fs.read_text("setups.json")?)?
+        let collection = decode_library(std.sys.Fs.read_text("setups/haenix.nix")?)?
+        assert std.sys.Fs.read_text("team.haenix-setup.json")? == marketplace.portable
+        let saved = std.sys.Fs.read_text("assigned/haenix.nix")?
+        let lib = decode_library(saved)?
+        verify_matrix(matrix, [
+            proof("A01", nix.name == "Alice Müller" && nix.shell == "fish" && nix.plain),
+            proof("A02", listed(nix.groups, "audio") && listed(nix.groups, "wheel") && !nix.localAdmin &&
+                ui.overrideReview.contains("server.home.arpa · alice · Replaces shared account · Member")),
+            proof("A04", nix.localShell == "zsh" && nix.localPlain && ui.detached && lib.configs[0].targets.len() == 1),
+            proof("H01", !ui.homeDefault && nix.plain && nix.state == "26.05" && ui.detached),
+            proof("H03", ui.program && nix.programs == ["git", "neovim", "direnv", "bash", "zsh"]),
+            proof("H04", nix.hasHtop && nix.editor == "nvim"),
+            proof("H08", nix.sharedHomes && ui.linked && ui.independent && ui.starter && ui.userCopy == "vim" &&
+                ui.profileUsers.contains("Main · alice") && ui.profileUsers.contains("Backup · dev") &&
+                ui.profileLink == "Linked to Developer tools" && lib.profiles.len() == 2 &&
+                lib.configs[1].users[0].links == ["Developer tools", "Console"] && lib.configs[1].users[1].links.len() == 0),
+            proof("H09", nix.composed && ui.connections == 3 && ui.blockedHome && ui.linkList == ["Developer tools", "Console"]),
+            proof("A05", nix.reusablePerson && ui.copiedLogin == "" && ui.copiedRole == "member" && ui.savedLogin == "alice" &&
+                ui.resetRole == "member" && ui.resetGroups == 0),
+            proof("D11", ui.links >= 9 && ui.resetFirewall == "On" && ui.atlasPorts.contains("8096") &&
+                !ui.serverPorts.contains("8096") && ui.serverPorts.contains("22000") && !nix.localFirewall),
+            proof("S01", nix.zone == "Europe/London" && nix.inherited == "Europe/Berlin"),
+            proof("S02", !nix.git && nix.backupGit && nix.scopedPackages && ui.inheritedPackage &&
+                ui.family == "emacsPackages.magit" && ui.pageSize == 24 && ui.frequent == "true" &&
+                ui.overridePrompt.contains("admin access") && ui.filteredPackage && ui.stillSelected == "true" && ui.programSource &&
+                ui.savedStar == "true" && lib.stars == ["hello"]),
+            proof("S04", nix.ports == [2222]),
+            proof("S05", nix.mediaFirewall && nix.syncFirewall && !nix.webFirewall),
+            proof("S07", nix.media && nix.folder == "/srv/jellyfin"),
+            proof("S08", nix.sync && nix.syncFirewall),
+            // The NixOS Caddy module appends its own logging directives.
+            proof("S09", ui.blocked && ui.route.contains("Jellyfin") && nix.caddy && nix.global.starts_with("auto_https disable_redirects\n") &&
+                nix.proxy == "tls internal\nreverse_proxy 127.0.0.1:8096" && nix.staticReply == "tls internal\nrespond \"Hello\""),
+            proof("S12", nix.docker && nix.podman),
+            proof("S17", !nix.password && !nix.sshFirewall),
+            proof("N01", layer.ssh && layer.shells && flow.cycle.contains("cycle") && lib.configs.len() == 2 && lib.configs[0].modules.len() == 7 &&
+                lookup(lib.defaults, "zone") == .Some("Europe/Berlin") && lookup(lib.configs[1].overrides, "zone") is .None),
+            proof("N02", nix.overridden == "Asia/Tokyo" && nix.zone == "Europe/London"),
+            proof("N03", ui.search == ["sync"] && flow.readonly.contains("read-only") && flow.origin.contains("Inherited")),
+            proof("N04", ui.fields == ["zone", "git", "dataDir", "firewall", "site", "target", "port", "runtime", "optimise", "syncPorts"] &&
+                layer.enable && layer.bat && ui.preview.len() == 10 && ui.preview[0].starts_with("Europe/London")),
+            proof("D14", ui.sections == ["Storage & filesystems", "Hardware", "Containers & VMs", "Security", "Desktop", "System"] &&
+                ui.machineSummary.contains("Proxies to") && ui.machineSummary.contains("stopped") &&
+                ui.overview.contains("Generation 41") && ui.desired.contains("Enabled") && ui.desired.contains("Stopped") &&
+                ui.routeMap.contains("Proxies to") && ui.routeMap.contains("127.0.0.1:8096") && ui.routeMap.contains("5353")),
+            proof("N15", collection.setups.len() == 2 && import_setup(marketplace.portable) == .Some(collection.setups[0].setup.clone()) &&
+                marketplace.published == marketplace.portable && marketplace.staleApply == 0 && marketplace.sizeWarning.contains("8 KiB") &&
+                ui.setupScope.contains("shared configuration") &&
+                marketplace.preview.contains("2222") && marketplace.installed.contains("Community Team shell v1.0.0") &&
+                marketplace.installed.contains("2222") && marketplace.reopened.contains("Team shell")),
+            proof("S03", layer.enable),
+            proof("N05", saved == proposed && library_source(lib) == proposed),
+            proof("N07", ui.reopened == "Main" && ui.route.contains("tv.home.arpa")),
+            proof("N09", nix.covered && nix.exports == ["atlas", "server.home.arpa"]),
+            proof("N12", !nix.optimise && nix.backupOptimise),
+            proof("D01", ui.badAddress.contains("hostname") && lib.machines[2].name == "192.0.2.12" &&
+                lib.machines[3].name == "2001:db8::12" && lib.machines[3].config == "" &&
+                ui.assignments == ["Main for atlas", "Main for server.home.arpa"] && describe(lib, lib.configs[0]).machines == ["atlas", "server.home.arpa"]),
+            proof("D02", ui.undone == "Off" && ui.redone == "On" && ui.beforeApproval && ui.saveDisabled && proposed == saved &&
+                flow.impact == "true" && flow.machine.contains("studio") && std.text.join(flow.added, "").contains("nano") &&
+                std.text.join(flow.removed, "").contains("nvim")),
+            proof("D03", flow.report.contains("sshd.service") && flow.report.contains("/etc")),
+            proof("D04", flow.trial == "cancelled" || flow.trial == "passed"),
+            proof("D08", ui.historyDisabled && ui.history.contains("Generation 41") && ui.history.contains("Generation 42") &&
+                ui.comparison.contains("atlas-25.05") && ui.comparison.contains("atlas-25.11")),
+            proof("D12", ui.checks == ["missing", "invalid", "blocked", "pending", "slow", "disconnected", "good", "offline", "missing", "missing"] &&
+                ui.methods == ["agent", "key", "password", "cert", "fido", "mfa"] && ui.noPrompt == 2 && ui.pressure.contains("memory") &&
+                ui.metrics.len() == 3 && ui.hardware.contains("x86_64") && ui.hardware.contains("ext4") &&
+                ui.task.contains("worker") && ui.filtered == 0 && ui.stale && ui.offlineAssigned == "Main" &&
+                ui.noInspection && !saved.contains("reader") && !saved.contains("worker")),
+            proof("D13", ui.moshLogin == "reader" && ui.moshLaunchers == 0 && ui.moshError.contains("UDP port") &&
+                ui.moshCommand.starts_with("mosh '--ssh=ssh -F none ") && ui.moshCommand.contains("-p 2222") &&
+                ui.moshCommand.contains("PreferredAuthentications=password") &&
+                ui.moshCommand.ends_with("--port=60001:60005 -- reader@server.home.arpa") &&
+                ui.sshPort == "22" && ui.moshPreserved == "2222" && ui.commandHidden &&
+                ui.moshReopened == "" && ui.moshDenied.contains("native Mosh launcher") && !saved.contains("60001:60005")),
+        ])
+    }
+}

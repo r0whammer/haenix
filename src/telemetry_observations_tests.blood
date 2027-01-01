@@ -1,0 +1,120 @@
+namespace haenix.telemetry
+
+priv fn snapshot(rows: str) -> str {
+    let base = std.text.replace(fixture(), "HX1", "HX2")
+    std.text.replace(base, "end\n", std.text.join([rows.clone(), "end\n"], ""))
+}
+
+test "telemetry distinguishes legacy, empty, partial and unavailable observations" {
+    let .Some(old) = parse(fixture()) else { assert false; return }
+    assert old.servicesStatus == "unavailable" && old.listenersStatus == "unavailable"
+    assert old.services.len() == 0 && old.listeners.len() == 0
+    let .Some(empty) = parse(snapshot("services available\nlisteners unavailable\n")) else { assert false; return }
+    assert empty.servicesStatus == "available" && empty.listenersStatus == "unavailable"
+    assert empty.services.len() == 0 && empty.listeners.len() == 0 && empty.processAccess
+    let .Some(data) = parse(snapshot("services unavailable\nlisten udp :: 65535\nlisteners partial\n"))
+        else { assert false; return }
+    assert data.servicesStatus == "unavailable" && data.listenersStatus == "partial"
+    assert data.listeners.len() == 1 && data.listeners[0].port == 65535
+    let reply = std.json.encode(data)
+    assert reply.contains("\"services\":[]") && reply.contains("\"listenersStatus\":\"partial\"")
+    assert reply.contains("\"address\":\"::\"") && reply.contains("\"port\":65535")
+}
+
+test "telemetry validates both section boundaries, identifiers, states and numeric endpoints" {
+    let wire = snapshot("service sshd running\nservices available\nlisten tcp 127.0.0.1 22\nlisteners available\n")
+    assert parse(wire) is .Some { .. }
+    for pair in [
+        ["HX2", "HX1"], ["HX2", "HX3"], ["services available\n", ""], ["listeners available\n", ""],
+        ["services available", "services unknown"], ["listeners available", "listeners truncated"],
+        ["services available", "services unavailable"], ["listeners available", "listeners unavailable"],
+        ["services available", "services partial\nservices available"], ["listeners available", "listeners available\nextra"],
+        ["running", "enabled"], ["running", "running extra"], ["sshd", "<script>"], ["sshd", "x/../y"],
+        ["sshd", "a@@b"], ["sshd", "x\tb"], ["sshd", "a\nb"], ["sshd", "unit;date"],
+        ["running", "running\nservice sshd failed"], ["tcp", "sctp"], ["22\n", "22\nlisten tcp 127.0.0.1 22\n"],
+    ] {
+        assert parse(std.text.replace(wire, pair[0], pair[1])) is .None
+    }
+    for address in ["localhost", "example.com", "256.0.0.1", "1.2.3", "1::2::3", "[::1]", "fe80::1%",
+        "::%<img>", "127.0.0.1;id", "1.2.3.4:5", "::ffff:192.0.2.300", "*%a%b", ""] {
+        assert parse(std.text.replace(wire, "127.0.0.1", address)) is .None
+    }
+    for port in ["0", "65536", "080", "-1", "+2", "443/", "22 33", "18446744073709551615"] {
+        assert parse(std.text.replace(wire, " 22\n", " $port\n")) is .None
+    }
+    let units = ""
+    let sockets = ""
+    for i in 0..128 { units.push("service app-$i stopped\n") }
+    for i in 1..65 { sockets.push("listen tcp * $i\n") }
+    let full = std.text.join([units, "services available\n", sockets, "listeners available\n"], "")
+    assert parse(snapshot(full)) is .Some { .. }
+    assert parse(snapshot("service extra unknown\n$full")) is .None
+    assert parse(snapshot(std.text.replace(full, "listeners", "listen udp * 53\nlisteners"))) is .None
+}
+
+// Shell functions provide all systemd and socket data. No login or host scan.
+priv fn collect(stubs: str) -> str needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("sh")
+    std.sys.arg(mut cmd, "-c")
+    std.sys.arg(mut cmd, std.text.join(["set -e", stubs.clone(), observation_probe()], "\n"))
+    cmd.timeout_ns = 5000000000
+    let output = std.sys.run_bytes(cmd, 32768)?
+    assert !output.timed_out && !output.truncated && output.status == std.sys.Exit.Code { code: 0 }
+    assert output.stderr.is_empty()
+    try { output.stdout.to_str()? } catch { _ => "" }
+}
+
+test "telemetry projects loaded unit states and distinct local bindings without details" {
+    provide { std.sys.SystemEnv, std.sys.SystemProcess } {
+        let rows = collect(r#"systemctl() {
+    test "$*" = 'list-units --type=service --all --plain --full --no-legend --no-pager --no-ask-password' || return 1
+    printf '%s\n' 'sshd.service loaded active running HAENIX_TEST_MARKER' \
+        'caddy.service loaded failed failed Web server' \
+        'job@one.service loaded inactive dead Job' \
+        'script.service loaded active exited Script' \
+        'missing.service not-found inactive dead Missing'
+}
+ss() {
+    test "$*" = '-H -lntu' || return 1
+    printf '%s\n' 'tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:* HAENIX_TEST_MARKER' \
+        'udp UNCONN 0 0 [::]:5353 [::]:*' 'udp UNCONN 0 0 [::]:5353 [::]:*' \
+        'tcp LISTEN 0 128 127.0.0.53%lo:53 0.0.0.0:*' \
+        'tcp LISTEN 0 128 *:8096 *:*' 'tcp LISTEN 0 128 [2001:db8::1]:443 [::]:*' \
+        'tcp ESTAB 0 0 127.0.0.1:50000 192.0.2.1:443'
+}"#)?
+        assert !rows.contains("HAENIX_TEST_MARKER") && !rows.contains("192.0.2.1") && !rows.contains("missing")
+        let .Some(sample) = parse(snapshot(rows)) else { assert false; return }
+        let units = sample.services
+        assert sample.servicesStatus == "available" && units.len() == 4
+        assert units[0].name == "sshd" && units[0].state == "running"
+        assert units[1].state == "failed" && units[2].name == "job@one" && units[2].state == "stopped"
+        assert units[3].state == "unknown"
+        let ports = sample.listeners
+        assert sample.listenersStatus == "partial" && ports.len() == 5
+        assert ports[0].protocol == "tcp" && ports[0].address == "0.0.0.0" && ports[0].port == 22
+        assert ports[1].protocol == "udp" && ports[1].address == "::" && ports[1].port == 5353
+        assert ports[2].address == "127.0.0.53%lo" && ports[3].port == 8096 && ports[4].address == "2001:db8::1"
+    }
+}
+
+test "telemetry discards failed command output and caps oversized reads" {
+    provide { std.sys.SystemEnv, std.sys.SystemProcess } {
+        let failed = collect(r#"systemctl() { echo 'bad.service loaded active running'; return 1; }
+ss() { echo 'tcp LISTEN 0 128 *:443 *:*'; return 1; }"#)?
+        assert failed == "services unavailable\nlisteners unavailable\n"
+        let many = collect(r#"systemctl() { awk 'BEGIN {for(i=1;i<=200;i++) print "unit-" i ".service loaded active running"}'; }
+ss() { awk 'BEGIN {for(i=1;i<=200;i++) print "tcp LISTEN 0 128 *:" i " *:*"}'; }"#)?
+        let .Some(sample) = parse(snapshot(many)) else { assert false; return }
+        assert sample.services.len() == 128 && sample.servicesStatus == "partial"
+        assert sample.listeners.len() == 64 && sample.listenersStatus == "partial"
+        let oversized = r#"systemctl() { awk 'BEGIN {for(i=1;i<=513;i++) print "bad.service not-found inactive dead"}'; }
+ss() { awk 'BEGIN {for(i=1;i<=513;i++) print "tcp LISTEN 0 128 *:22 *:*"}'; }"#
+        let scan = collect(oversized)?
+        assert scan == "services partial\nlisten tcp * 22\nlisteners partial\n"
+        // Simulate the shell reporting a failed marker write after awk has
+        // stopped reading, without depending on pipe size or scheduling.
+        let broken = r#"echo() { printf 'write error: Broken pipe\n' >&2; return 1; }"#
+        let capped = collect("$broken\n$oversized")?
+        assert capped == scan
+    }
+}

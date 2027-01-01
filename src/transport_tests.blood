@@ -6,6 +6,18 @@ test "launcher privileges are explicit and independent from evaluation" {
     assert permissions(["--allow-write"]) is .None
     assert permissions(["--allow-plan", "--allow-admin"]) is .None
     assert permissions(["--unknown"]) is .None
+    assert !read.inspect && !read.interactive
+    assert !read.rehearse
+    assert permissions(["--allow-rehearsal", "--allow-plan"]) is .None
+    assert permissions(["--composer", "--allow-rehearsal"]) is .None
+    assert permissions(["--guided-sample", "--allow-rehearsal"]) is .None
+    let .Some(trial) = permissions(["--composer", "--allow-plan", "--allow-rehearsal"]) else { assert false; return }
+    assert trial.rehearse && !trial.trusted && !trial.build && !trial.inspect && !trial.writable
+    assert permissions(["--allow-inspect", "--allow-plan"]) is .None
+    assert permissions(["--composer", "--allow-inspect"]) is .None
+    assert permissions(["--guided-sample", "--allow-inspect"]) is .None
+    let .Some(observer) = permissions(["--composer", "--allow-plan", "--allow-inspect"]) else { assert false; return }
+    assert observer.inspect && !observer.writable && !observer.trusted && !observer.admin
     let .Some(write) = permissions(["--allow-write", "--allow-plan"]) else { assert false; return }
     assert write.plan && write.writable && !write.admin && !write.trusted
     let .Some(trust) = permissions(["--trust-evaluation"]) else { assert false; return }
@@ -16,9 +28,9 @@ test "launcher privileges are explicit and independent from evaluation" {
     assert builder.build && builder.trusted && !builder.plan && !builder.writable && !builder.admin
 }
 
-test "a guided preview reviews Atlas but cannot authorize other operations" {
+test "a preview rejects machine projects and the read-only machine API cannot save" {
     let .Some(scope) = permissions(["--guided-preview"]) else { assert false; return }
-    assert scope.guided_preview && scope.plan && !scope.writable && !scope.admin && !scope.options
+    assert scope.composer_only && scope.plan && !scope.writable && !scope.admin && !scope.options
     assert !scope.trusted && !scope.build && !scope.browser_host
     for extra in ["--allow-plan", "--allow-write", "--allow-admin", "--allow-options", "--trust-evaluation", "--allow-build", "--browser-host"] {
         assert permissions(["--guided-preview", extra.clone()]) is .None
@@ -28,15 +40,16 @@ test "a guided preview reviews Atlas but cannot authorize other operations" {
         let tmp = std.r#test.TempDir.new()?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = std.r#test.TempDir.path(tmp)
-        let input = std.sys.Fs.read_text("tests/fixtures/combined.json")?
-        let initial = haenix.project.plan_initial(root, input, .Create)?
-        haenix.project.create_project(root, input, .Create, initial.approval)?
+        let input = seed_browser_project(root, "combined")?
         let state = Browser { root: root.clone(), scope }
+        assert (try { refresh(mut state)?; false } catch { _ => true })
+        state.scope = Permissions { plan: true }
         refresh(mut state)?
         let req = FileRequest { action: "review", approval: "",
             request: "{\"machine\":\"atlas\",\"changes\":[{\"path\":\"time.timeZone\",\"value\":\"Europe/Berlin\"}]}" }
         let plan = std.json.decode<Files>(files(mut state, std.json.encode(req)))?
-        assert plan.code == "ok" && !plan.writable && plan.changes.len() == 3 && plan.approval.len == 64
+        assert plan.code == "ok" && !plan.writable && plan.changes.len() == 1 && plan.approval.len == 64
+        assert plan.changes[0].path == "machines/atlas/generated.nix"
         assert plan.effects[0].summary.contains("from UTC to Europe/Berlin")
         let denied = "{\"code\":\"denied\"}"
         req.approval = plan.approval.clone()
@@ -48,17 +61,43 @@ test "a guided preview reviews Atlas but cannot authorize other operations" {
         req.request = "{\"machine\":\"atlas\",\"changes\":[{\"path\":\"users.owen.role\",\"value\":\"admin\"}]}"
         assert files(mut state, std.json.encode(req)) == "{\"code\":\"invalid\"}"
         let expression = "{\"action\":\"expression\",\"source\":\"true\"}"
+        state.scope = scope
         assert options_request(mut state, expression) == denied
         for action in ["evaluate", "build"] {
             assert haenix.compute.request(mut state.compute, "{\"machine\":\"atlas\",\"action\":\"$action\"}") == denied
         }
         let switch = "{\"machine\":\"atlas\",\"action\":\"approve\",\"digest\":\"${plan.approval}\"}"
         assert haenix.switching.response(mut state.switches, mut state.runtime, switch) == denied
-        assert current(state) && std.sys.Fs.read_text("$root/haenix.json")? == input
+        assert current(state) && haenix.project.load(root)? == input
         // The ordinary planning grant still supports the options editor.
         let .Some(normal) = permissions(["--allow-plan"]) else { assert false; return }
         state.scope = normal
         assert options_request(mut state, expression).contains("\"value\":\"true\"")
+    }
+}
+
+test "the writable sample permits guided saves without custom Nix or operational authority" {
+    let .Some(scope) = permissions(["--guided-sample"]) else { assert false; return }
+    assert scope.composer_only && scope.plan && scope.writable && !scope.options && !scope.admin
+    assert !scope.trusted && !scope.build && !scope.browser_host
+    for extra in ["--guided-preview", "--allow-plan", "--allow-write", "--allow-admin", "--allow-options",
+        "--trust-evaluation", "--allow-build", "--browser-host"] {
+        assert permissions(["--guided-sample", extra.clone()]) is .None
+        assert permissions([extra.clone(), "--guided-sample"]) is .None
+    }
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let state = Browser { root: root.clone(), scope }
+        refresh(mut state)?
+        assert state.library && state.runtime.targets.len() == 0
+        assert options_request(mut state, "{\"action\":\"expression\",\"source\":\"true\"}") == "{\"code\":\"denied\"}"
+        let review = haenix.project.compose(root, mut state.composition, "{\"action\":\"review\"}", scope.writable)
+        assert !review.contains("\"approval\":\"\"") && review.contains("\"writable\":true")
+        assert std.sys.Fs.list(root)?.len() == 0
+        let _ = seed_browser_project(root, "combined")?
+        assert (try { refresh(mut state)?; false } catch { _ => true })
     }
 }
 
@@ -77,7 +116,17 @@ test "one bare read requires the exact origin, authority and session" {
     assert route("$preview$authority$auth$selection\r\n", host, token) == ""
     assert route("$preview$headers$selection\r\n", host, "other") == ""
     assert route("$first$headers$selection\r\n", host, token) == ""
-    for operation in ["setup", "review", "compute", "switch", "recovery"] {
+    assert route("POST /api/setup HTTP/1.1\r\n${headers}X-Haenix-Setup: {}\r\n\r\n", host, token) == ""
+    let compose = "POST /api/compose HTTP/1.1\r\n"
+    let json = "Content-Type: application/json\r\nContent-Length: 6000\r\n"
+    assert route("$compose$headers$json\r\n", host, token) == "compose-body:6000"
+    assert route("$compose$headers$json\r\n", host, "other") == ""
+    assert route("$compose$authority$auth$json\r\n", host, token) == ""
+    for extra in ["X-Haenix-Compose: {}", "Content-Length: 6000", "Content-Type: application/json", "Transfer-Encoding: chunked"] {
+        assert route("$compose$headers$json$extra\r\n\r\n", host, token) == ""
+    }
+    assert route("$compose${headers}Content-Type: application/json\r\nContent-Length: 131073\r\n\r\n", host, token) == ""
+    for operation in ["compose", "packages", "inspect", "mosh", "review", "compute", "switch", "recovery"] {
         let line = "POST /api/$operation HTTP/1.1\r\n"
         let field = "X-Haenix-$operation: {}\r\n"
         assert route("$line$headers$field\r\n", host, token) == "$operation:{}"
@@ -104,20 +153,26 @@ test "one bare read requires the exact origin, authority and session" {
     assert route("$first$headers\r\n$first$headers\r\n", host, token) == ""
 }
 
-test "project snapshot rejects missing, linked and oversized inputs" {
+test "project snapshot rejects missing, linked and oversized machine modules" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
         let tmp = std.r#test.TempDir.new()?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = std.r#test.TempDir.path(tmp)
-        let input = "$root/haenix.json"
-        assert try { snapshot(root, haenix.access.failure("denied"), Permissions {})?; false } catch { _ => true }
-        std.sys.Fs.symlink("other", input)?
-        std.sys.write_text("$root/other", std.sys.Fs.read_text("tests/fixtures/homelab.json")?)?
-        assert try { snapshot(root, haenix.access.failure("denied"), Permissions {})?; false } catch { _ => true }
-        std.sys.Fs.remove(input)?
-        let data = std.sys.Fs.read_text("$root/other")?
+        let _ = seed_browser_project(root, "homelab")?
+        let denied = haenix.access.failure("denied")
+        let view = std.json.decode<Workspace>(snapshot(root, denied, Permissions {})?)?
+        assert view.machines == ["homelab"] && view.details[0].managed && view.changes is .None
+        let dir = "$root/machines/homelab"
+        let module = "$dir/generated.nix"
+        let data = std.sys.Fs.read_text(module)?
+        std.sys.Fs.remove(module)?
+        assert try { snapshot(root, denied, Permissions {})?; false } catch { _ => true }
+        std.sys.write_text("$dir/other", data)?
+        std.sys.Fs.symlink("other", module)?
+        assert try { snapshot(root, denied, Permissions {})?; false } catch { _ => true }
+        std.sys.Fs.remove(module)?
         data.push(std.text.repeat(" ", 1048576))
-        std.sys.write_text(input, data)?
-        assert try { snapshot(root, haenix.access.failure("denied"), Permissions {})?; false } catch { _ => true }
+        std.sys.write_text(module, data)?
+        assert try { snapshot(root, denied, Permissions {})?; false } catch { _ => true }
     }
 }

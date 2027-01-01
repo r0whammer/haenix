@@ -20,19 +20,14 @@ pub fn main() needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.j
     assert zone.value == "Europe/London" && zone.localOverride
     assert zone.sources == ["machines/atlas/local.nix"]
     let plan = std.json.decode<Review>(std.sys.Fs.read_text("review")?)?
-    assert plan.approval.len == 64 && plan.changes.len() == 3
-    for (path, file) in [("haenix.json", "input"), ("machines/atlas/generated.nix", "module"), (".haenix/ownership.json", "owner")] {
-        let seen = false
-        for change in plan.changes {
-            if change.path == path {
-                assert change.before == std.sys.Fs.read_text(file)?
-                assert change.after == std.sys.Fs.read_text("project/$path")?
-                seen = true
-            }
-        }
-        assert seen
-    }
-    assert std.sys.Fs.read_text("project/machines/atlas/generated.nix")?.contains("mkDefault \"Europe/Berlin\"")
+    assert plan.approval.len == 64 && plan.changes.len() == 1
+    let change = plan.changes[0]
+    assert change.path == "machines/atlas/generated.nix"
+    assert change.before == std.sys.Fs.read_text("module")?
+    assert change.after == std.sys.Fs.read_text("project/machines/atlas/generated.nix")?
+    assert change.before.contains("mkDefault \"UTC\"") && change.after.contains("mkDefault \"Europe/Berlin\"")
+    assert !change.before.contains("media.home.arpa") && change.after.contains("media.home.arpa")
+    assert !change.before.contains("pkgs.htop") && change.after.contains("pkgs.htop")
     for mode in ["allowed", "denied", "draft"] {
         let cli = std.json.decode<Plan>(std.sys.Fs.read_text("$mode-cli")?)?
         let lines = std.sys.Fs.read_text("$mode-mcp")?.trim().split("\n")
@@ -41,10 +36,11 @@ pub fn main() needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.j
         assert cli.ok == (mode != "denied") && mcp.isError == !cli.ok
         assert std.json.encode(cli) == std.json.encode(mcp.structuredContent)
         if mode == "draft" {
-            assert cli.digest == plan.approval && cli.paths.len() == plan.changes.len()
+            assert cli.digest == plan.approval && cli.paths == [change.path.clone()]
             continue
         }
         let ui = std.json.decode<Plan>(std.sys.Fs.read_text("$mode-ui")?)?
+        assert cli.paths.len() == 0
         assert std.json.encode(cli) == std.json.encode(ui)
         if cli.ok { assert cli.digest.len == 64 } else { assert cli.code == "denied" && cli.digest == "" }
     }

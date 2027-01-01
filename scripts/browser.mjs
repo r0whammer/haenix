@@ -9,7 +9,8 @@ let browser;
 try {
   const preview = process.env.HAENIX_BROWSER_SMOKE === "preview";
   browser = await chromium.launch({
-    executablePath, headless: preview, chromiumSandbox: true,
+    executablePath, headless: false, chromiumSandbox: true,
+    args: process.env.HAENIX_DISPOSABLE_PREVIEW === "1" ? ["--ozone-platform=wayland"] : [],
     handleSIGINT: true, handleSIGTERM: true,
   });
   const page = await browser.newPage({ viewport: null });
@@ -24,26 +25,27 @@ try {
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await page.locator("#key:enabled").waitFor({ state: "attached" });
   if (page.url() !== url) throw new Error();
+  const key = readFileSync(0, "utf8");
   await page.evaluate(({ url, key }) => {
     if (location.href !== url || !/^[0-9a-f]{64}$/.test(key)) throw new Error();
     const field = document.getElementById("key");
     field.value = key;
     field.form.requestSubmit();
-  }, { url, key: readFileSync(0, "utf8") });
-  await page.locator("#workspace:visible, #setup:visible").waitFor();
+  }, { url, key });
+  await page.locator("#composer .mast").waitFor();
   console.log("Haenix connected. Close the workspace tab to stop the server.");
   if (preview) {
     await page.locator("#theme").selectOption("dark");
     await page.waitForFunction(() => document.querySelector("#theme").value === "dark");
-    await page.locator("#config [data-edit=system]").click();
-    await page.locator("#editor .edit-row").first().waitFor();
+    const { checkPreview } = await import("../tests/preview-browser.mjs");
+    await checkPreview(page, url, key);
     if (readFileSync(themeFile, "utf8") !== "dark") throw new Error();
     console.log("Preview interaction passed.");
     // Keep both sessions open until the process harness verifies their state.
-    for (let i = 0; i < 1200 && !existsSync(themeFile + ".release"); i++) {
+    for (let i = 0; i < 1200 && !existsSync("/signal/release"); i++) {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    if (!existsSync(themeFile + ".release")) throw new Error();
+    if (!existsSync("/signal/release")) throw new Error();
   } else if (process.env.HAENIX_BROWSER_SMOKE === "parity") {
     if (!await page.evaluate(readFileSync("tests/gui.js", "utf8"))) throw new Error();
   } else if (process.env.HAENIX_BROWSER_SMOKE !== "1") await once(page, "close");

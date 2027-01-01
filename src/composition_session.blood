@@ -1,0 +1,423 @@
+namespace haenix.project
+
+pub struct Composition {
+    history: Vec<Library> = [], cursor: u64 = 0, revision: u64 = 0,
+    saved: Library = Library {}, baseline: str = "", accepted: str = "",
+    assets: str = "", explorer: haenix.catalog.Explorer = haenix.catalog.Explorer {},
+    setupNames: std.Set<str> = Set.new<str>(), setupPlan: Option<SetupPlan> = .None,
+}
+
+@derive(std.Json)
+priv struct ComponentView {
+    id: str, summary: str, sharedBy: Vec<str>, fields: Vec<FieldView>,
+    origins: Vec<str> = [], local: bool,
+}
+
+@derive(std.Json)
+priv struct FieldView {
+    key: str, label: str, choices: Vec<str>, value: str, shared: str, local: bool,
+    origin: str, inherited: str, conflict: bool,
+}
+
+@derive(std.Json)
+priv struct ConfigurationView {
+    name: str, parts: Vec<ComponentView>, machines: Vec<str>, problem: bool,
+    destination: str, site: str, proxy: bool = false,
+    machine: str = "", users: Vec<AccountView> = [], localUsers: Vec<str> = [], inheritedUsers: Vec<str> = [],
+    systemPackages: Vec<str>, localPackages: bool,
+    includes: Vec<str>, includedBy: Vec<str> = [], accountConflicts: Vec<str> = [],
+    ownPackages: Vec<str>, packageOrigins: Vec<LayerOrigin> = [],
+    options: Vec<Setting> = [], localOptions: Vec<Setting> = [],
+    hasOverrides: bool = false, exposure: Vec<str> = [],
+    inventory: Inventory = Inventory {},
+}
+
+@derive(std.Json)
+priv struct LibraryView {
+    profiles: Vec<ProfileView>, copies: Vec<HomeProfile>, starters: Vec<HomeProfile>,
+    people: Vec<AccountView>, savedPeople: Vec<AccountView>, stars: Vec<str>, frequent: Vec<str>,
+    revision: u64, writable: bool, dirty: bool, exists: bool, undo: bool, redo: bool,
+    configs: Vec<ConfigurationView>, machines: Vec<Assignment>, catalog: Vec<Component>,
+    choices: AccountChoices, targets: Vec<ConfigurationView>,
+    source: str, before: str, changes: Vec<str>, approval: str, blocked: bool, saved: bool,
+    reach: Vec<ImpactReach>, impact: ImpactReview,
+}
+
+priv fn describe(lib: Library, c: Configuration) -> ConfigurationView {
+    describe_scope(lib, c, "")
+}
+
+priv fn describe_scope(lib: Library, base: Configuration, machine: str) -> ConfigurationView {
+    describe_layer(lib, resolve_layers(lib), base, machine)
+}
+
+priv fn describe_layer(lib: Library, layers: Layers, base: Configuration, machine: str) -> ConfigurationView {
+    let layer = layer_for(layers, base)
+    let edits = local_edits(base, machine)
+    let c = effective(layer.profile, edits)
+    let scoped = machine != ""
+    let view = ConfigurationView {
+        machine: machine.clone(), includes: base.includes.clone(), ownPackages: base.systemPackages.clone(),
+        accountConflicts: if scoped { [] } else { layer.accountConflicts.clone() },
+        systemPackages: c.systemPackages.clone(), localPackages: edits.systemPackages is .Some { .. },
+        options: c.options.clone(), localOptions: if scoped { edits.options.clone() } else { base.options.clone() },
+        hasOverrides: edits.overrides.len() > 0 || edits.users.len() > 0 || edits.options.len() > 0 || edits.systemPackages is .Some { .. },
+        localUsers: if scoped { account_names(edits.users) } else { account_names(base.users) },
+        inheritedUsers: if scoped { account_names(layer.profile.users) } else { account_names(layer.inherited.users) },
+        name: c.name.clone(), machines: [], parts: [], problem: missing_target(lib, c),
+        destination: if has_module(c, "caddy") { setting(lib, c, "target") } else { "" },
+        site: if has_module(c, "caddy") { setting(lib, c, "site") } else { "" },
+    }
+    for u in c.users {
+        let origin = if base.includes.len() == 0 { u.name.clone() }
+            else if scoped && listed(view.localUsers, u.name) { machine.clone() }
+            else { std.text.join(origins(layer.users, u.name), " + ") }
+        view.users.push(display_account(lib.profiles, u, origin))
+    }
+    for other in layers.entries {
+        if other.profile.name != c.name && listed(other.sources, c.name) { view.includedBy.push(other.profile.name.clone()) }
+    }
+    if !scoped && base.includes.len() > 0 {
+        for source in lib.configs {
+            if source.name == c.name || !listed(layer.sources, source.name) { continue }
+            for pkg in source.systemPackages {
+                add_origins(mut view.packageOrigins, pkg, [source.name.clone()])
+            }
+        }
+    }
+    // These are the openings requested by the pinned modules, never live probes.
+    if has_module(c, "jellyfin") && setting(lib, c, "firewall") == "On" {
+        view.exposure.push("Jellyfin · TCP 8096, 8920 · UDP 1900, 7359")
+    }
+    if has_module(c, "sync") && setting(lib, c, "syncPorts") == "On" {
+        view.exposure.push("Syncthing · TCP 22000 · UDP 21027, 22000")
+    }
+    view.proxy = view.destination == "Jellyfin"
+    for m in lib.machines { if m.config == c.name { view.machines.push(m.name.clone()) } }
+    // Stable display order keeps the proxy adjacent to its destination. The
+    // position of a card has no effect on Nix option precedence.
+    for part in components() {
+        if !has_module(c, part.id) { continue }
+        let item = ComponentView { id: part.id.clone(), summary: "", sharedBy: [], fields: [], local: has_module(base, part.id) }
+        for other in lib.configs {
+            if listed(layer.sources, other.name) && has_module(other, part.id) { item.origins.push(other.name.clone()) }
+        }
+        for other in layers.entries {
+            if has_module(other.profile, part.id) { item.sharedBy.push(other.profile.name.clone()) }
+        }
+        for control in part.controls {
+            let key = control.key
+            let value = setting(lib, c, key)
+            let local = if scoped { lookup(edits.overrides, key) is .Some { .. } } else { lookup(base.overrides, key) is .Some { .. } }
+            let names = origins(layer.fields, key)
+            let origin = if scoped && local { machine.clone() } else if names.len() == 0 { "Folder default" } else { std.text.join(names, " + ") }
+            let inherited = if scoped { setting(lib, layer.profile, key) } else { setting(lib, layer.inherited, key) }
+            if item.summary == "" { item.summary = value.clone() }
+            item.fields.push(FieldView { key: key.clone(), label: control.label.clone(),
+                choices: control.choices.clone(), value, origin, local, conflict: !scoped && listed(layer.conflicts, key),
+                shared: if scoped { inherited.clone() } else { lookup(lib.defaults, key) ?? "" }, inherited })
+        }
+        if part.id == "ssh" { item.summary = "Port ${item.summary}" }
+        if part.id == "sync" { item.summary = "File sync" }
+        if part.id == "maintenance" { item.summary = "Store optimisation" }
+        if part.id == "jellyfin" { item.summary = "Port 8096" }
+        if part.id == "caddy" && view.problem { item.summary = "Missing Jellyfin" }
+        view.parts.push(item)
+    }
+    view.inventory = service_inventory(view, layer)
+    view
+}
+
+priv fn blocked(lib: Library) -> bool {
+    let layers = resolve_layers(lib)
+    if layers.issue != "" { return true }
+    for layer in layers.entries {
+        let c = layer.profile
+        if missing_target(lib, c) { return true }
+        for u in c.users { if display_account(lib.profiles, u, "").conflicts.len() > 0 { return true } }
+        for m in lib.machines {
+            if m.config != c.name { continue }
+            let edits = local_edits(c, m.name)
+            if missing_target(lib, effective(c, edits)) { return true }
+            for u in edits.users { if display_account(lib.profiles, u, "").conflicts.len() > 0 { return true } }
+        }
+    }
+    false
+}
+
+// Explain both the shared default and the effective change for each consumer.
+// Preserve the distinction between an override and inheriting the same value.
+priv fn display_value(lib: Library, layer: Layer, config: Configuration, key: str) -> str {
+    let value = setting(lib, layer.profile, key)
+    if lookup(config.overrides, key) is .Some { .. } { return "$value (local)" }
+    let names = origins(layer.fields, key)
+    if names.len() > 0 { return "$value (from ${std.text.join(names, " + ")})" }
+    value
+}
+
+priv fn account_summary(user: Account) -> str {
+    let role = if user.role == "admin" { "admin (wheel)" } else { "member" }
+    let detail = "$role · ${user.shell}"
+    if user.full != "" { detail.push(" · ${user.full}") }
+    if user.groups.len() > 0 { detail.push(" · ${std.text.join(user.groups, ", ")}") }
+    if !user.home { return "$detail · account only" }
+    detail.push(" · Home Manager 26.05")
+    if user.links.len() > 0 { detail.push(" · linked to ${std.text.join(user.links, " + ")}") }
+    for program in user.programs { detail.push(" · enable $program") }
+    for package in user.packages { detail.push(" · install $package") }
+    for item in user.variables { detail.push(" · ${item.key}=${item.value}") }
+    detail
+}
+
+priv fn user_notes(mut notes: Vec<str>, label: str, old: Vec<Account>, users: Vec<Account>, inherited: Vec<Account>) {
+    for prior in old {
+        if listed(account_names(users), prior.name) { continue }
+        let result = "removed"
+        for base in inherited {
+            if base.name == prior.name { result = "inherit ${account_summary(base)}" }
+        }
+        notes.push("$label · ${prior.name} · ${account_summary(prior)} → $result")
+    }
+    for user in users {
+        let before = "new account"
+        for base in inherited {
+            if base.name == user.name { before = "inherit ${account_summary(base)}" }
+        }
+        for prior in old {
+            if prior.name == user.name { before = account_summary(prior) }
+        }
+        let after = account_summary(user)
+        if before != after { notes.push("$label · ${user.name} · $before → $after") }
+    }
+}
+
+priv fn scoped_notes(mut notes: Vec<str>, lib: Library, old: Configuration, c: Configuration) {
+    option_notes(mut notes, c.name, old.options, c.options)
+    if old.systemPackages != c.systemPackages {
+        notes.push("${c.name} · System packages · ${std.text.join(old.systemPackages, ", ")} → ${std.text.join(c.systemPackages, ", ")}")
+    }
+    user_notes(mut notes, c.name, old.users, c.users, [])
+    for host in lib.machines {
+        let prior = local_edits(old, host.name)
+        let edits = local_edits(c, host.name)
+        if edits == prior { continue }
+        let label = "${c.name} · ${host.name}"
+        option_notes(mut notes, label, prior.options, edits.options)
+        if prior.systemPackages != edits.systemPackages {
+            let left = "inherit"
+            let right = "inherit"
+            if prior.systemPackages is .Some(items) { left = "override [${std.text.join(items, ", ")}]" }
+            if edits.systemPackages is .Some(items) { right = "override [${std.text.join(items, ", ")}]" }
+            notes.push("$label · System packages · $left → $right")
+        }
+        user_notes(mut notes, label, prior.users, edits.users, c.users)
+        for part in components() {
+            for field in part.controls {
+                let left = lookup(prior.overrides, field.key) ?? "inherit"
+                let right = lookup(edits.overrides, field.key) ?? "inherit"
+                if left != right { notes.push("$label · ${part.name} · ${field.label}   $left → $right") }
+            }
+        }
+    }
+}
+
+priv fn review_notes(before: Library, after: Library) -> Vec<str> {
+    let notes: Vec<str> = []
+    let saved = resolve_layers(before)
+    let draft = resolve_layers(after)
+    profile_notes(mut notes, before, after)
+    for entry in after.setups {
+        if !has_release(before.setups, entry) { notes.push("Save setup in this folder · ${release_label(entry)}") }
+    }
+    user_notes(mut notes, "Saved person", before.savedPeople, after.savedPeople, [])
+    if before.stars != after.stars {
+        notes.push("Saved packages · ${std.text.join(before.stars, ", ")} → ${std.text.join(after.stars, ", ")}")
+    }
+    for part in components() {
+        for field in part.controls {
+            let old = lookup(before.defaults, field.key) ?? ""
+            let value = lookup(after.defaults, field.key) ?? ""
+            if old != "" && old != value {
+                notes.push("Shared · ${part.name} · ${field.label}   $old → $value")
+            }
+        }
+    }
+    for c in before.configs {
+        if !known_config(after, c.name) { notes.push("Remove configuration · ${c.name}") }
+    }
+    for c in after.configs {
+        let old = Configuration { name: "" }
+        for previous in before.configs {
+            if c.name == previous.name { old = previous.clone(); break }
+        }
+        if old.name == "" { notes.push("Add configuration · ${c.name}") }
+        if old.includes != c.includes {
+            notes.push("${c.name} · Includes · [${std.text.join(old.includes, ", ")}] → [${std.text.join(c.includes, ", ")}]")
+        }
+        let prior_layer = layer_for(saved, old)
+        let layer = layer_for(draft, c)
+        scoped_notes(mut notes, after, prior_layer.profile, layer.profile)
+        if c.includes.len() > 0 || old.includes.len() > 0 {
+            if old.modules != c.modules { notes.push("${c.name} · Local modules · [${std.text.join(c.modules, ", ")}]") }
+            if old.systemPackages != c.systemPackages { notes.push("${c.name} · Local packages · [${std.text.join(c.systemPackages, ", ")}]") }
+            if account_names(old.users) != account_names(c.users) {
+                notes.push("${c.name} · Local accounts · [${std.text.join(account_names(c.users), ", ")}]")
+            }
+        }
+        for part in components() {
+            let included = has_module(prior_layer.profile, part.id)
+            if !has_module(layer.profile, part.id) {
+                if included { notes.push("${c.name} · Remove ${part.name}") }
+                continue
+            }
+            for field in part.controls {
+                let label = "${c.name} · ${part.name} · ${field.label}"
+                let value = display_value(after, layer, c, field.key)
+                if !included { notes.push("$label   $value"); continue }
+                let prior = display_value(before, prior_layer, old, field.key)
+                if prior != value { notes.push("$label   $prior → $value") }
+            }
+        }
+    }
+    for m in after.machines {
+        let prior = "(new machine)"
+        for previous in before.machines {
+            if previous.name == m.name {
+                prior = if previous.config == "" { "(unassigned)" } else { previous.config.clone() }
+                break
+            }
+        }
+        let value = if m.config == "" { "(unassigned)" } else { m.config.clone() }
+        if prior != value { notes.push("${m.name} · $prior → $value") }
+    }
+    notes
+}
+
+priv fn composition_response(state: Composition, writable: bool, review: bool, saved: bool) -> str {
+    let lib = state.history[state.cursor]
+    let configs: Vec<ConfigurationView> = []
+    let targets: Vec<ConfigurationView> = []
+    let layers = resolve_layers(lib)
+    for c in lib.configs {
+        configs.push(describe_layer(lib, layers, c, ""))
+        for m in lib.machines {
+            if c.name == m.config { targets.push(describe_layer(lib, layers, c, m.name)) }
+        }
+    }
+    let source = library_source(lib)
+    let changes = if review { review_notes(state.saved, lib) } else { [] }
+    let reach = impact_reach(lib, configs, targets)
+    let impact = if review {
+        composition_impact(state.saved, lib, configs, targets, state.baseline, source)
+    } else { ImpactReview {} }
+    let dirty = if state.baseline == "" { lib != initial_library() } else { source != state.baseline }
+    std.json.encode(LibraryView {
+        profiles: profile_views(lib), copies: home_copies(lib), starters: home_starters(),
+        people: reusable_people(lib), savedPeople: display_users(lib.profiles, lib.savedPeople),
+        stars: lib.stars.clone(), frequent: frequent_packages(lib),
+        revision: state.revision, writable, dirty, exists: state.baseline != "", undo: state.cursor > 0,
+        redo: state.cursor + 1 < state.history.len(), configs, machines: lib.machines.clone(),
+        catalog: components(), choices: account_choices(), targets, source, changes, reach, impact,
+        before: if review { state.baseline.clone() } else { "" },
+        approval: if review { state.accepted.clone() } else { "" }, blocked: blocked(lib), saved,
+    })
+}
+
+priv fn compose_request(root: str, mut state: Composition, req: ComposeAction, writable: bool) -> str
+    needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed } {
+    if state.history.len() == 0 {
+        let view = open(root)?
+        if view.kind == "empty" {
+            state.history.push(initial_library())
+        } else if view.kind == "library" {
+            let source = read(root, LIBRARY_FILE)? ?? fail .Ownership
+            let lib = decode_library(source)?
+            if !checked_options(mut state, lib) { fail .Ownership }
+            for entry in lib.setups {
+                if !setup_compatible(mut state, entry.setup) { fail .Ownership }
+            }
+            state.baseline = source
+            state.saved = lib.clone()
+            state.history.push(lib)
+        } else { fail .Ownership }
+    }
+    if req.action == "read" { return composition_response(state, writable, false, false) }
+    if state.revision != req.revision { fail .Stale }
+    let lib = state.history[state.cursor].clone()
+    if req.action == "setups" { return setup_request(mut state, lib, req) }
+    if req.setup is .Some { .. } { fail .InvalidInput }
+    if req.action == "explore" {
+        if !haenix.catalog.ensure_options(mut state.explorer, state.assets) { return "{\"error\":\"catalog\"}" }
+        return explore(state.explorer, lib, req)
+    }
+    if req.action == "register" {
+        let issue = registration_error(lib, std.text.ascii_lower_str(req.value))
+        if issue != "" { return "{\"error\":\"$issue\"}" }
+    }
+    let after = library_source(lib)
+    if req.action == "review" || req.action == "save" {
+        let before = state.baseline.clone()
+        let approved = state.accepted.clone()
+        state.accepted = ""
+        if before == "" {
+            if open(root)?.kind != "empty" { fail .Stale }
+        } else if open(root)?.kind != "library" || read(root, LIBRARY_FILE)? != .Some(before.clone()) {
+            fail .Stale
+        }
+        let digest = hash("haenix.nix:${hash(root)}:${state.revision}:${hash(before)}:${hash(after)}")
+        if req.action == "review" {
+            if writable && !blocked(lib) && before != after { state.accepted = digest.clone() }
+            return composition_response(state, writable, true, false)
+        }
+        if !writable || req.approval != digest || approved != digest || blocked(lib) { fail .Denied }
+        if decode_library(after)? != lib { fail .InvalidInput }
+        commit_library(root, before, after)?
+        state.baseline = after
+        state.saved = lib
+    } else if req.action == "undo" && state.cursor > 0 {
+        state.cursor -= 1
+    } else if req.action == "redo" && state.cursor + 1 < state.history.len() {
+        state.cursor += 1
+    } else {
+        if req.action == "apply-setup" {
+            let .Some(plan) = state.setupPlan else { return "{\"error\":\"setup\"}" }
+            if req.machine != "" || req.shared || req.approval != plan.approval || req.config != plan.config {
+                return "{\"error\":\"setup\"}"
+            }
+            lib = plan.next.clone()
+        } else if req.action == "set-option" || req.action == "inherit-option" {
+            if !haenix.catalog.ensure_options(mut state.explorer, state.assets) { return "{\"error\":\"catalog\"}" }
+            if !amend_option(mut lib, req, state.explorer) { return "{\"error\":\"option\"}" }
+        } else if !amend(mut lib, req) { fail .InvalidInput }
+        if !valid_library(lib) {
+            if option_conflict(lib) { return "{\"error\":\"optionConflict\"}" }
+            let rejected = resolve_layers(lib)
+            let detail = rejected.issue.clone()
+            if detail == "" && (req.action == "exclude" || req.action == "remove") { detail = orphaned_override(rejected) }
+            if detail != "" { return std.json.encode(LayerError { detail }) }
+            fail .InvalidInput
+        }
+        if library_source(lib).len > 65536 { return "{\"error\":\"tooLarge\"}" }
+        if lib == state.history[state.cursor] { return composition_response(state, writable, false, false) }
+        let kept: Vec<Library> = []
+        let start = if state.cursor >= 30 { state.cursor - 29 } else { 0u64 }
+        for i in start..(state.cursor + 1) { kept.push(state.history[i].clone()) }
+        state.cursor = kept.len()
+        kept.push(lib)
+        state.history = kept
+    }
+    state.revision += 1
+    state.setupPlan = .None
+    state.accepted = ""
+    composition_response(state, writable, false, req.action == "save")
+}
+
+pub fn compose(root: str, mut state: Composition, raw: str, writable: bool) -> str needs { std.sys.Fs } {
+    let req = try { std.json.decode<ComposeAction>(raw)? } catch { _ => return "{\"error\":\"invalid\"}" }
+    try { compose_request(root, mut state, req, writable)? } catch {
+        Conflict.InvalidInput => "{\"error\":\"invalid\"}",
+        Conflict.Stale => "{\"error\":\"stale\"}",
+        Conflict.Denied => "{\"error\":\"denied\"}",
+        _ => "{\"error\":\"unavailable\"}",
+    }
+}

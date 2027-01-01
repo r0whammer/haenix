@@ -6,6 +6,8 @@ T3 threads and PRs. Distinguish local verification from merged work.
 
 Read README.md and docs/roadmap.md first. Check git status and preserve unrelated changes. M2 is underway. The hand-authored homelab fixture is for evaluation only.
 
+Keep the [compatibility tracker](docs/compatibility/README.md#feature-checks) current with feature changes. Add unit and browser evidence for each shipped workflow and leave unimplemented workflows marked as skipped.
+
 Use [engineering checks](docs/engineering/README.md) and the [T3 Code guide](docs/engineering/t3.md) for parallel work. Keep one writer per checkout. Report the reviewed commit, acceptance evidence, risks and skipped checks. Never approve your own privileged changes.
 
 - Work in Ubuntu x86-64 with the locked flake. Run `nix develop -c bash tests/check.sh` from the root. Serialize Blood builds within a workspace. Keep artifacts and scratch checkouts outside Git.

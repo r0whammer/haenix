@@ -1,0 +1,181 @@
+namespace haenix.project
+
+// Both lanes must supply exactly one passing observation for each shipped
+// workflow. This also catches accidentally skipping or deleting a tested row.
+priv struct Evidence { id: str, passed: bool }
+
+priv fn proof(id: str, passed: bool) -> Evidence { Evidence { id: id.clone(), passed: passed } }
+
+// Keep an independent expectation. Iterating just the current choices would
+// silently accept a removed preset.
+priv fn expected_choices(key: str) -> Vec<str> {
+    match key {
+        "zone" => ["UTC", "Europe/London", "Europe/Berlin", "America/New_York", "America/Los_Angeles", "Asia/Tokyo"],
+        "dataDir" => ["/var/lib/jellyfin", "/srv/jellyfin"],
+        "site" => ["media.home.arpa", "tv.home.arpa", "watch.home.arpa"],
+        "target" => ["Jellyfin", "Static page"],
+        "port" => ["22", "2222", "2200"],
+        "runtime" => ["Podman", "Docker"],
+        "firewall" => ["Off", "On"],
+        "syncPorts" => ["Off", "On"],
+        _ => ["On", "Off"],
+    }
+}
+
+priv fn verify_matrix(matrix: str, observations: Vec<Evidence>) needs { std.r#test.Asserts } {
+    let seen = Set.new<str>()
+    let active = 0u64
+    for line in matrix.split("\n") {
+        if !line.starts_with("| ") || line.starts_with("| ID and task ") || line.starts_with("| ---") { continue }
+        let columns = line.split("|")
+        assert columns.len() == 7
+        let name = columns[1].trim()
+        let id = name.split(" ")[0].clone()
+        assert id.len == 3 && !seen.contains(id)
+        seen.insert(id.clone())
+        let shipped = columns[2].trim()
+        assert shipped != ""
+        if shipped == "—" { continue }
+        let found = false
+        for result in observations {
+            if result.id == id {
+                std.r#test.assert_msg(result.passed, "$name failed")
+                found = true
+            }
+        }
+        std.r#test.assert_msg(found, "Missing compatibility check for $name")
+        active += 1
+    }
+    std.r#test.assert_msg(active > 0 && active == observations.len(), "Stale or duplicate compatibility check")
+}
+
+test "composer compatibility unit evidence matches the workflow matrix" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.SystemProcess } {
+        let layers = layered_library()
+        let key = "services.printing.enable"
+        layers.configs[3].options.push(Setting { key: key.clone(), value: "true" })
+        let combined = describe_scope(layers, layers.configs[0], "atlas")
+        let .Some(generations) = parse_generations(example_history(), 1) else { assert false; return }
+        let controls = haenix.catalog.Explorer {}
+        assert haenix.catalog.ensure_options(mut controls, "scripts/packages")
+        let lib = initial_library()
+        let empty = lib.clone()
+        let keys: Vec<str> = []
+        for part in components() {
+            assert amend(mut lib, ComposeAction { action: "add", module: part.id.clone() })
+            assert !amend(mut lib, ComposeAction { action: "add", module: part.id.clone() })
+            for field in part.controls {
+                std.r#test.assert_msg(field.choices == expected_choices(field.key), "Unexpected choices for ${field.key}")
+                keys.push(field.key.clone())
+                for value in field.choices {
+                    let edit = ComposeAction { action: "set", module: part.id.clone(), field: field.key.clone(), value: value.clone() }
+                    assert amend(mut lib, edit)
+                    let reopened = decode_library(library_source(lib))?
+                    assert setting(reopened, reopened.configs[0], field.key) == value
+                    assert lookup(reopened.configs[0].overrides, field.key) == .Some(value.clone())
+                }
+                assert !amend(mut lib, ComposeAction { action: "set", module: part.id.clone(), field: field.key.clone(), value: "invalid" })
+                assert amend(mut lib, ComposeAction { action: "inherit", module: part.id.clone(), field: field.key.clone() })
+                assert lib.configs[0].overrides.len() == 0
+                assert setting(lib, lib.configs[0], field.key) == field.choices[0]
+            }
+            let removed = lib.clone()
+            assert amend(mut removed, ComposeAction { action: "remove", module: part.id.clone() })
+            assert !has_module(removed.configs[0], part.id)
+        }
+        let c = lib.configs[0].clone()
+        let source = library_source(lib)
+        let all = describe(lib, c)
+        let no_target = lib.clone()
+        assert amend(mut no_target, ComposeAction { action: "remove", module: "jellyfin" })
+        assert amend(mut lib, ComposeAction { action: "new", value: "Backup" })
+        assert amend(mut lib, ComposeAction { action: "add", module: "essentials", config: 1 })
+        assert amend(mut lib, ComposeAction { action: "set", module: "essentials", field: "zone", value: "Europe/London", shared: true })
+        assert amend(mut lib, ComposeAction { action: "set", module: "essentials", field: "zone", value: "Asia/Tokyo" })
+        for name in ["atlas", "server.home.arpa"] {
+            let config = lib.configs[0].name.clone()
+            assert amend(mut lib, ComposeAction { action: "register", value: name.clone(), assignment: config })
+        }
+        let assigned = describe(lib, lib.configs[0])
+        let login = Account { name: "alice", full: "Alice O'Neil", role: "member", shell: "bash",
+            groups: [], home: false, programs: [], packages: [], variables: [] }
+        assert amend(mut lib, ComposeAction { action: "add-user", account: .Some(login.clone()) })
+        let plain = library_source(lib)
+        assert !plain.contains("home-manager") && decode_library(plain)? == lib
+        let home = login.clone()
+        home.role = "admin"
+        home.shell = "zsh"
+        home.groups = ["audio"]
+        home.home = true
+        home.programs = ["git", "neovim", "direnv", "bash", "zsh"]
+        home.packages = ["htop", "ripgrep"]
+        home.variables = [Setting { key: "EDITOR", value: "nvim" }]
+        assert amend(mut lib, ComposeAction { action: "edit-user", machine: "atlas", account: .Some(home.clone()) })
+        assert amend(mut lib, ComposeAction { action: "set", machine: "atlas", module: "jellyfin", field: "firewall", value: "On" })
+        let result = decode_library(library_source(lib))?
+        assert result == lib
+        let atlas = describe_scope(result, result.configs[0], "atlas")
+        let orion = describe_scope(result, result.configs[0], "server.home.arpa")
+        let restored = result.clone()
+        assert amend(mut restored, ComposeAction { action: "inherit-user", machine: "atlas", value: "alice" })
+        assert amend(mut restored, ComposeAction { action: "inherit", machine: "atlas", module: "jellyfin", field: "firewall" })
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        let state = Composition {}
+        let _ = compose_request(root, mut state, ComposeAction { action: "rename", value: "Test" }, true)?
+        let _ = compose_request(root, mut state, ComposeAction { action: "review", revision: 1 }, true)?
+        let reviewed = state.accepted.len == 64 && std.sys.Fs.list(root)?.len() == 0
+        let _ = compose_request(root, mut state, ComposeAction { action: "save", revision: 1, approval: state.accepted.clone() }, true)?
+        let reopened = open_library(root)? ?? fail Conflict.Ownership
+        let matrix = std.sys.Fs.read_text("docs/compatibility/matrix.md")?
+        verify_matrix(matrix, [
+            proof("A01", orion.users == display_users([], [login.clone()]) && plain.contains("isNormalUser = true")),
+            proof("A02", atlas.users[0].role == "admin" && atlas.users[0].groups == ["audio"] && library_source(lib).contains("wheel")),
+            proof("A04", atlas.localUsers == ["alice"] && orion.localUsers.len() == 0 && library_source(restored) == plain),
+            proof("A05", people_evidence()?),
+            proof("H01", atlas.users[0].home && !orion.users[0].home && library_source(result).contains("home-manager.users")),
+            proof("H03", atlas.users[0].programs == home.programs && atlas.users[0].shell == "zsh"),
+            proof("H04", atlas.users[0].packages == home.packages && atlas.users[0].variables == home.variables),
+            proof("H08", profile_evidence()?),
+            proof("H09", composition_evidence()?),
+            proof("D11", atlas.exposure.len() == 1 && atlas.exposure[0].contains("8096") && orion.exposure.len() == 0 &&
+                atlas.hasOverrides && !orion.hasOverrides && atlas.proxy && !atlas.problem),
+            proof("S01", setting(lib, lib.configs[0], "zone") == "Asia/Tokyo" && setting(lib, lib.configs[1], "zone") == "Europe/London"),
+            proof("S02", setting(empty, c, "git") == "On" && source.contains("programs.git.enable") && packages_evidence()?),
+            proof("S04", setting(empty, c, "port") == "22" && source.contains("services.openssh")),
+            proof("S05", setting(empty, c, "firewall") == "Off" && setting(empty, c, "syncPorts") == "Off"),
+            proof("S07", setting(empty, c, "dataDir") == "/var/lib/jellyfin" && source.contains("services.jellyfin")),
+            proof("S08", source.contains("services.syncthing") && source.contains("openDefaultPorts = s.syncPorts")),
+            proof("S09", blocked(no_target) && !blocked(lib) && all.proxy && all.site == "media.home.arpa" &&
+                source.contains("auto_https disable_redirects")),
+            proof("S12", setting(empty, c, "runtime") == "Podman" && source.contains("virtualisation.")),
+            proof("S17", source.contains("settings.PasswordAuthentication = false;")),
+            proof("N01", all.parts.len() == 7 && assigned.parts[0].sharedBy.len() == 2 && valid_library(layers) &&
+                decode_library(library_source(layers))? == layers && combined.includes.len() == 2),
+            proof("N02", source.contains("lib.mkDefault s.zone") && source.contains("imports = map")),
+            proof("N03", c.modules == ["essentials", "jellyfin", "caddy", "ssh", "containers", "maintenance", "sync"] &&
+                explore(controls, layers, ComposeAction { action: "explore", scope: "system", query: key.clone() }).contains(key)),
+            proof("S03", lookup(combined.options, key) == .Some("true") && checked_settings(controls, combined.options)),
+            proof("N04", keys == ["zone", "git", "dataDir", "firewall", "site", "target", "port", "runtime", "optimise", "syncPorts"]),
+            proof("N05", (try { let _ = decode_library("$source\n")?; false } catch { _ => true })),
+            proof("N07", reopened.configs[0].name == "Test"),
+            proof("N09", decode_library(library_source(lib))? == lib && source.contains("machines = builtins.mapAttrs")),
+            proof("N12", setting(empty, c, "optimise") == "On" && source.contains("auto-optimise-store")),
+            proof("D01", result.machines[1].name == "server.home.arpa" && assigned.machines == ["atlas", "server.home.arpa"] && describe(lib, lib.configs[1]).machines.len() == 0),
+            proof("D02", reviewed && state.baseline == library_source(reopened)),
+            proof("D03", select_module(layers, "Studio", "atlas") == "machines.\"atlas\"" &&
+                select_module(layers, "Studio", "") == "configurations.\"Studio\""),
+            proof("D04", rehearsal_evidence()),
+            proof("D08", generations.health == "degraded" && generations.runningMatch == "Generation 41" &&
+                generations.selected == "Generation 42"),
+            proof("D12", inspection_evidence()),
+            proof("D13", mosh_evidence()),
+            proof("D14", all.inventory.services.len() == 5 && all.inventory.services[0].unit == "jellyfin" &&
+                all.inventory.services[1].unit == "caddy" && all.inventory.services[2].unit == "sshd" &&
+                inventory_section("services.xserver.enable") == "desktop" && inventory_section("networking.firewall.enable") == "network"),
+            proof("N15", official_setups().len() >= 7 && setup_issue(official_setups()[0].setup) == "" &&
+                import_setup(std.json.encode(official_setups()[0].setup)) == .Some(official_setups()[0].setup.clone())),
+        ])
+    }
+}

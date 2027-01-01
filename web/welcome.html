@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Haenix</title>
+<style>
+  /* The host inlines the local app stylesheet here. */
+  @APP_CSS@
+  body { min-height: 100vh; display: grid; align-content: center; padding: clamp(20px,5vw,70px) }
+  main { width: min(100%, 920px); margin: auto }
+  .brand { display: flex; gap: 13px; align-items: center; letter-spacing: .15em; font-weight: bold }
+  .brand svg { width: 40px; height: 40px }
+  h1 { margin: 30px 0 10px; font-size: clamp(26px,4vw,44px) }
+  p { max-width: 70ch }
+  .columns { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(24px,6vw,80px); margin: 38px 0 14px }
+  h2 { font: inherit; font-weight: bold; margin: 0 0 12px }
+  button { display: block; width: 100%; text-align: left; padding: 15px; margin: 0 0 10px }
+  button b { font-size: 16px; color: var(--accent) }
+  button small { display: block; margin-top: 5px; overflow-wrap: anywhere }
+  #history { min-width: 0 }
+  #history button { background: transparent; border-width: 0 0 1px; margin: 0; padding-inline: 4px }
+  #history button:hover { background: var(--tint) }
+  #clear { color: var(--accent); text-decoration: underline; font-size: 13px; border: 0; background: none; width: auto; padding: 4px }
+  label { display: flex; align-items: center; gap: 10px; font-weight: normal; font-size: 14px }
+  input[type=checkbox] { margin: 0; width: 18px; height: 18px; min-height: 18px }
+  #notice { min-height: 3em; margin-top: 18px; color: var(--warning) }
+  @media (max-width: 690px) { .columns { grid-template-columns: 1fr } }
+</style>
+<main>
+  <div class="brand">@MARK@ HAENIX</div>
+  <h1>Welcome to Haenix</h1>
+  <p>Compose reusable NixOS configurations in a folder. You can add machines later and review changes before saving.</p>
+  <div class="columns">
+    <section>
+      <h2>Get started</h2>
+      <button data-action="new"><b>+ Create configuration</b><small>Choose an empty folder and start adding modules.</small></button>
+      <button data-action="open"><b>Open folder</b><small>Choose a folder containing a saved haenix.nix library.</small></button>
+
+    </section>
+    <section>
+      <h2>Recent folders</h2>
+      <div id="history"></div>
+      <button id="clear" data-action="clear" hidden>Clear recent list</button>
+    </section>
+  </div>
+  <label><input id="readonly" type="checkbox"> Open read-only for inspection and previews</label>
+  <p role="status" id="notice"></p>
+</main>
+<script>
+  const send = message => {
+    if (window.chrome?.webview) window.chrome.webview.postMessage(message);
+    else window.webkit.messageHandlers.haenix.postMessage(message);
+  };
+  const notice = document.getElementById("notice");
+  window.showRecent = (paths, theme, error) => {
+    document.documentElement.style.colorScheme = theme === "system" ? "light dark" : theme;
+    document.querySelector("h1").textContent = paths.length ? "Open a folder" : "Welcome to Haenix";
+    const list = document.getElementById("history");
+    list.replaceChildren();
+    paths.forEach((path, index) => {
+      const button = document.createElement("button");
+      const name = document.createElement("b");
+      const detail = document.createElement("small");
+      name.textContent = path.split(/[\\/]/).pop();
+      detail.textContent = path;
+      button.dataset.action = "recent" + index;
+      button.append(name, detail);
+      list.append(button);
+    });
+    if (!paths.length) list.textContent = "Folders you open on this computer will appear here.";
+    document.getElementById("clear").hidden = !paths.length;
+    notice.textContent = error;
+    document.querySelectorAll("button").forEach(button => button.disabled = false);
+  };
+  document.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button || button.disabled) return;
+    document.querySelectorAll("button").forEach(item => item.disabled = true);
+    notice.textContent = "Opening folder…";
+    send(button.dataset.action + (document.getElementById("readonly").checked ? ":read" : ":edit"));
+  });
+  send("home");
+</script>
+</html>

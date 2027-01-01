@@ -1,0 +1,191 @@
+namespace haenix.project
+
+priv struct OptionAddress { scope: str = "system", user: str = "", path: str }
+
+priv fn option_address(key: str) -> Option<OptionAddress> {
+    if key.len > 320 { return .None }
+    let prefix = "home-manager.users."
+    if key.starts_with(prefix) {
+        let parts = std.text.split_once(key[prefix.len..].clone(), ".") ?? return .None
+        if !haenix.render.valid_name(parts.before) || !simple_option_path(parts.after) { return .None }
+        return .Some(OptionAddress { scope: "home", user: parts.before.clone(), path: parts.after.clone() })
+    }
+    if !simple_option_path(key) { return .None }
+    .Some(OptionAddress { path: key.clone() })
+}
+
+// Guided controls keep ownership of paths they already declare. Reject a
+// conflicting change in either direction, including after a profile edit.
+priv fn option_owner(lib: Library, c: Configuration, address: OptionAddress) -> str {
+    let path = address.path
+    if address.scope == "home" {
+        for u in c.users {
+            if u.name != address.user || !u.home { continue }
+            if listed(["home.username", "home.homeDirectory", "home.stateVersion", "home.packages", "home.sessionVariables"], path) {
+                return "Managed by Users and Home profiles."
+            }
+            for program in display_account(lib.profiles, u, "").programs {
+                if path == "programs.$program.enable" { return "Enabled in Users or a linked Home profile." }
+            }
+            return ""
+        }
+        return "Choose an account with Home Manager enabled in Users."
+    }
+    if path == "environment.systemPackages" { return "Managed in Packages." }
+    if path == "system.stateVersion" { return "Keep this compatibility version in the machine module." }
+    if has_module(c, "essentials") && listed(["time.timeZone", "programs.git.enable"], path) { return "Managed by Essentials in Compose." }
+    if has_module(c, "jellyfin") && listed(["services.jellyfin.enable", "services.jellyfin.openFirewall", "services.jellyfin.dataDir"], path) {
+        return "Managed by Jellyfin in Compose."
+    }
+    if has_module(c, "caddy") && listed(["services.caddy.enable", "services.caddy.openFirewall", "services.caddy.globalConfig"], path) {
+        return "Managed by Caddy in Compose."
+    }
+    if has_module(c, "ssh") && listed(["services.openssh.enable", "services.openssh.openFirewall", "services.openssh.ports"], path) {
+        return "Managed by SSH access in Compose."
+    }
+    if has_module(c, "containers") && listed(["virtualisation.docker.enable", "virtualisation.podman.enable"], path) {
+        return "Managed by Containers in Compose."
+    }
+    if has_module(c, "maintenance") && path == "nix.settings.auto-optimise-store" { return "Managed by Maintenance in Compose." }
+    if has_module(c, "sync") && listed(["services.syncthing.enable", "services.syncthing.openDefaultPorts"], path) {
+        return "Managed by Syncthing in Compose."
+    }
+    for u in c.users {
+        if u.shell != "bash" && path == "programs.${u.shell}.enable" { return "Enabled by the shell selected in Users." }
+    }
+    ""
+}
+
+priv fn valid_option_scope(lib: Library, c: Configuration) -> bool {
+    if c.options.len() > 128 { return false }
+    for i in 0..c.options.len() {
+        let key = c.options[i].key
+        let address = option_address(key) ?? return false
+        if option_owner(lib, c, address) != "" { return false }
+        for j in 0..i {
+            let prior = c.options[j].key
+            if prior == key || prior.starts_with("$key.") || key.starts_with("$prior.") { return false }
+        }
+    }
+    true
+}
+
+priv fn option_conflict(lib: Library) -> bool {
+    let layers = resolve_layers(lib)
+    for layer in layers.entries {
+        let c = layer.profile
+        if !valid_option_scope(lib, c) { return true }
+        for edits in c.targets {
+            if edits.options.len() == 0 && c.options.len() == 0 { continue }
+            if !valid_option_scope(lib, effective(c, edits)) { return true }
+        }
+    }
+    false
+}
+
+priv fn control_at(explorer: haenix.catalog.Explorer, address: OptionAddress) -> Option<OptionControl> {
+    let meta = haenix.catalog.definition(explorer, address.scope, address.path) ?? return .None
+    .Some(option_control(meta))
+}
+
+priv fn checked_settings(explorer: haenix.catalog.Explorer, entries: Vec<Setting>) -> bool {
+    for item in entries {
+        let address = option_address(item.key) ?? return false
+        let control = control_at(explorer, address) ?? return false
+        let raw = item.value.clone()
+        let null_value = control.nullable && raw == "null"
+        if null_value { raw = "" }
+        else if control.kind == "text" || control.kind == "numbers" {
+            if raw.len < 2 { return false }
+            raw = raw[1..(raw.len - 1)].clone()
+        }
+        if option_literal(control, address.path, raw, null_value) != .Some(item.value.clone()) { return false }
+    }
+    true
+}
+
+// An ordinary library without extra settings never pays to load the catalog.
+// Static folder recognition is syntax-only. Check membership, type and bounds
+// before any library contents enter the session, including on a fresh reopen.
+priv fn checked_options(mut state: Composition, lib: Library) -> bool needs { std.sys.Fs } {
+    for c in lib.configs {
+        if c.options.len() > 0 {
+            if !haenix.catalog.ensure_options(mut state.explorer, state.assets) || !checked_settings(state.explorer, c.options) { return false }
+        }
+        for edits in c.targets {
+            if edits.options.len() == 0 { continue }
+            if !haenix.catalog.ensure_options(mut state.explorer, state.assets) || !checked_settings(state.explorer, edits.options) { return false }
+        }
+    }
+    true
+}
+
+priv fn amend_option(mut lib: Library, req: ComposeAction, explorer: haenix.catalog.Explorer) -> bool {
+    if req.config >= lib.configs.len() || req.shared || req.remember || req.saveAs != "" { return false }
+    let address = option_address(req.field) ?? return false
+    let c = lib.configs[req.config].clone()
+    let edits = local_edits(c, req.machine)
+    let local = req.machine != ""
+    if local {
+        let assigned = false
+        for m in lib.machines { if m.config == c.name && m.name == req.machine { assigned = true } }
+        if !assigned { return false }
+    }
+    let items = if local { edits.options.clone() } else { c.options.clone() }
+    let value = ""
+    if req.action == "set-option" {
+        let control = control_at(explorer, address) ?? return false
+        value = option_literal(control, address.path, req.value, req.nullValue) ?? return false
+    } else if req.action != "inherit-option" || lookup(items, req.field) is .None { return false }
+    let next = replace_setting(items, req.field, value)
+    if local {
+        edits.options = next
+        replace_target(mut c, edits)
+    } else { c.options = next }
+    lib.configs[req.config] = c
+    true
+}
+
+@derive(std.Json)
+priv struct OptionHit {
+    name: str, key: str, description: str, typeName: str, source: str, defaultNix: str,
+    example: str, control: OptionControl,
+}
+@derive(std.Json)
+priv struct OptionPage { total: u64, count: u64, hits: Vec<OptionHit> = [] }
+
+priv fn explore(explorer: haenix.catalog.Explorer, lib: Library, req: ComposeAction) -> str {
+    let invalid = "{\"error\":\"invalid\"}"
+    if req.config >= lib.configs.len() || req.field.len > 32 || req.machine.len > 253 { return invalid }
+    if req.field != "" && (req.scope != "home" || !haenix.render.valid_name(req.field)) { return invalid }
+    if req.scope == "groups" || req.scope == "services" {
+        if req.module != "" { return invalid }
+        let page = haenix.catalog.browse(explorer, req.scope, req.query, req.offset) ?? return invalid
+        return std.json.encode(page)
+    }
+    let found = haenix.catalog.scoped_options(explorer, req.scope, req.query, req.offset, req.module) ?? return invalid
+    let base = lib.configs[req.config]
+    let c = effective(layer_for(resolve_layers(lib), base).profile, local_edits(base, req.machine))
+    let result = OptionPage { count: found.count, total: found.total }
+    for meta in found.hits {
+        let name = std.text.join(meta.p, ".")
+        let key = if meta.h { "home-manager.users.${req.field}.$name" } else { name.clone() }
+        let owner = option_owner(lib, c, OptionAddress { scope: req.scope.clone(), user: req.field.clone(), path: name.clone() })
+        let control = if owner != "" && !meta.r && !meta.i { readonly_option(owner) } else { option_control(meta) }
+        result.hits.push(OptionHit {
+            name, key, description: meta.d.clone(), typeName: meta.y.clone(), source: meta.f.clone(),
+            defaultNix: meta.v.clone(), example: meta.e.clone(), control,
+        })
+    }
+    std.json.encode(result)
+}
+
+priv fn option_notes(mut notes: Vec<str>, label: str, old: Vec<Setting>, next: Vec<Setting>) {
+    for item in old {
+        if lookup(next, item.key) is .None { notes.push("$label · ${item.key} · ${item.value} → inherit") }
+    }
+    for item in next {
+        let before = lookup(old, item.key) ?? "inherit"
+        if item.value != before { notes.push("$label · ${item.key} · $before → ${item.value}") }
+    }
+}

@@ -1,0 +1,36 @@
+namespace haenix.project
+
+test "desktop paths must name a folder below a Windows drive root" {
+    assert windows_root("C:\\Users\\Ada\\Nix files")
+    assert windows_root("d:\\Café")
+    for path in ["", "/", "C:", "C:\\", "C:relative", "C:\\a\\..", "C:\\a\\.\\b",
+        "\\\\server\\share", "\\\\?\\C:\\x", "\\\\.\\device", "C:\\x:y", "C:\\x ", "C:\\x/y"] {
+        assert !windows_root(path)
+    }
+}
+
+test "desktop paths reject ambiguous machine folder spelling before creating a journal" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        std.sys.Fs.make_dir_all("$root/machines/Atlas")?
+        std.sys.write_text("$root/flake.nix", "{}")?
+        assert exact_entry("$root/machines", "Atlas")?
+        assert !exact_entry("$root/machines", "atlas")?
+        if std.os.target() is .Windows {
+            let machine = haenix.managed.Machine {
+                name: "atlas", system: "x86_64-linux", hardware: "evaluation-tmpfs",
+                stateVersion: "26.05", timeZone: "UTC", services: [], users: [],
+            }
+            let input = std.json.encode(haenix.managed.Project { version: 2, machines: [machine] })
+            let rejected = try { let _ = plan_initial(root, input, .Adopt)?; false } catch {
+                Conflict.UnsafePath => true,
+                _ => false,
+            }
+            assert rejected
+            assert !std.sys.Fs.exists("$root/.haenix")?
+            assert std.sys.Fs.list("$root/machines/Atlas")?.len() == 0
+        }
+    }
+}

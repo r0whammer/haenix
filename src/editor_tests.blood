@@ -2,7 +2,7 @@ namespace haenix.editor
 
 test "editor limits changes to selected fields and excludes credential references" {
     provide { std.sys.SystemFs } {
-        let input = std.sys.Fs.read_text("tests/fixtures/v2/haenix.json")?
+        let input = std.sys.Fs.read_text("tests/fixtures/v2.json")?
         let req = Request { machine: "homelab", changes: [
             Edit { path: "users.bob.programs.git", value: "true" },
             Edit { path: "services.media.exposure", value: "lan" },

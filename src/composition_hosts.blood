@@ -1,0 +1,75 @@
+namespace haenix.project
+
+// A library key may be a DNS name or a literal address. It is never a
+// filesystem component, a networking.hostName declaration or an SSH command.
+priv fn ipv4_literal(value: str) -> bool {
+    let octets = value.split(".")
+    if octets.len() != 4 { return false }
+    for octet in octets {
+        if octet.len == 0 || octet.len > 3 || octet.len > 1 && octet.starts_with("0") { return false }
+        for i in 0..octet.len {
+            if octet.byte(i) < '0' || octet.byte(i) > '9' { return false }
+        }
+        if (std.num.parse_u64(octet) ?? 256) > 255 { return false }
+    }
+    true
+}
+
+// Count 16-bit groups on one side of an optional :: abbreviation.
+// An IPv4 tail occupies two groups and is only valid at the end.
+priv fn ipv6_groups(side: str, tail: bool) -> Option<u64> {
+    if side == "" { return .Some(0) }
+    if side.starts_with(":") || side.ends_with(":") { return .None }
+    let groups = side.split(":")
+    let count = 0u64
+    for i in 0..groups.len() {
+        let group = groups[i]
+        if tail && i + 1 == groups.len() && ipv4_literal(group) {
+            count += 2
+            continue
+        }
+        if group.len == 0 || group.len > 4 { return .None }
+        for j in 0..group.len {
+            let b = group.byte(j)
+            if !(b >= '0' && b <= '9' || b >= 'a' && b <= 'f') { return .None }
+        }
+        count += 1
+    }
+    .Some(count)
+}
+
+// Observed socket addresses share the numeric grammar, never the DNS fallback.
+pub fn valid_ip_literal(value: str) -> bool {
+    if value.len == 0 || value.len > 45 { return false }
+    if !value.contains(":") { return ipv4_literal(value) }
+    let pair = std.text.split_once(value, "::") ?? return ipv6_groups(value, true) == .Some(8)
+    let left = ipv6_groups(pair.before, false) ?? return false
+    let right = ipv6_groups(pair.after, true) ?? return false
+    left + right < 8
+}
+
+priv fn valid_machine_address(value: str) -> bool {
+    if value.len == 0 || value.len > 253 { return false }
+    if value.contains(":") { return valid_ip_literal(value) }
+    if value.starts_with(".") || value.ends_with(".") || value.contains("..") { return false }
+    let numeric = true
+    for label in value.split(".") {
+        if label.len == 0 || label.len > 63 || label.starts_with("-") || label.ends_with("-") { return false }
+        for i in 0..label.len {
+            let b = label.byte(i)
+            if b >= '0' && b <= '9' { continue }
+            if b != '-' && !(b >= 'a' && b <= 'z') { return false }
+            numeric = false
+        }
+    }
+    !numeric || ipv4_literal(value)
+}
+
+priv fn registration_error(lib: Library, name: str) -> str {
+    if !valid_machine_address(name) { return "address" }
+    for host in lib.machines {
+        if host.name == name { return "duplicateMachine" }
+    }
+    if lib.machines.len() >= 64 { return "machineLimit" }
+    ""
+}

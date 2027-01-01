@@ -1,0 +1,35 @@
+namespace haenix.transport
+
+// The native host selects a fixed terminal. Browser launchers can only
+// preview a command, even if they inherit the desktop's environment.
+priv fn desktop_terminal(value: str) -> str {
+    match value {
+        "msys2" | "cygwin" | "linux" | "windows-missing" | "linux-missing" => value.clone(),
+        _ => "command",
+    }
+}
+
+// Only the host picker supplies roots. Reopening history repeats inspection and
+// grants no additional capabilities. The page cannot request a different root.
+priv fn desktop_scope(action: str, kind: str, access: str) -> Option<Permissions> {
+    if access != "read" && access != "edit" { return .None }
+    let allowed = match action {
+        "new" => kind == "empty",
+        "open" => kind == "library",
+        "recent" => kind == "library" || kind == "empty",
+        _ => false,
+    }
+    if !allowed { return .None }
+    .Some(Permissions { composer_only: true, plan: true, inspect: true, rehearse: true, writable: access == "edit" })
+}
+
+// The host sends exactly 32 random bytes via a private pipe. No key file,
+// cookie, command-line credential or reusable URL is needed.
+priv fn desktop_key() -> str needs { std.sys.Stdio } fails { std.sys.IoError, Invalid } {
+    let bytes = std.bytes.Bytes.new()
+    while bytes.len() < 32 {
+        let left: u64 = 32u64 - bytes.len()
+        if std.sys.Stdio.read_in_max(mut bytes, left)? == 0 { fail .Input }
+    }
+    std.enc.hex_str(bytes.view_of())
+}

@@ -1,69 +1,55 @@
 namespace haenix.transport
 
 priv struct Browser {
+    terminal: str = "command",
+    inspections: haenix.project.Inspections = haenix.project.Inspections {},
     root: str, scope: Permissions,
+    library: bool = false, composition: haenix.project.Composition = haenix.project.Composition {},
     assets: str = "", catalog: Option<haenix.catalog.Index> = .None,
+    packages: haenix.catalog.Packages = haenix.catalog.Packages {},
     runtime: haenix.operation.Runtime = haenix.operation.Runtime {},
     compute: haenix.compute.Runtime = haenix.compute.Runtime {},
     switches: haenix.switching.Session = haenix.switching.Session {},
     recovery: haenix.recovery.Runtime = haenix.recovery.Runtime {},
     input: str = "", json: str = "", plan: str = "", baseline: str = "",
-    reviewed: str = "", pending: str = "", pending_options: bool = false,
-}
-
-// A guided edit regenerates all machines. Bind the extra grant to the same
-// snapshot as current(), even when the pending definitions belong to a
-// different machine or were supplied by an external edit to haenix.json.
-priv fn pending_options(input: str, plan: haenix.project.Plan) -> bool {
-    // The ownership manifest stores hashes, not the previous definitions.
-    // An external edit can remove the last option or even restore a v2 input.
-    // Any pre-existing generated replacement must therefore be treated as
-    // potentially removing custom Nix. Fresh modules have no prior contents.
-    for change in plan.changes {
-        if change.prior_hash != "" && change.path.ends_with("/generated.nix") { return true }
-    }
-    if plan.changes.len() == 0 { return false }
-    let .Ok(project) = haenix.managed.decode(input) else { return true }
-    for machine in project.machines {
-        if machine.options.len() == 0 { continue }
-        let path = "machines/${machine.name}/generated.nix"
-        for change in plan.changes { if change.path == path { return true } }
-    }
-    false
+    reviewed: str = "", pending: str = "",
 }
 
 priv fn refresh(mut state: Browser) needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
     let root = state.root.clone()
     let scope = state.scope
-    let input = try {
-        std.sys.Fs.read_regular_bounded_nofollow("$root/haenix.json", 1048576)?.to_str()?
-    } catch {
-        std.sys.IoError { kind: .NotFound, .. } => "",
-        other => fail other,
-    }
-    let result = haenix.access.execute(
+    let view = try { haenix.project.open(root)? } catch { _ => fail .Input }
+    let library = view.kind == "empty" || view.kind == "library"
+    // Recheck the selected folder here as well as in the native picker.
+    // Only explicit machine API clients can operate on a machine project.
+    if !library && (scope.composer_only || view.kind != "haenix") { fail .Input }
+    if library && !scope.plan { fail .Input }
+    let input = if view.kind == "haenix" {
+        try { haenix.project.load(root)? } catch { _ => fail .Input }
+    } else { "" }
+    let result = if library { haenix.access.failure("denied") } else { haenix.access.execute(
         haenix.access.Principal { root: root.clone(), can_plan: scope.plan },
         haenix.access.Request { root: root.clone(), operation: .Plan },
-    )
+    ) }
     let json = ""
     let baseline = ""
-    if input == "" {
-        let view = try { haenix.project.open(root)? } catch { _ => fail .Input }
-        if view.kind != "empty" && view.kind != "standalone" { fail .Input }
+    state.library = library
+    if library {
         json = std.json.encode(Workspace {
-            version: 1, project: std.path.file_name(root) ?? "", machines: [], branch: "",
+            version: 1, project: haenix.project.display_name(root), machines: [], branch: "",
             changes: .None, manualFlake: false, details: [], reason: view.readOnlyReason ?? "",
+            library: .Some(true),
+            inspect: .Some(scope.inspect), interactive: .Some(scope.interactive),
+            mosh: .Some(state.terminal.clone()),
             writable: scope.writable, admin: scope.admin, trusted: scope.trusted,
         })
     } else {
         json = snapshot(root, result, scope)?
         let preview = try { haenix.project.preview(root)? } catch { _ => fail .Input }
-        state.pending_options = pending_options(input, preview)
         baseline = preview.approval
     }
     let workspace = try { std.json.decode<Workspace>(json)? } catch { _ => fail .Input }
-    // Setup can introduce targets. Subsequent typed edits preserve the inventory
-    // and must also preserve observations and in-flight operation identities.
+    // Typed machine edits preserve observations and in-flight operation identities.
     if state.input == "" {
         state.compute = haenix.compute.open(root, workspace.machines.clone(), scope.trusted,
             scope.trusted, scope.build, scope.writable)
@@ -98,7 +84,7 @@ priv fn files(mut state: Browser, raw: str) -> str needs { std.sys.Fs } {
     let .Some(draft) = haenix.editor.prepare(state.input, req.request, state.scope.admin) else {
         return "{\"code\":\"invalid\"}"
     }
-    let writable = state.scope.writable && (!state.pending_options || state.scope.options)
+    let writable = state.scope.writable
     file_action(mut state, req, draft.proposed, haenix.editor.effects(req.request, draft), writable)
 }
 
@@ -106,7 +92,13 @@ priv fn file_action(mut state: Browser, req: FileRequest, proposed: str, effects
     if !state.scope.plan { return "{\"code\":\"denied\"}" }
     if req.action == "review" {
         state.reviewed = ""
-        if state.pending != "" { return "{\"code\":\"pending\"}" }
+        if state.pending != "" {
+            let .Some(matches) = haenix.project.interrupted(state.root, state.pending) else {
+                return "{\"code\":\"unknown\"}"
+            }
+            if matches { return "{\"code\":\"pending\"}" }
+            state.pending = ""
+        }
         if !current(state) { return "{\"code\":\"stale\"}" }
         let plan = try { haenix.project.review_edit(state.root, state.input, proposed)? } catch {
             _ => return "{\"code\":\"conflict\"}"
@@ -119,7 +111,7 @@ priv fn file_action(mut state: Browser, req: FileRequest, proposed: str, effects
             approval: plan.approval.clone(), manual: plan.manual_flake is .Some { .. }, changes: plan.changes.clone() })
     }
     if !writable || !state.scope.writable || req.approval == "" { return "{\"code\":\"denied\"}" }
-    try {
+    let problem = try {
         if req.action == "save" {
             if state.reviewed != req.approval || !current(state) { return "{\"code\":\"stale\"}" }
             state.reviewed = ""
@@ -127,18 +119,30 @@ priv fn file_action(mut state: Browser, req: FileRequest, proposed: str, effects
         } else if req.action == "resume" && state.pending == req.approval {
             haenix.project.resume_edit(state.root, state.input, proposed, req.approval, writable)?
         } else { return "{\"code\":\"denied\"}" }
+        ""
     } catch {
-        haenix.project.Conflict.Stale => return "{\"code\":\"stale\"}",
-        haenix.project.Conflict.Pending => return "{\"code\":\"pending\"}",
-        haenix.project.Conflict.Ownership => return "{\"code\":\"conflict\"}",
-        _ => {
-            if haenix.project.interrupted(state.root, req.approval) {
-                state.pending = req.approval.clone()
-                return "{\"code\":\"pending\"}"
-            }
-            return "{\"code\":\"unavailable\"}"
-        },
+        haenix.project.Conflict.Stale => "stale",
+        haenix.project.Conflict.Pending => "conflict",
+        haenix.project.Conflict.Ownership => "conflict",
+        _ => "unavailable",
     }
+    if problem != "" {
+        // A guard can change after the journal is written, even on the first save.
+        // On an indeterminate read keep the acceptance. Resume still verifies
+        // the exact journal, the original proposal and every guard under lock.
+        let .Some(matches) = haenix.project.interrupted(state.root, req.approval) else {
+            state.pending = req.approval.clone()
+            return "{\"code\":\"unknown\"}"
+        }
+        if matches {
+            state.pending = req.approval.clone()
+            if problem == "unavailable" { return "{\"code\":\"pending\"}" }
+            return "{\"code\":\"pending_conflict\"}"
+        }
+        state.pending = ""
+        return "{\"code\":\"$problem\"}"
+    }
+    state.pending = ""
     try { refresh(mut state)? } catch { _ => return "{\"code\":\"unavailable\"}" }
     "{\"code\":\"ok\"}"
 }

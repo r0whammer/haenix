@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haenix · Users and machine overrides</title>
+<style>
+:root { color-scheme: light dark }
+body { margin: 0 }
+#hx {
+  --paper:light-dark(#fff,#141416);--ink:light-dark(#202127,#f3f4f7);
+  --quiet:light-dark(#626672,#afb3bc);--edge:light-dark(#dcdee5,#35363d);
+  --sub:light-dark(#f7f8fa,#1d1e22);--bg:light-dark(#fafbfc,#101114);
+  --blue:light-dark(#245bd9,#82a7ff);--purple:light-dark(#8041c2,#c699fa);
+  --green:light-dark(#067858,#50d6a0);--amber:light-dark(#9f5a10,#f6b566);
+  --red:light-dark(#bb3543,#ff929d);--line:1px solid var(--edge);
+  --faint:color-mix(in srgb,var(--blue) 8%,var(--paper));
+  font:13px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);
+  margin:0 auto;max-width:1320px;overflow-wrap:anywhere
+}
+#hx * {box-sizing:border-box;min-width:0}
+#hx h1,#hx h2,#hx h3,#hx p {margin:0}
+#hx h1 {font-size:20px;letter-spacing:-.55px}
+#hx h2 {font-size:16px;letter-spacing:-.3px}
+#hx h3 {font-size:13px}
+#hx b,#hx strong {font-weight:600}
+#hx svg {display:block;flex:none;width:16px;height:16px}
+#hx .logo {width:26px;height:26px;border-radius:6px}
+#hx button,#hx input,#hx select {color:inherit;font:inherit;background:var(--paper);border:var(--line);border-radius:7px;padding:7px 9px;max-width:100%}
+#hx button,#hx select {cursor:pointer}
+#hx button {display:inline-flex;justify-content:center;align-items:center;gap:6px;line-height:1.35;font-weight:550;font-size:12px}
+#hx button:hover:not(:disabled),#hx select:hover {border-color:var(--blue)}
+#hx button:disabled {opacity:.35;cursor:default}
+#hx :focus-visible {outline:2px solid var(--blue);outline-offset:1px}
+#hx .row,#hx .split,#hx .stack,#hx .chips,#hx nav {display:flex;align-items:center;gap:8px}
+#hx .split {justify-content:space-between}
+#hx .stack {align-items:stretch;flex-direction:column;gap:12px}
+#hx .chips {gap:5px;flex-wrap:wrap}
+#hx .grow {flex:1}
+#hx small,#hx .hint {color:var(--quiet);font-size:12px;font-weight:400}
+#hx .label {font:600 10.5px/1.4 "Cascadia Mono",monospace;letter-spacing:1px;text-transform:uppercase;color:var(--quiet)}
+#hx .mast {padding:7px 0 13px;flex-wrap:wrap;gap:8px}
+#hx nav {gap:2px;background:var(--sub);border-radius:9px;border:var(--line);padding:3px}
+#hx nav button,#hx .quiet {background:transparent;border-color:transparent;color:var(--quiet);padding:6px 8px}
+#hx nav button[aria-pressed=true] {background:var(--paper);border:var(--line);color:var(--ink);box-shadow:0 1px 3px #0001}
+#hx .primary {color:white;background:#2559d9;border-color:#2559d9}
+#hx .link {color:var(--blue);background:transparent;border:1px solid transparent;padding:3px 4px}
+#hx .warn {color:var(--red)}
+#hx .workspace {display:grid;grid-template-columns:minmax(0,1fr);gap:15px}
+#hx .rail {display:none}
+#hx .head {padding:3px 0 10px;flex-wrap:wrap;gap:9px}
+#hx .title {font-size:21px;letter-spacing:-.65px;border:0;font-weight:650;padding:0 3px 0 0;color:var(--ink);background:transparent}
+#hx .scoping {display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+#hx .scoping select {font-size:12px;font-weight:600;padding:6px 8px;color:var(--blue);background:var(--faint);border-color:color-mix(in srgb,var(--blue) 38%,var(--paper))}
+#hx .tabs {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:9px}
+#hx .tabs button {border:0;border-radius:0;color:var(--quiet);background:transparent;border-bottom:2px solid transparent;padding:6px 2px}
+#hx .tabs button[aria-pressed=true] {color:var(--blue);border-bottom-color:var(--blue)}
+#hx .tabs .end {margin-left:auto}
+#hx .panel {background:var(--paper);border:var(--line);border-radius:11px;overflow:hidden}
+#hx .work {display:grid;grid-template-columns:minmax(0,1.68fr) minmax(264px,1fr)}
+#hx .canvas {padding:17px 16px;display:flex;flex-direction:column;gap:23px;background-color:var(--bg);background-image:radial-gradient(circle,color-mix(in srgb,var(--quiet) 22%,transparent) .75px,transparent .9px);background-position:center;background-size:15px 15px}
+#hx .group {display:flex;flex-direction:column;gap:9px}
+#hx .group .label {background:var(--bg)}
+#hx .pair {display:grid;grid-template-columns:minmax(0,1fr) 11% minmax(0,1fr);align-items:center}
+#hx .flow {color:var(--green);width:100%;height:2px;background:currentColor;position:relative}
+#hx .flow:after {content:"";position:absolute;right:2px;top:-3px;width:6px;height:6px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+#hx .homeflow {color:var(--purple)}
+#hx .node {--tone:var(--blue);width:100%;justify-content:flex-start;text-align:left;padding:12px 9px;gap:9px;min-height:67px;box-shadow:0 2px 4px #00000008;border-radius:10px;position:relative}
+#hx .node[aria-pressed=true] {border-color:var(--tone);background:color-mix(in srgb,var(--tone) 5%,var(--paper));box-shadow:0 0 0 3px color-mix(in srgb,var(--tone) 15%,transparent)}
+#hx .node strong,#hx .node small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hx .node strong {font-size:13px}
+#hx .node small {margin-top:4px;font-size:11.5px}
+#hx .tile {display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:color-mix(in srgb,var(--tone) 12%,var(--paper));color:var(--tone);width:31px;height:31px;font-weight:650;flex:none}
+#hx .tile.avatar {border-radius:50%}
+#hx .dot {position:absolute;right:5px;top:5px;background:var(--amber);border-radius:50%;width:6px;height:6px}
+#hx .new {border-style:dashed;min-height:41px;color:var(--quiet);gap:6px}
+#hx .inspector {border-left:var(--line);padding:15px;gap:13px}
+#hx .inspector>.field {flex:none}
+#hx .inspector nav button {flex:1 1 auto;padding-inline:5px}
+#hx .inspector nav button:last-child {flex-shrink:0}
+#hx .results {display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+#hx .results button {padding:4px 6px;font-size:12px}
+#hx .chip svg {width:13px;height:13px}
+#hx .searchbox {margin-top:6px}
+#hx .searchbox summary {cursor:pointer;font-weight:550;color:var(--blue)}
+#hx .searchbox input {margin-top:5px}
+#hx .fields .field {min-width:0}
+#hx .inspector #error:empty {display:none}
+#hx .fields {display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#hx input:not([type=checkbox]),#hx .field select {width:100%;font-size:13px}
+#hx .field {display:block;flex:1}
+#hx .field>span:first-child {font-size:12px;font-weight:550;display:flex;gap:5px;align-items:center;margin-bottom:5px;justify-content:space-between}
+#hx .checkbox {display:flex;gap:7px;align-items:center;font-weight:550;cursor:pointer}
+#hx input[type=checkbox] {width:16px;height:16px;accent-color:var(--blue);margin:0}
+#hx .chip {padding:4px 7px;border:1px solid var(--edge);font-weight:500;border-radius:6px;background:var(--sub);font-size:12px}
+#hx .inh {font-size:11px;color:var(--amber);padding:1px 2px;background:transparent;border:0}
+#hx .badge {font-size:11px;padding:2px 6px;font-weight:550;background:var(--faint);color:var(--blue);border-radius:5px}
+#hx .badge.host {background:color-mix(in srgb,var(--amber) 11%,var(--paper));color:var(--amber)}
+#hx .foot {padding:11px 15px;border-top:var(--line);gap:10px;flex-wrap:wrap}
+#hx .divider {border-top:var(--line);padding-top:12px}
+#hx .pad {padding:16px}
+#hx .entry {padding:11px 0;border-bottom:var(--line);gap:12px;flex-wrap:wrap}
+#hx .entry:last-child {border-bottom:none}
+#hx .entry select {max-width:100%}
+#hx .preview {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:14px}
+#hx pre {margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.65 "Cascadia Mono",monospace;color:var(--ink)}
+#hx .good {color:var(--green)}
+#hx .muted {color:var(--quiet)}
+#hx .note {margin-top:10px;gap:5px;flex-wrap:wrap}
+#hx .note button {font-weight:500;padding:2px 3px}
+#hx .tools {gap:2px}
+@media(min-width:975px){
+  #hx .workspace {grid-template-columns:178px minmax(0,1fr);gap:20px}
+  #hx .rail {display:flex;flex-direction:column;gap:5px;border-right:var(--line);padding:8px 13px 0 0}
+  #hx .rail button {justify-content:flex-start;gap:9px;padding:9px}
+  #hx .rail button[aria-pressed=true] {color:var(--blue);background:var(--faint)}
+  #hx .rail .label {margin:8px 8px 5px}
+  #hx .canvas {padding:22px;gap:26px}
+  #hx .node {padding:13px;gap:11px}
+  #hx .inspector {padding:18px}
+}
+@media(max-width:685px){
+  #hx .work {display:flex;flex-direction:column}
+  #hx .inspector {border:0;border-top:var(--line)}
+  #hx .canvas {padding:12px;gap:14px}
+  #hx .mast nav {order:3;width:100%}
+  #hx .mast nav button {flex:1}
+  #hx .title {font-size:18px}
+  #hx .group {gap:8px}
+  #hx .node {padding:9px 7px;min-height:58px;gap:6px}
+  #hx .tabs {gap:8px}
+  #hx .tabs button {padding:6px 1px}
+  #hx .pair {grid-template-columns:minmax(0,1fr) 9% minmax(0,1fr)}
+  #hx .field input:not([type=checkbox]),#hx .field select {font-size:16px}
+}
+@media(max-width:405px){
+  #hx .node .tile {width:24px;height:24px;font-size:11px}
+  #hx .node small {font-size:11px}
+  #hx .node strong {font-size:12px}
+  #hx .mast nav button {padding:7px 4px;gap:4px}
+  #hx .mast nav button svg,#hx .tabs button svg {display:none}
+  #hx .head {align-items:stretch}
+  #hx .scoping {flex-direction:row;align-items:center;justify-content:space-between;width:100%}
+}
+
+/* Map nodes retain their identity across the three levels of detail. */
+#hx .atlas {display:flex;flex-direction:column;gap:10px}
+#hx .mapbar {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#hx .zoom {gap:3px}
+#hx .zoom button {min-width:29px;padding:6px 8px}
+#hx .zoom [aria-pressed=true] {background:var(--faint);color:var(--blue);border-color:var(--blue)}
+#hx .mapbar small {display:flex;align-items:center;gap:5px}
+#hx .topology {position:relative;isolation:isolate;padding:18px 16px;display:grid;align-items:center;gap:0;min-height:370px;grid-template-columns:32% 10% 25% 6% 27%;background-color:var(--bg);background-image:radial-gradient(circle,color-mix(in srgb,var(--quiet) 24%,transparent) .8px,transparent 1px);background-size:16px 16px}
+#hx .topology svg.wiring {position:absolute;inset:0;z-index:-1;width:100%;height:100%;pointer-events:none;overflow:visible}
+#hx .treeCol {display:flex;flex-direction:column;gap:11px;position:relative}
+#hx .treeCol>.label {width:fit-content;background:var(--bg);padding:2px 3px}
+#hx .treeCol.sources {grid-column:1}
+#hx .treeCol.core {grid-column:3}
+#hx .treeCol.targets {grid-column:5;gap:15px}
+#hx .mapcard {display:flex;text-align:left;align-items:center;justify-content:flex-start;gap:9px;padding:12px;position:relative;width:100%;border-radius:10px;box-shadow:0 2px 4px #00000008;line-height:1.4}
+#hx .mapcard b {font-size:13px}
+#hx .mapcard small {display:block;font-size:11.5px;margin-top:2px}
+#hx .mapcard .tile {width:29px;height:29px}
+#hx .mapcard.selected {border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 13%,transparent)}
+#hx .centerNode {flex-direction:column;align-items:flex-start;gap:9px;padding:15px 12px;background:var(--faint);border-color:var(--blue)}
+#hx .centerNode b {font-size:15px;letter-spacing:-.3px}
+#hx .centerNode .label {font-size:10px;letter-spacing:.65px;color:var(--blue)}
+#hx .centerNode .tally {display:block;border-top:var(--line);padding-top:8px;width:100%;font-weight:500;color:var(--quiet)}
+#hx .ribbon {margin:-10px 0;position:relative;display:flex;align-items:center;padding-left:45px;height:32px;gap:4px;color:var(--green);font-size:11px;font-weight:600}
+#hx .ribbon:before {content:'';position:absolute;left:26px;top:-1px;bottom:1px;width:2px;background:currentColor}
+#hx .ribbon:after {content:'';position:absolute;left:23px;bottom:2px;width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#hx .ribbon span {background:var(--bg);padding:1px 4px}
+#hx .mapcard .exposure {display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px;font:500 11.5px/1.5 "Cascadia Mono",monospace;color:var(--green);padding-top:7px;border-top:var(--line);width:100%}
+#hx .machine {flex-direction:column;align-items:stretch;gap:8px}
+#hx .machine .hint {font-size:11.5px}
+#hx .machine .service {font-weight:450;color:var(--ink);line-height:1.5}
+#hx .machine .badge {width:fit-content}
+#hx .fleet {grid-template-columns:33% 12% 55%;gap:14px 0}
+#hx .fleet .treeCol {grid-column:3}
+#hx .fleet .centerNode {grid-column:1}
+#hx .fleet .grouphead {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#hx .fleet .machine {gap:6px}
+#hx .fleet .label {margin-bottom:2px}
+#hx .addbar {background:var(--paper)}
+#hx .sidenote {font-size:11.5px;color:var(--quiet)}
+#hx .mapcard .dot {right:7px;top:7px}
+#hx .machine .row {flex-wrap:wrap}
+#hx .accountBranch .homeLink {white-space:normal}
+#hx .mapcard .hint {overflow-wrap:anywhere}
+#hx .inspector h2 {overflow-wrap:anywhere}
+#hx .detailsPane .cluster .node {cursor:pointer}
+#hx .detailsPane .cluster .node:hover {border-color:var(--tone)}
+#hx .detailsPane {background:var(--bg);padding:17px 15px;display:flex;flex-direction:column;align-items:stretch;gap:12px}
+#hx .detailsPane .label {margin-top:4px}
+#hx .detailsPane .row {flex-wrap:wrap}
+#hx .detailsPane .cluster {border-left:2px solid var(--edge);padding-left:14px;display:flex;flex-direction:column;gap:8px}
+#hx .detailsPane .profile {border-color:var(--purple)}
+#hx .detailsPane .routeInfo {border-color:var(--green)}
+#hx .detailsPane .node {cursor:pointer}
+#hx .detailsPane .node small {white-space:normal}
+#hx .detailsPane .node {min-height:58px}
+#hx .detailwork {grid-template-columns:minmax(0,1.05fr) minmax(295px,1fr)}
+#hx .zoomChange {animation:reveal .18s ease-out}
+@keyframes reveal {from {opacity:.5;transform:scale(.985)} to {opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){#hx .zoomChange {animation:none}}
+@media(max-width:656px){
+  #hx .topology {padding:14px 10px;grid-template-columns:45% 13% 42%;gap:16px 0}
+  #hx .treeCol.sources {grid-row:1/3}
+  #hx .treeCol.core {grid-column:3;align-self:end}
+  #hx .treeCol.targets {grid-column:3;align-self:start;padding-top:19px;gap:10px}
+  #hx .mapcard {padding:10px 8px;gap:6px}
+  #hx .mapcard .tile {width:24px;height:24px}
+  #hx .mapcard .tile svg {width:14px;height:14px}
+  #hx .mapcard small,#hx .machine .hint {font-size:11px}
+  #hx .mapcard b {font-size:12px}
+  #hx .centerNode b {font-size:14px}
+  #hx .ribbon {padding-left:31px}
+  #hx .ribbon:before {left:20px}
+  #hx .ribbon:after {left:17px}
+  #hx .mapbar {gap:8px}
+  #hx .zoom {width:100%;justify-content:space-between}
+  #hx .zoom button {font-size:11px;padding:7px 4px;flex:1 auto}
+  #hx .zoom button:first-child,#hx .zoom button:last-child {flex:none}
+  #hx .fleet {grid-template-columns:34% 10% 56%}
+  #hx .centerNode .label {font-size:9px;letter-spacing:0}
+  #hx .detailwork .detailsPane {padding:12px}
+}
+@media(max-width:380px){
+  #hx .topology .mapcard:not(.centerNode) .tile {display:none}
+  #hx .zoom button {min-width:24px}
+  #hx .centerNode .label {display:none}
+  #hx .mapcard .exposure {font-size:11px}
+}
+@media(pointer:coarse){
+  #hx .zoom button,#hx .addbar button {min-height:42px}
+}
+
+#hx .accountBranch .mapcard {border-bottom-left-radius:0;border-bottom-right-radius:0}
+#hx .accountBranch .homeLink {width:100%;border-radius:0 0 9px 9px;border-top:none;justify-content:flex-start;color:var(--quiet);font-weight:500;padding:7px 10px;font-size:11.5px}
+#hx .accountBranch .enabled {background:color-mix(in srgb,var(--purple) 7%,var(--paper));color:var(--purple)}
+#hx .accountBranch .homeLink svg {width:14px;height:14px}
+#hx .accountBranch .mapcard.selected+.homeLink {border-color:var(--blue)}
+
+#hx .mapcard .closed {color:var(--quiet)}
+</style>
+</head>
+<body>
+<main id="hx" aria-label="Haenix configuration editor prototype"></main>
+<script>
+(() => {
+  const app=document.getElementById('hx')
+  const icons={
+    editor:'M4 5h16M4 12h16M4 19h16M8 3v4m8 3v4m-6 3v4',
+    map:'M3 3h7v6H3zM14 15h7v6h-7zM6 9v9h8M17 15V6h-7',
+    table:'M3 4h18v16H3zM3 10h18M9 4v16m6-10v10M3 15h18',
+    undo:'M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2',
+    redo:'m15 5 6 6-6 6m6-6H10a6 6 0 0 0-6 6v2',
+    arrow:'M4 12h16m-6-6 6 6-6 6',plus:'M5 12h14M12 5v14',
+    home:'m3 10 9-7 9 7v11h-6v-7H9v7H3z',
+    site:'M12 2a10 10 0 1 0 .01 0M2 12h20M12 2q-9 10 0 20M12 2q9 10 0 20',
+    media:'M5 5a2 2 0 0 1 3-2l12 7a2 2 0 0 1 0 4L8 21a2 2 0 0 1-3-2z',
+    machine:'M3 4h18v7H3zM3 14h18v7H3zM6 7.5h2m-2 10h2',
+    stack:'m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+    preview:'M2 12q10-16 20 0-10 16-20 0M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+    ssh:'m5 6 6 6-6 6m8 0h7',remove:'m6 6 12 12M6 18 18 6'
+  }
+  const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${icons[k]}"/></svg>`
+  const logo='<svg class="logo" aria-hidden="true" viewBox="0 0 40 40"><rect width="40" height="40" fill="#10160d"/><path fill="#b3d59a" d="M0 0h10v2H2v8H0zm30 0h10v10h-2V2h-8zM0 30h2v8h8v2H0zm38 0h2v10H30v-2h8z"/><path fill="#deedcb" d="M8 8h6v11h4v-2h4v-2h4V8h6v24h-6V21h-4v2h-4v2h-4v7H8z"/></svg>'
+  const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+  const clone=x=>JSON.parse(JSON.stringify(x))
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+  const own=(o,k)=>Object.hasOwn(o,k)
+  const names={media:'Media server',desk:'Workstation'}
+  const account=(name,full,role='Member',shell='Bash',home=false,apps=[],packages=[])=>({
+    type:'user',name,full,role,shell,groups:[],home,apps,packages,env:[]
+  })
+  const initial={
+    configs:{
+      media:{
+        alice:account('alice','Alice Chen','Admin','Zsh',true,['Git','Neovim'],['ripgrep','htop']),
+        bob:account('bob','Bob Lee'),
+        ssh:{type:'ssh',port:'2222',firewall:true},
+        jellyfin:{type:'media',folder:'/srv/jellyfin',firewall:false},
+        site1:{type:'site',domain:'media.home.arpa',target:'Jellyfin',message:'Hello'}
+      },
+      desk:{mia:account('mia','Mia Green','Member','Zsh',true,['Neovim'],['bat'])}
+    },
+    hosts:{atlas:'media',orion:'media',juniper:'desk'},
+    local:{media:{orion:{bob:{shell:'Zsh'},ssh:{firewall:false},jellyfin:{firewall:true}}},desk:{}}
+  }
+  let data=clone(initial),config='media',host='',id='site1',pane='account',page='map',tab='compose'
+  let before=[],after=[],adding='',serial=1
+  const assigned=(c=config,d=data)=>Object.keys(d.hosts).filter(h=>d.hosts[h]===c)
+  const patch=(key=id,h=host,c=config,d=data)=>d.local[c][h]?.[key]||{}
+  const list=(c=config,h=host,d=data)=>{
+    const base=d.configs[c],local=d.local[c][h]||{}
+    return Object.fromEntries(Object.keys({...base,...local}).map(k=>[k,{...base[k],...local[k]}]))
+  }
+  const title=n=>n.type==='user'?n.name:n.type==='site'?n.domain:n.type==='media'?'Jellyfin':'SSH access'
+  const find=t=>Object.entries(list()).filter(([,n])=>n.type===t)
+  const scope=()=>host||names[config]
+  const snap=()=>({data:clone(data),config,host,id,pane})
+  function edit(fn){
+    const old=snap()
+    fn()
+    if(!same(old.data,data)){before.push(old);after=[]}
+  }
+  function travel(from,to){
+    if(!from.length)return
+    to.push(snap())
+    const point=from.pop()
+    ;({data,config,host,id,pane}=point)
+    adding=''
+  }
+  function setField(key,value){
+    if(!host) data.configs[config][id][key]=value
+    else {
+      const local=data.local[config][host]??={}
+      const entry=local[id]??={}
+      if(same(data.configs[config][id]?.[key],value)) delete entry[key]
+      else entry[key]=value
+      if(!Object.keys(entry).length) delete local[id]
+      if(!Object.keys(local).length) delete data.local[config][host]
+    }
+  }
+  const button=(act,body,cls='',pressed,attr='')=>`<button type="button" class="${cls}" data-a="${esc(act)}" ${pressed===undefined?'':'aria-pressed="'+pressed+'"'} ${attr}>${body}</button>`
+  const options=(pairs,cur)=>pairs.map(([key,text])=>`<option value="${esc(key)}" ${key===cur?'selected':''}>${esc(text)}</option>`).join('')
+  const badge=(text,local=false)=>`<span class="badge ${local?'host':''}">${esc(text)}</span>`
+  const tile=(kind,tone,txt='')=>`<span class="tile ${txt?'avatar':''}" style="--tone:var(--${tone})">${txt?esc(txt.slice(0,2).toUpperCase()):icon(kind)}</span>`
+  function node(key,n,home=false){
+    const person=n.type==='user',kind=home?'home':n.type
+    const tone=home?'purple':person?'blue':n.type==='ssh'?'amber':'green'
+    const name=home?'Home':n.type==='site'?'Caddy':title(n)
+    const sub=home?(n.apps.length+n.packages.length>2?n.apps.length+' apps · '+n.packages.length+' packages':[...n.apps,...n.packages].join(' · ')||'Empty profile'):person?n.role+' · '+n.shell:
+      n.type==='site'?n.domain:n.type==='media'?n.folder:'Port '+n.port
+    const active=!adding&&id===key&&(!person||(pane==='home')===home)
+    const mark=Object.keys(patch(key)).some(k=>!person||['apps','packages','home','env'].includes(k)===home)
+    return button((home?'home:':'pick:')+key, tile(kind,tone,person&&!home?n.name:'')+
+      `<span class="grow"><strong>${esc(name)}</strong><small>${esc(sub)}</small></span>${mark?'<span class="dot"></span>':''}`,
+      'node',active,`style="--tone:var(--${tone})" aria-label="${esc((home?n.name+' home':name)+' · '+sub+(mark?' · machine edit':''))}"`)
+  }
+  const flow=home=>`<span class="flow ${home?'homeflow':''}" aria-hidden="true"></span>`
+  function canvas(){
+    const users=find('user'),sites=find('site'),items=list()
+    const userRows=users.map(([k,n])=>`<div class="pair">${node(k,n)}${n.home?flow(true)+node(k,n,true):'<span></span>'+button('enable:'+k,icon('plus')+'Add profile','new')}</div>`).join('')
+    const routes=sites.map(([k,n])=>`<div class="pair">${node(k,n)}${flow(false)}${n.target==='Jellyfin'?node('jellyfin',items.jellyfin):button('pick:'+k,'Static page','new')}</div>`).join('')
+    return `<div class="canvas">
+      <section class="group"><div class="split"><span class="label">Users · ${users.length}</span>${button('add:user',icon('plus')+'Add user','link')}</div>
+      ${userRows||button('add:user','Create the first account','new')}</section>
+      <section class="group"><div class="split"><span class="label">Services</span>${button('add:site',icon('plus')+'Add site','link')}</div>
+      ${routes}
+      ${items.jellyfin&&!sites.some(([,n])=>n.target==='Jellyfin')?node('jellyfin',items.jellyfin):''}
+      ${items.ssh?node('ssh',items.ssh):''}
+      ${!routes&&!items.ssh&&!items.jellyfin?button('add:site','Create a Caddy site','new'):''}</section>
+      <div class="grow"></div><div class="chips"><small>${host?'Orange dots mark changes for '+host:'Each user can have a Home Manager profile.'}</small></div>
+    </div>`
+  }
+  const labels={env:'Session variables',name:'Login',full:'Full name',shell:'Login shell',role:'Role',groups:'Extra groups',apps:'Programs',packages:'Packages',home:'Home Manager',domain:'Site address',target:'Destination',message:'Static reply',folder:'Data directory',firewall:'Open firewall ports',port:'SSH port'}
+  function inherit(key){
+    if(!host||!data.configs[config][id]||!own(patch(),key))return ''
+    return button('inherit:'+key,'↶ Inherit','inh',undefined,'aria-label="Inherit '+labels[key]+'"')
+  }
+  const fieldLabel=k=>`<label for="v-${k}">${labels[k]}</label>${inherit(k)}`
+  const heading=k=>`<span>${fieldLabel(k)}</span>`
+  function input(n,key,choices){
+    const attrs=`id="v-${key}" data-key="${key}"`
+    return `<div class="field">${heading(key)}${choices?
+      `<select ${attrs}>${options(choices.map(x=>[x,x]),n[key])}</select>`:
+      `<input ${attrs} maxlength="80" value="${esc(n[key])}" required>`}</div>`
+  }
+  function check(n,key){
+    return `<div class="split"><label class="checkbox"><input type="checkbox" data-key="${key}" ${n[key]?'checked':''}>${labels[key]}</label>${inherit(key)}</div>`
+  }
+  const packages=['bat','btop','curl','eza','fd','fzf','git-lfs','htop','jq','ripgrep','tmux','tree','zoxide']
+  function matches(n,query=''){
+    return packages.filter(v=>!n.packages.includes(v)&&v.includes(query.toLowerCase())).map(v=>button('package:'+v,'＋ '+v)).join('')||'<small>No matches in the sample catalog.</small>'
+  }
+  function homeExtras(n){
+    return `<div class="field">${heading('packages')}
+      <div class="chips">${n.packages.map((v,i)=>button('remove:packages:'+i,esc(v)+icon('remove'),'chip',undefined,'aria-label="Remove '+esc(v)+'"')).join('')}</div>
+      <details class="searchbox"><summary>Add package</summary>
+        <input type="search" id="v-packages" placeholder="Search sample packages">
+        <div class="results">${matches(n)}</div>
+      </details></div>
+      <div class="field">${heading('env')}
+      <div class="chips">${n.env.map(([key,val],i)=>button('remove:env:'+i,esc(key+'='+val)+icon('remove'),'chip',undefined,'aria-label="Remove '+esc(key)+'"')).join('')}</div>
+      <form id="env" class="row" style="margin-top:5px">
+        <input id="v-env" aria-label="Variable name" required maxlength="32" placeholder="EDITOR">
+        <input id="env-value" aria-label="Variable value" required maxlength="64" placeholder="nvim">
+        <button type="submit" aria-label="Add variable">${icon('plus')}</button>
+      </form><small>Use non-secret sample values only.</small></div>`
+  }
+  function multi(n,k,items){
+    const choices=items.filter(x=>!n[k].includes(x))
+    return `<div class="field">${heading(k)}
+      <div class="chips">${n[k].map((v,i)=>button('remove:'+k+':'+i,esc(v)+icon('remove'),'chip',undefined,'aria-label="Remove '+esc(v)+'"')).join('')}</div>
+      <select id="v-${k}" data-multi="${k}" style="margin-top:6px" ${choices.length?'':'disabled'}>${options([['',choices.length?'＋ Add '+(k==='packages'?'package':'group'):'All added'],...choices.map(v=>[v,v])],'')}</select></div>`
+  }
+  const homeTabs=()=>`<nav aria-label="User settings">${button('pane:account','Account','',pane==='account')}${button('pane:home',icon('home')+'Home Manager','',pane==='home')}</nav>`
+  function userFields(n){
+    if(pane==='account')return homeTabs()+input(n,'full')+
+      `<div class="fields">${input(n,'role',['Admin','Member'])}${input(n,'shell',['Bash','Zsh','Fish'])}</div>
+      <small>${n.role==='Admin'?'Admin includes the wheel group.':'Member has no admin privileges by default.'}</small>`+
+      multi(n,'groups',['audio','video','networkmanager','docker','libvirtd','input'])+
+      `<div class="divider split"><span><b>Home Manager</b><br><small>${n.home?n.apps.length+' programs · '+n.packages.length+' packages':'Optional · Account only'}</small></span>
+      ${button(n.home?'pane:home':'enable:'+id,n.home?'Edit home':'Set up', 'link')}</div>`
+    return homeTabs()+check(n,'home')+(n.home?`<div class="field stack"><span>Programs${inherit('apps')}</span>
+      <div class="fields">${['Git','Neovim','direnv','Starship'].map(v=>`<label class="checkbox"><input type="checkbox" data-app="${v}" ${n.apps.includes(v)?'checked':''}>${v}</label>`).join('')}</div></div>`+
+      homeExtras(n)+
+      `<small>These programs belong to ${esc(n.name)}. System packages stay separate.</small>`:'<small>Enable a profile to choose programs and packages for this user. Turning it off keeps their draft choices.</small>')
+  }
+  function addForm(){
+    const user=adding==='user'
+    return `<form id="create" class="stack"><div class="split"><h2>${user?'Add user':'Add Caddy site'}</h2>${button('cancel','Cancel','quiet')}</div>
+      <small>${host?'Only on '+host:'In '+names[config]+' on all assigned machines'}</small>
+      <label class="field"><span>${user?'Username':'Site address'}</span><input id="entry" required maxlength="${user?32:70}" autocomplete="off" placeholder="${user?'sam':'photos.home.arpa'}"></label>
+      ${user?'<label class="field"><span>Full name</span><input id="fullname" maxlength="80" placeholder="Sam Reed"></label>':
+      '<label class="field"><span>Destination</span><select id="dest"><option>Static page</option>'+(list().jellyfin?'<option>Jellyfin</option>':'')+'</select></label>'}
+      ${user?'<label class="checkbox"><input type="checkbox" id="with-home">Add Home Manager</label>':''}
+      <small>${user?'Optional. Leave this off for a regular account. You can add a profile later.':'Each site has its own destination.'}</small>
+      <button class="primary" type="submit">${user?'Add user':'Add site'}</button></form>`
+  }
+  function inspector(){
+    const n=list()[id]
+    let content
+    if(adding) content=addForm()
+    else if(!n)content='<h2>Module settings</h2><small>Add an account or service to start.</small>'
+    else {
+      const user=n.type==='user'
+      const settings=user?userFields(n):n.type==='site'?input(n,'domain')+
+        input(n,'target',list().jellyfin?['Jellyfin','Static page']:['Static page'])+
+        (n.target==='Static page'?input(n,'message'):'<small>Internal TLS · Port 443 stays closed in the firewall. Proxies to Jellyfin on port 8096.</small>'):
+        n.type==='media'?input(n,'folder')+check(n,'firewall'):input(n,'port',['22','2200','2222'])+check(n,'firewall')
+      const local=!!host&&!data.configs[config][id]
+      const overrides=Object.keys(patch()).length
+      const state=host?local?'Local to '+host:overrides?overrides+' local edit'+(overrides>1?'s':''):'Inherited':'Configuration'
+      content=`<div class="split"><h2>${esc(n.type==='site'?'Caddy':title(n))}</h2>${badge(state,host&&overrides)}</div>
+        ${host&&!local?'<small>Inherits from '+names[config]+'. Edits here affect only '+host+'.</small>':''}
+        ${settings}
+        ${host&&!local&&overrides?button('revert','Restore all inherited settings'):''}
+        ${(local||!host)&&n.type!=='media'?button('delete','Remove '+(user?'user':n.type==='site'?'site':'SSH access'),'quiet warn'):''}`
+    }
+    return `<aside class="stack inspector" aria-label="Inspector">${content}<small class="warn" role="alert" id="error"></small></aside>`
+  }
+  function settings(){
+    return `<section class="pad">${Object.entries(list()).map(([k,n])=>`<div class="entry split"><b>${esc(title(n))}</b>${button('pick:'+k,'Edit '+(n.type==='user'?'account':'settings'))}</div>`).join('')}</section>`
+  }
+  function nav(){
+    const active=page==='review'?previous:page
+    return `<header class="split mast"><div class="row">${logo}<b>Homelab</b></div>
+      <nav aria-label="Main">${[['editor','Editor'],['map','Map'],['table','Assignments']].map(([k,name])=>button('page:'+k,icon(k)+name,'',active===k)).join('')}</nav>
+      <div class="row tools">${['undo','redo'].map((k,i)=>button(k,icon(k),'quiet',undefined,'aria-label="'+k+'" '+((i?after:before).length?'':'disabled'))).join('')}
+      ${button('review',page==='review'?'Close review':'Review'+icon('arrow'),'primary')}</div></header>`
+  }
+  function rail(){
+    return `<aside class="rail"><span class="label">Configurations</span>
+    ${Object.entries(names).map(([k,v])=>button('config:'+k,icon('stack')+v,'quiet',config===k&&!host)).join('')}
+    <span class="label">Machines</span>${Object.entries(data.hosts).map(([h,c])=>button('host:'+h,icon('machine')+h,'quiet',host===h,!c?'disabled':'')).join('')}</aside>`
+  }
+  function editor(){
+    const hs=assigned()
+    const inherited=host&&Object.keys(data.local[config][host]||{}).length>0
+    return `<div class="split head"><div class="stack" style="gap:3px">
+      <select class="title" aria-label="Configuration" id="config">${options(Object.entries(names),config)}</select>
+      <small>${hs.length?'Assigned to '+hs.join(' · '):'No machines assigned'}</small></div>
+      <label class="scoping"><span class="label">Edit scope</span>
+      <select id="scope">${options([['','Configuration · all machines'],...hs.map(h=>[h,h+' only'+(data.local[config][h]?' · edited':'')])],host)}</select></label></div>
+      <div class="tabs">${[['settings','Settings'],['compose','Compose'],['nix','View Nix'],['preview',icon('preview')+'Preview']].map(([k,v])=>button('tab:'+k,v,k==='preview'?'end':'',tab===k)).join('')}</div>
+      ${tab==='nix'?nix():tab==='preview'?preview():`<div class="panel">
+        <div class="work">${tab==='compose'?canvas():settings()}${inspector()}</div>
+        <div class="split foot"><span class="label">Module library</span>
+        <div class="chips">${button('add:user',icon('plus')+'User')+button('add:site',icon('plus')+'Caddy site')}
+        ${!list().jellyfin?button('module:jellyfin',icon('plus')+'Jellyfin'):''}${!list().ssh?button('module:ssh',icon('plus')+'SSH access'):''}</div>
+        ${inherited?badge(host+' overrides',true):''}</div></div>`}`
+  }
+  const zoomNames=['Fleet','Composition','Details']
+  let zoom=1
+  function moduleSummary(nodes){
+    const items=Object.values(nodes), users=items.filter(n=>n.type==='user')
+    const names=[...new Set(items.filter(n=>n.type!=='user').map(n=>n.type==='site'?'Caddy':title(n)))]
+    return {users,names,homes:users.filter(n=>n.home).length,sites:items.filter(n=>n.type==='site')}
+  }
+  const count=(n,s)=>n+' '+s+(n===1?'':'s')
+  function hostCard(h,c,wide){
+    if(!c)return button('page:table',icon('machine')+esc(h)+' · Unassigned','mapcard')
+    const nodes=list(c,h)
+    const {users,names,sites,homes}=moduleSummary(nodes)
+    const ports=[]
+    if(nodes.ssh?.firewall)ports.push('SSH '+nodes.ssh.port)
+    if(nodes.jellyfin?.firewall)ports.push('Jellyfin 8096')
+    const routes=sites.map(n=>`<span class="hint">${esc(n.domain)} → ${n.target} · 443 closed</span>`).join('<br>')
+    const summary=wide?`<span class="service">${names.join(' · ')||'No services'}<br>${count(users.length,'account')} · ${count(homes,'managed home')}</span>
+      ${routes?'<span>'+routes+'</span>':''}`:''
+    return `<div data-machine="${h}" data-group="${c}">${button('machine:'+h,`<span class="row">${tile('machine','blue')}<b>${h}</b>${host===h?badge('Editing'):''}</span>
+      ${summary}
+      <span class="exposure ${ports.length?'':'closed'}">${ports.length?'Open · '+ports.join(' · '):'No open ports'}</span>
+      ${data.local[c][h]?'<span class="hint">Local changes</span>':''}`,
+      'mapcard machine'+(host===h?' selected':''))}</div>`
+  }
+  function configCard(c,wide){
+    const items=list(c,wide?'':host)
+    const {users,names:services,homes}=moduleSummary(items)
+    const summary=`<span class="tally">${count(services.length,'service')}<br>${count(users.length,'account')}<br>${count(homes,'managed home')}</span>`
+    return `<div data-config="${c}">${button('bundle:'+c,`${tile('stack','blue')}<span class="label">Configuration</span>
+      <b>${names[c]}</b>${summary}<span class="hint">${wide?'Explore modules →':host?'Edit shared settings':'Open editor →'}</span>`,'mapcard centerNode')}</div>`
+  }
+  function summaryNode(k,n){
+    let name=title(n),sub,kind=n.type,tone='green'
+    if(n.type==='site'){name='Caddy';sub=n.domain+(n.target==='Static page'?' · Static page':'')}
+    if(n.type==='media')sub='Port 8096 · '+(n.firewall?'Open':'Closed')
+    if(n.type==='ssh'){tone='amber';sub='Port '+n.port+(n.firewall?' · Open':' · Closed')}
+    if(n.type==='user'){tone='blue';sub=n.role+' · '+n.shell}
+    const mark=Object.keys(patch(k)).length?'<span class="dot"></span>':''
+    return `<div data-source="${k}">${button('focus:'+k,`${tile(kind,tone,n.type==='user'?n.name:'')}
+        <span class="grow"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${mark}`,
+        'mapcard'+(id===k?' selected':''))}</div>`
+  }
+  function fleetView(){
+    const configs=Object.keys(names)
+    const free=Object.keys(data.hosts).filter(h=>!data.hosts[h])
+    return `<div class="topology fleet"><svg class="wiring" aria-hidden="true"></svg>
+      ${configs.map(c=>configCard(c,true)+`<div class="treeCol">${assigned(c).map(h=>hostCard(h,c,true)).join('')||'<small>No machines assigned</small>'}</div>`).join('')}
+      ${free.length?'<span class="label">Unassigned</span><div class="treeCol">'+free.map(h=>hostCard(h,'',true)).join('')+'</div>':''}</div>`
+  }
+  function compositionMap(){
+    const nodes=list()
+    const routes=find('site'), users=find('user')
+    const upstream=routes.filter(([,n])=>n.target==='Jellyfin')
+    const staticSites=routes.filter(([,n])=>n.target!=='Jellyfin')
+    const services=staticSites.map(([k,n])=>summaryNode(k,n)).join('')+
+      upstream.map(([k,n])=>summaryNode(k,n)).join('')+
+      (upstream.length?`<div class="ribbon"><span>${upstream.length>1?'All proxy to':'Proxies to'}</span></div>`:'')+
+      (nodes.jellyfin?summaryNode('jellyfin',nodes.jellyfin):'')+
+      (nodes.ssh?summaryNode('ssh',nodes.ssh):'')
+    const people=users.map(([k,n])=>
+      `<div class="accountBranch">${summaryNode(k,n)}
+        ${button(n.home?'profile:'+k:'focus:'+k,n.home?icon('home')+'Home Manager':'Account only','homeLink'+(n.home?' enabled':''))}</div>`).join('')
+    return `<div class="topology composition"><svg class="wiring" aria-hidden="true"></svg>
+      <div class="treeCol sources">
+        ${services?'<span class="label">Services</span>'+services:''}
+        ${people?'<span class="label">Users</span>'+people:''}
+        ${!services&&!people?'<small>Add a module below.</small>':''}
+      </div>
+      <div class="treeCol core">${configCard(config,false)}</div>
+      <div class="treeCol targets"><span class="label">Machines</span>
+        ${assigned().map(h=>hostCard(h,config,false)).join('')||button('page:table','Assign machines','new')}
+      </div></div>`
+  }
+  function connections(){
+    const area=app.querySelector('.topology')
+    if(!area)return
+    const svg=area.querySelector('svg.wiring'), frame=area.getBoundingClientRect()
+    const pieces=[]
+    function link(left,right,color,from=0.5,to=0.5,down=false){
+      const a=left.getBoundingClientRect(),b=right.getBoundingClientRect()
+      let x=a.right-frame.left,y=a.top-frame.top+a.height*from,u=b.left-frame.left,v=b.top-frame.top+b.height*to
+      let d=`M${x} ${y} C${(x+u)/2} ${y}, ${(x+u)/2} ${v}, ${u} ${v}`
+      if(down){
+        x=a.left-frame.left+a.width*.5;y=a.bottom-frame.top
+        u=b.left-frame.left;v=b.top-frame.top+b.height*.5
+        const gate=u-11
+        d=`M${x} ${y} V${y+4} Q${x} ${y+11} ${x-7} ${y+11} H${gate+7} Q${gate} ${y+11} ${gate} ${y+18} V${v-6} Q${gate} ${v} ${u-5} ${v} H${u}`
+      }
+      const ink='var(--'+color+')'
+      pieces.push(`<path d="${d}" fill="none" stroke="${ink}" stroke-width="1.8" opacity=".62"/><circle cx="${x}" cy="${y}" r="3" fill="${ink}"/><circle cx="${u}" cy="${v}" r="3" fill="${ink}"/>`)
+    }
+    for(const root of area.querySelectorAll('[data-config]')){
+      const inputs=area.querySelectorAll('[data-source]')
+      const targets=area.querySelectorAll('[data-group="'+root.dataset.config+'"]')
+      inputs.forEach((item,i)=>{
+        const kind=list()[item.dataset.source].type
+        link(item,root,kind==='user'?'blue':kind==='ssh'?'amber':'green',.5,(i+1)/(inputs.length+1))
+      })
+      targets.forEach((item,i)=>link(root,item,'blue',(i+1)/(targets.length+1),.5,
+        area.classList.contains('composition')&&matchMedia('(max-width:656px)').matches))
+    }
+    svg.innerHTML=pieces.join('')
+  }
+  function detailView(){
+    const items=list(),n=items[id]
+    const linked=n?.type==='media'?find('site').filter(([,s])=>s.target==='Jellyfin'):n?.type==='site'&&n.target==='Jellyfin'?[['jellyfin',items.jellyfin]]:[]
+    const context=n?.type==='user'?`<div class="cluster profile">
+      ${n.home?node(id,n,true):'<small>Account only · Home Manager is optional.</small>'+button('enable:'+id,icon('plus')+'Add Home Manager','new')}</div>`:
+      linked.length?`<div class="cluster routeInfo"><small>${n.type==='media'?'Proxied by':'Proxies to'}</small>${linked.map(([k,m])=>node(k,m)).join('')}</div>`:''
+    return `<div class="work detailwork"><div class="detailsPane">
+      ${button('zoom:1','← '+names[config],'link')}
+      <span class="label">${host?'Editing '+host:'All assigned machines'}</span>
+      ${n&&!adding?node(id,n)+context:''}
+      <span class="label">Other modules</span><div class="chips">
+      ${Object.entries(items).filter(([k])=>adding||k!==id).map(([k,m])=>button('focus:'+k,esc(title(m)),'chip')).join('')||'<small>None</small>'}</div>
+      <span class="label">Applies to</span><div class="chips">${(host?[host]:assigned()).map(h=>button('machine:'+h,icon('machine')+h,'chip')).join('')||'<small>Unassigned</small>'}</div>
+      </div>${inspector()}</div>`
+  }
+  function mapView(){
+    const hs=assigned()
+    return `<section class="atlas">
+      <div class="split head">${zoom===0?'<div><h1>Machine map</h1><small>Declared services and firewall openings</small></div>':
+      `<div><select class="title" aria-label="Configuration" id="config">${options(Object.entries(names),config)}</select>
+        <div class="hint">${hs.length?'Assigned to '+hs.join(' · '):'Unassigned'}</div></div>
+        <label class="scoping"><span class="label">Edit scope</span><select id="scope">${options([['','Configuration · all machines'],...hs.map(h=>[h,h+' only'+(data.local[config][h]?' · edited':'')])],host)}</select></label>`}</div>
+      <div class="mapbar"><nav class="zoom" aria-label="Map zoom">
+        ${button('zoom:'+(zoom-1),'−','',undefined,'aria-label="Zoom out" '+(!zoom?'disabled':''))}
+        ${zoomNames.map((name,i)=>button('zoom:'+i,name,'',zoom===i)).join('')}
+        ${button('zoom:'+(zoom+1),'+','',undefined,'aria-label="Zoom in" '+(zoom===2?'disabled':''))}
+      </nav>${zoom===0?button('page:table','Edit assignments','link'):button('source',icon('preview')+'View Nix','quiet')}</div>
+      <div class="panel">${zoom===0?fleetView():zoom===1?compositionMap():detailView()}
+        ${zoom?`<div class="split foot addbar"><span class="label">Add to ${host||names[config]}</span>
+        <div class="chips">${button('add:user',icon('plus')+'User')+button('add:site',icon('plus')+'Caddy site')}
+        ${!list().jellyfin?button('module:jellyfin',icon('plus')+'Jellyfin'):''}${!list().ssh?button('module:ssh',icon('plus')+'SSH access'):''}
+        </div></div>`:''}
+      </div>
+      ${zoom!==2?'<p class="sidenote">Ports reflect this draft’s firewall settings. Reachability hasn’t been tested.</p>':''}
+    </section>`
+  }
+  function magnify(level){
+    if(page!=='map'||level<0||level>2||level===zoom)return
+    adding='';zoom=level
+  }
+  function assignments(){
+    return `<div class="stack"><h1>Assignments</h1><small>Choose one configuration for each machine. Local edits stay with the original pairing.</small>
+      <div class="panel pad">${Object.entries(data.hosts).map(([h,c])=>`<div class="entry split"><b class="row">${icon('machine')}${h}</b>
+      <select data-assign="${h}" aria-label="Configuration for ${h}">${options([['','Unassigned'],...Object.entries(names)],c)}</select>
+      ${button('host:'+h,'Edit machine','link',undefined,c?'':'disabled')}</div>`).join('')}</div></div>`
+  }
+  function preview(){
+    return `<section class="preview">${(host?[host]:assigned().length?assigned():['']).map(h=>`<article class="panel pad stack">
+    <div class="split"><h2>${h||names[config]}</h2>${h?button('host:'+h,'Edit only '+h,'link'):''}</div>
+    ${Object.entries(list(config,h)).map(([k,n])=>`<div class="divider"><div class="split"><b>${esc(title(n))}</b>${Object.keys(patch(k,h)).length?badge('Local',true):''}</div>
+    <small>${esc(n.type==='user'?[n.full,n.role,n.shell,...n.groups].filter(Boolean).join(' · '):n.type==='site'?n.target==='Jellyfin'?'Proxies to Jellyfin':n.message:n.type==='media'?n.folder+(n.firewall?' · ports open':' · ports closed'):'Port '+n.port+(n.firewall?' · open':' · closed'))}</small>
+    ${n.home?'<div class="hint">Home · '+esc([...n.apps,...n.packages,...n.env.map(x=>x.join('='))].join(', ')||'No programs')+'</div>':''}</div>`).join('')}</article>`).join('')}</section>`
+  }
+  function nix(){
+    const q=x=>JSON.stringify(x).replaceAll('$'+'{','\\$'+'{')
+    const out=['{ pkgs, ... }:','{']
+    if(find('site').length)out.push('  services.caddy.enable = true;', '  services.caddy.openFirewall = false;')
+    for(const n of Object.values(list())){
+      if(n.type==='user'){
+        const groups=[...(n.role==='Admin'?['wheel']:[]),...n.groups]
+        out.push('  users.users.'+q(n.name)+' = {','    isNormalUser = true;','    description = '+q(n.full)+';',
+          '    shell = pkgs.'+n.shell.toLowerCase()+';','    extraGroups = [ '+groups.map(q).join(' ')+' ];','  };')
+        if(n.home)out.push('  home-manager.users.'+q(n.name)+' = {',...n.apps.map(v=>'    programs.'+v.toLowerCase()+'.enable = true;'),
+          '    home.packages = [ '+n.packages.map(p=>'pkgs.'+p).join(' ')+' ];',
+          ...n.env.map(([key,val])=>'    home.sessionVariables.'+q(key)+' = '+q(val)+';'),'  };')
+      }
+      if(n.type==='site')out.push('  services.caddy.virtualHosts.'+q(n.domain)+'.extraConfig =',
+        '    '+q('tls internal\n'+(n.target==='Jellyfin'?'reverse_proxy 127.0.0.1:8096':'respond '+q(n.message)))+';')
+      if(n.type==='media')out.push('  services.jellyfin = { enable = true; dataDir = '+q(n.folder)+'; openFirewall = '+n.firewall+'; };')
+      if(n.type==='ssh')out.push('  services.openssh = { enable = true; ports = [ '+n.port+' ]; openFirewall = '+n.firewall+'; };')
+    }
+    out.push('}')
+    return `<div class="panel pad stack"><small>Illustrative excerpt for ${scope()} · Assumes required imports and service defaults. No evaluation.</small><pre>${esc(out.join('\n'))}</pre></div>`
+  }
+  function review(){
+    const changes=[]
+    function diff(a={},b={},where,c,shared=false){
+      const place=shared?where+' · '+(assigned(c).join(', ')||'unassigned'):where
+      const brief=n=>n.type==='user'?[n.role,n.shell,...n.groups,...(n.home?[...n.apps,...n.packages,...n.env.map(x=>x.join('='))]:[])].join(', '):n.type==='site'?n.target:n.type==='ssh'?n.port:n.folder
+      for(const key of new Set([...Object.keys(a),...Object.keys(b)])){
+        const x=a[key],y=b[key],base=data.configs[c][key]||initial.configs[c][key]
+        const item=title(base||y||x)
+        if(shared||x?.type||y?.type){
+          if(!x||!y){changes.push([place,item,x?brief(x):'Absent',y?brief(y):'Removed']);continue}
+        }
+        for(const k of new Set([...Object.keys(x||{}),...Object.keys(y||{})])){
+          if(!same(x?.[k],y?.[k]))changes.push([place,item+' · '+labels[k],x?.[k],y?.[k]])
+        }
+      }
+    }
+    for(const c in names){
+      diff(initial.configs[c],data.configs[c],names[c],c,true)
+      for(const h in data.hosts) diff(initial.local[c][h],data.local[c][h],h+' · '+names[c]+(data.hosts[h]!==c?' (inactive)':''),c)
+    }
+    for(const h in data.hosts) if(initial.hosts[h]!==data.hosts[h]) changes.push([h,'Assignment',names[initial.hosts[h]],names[data.hosts[h]]||'Unassigned'])
+    const fmt=x=>esc(x===undefined?'Inherited':Array.isArray(x)?x.map(v=>Array.isArray(v)?v.join('='):v).join(', ')||'None':typeof x==='boolean'?x?'On':'Off':x||'Empty')
+    return `<div class="stack"><h1>Review changes</h1><small>Compared with the original sample. Nothing will be written or deployed.</small>
+    <div class="panel pad">${changes.map(([where,k,x,y])=>`<div class="entry split"><div><small>${esc(where)}</small><h3>${esc(k)}</h3></div><span>${fmt(x)} → <b class="good">${fmt(y)}</b></span></div>`).join('')||'No changes yet.'}</div>
+    <div class="split">${button('page:editor','Back to editor')}${button('reset','Reset sample','quiet')}</div></div>`
+  }
+  let previous='map',lastZoom=-1
+  function render(){
+    if(!list()[id]){id=Object.keys(list())[0]||'';pane='account'}
+    app.innerHTML=nav()+`<div class="workspace" ${page==='map'?'style="grid-template-columns:minmax(0,1fr)"':''}>${page==='map'?'':rail()}<div>${page==='map'?mapView():page==='table'?assignments():page==='review'?review():editor()}</div></div>
+      <div class="split note"><small>Interactive mockup · Changes stay in memory</small>${button('reset','Reset sample','quiet')}</div>`
+    if(page==='map'){
+      connections()
+      if(lastZoom!==zoom&&lastZoom!==-1)app.querySelector('.atlas>.panel')?.classList.add('zoomChange')
+      lastZoom=zoom
+    }
+  }
+  function open(c,h=''){
+    if(c!==config){id='';pane='account'}
+    config=c;host=h;adding='';page='editor';tab='compose'
+  }
+  function addItem(key,n){
+    if(host)(data.local[config][host]??={})[key]=n
+    else data.configs[config][key]=n
+    id=key;pane='account';adding=''
+  }
+  const scopes=()=>[...new Set(['',...Object.keys(data.local[config])])]
+  const domainOK=v=>v.length<=70&&v.includes('.')&&v.split('.').every(s=>/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(s))
+  function collision(key,value,skip=''){
+    return (host?[host]:scopes()).some(h=>Object.entries(list(config,h)).some(([k,n])=>k!==skip&&n[key]===value))
+  }
+  function error(text){const el=app.querySelector('#error');if(el)el.textContent=text}
+  app.addEventListener('submit',event=>{
+    event.preventDefault()
+    if(event.target.id==='env'){
+      const key=app.querySelector('#v-env').value.trim(),val=app.querySelector('#env-value').value
+      const vars=list()[id].env
+      if(!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key)||vars.some(x=>x[0]===key))return error('Choose a unique variable name such as EDITOR.')
+      edit(()=>setField('env',[...vars,[key,val]]))
+      render()
+      return
+    }
+    const v=app.querySelector('#entry').value.trim()
+    const user=adding==='user'
+    if(user&&(!/^[a-z][a-z0-9_-]{0,31}$/.test(v)||['root','nobody'].includes(v)))return error('Use a non-reserved lowercase login beginning with a letter.')
+    if(!user&&!domainOK(v))return error('Enter a domain such as photos.home.arpa.')
+    if(collision(user?'name':'domain',v))return error('That name is already used in this scope or on an assigned machine.')
+    const item=user?account(v,app.querySelector('#fullname').value.trim()||v):
+      {type:'site',domain:v,target:app.querySelector('#dest').value,message:'Hello'}
+    if(user)item.home=app.querySelector('#with-home').checked
+    edit(()=>addItem('new'+(++serial),item))
+    if(item.home)pane='home'
+    render()
+  })
+  app.addEventListener('click',e=>{
+    const b=e.target.closest('[data-a]')
+    if(!b)return
+    const [a,k,i]=b.dataset.a.split(':')
+    if(a==='page'){page=k;adding='';if(k==='map')zoom=1;if(k==='editor'&&tab==='nix')tab='compose'}
+    if(a==='zoom')magnify(Number(k))
+    if(a==='machine'){
+      config=data.hosts[k];host=k;adding=''
+      if(zoom===0)zoom=1
+    }
+    if(a==='bundle'){
+      if(zoom===0||host){config=k;host='';zoom=1;adding=''}
+      else open(k)
+    }
+    if(a==='source'){page='editor';tab='nix';adding=''}
+    if(a==='focus'||a==='profile'){id=k;pane=a==='profile'?'home':'account';adding='';zoom=2}
+    if(page==='map'&&['add','module'].includes(a))zoom=2
+    if(page==='map'&&['delete','cancel'].includes(a))zoom=1
+    if(a==='tab'){tab=k;adding=''}
+    if(a==='config')open(k)
+    if(a==='host')open(data.hosts[k],k)
+    if(a==='review'){
+      if(page==='review')page=previous
+      else {previous=page;page='review'}
+      adding=''
+    }
+    if(a==='reset'){
+      data=clone(initial);before=[];after=[];open('media');id='site1';pane='account';page='map';zoom=1
+    }
+    if(a==='undo')travel(before,after)
+    if(a==='redo')travel(after,before)
+    if(a==='pick'||a==='home'){id=k;pane=a==='home'?'home':'account';adding=''}
+    if(a==='pane')pane=k
+    if(a==='enable'){id=k;adding='';edit(()=>setField('home',true));pane='home'}
+    if(a==='add')adding=k
+    if(a==='cancel')adding=''
+    if(a==='module'){
+      if(!host&&scopes().some(h=>list(config,h)[k]))return error('This service already has a machine-only copy. Remove it there first.')
+      edit(()=>addItem(k,k==='ssh'?{type:'ssh',port:'22',firewall:false}:{type:'media',folder:'/srv/jellyfin',firewall:false}))
+    }
+    if(a==='package')edit(()=>setField('packages',[...list()[id].packages,k]))
+    if(a==='remove')edit(()=>setField(k,list()[id][k].filter((_,index)=>index!==Number(i))))
+    if(a==='inherit')edit(()=>setField(k,data.configs[config][id][k]))
+    if(a==='revert'||a==='delete')edit(()=>{
+      if(!host)delete data.configs[config][id]
+      for(const h of host?[host]:Object.keys(data.local[config])){
+        const local=data.local[config][h]
+        delete local[id]
+        if(!Object.keys(local).length)delete data.local[config][h]
+      }
+    })
+    render()
+    if(adding)app.querySelector('#entry')?.focus({preventScroll:true})
+    if(a==='zoom')app.querySelector('.zoom [aria-pressed=true]')?.focus({preventScroll:true})
+    if(['focus','profile','pick','home','add','enable','module'].includes(a)&&matchMedia('(max-width:685px)').matches)app.querySelector('.inspector')?.scrollIntoView({block:'nearest'})
+  })
+  app.addEventListener('change',e=>{
+    const el=e.target,{key,multi,app:program,assign}=el.dataset,v=el.value
+    if(el.id==='config'){if(page==='map'){config=v;host='';zoom=1;adding=''}else open(v)}
+    else if(el.id==='scope'){host=v;adding=''}
+    else if(assign)edit(()=>{data.hosts[assign]=v;if(host===assign&&v!==config)host=''})
+    else if(multi&&v)edit(()=>setField(multi,[...list()[id][multi],v]))
+    else if(program)edit(()=>setField('apps',el.checked?[...list()[id].apps,program]:list()[id].apps.filter(p=>p!==program)))
+    else if(key&&el.type!=='text')edit(()=>setField(key,el.type==='checkbox'?el.checked:v))
+    else return
+    render()
+  })
+  app.addEventListener('input',e=>{
+    const el=e.target,k=el.dataset.key,v=el.value
+    if(el.id==='v-packages'){app.querySelector('.results').innerHTML=matches(list()[id],v);return}
+    if(!k||el.type!=='text')return
+    const invalid=!v.trim()||k==='folder'&&!v.startsWith('/')||k==='domain'&&(!domainOK(v)||collision('domain',v,id))
+    error(invalid?'Draft unchanged. Enter '+(k==='folder'?'an absolute path.':k==='domain'?'a unique domain.':'a value.'):'')
+    el.setAttribute('aria-invalid',String(invalid))
+    if(invalid)return
+    if(!el.dataset.started){edit(()=>setField(k,v));el.dataset.started='yes'}
+    else setField(k,v)
+    if(host&&data.configs[config][id]){
+      const block=el.closest('.field')
+      block.querySelector('span').innerHTML=fieldLabel(k)
+      const count=Object.keys(patch()).length
+      app.querySelector('.inspector .badge').outerHTML=badge(count?count+' local edit'+(count===1?'':'s'):'Inherited',!!count)
+    }
+    const details=app.querySelector('.detailsPane')
+    if(details){
+      const scratch=document.createElement('template')
+      scratch.innerHTML=detailView()
+      details.replaceWith(scratch.content.querySelector('.detailsPane'))
+    }
+    const graph=app.querySelector('.canvas')
+    if(graph)graph.outerHTML=canvas()
+    app.querySelector('[data-a=undo]').disabled=!before.length
+    app.querySelector('[data-a=redo]').disabled=true
+  })
+  app.addEventListener('focusout',e=>{
+    const el=e.target
+    if(el.type!=='text'||!el.dataset.key)return
+    delete el.dataset.started
+    if(el.getAttribute('aria-invalid')==='true'){
+      el.value=list()[id][el.dataset.key]
+      el.removeAttribute('aria-invalid')
+      error('Restored the last valid value.')
+    }
+  })
+  // Zoom changes content density and retains the current machine and selection.
+  let wheelAt=-Infinity, distance=0
+  app.addEventListener('wheel',e=>{
+    if(page!=='map'||!(e.ctrlKey||e.metaKey)||e.target.closest('input,select')||!e.deltaY)return
+    e.preventDefault()
+    if(performance.now()-wheelAt<260)return
+    wheelAt=performance.now()
+    magnify(zoom+(e.deltaY<0?1:-1));render()
+  },{passive:false})
+  const span=touches=>Math.hypot(touches[0].clientX-touches[1].clientX,touches[0].clientY-touches[1].clientY)
+  app.addEventListener('touchstart',e=>{
+    distance=e.touches.length===2&&e.target.closest('.atlas')?span(e.touches):0
+  },{passive:true})
+  app.addEventListener('touchmove',e=>{
+    if(!distance||e.touches.length!==2||page!=='map')return
+    e.preventDefault()
+    const delta=span(e.touches)-distance
+    if(Math.abs(delta)>42){magnify(zoom+(delta>0?1:-1));distance=0;render()}
+  },{passive:false})
+  window.addEventListener('resize',connections)
+  document.fonts?.ready.then(connections)
+  app.addEventListener('keydown',e=>{
+    if(page==='map'&&!e.ctrlKey&&!e.metaKey&&!e.target.matches('input,select')&&['-','+','=','Escape'].includes(e.key)&&!adding){
+      e.preventDefault()
+      magnify(zoom+(['+','='].includes(e.key)?1:-1))
+      render()
+      app.querySelector('.zoom [aria-pressed=true]')?.focus({preventScroll:true})
+      return
+    }
+    if(e.key==='Escape'&&adding){adding='';render()}
+    if(e.key==='Enter'&&e.target.dataset.key&&e.target.type==='text'){e.preventDefault();render()}
+  })
+  render()
+})()
+</script>
+</body>
+</html>

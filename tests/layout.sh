@@ -12,7 +12,7 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir "$tmp/project"
-bash scripts/web-build.sh "$tmp/bundle"
+bash scripts/web-build.sh "$tmp/bundle" --no-catalog
 driver=$(nix build --no-link --print-out-paths .#playwright)
 browser=$(nix build --no-link --print-out-paths .#chromium)
 bash "$tmp/bundle/run" "$tmp/project" 0 --allow-plan --allow-write >"$tmp/server.log" 2>&1 &

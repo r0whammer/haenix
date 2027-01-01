@@ -40,35 +40,19 @@ priv struct Fix { input: str, approval: str, diff: str }
 priv fn correction(root: str, s: Saved, v: View) -> Option<Fix> needs { std.sys.Fs } {
     let old = v.definitions[0].zone
     let next = v.definitions[1].zone
-    let input = s.input.clone()
-    let diff = ""
-    for space in [" ", ""] {
-        let before = "\"timeZone\":$space\"$old\""
-        let after = "\"timeZone\":$space\"$next\""
-        if s.input.split(before).len() != 2 { continue }
-        input = std.text.replace(s.input, before, after)
-        diff = "haenix.json\n-$before\n+$after\n"
-        break
+    let .Ok(project) = haenix.managed.decode(s.input) else { return .None }
+    for i in 0..project.machines.len() {
+        if project.machines[i].name == v.machine && project.machines[i].timeZone == old {
+            project.machines[i].timeZone = next.clone()
+        }
     }
-    if input == s.input { return .None }
+    let input = std.json.encode(project)
     let plan = try { haenix.project.review_edit(root, s.input, input)? } catch { _ => return .None }
-    if plan.changes.len() != 3 || plan.manual_flake is .Some { .. } { return .None }
-    let managed = false
-    let manifest = false
-    for change in plan.changes {
-        if change.path == "haenix.json" { continue }
-        if change.path == v.definitions[0].path {
-            let before = "  time.timeZone = lib.mkDefault \"$old\";"
-            let after = "  time.timeZone = lib.mkDefault \"$next\";"
-            if std.text.replace(change.before, before, after) != change.after { return .None }
-            let path = change.path
-            diff.push("$path\n-$before\n+$after\n")
-            managed = true
-        } else if change.path == ".haenix/ownership.json" {
-            diff.push(haenix.project.file_diff(change))
-            manifest = true
-        } else { return .None }
-    }
-    if !managed || !manifest { return .None }
+    if plan.changes.len() != 1 || plan.manual_flake is .Some { .. } { return .None }
+    let change = plan.changes[0]
+    let before = "  time.timeZone = lib.mkDefault \"$old\";"
+    let after = "  time.timeZone = lib.mkDefault \"$next\";"
+    if change.path != v.definitions[0].path || std.text.replace(change.before, before, after) != change.after { return .None }
+    let diff = "${change.path}\n-$before\n+$after\n"
     .Some(Fix { input, approval: plan.approval.clone(), diff })
 }

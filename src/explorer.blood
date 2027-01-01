@@ -1,0 +1,73 @@
+namespace haenix.catalog
+
+// Digest of the uncompressed, ordered JSONL from scripts/packages/update.sh.
+// Never take types or choices from a client, a workspace or a second catalog.
+priv const SNAPSHOT: str = "6017dcbb6b6b448160560cb3b31c8984abed6ef70defc3dc9339e0661b127855"
+
+pub struct Explorer {
+    index: Index = Index {},
+    positions: Map<str, u64> = Map.new<str, u64>(),
+    groups: Vec<Folder> = [],
+    services: Vec<Folder> = [],
+}
+
+@derive(std.Json)
+pub struct Shape {
+    k: str, c: Vec<Shape> = [], o: Vec<str> = [], full: bool = false,
+    min: i64 = -2147483648, max: i64 = 4294967295,
+}
+
+@derive(std.Json)
+pub struct Definition {
+    p: Vec<str>, t: Shape, y: str, d: str = "", v: str = "", e: str = "", f: str = "",
+    h: bool = false, i: bool = false, r: bool = false,
+}
+
+pub fn ensure_options(mut explorer: Explorer, dir: str) -> bool needs { std.sys.Fs } {
+    if explorer.index.system.len() > 0 { return true }
+    if dir == "" { return false }
+    let text = try {
+        let data = std.sys.Fs.read_regular_bounded_nofollow("$dir/options.jsonl.gz", 4194304)?
+        std.text.from_utf8(std.compress.gzip.decompress(data.view_of(), 16777216)?)?
+    } catch { _ => return false }
+    if std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(text).view_of())) != SNAPSHOT { return false }
+    let index = rows(text, "")
+    if index.system.len() != 26897 || index.home.len() != 6564 { return false }
+    explorer.groups = directory(index.system, false)
+    explorer.services = directory(index.system, true)
+    for i in 0..index.system.len() { explorer.positions.insert("system:${index.system[i].name}", i) }
+    for i in 0..index.home.len() { explorer.positions.insert("home:${index.home[i].name}", i) }
+    explorer.index = index
+    true
+}
+
+pub fn definition(explorer: Explorer, scope: str, name: str) -> Option<Definition> {
+    let i = explorer.positions.get("$scope:$name") ?? return .None
+    let line = if scope == "home" { explorer.index.home[i].data.clone() } else { explorer.index.system[i].data.clone() }
+    try { .Some(std.json.decode<Definition>(line)?) } catch { _ => .None }
+}
+
+pub struct Results { count: u64, total: u64, hits: Vec<Definition> = [] }
+
+pub fn options(explorer: Explorer, scope: str, query: str, offset: u64) -> Option<Results> {
+    scoped_options(explorer, scope, query, offset, "")
+}
+
+pub fn scoped_options(explorer: Explorer, scope: str, query: str, offset: u64, path: str) -> Option<Results> {
+    if query.len > 512 || query.split(" ").len() > 32 { return .None }
+    let found = if path != "" {
+        if scope != "system" || path.len > 256 { return .None }
+        let folder = find_folder(explorer, path) ?? return .None
+        page_range(explorer.index.system, query, offset, folder.start, folder.start + folder.group.count, folder.group.enable)
+    } else { match scope {
+        "system" => page(explorer.index.system, query, offset),
+        "home" => page(explorer.index.home, query, offset),
+        _ => return .None,
+    } }
+    let result = Results { count: found.count, total: found.total }
+    for hit in found.hits {
+        let item = try { std.json.decode<Definition>(hit.data)? } catch { _ => return .None }
+        result.hits.push(item)
+    }
+    .Some(result)
+}

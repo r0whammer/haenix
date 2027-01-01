@@ -1,0 +1,64 @@
+namespace haenix.project
+
+// Mosh is an interactive terminal. Its bootstrap SSH process negotiates a
+// server and session key privately. It never runs the telemetry probe.
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct MoshRequest {
+    action: str, revision: u64, host: str, settings: SshSettings, udp: str, id: u32,
+}
+
+@derive(std.Json)
+priv struct MoshLaunch { id: u32, args: Vec<str> }
+
+@derive(std.Json)
+priv struct MoshPreview { command: str }
+
+// Only the application launcher reads event, via its private worker pipe.
+pub struct MoshReply { json: str, event: str = "" }
+
+priv fn mosh_ports(value: str) -> bool {
+    if value == "" { return true }
+    let range = std.text.split_once(value, ":") ?? return ssh_number(value, 1024, 65535)
+    if !ssh_number(range.before, 1024, 65535) || !ssh_number(range.after, 1024, 65535) { return false }
+    (std.num.parse_u64(range.before) ?? 0) <= (std.num.parse_u64(range.after) ?? 0)
+}
+
+pub fn mosh(c: Composition, raw: str, available: bool) -> MoshReply {
+    let invalid = MoshReply { json: "{\"error\":\"Check the SSH user, port and sign-in options.\"}" }
+    let req = try { std.json.decode<MoshRequest>(raw)? } catch { _ => return invalid }
+    if req.revision != c.revision || !registered(c, req.host) {
+        return MoshReply { json: "{\"error\":\"Reopen the registered machine before connecting.\"}" }
+    }
+    if req.action != "preview" && req.action != "open" { return invalid }
+    if req.action == "open" && !available {
+        return MoshReply { json: "{\"error\":\"Opening a terminal requires a native Mosh launcher.\"}" }
+    }
+    if req.settings.jump != "" {
+        return MoshReply { json: "{\"error\":\"Mosh needs direct UDP access. SSH jump hosts are unavailable here.\"}" }
+    }
+    if !valid_ssh_options(req.settings, true, true) { return invalid }
+    if !mosh_ports(req.udp) {
+        return MoshReply { json: "{\"error\":\"Enter a UDP port from 1024 to 65535 or a range such as 60001:60010.\"}" }
+    }
+
+    // --ssh is parsed as words by Mosh. Keep every input in the validated
+    // ASCII subset shared with inspection. The caller cannot inject an
+    // extra option, arbitrary path or remote command.
+    let bootstrap = "--ssh=ssh"
+    for arg in ssh_arguments(req.settings) { bootstrap.push(" $arg") }
+    let args: Vec<str> = [bootstrap.clone()]
+    let command = "mosh '$bootstrap'"
+    if req.udp != "" {
+        args.push("--port=${req.udp}")
+        command.push(" --port=${req.udp}")
+    }
+    let destination = "${req.settings.user}@${req.host}"
+    args.push("--")
+    args.push(destination.clone())
+    command.push(" -- $destination")
+    let event = if req.action == "open" {
+        std.json.encode(MoshLaunch { id: req.id, args })
+    } else { "" }
+    MoshReply { json: std.json.encode(MoshPreview { command }), event }
+}

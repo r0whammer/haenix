@@ -16,7 +16,7 @@ pub struct Changes { sources: Vec<str>, added: Vec<str>, removed: Vec<str> }
 pub struct Approval { digest: str, expires: u64 }
 
 pub enum Failure {
-    InvalidTarget, EvaluationFailed { reason: haenix.nix.Failure },
+    InvalidTarget, InvalidSource, EvaluationFailed { reason: haenix.nix.Failure },
     BuildFailed { reason: haenix.nix.Failure }, ClosureFailed { reason: haenix.nix.Failure },
     Expired, Changed,
 }
@@ -28,6 +28,9 @@ priv fn hash(text: str) -> str {
 pub fn evaluate(snapshot: Snapshot, target: str, limits: haenix.nix.Limits) -> Evaluation
     needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Failure, std.sys.IoError } {
     if !haenix.render.valid_name(target) { fail .InvalidTarget }
+    if !haenix.options.screened_module(snapshot.generated) || !haenix.options.screened_module(snapshot.local) {
+        fail .InvalidSource
+    }
     let tmp = std.r#test.TempDir.new()?
     defer std.r#test.TempDir.close_quiet(move tmp)
     let root = std.r#test.TempDir.path(tmp)

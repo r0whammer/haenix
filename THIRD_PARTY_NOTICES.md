@@ -6,10 +6,32 @@ No Clan source, assets or templates are vendored. Design references and extracti
 - Clan, MIT, copyright 2023–2025 Clan contributors. Checked [current license](https://github.com/clan-lol/clan-core/blob/7f370d1e986525a9d9e6ebf3c02a5e26a85fe65b/LICENSE.md) and [historical license](https://github.com/clan-lol/clan-core/blob/ba4a3e968bc39c22b2560d5f1ce078d345def328/LICENSE.md). No separate license was found under the historical app in the reviewed tree. Assets and dependencies require separate review.
 - Evaluated as future integrations only. The upstream repositories each identify MIT terms in [disko](https://github.com/nix-community/disko/blob/master/LICENSE), [nixos-anywhere](https://github.com/nix-community/nixos-anywhere/blob/main/LICENSE) and [sops-nix](https://github.com/Mic92/sops-nix/blob/master/LICENSE).
 - Nixpkgs supplies development tools under their individual licenses. The flake lock records the collection revision.
+- The Linux desktop invokes separate programs from [locked Nixpkgs](https://github.com/NixOS/nixpkgs/tree/c6886d43ba48ee635b6fdd0959ce725b4d72efd2). The package metadata lists Mosh 1.4.0 (GPL-3.0-or-later), Foot 1.29.0 (MIT), xterm 414 (MIT) and OpenSSH 10.6p2 (BSD-2-Clause). The Windows launcher uses an existing MSYS2 or Cygwin installation. The tested MSYS2 packages were [Mosh 1.4.0-6](https://packages.msys2.org/packages/mosh) and [Mintty 3.8.3-1](https://packages.msys2.org/packages/mintty) (GPL-3.0-or-later) and [OpenSSH 10.6p1-1](https://packages.msys2.org/packages/openssh) (LicenseRef-OpenSSH). Haenix does not vendor these programs.
 
 Before importing any source, record its exact revision, paths, local changes and applicable license here. Preserve copyright headers and include all required license texts. Recheck transitive dependencies and asset licenses separately.
 
+## Windows development build
+
+- The [Blood v0.0.23 Windows x86-64 archive](https://github.com/anomalyco/blood/releases/tag/v0.0.23)
+  uses the same MIT license. Keep the archive’s three notices beside the build.
+- [Microsoft.Web.WebView2 1.0.4443.33](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4443.33)
+  provides the unmodified Core and WinForms assemblies under `lib/net462` and
+  `runtimes/win-x64/native/WebView2Loader.dll`. The package’s BSD three-clause
+  `LICENSE.txt` credits Microsoft Corporation. The build copies it as
+  `WebView2-LICENSE.txt`. The Evergreen Runtime is installed separately.
+- [LLVM 22.1.8](https://github.com/llvm/llvm-project/releases/tag/llvmorg-22.1.8)
+  supplies the build-time Clang and LLD tools under
+  [Apache 2.0 with LLVM exceptions](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/llvm/LICENSE.TXT).
+  The build uses LLD’s wasm-ld invocation name. No LLVM tools ship in the app folder.
+
 ## Graphical option catalog
+
+The composer bundles the `pkgs.` rows of the pinned catalog and additional
+package family names from the same [Nixpkgs input](nix/options.nix) in
+[packages.tsv.gz](scripts/packages/packages.tsv.gz). The [settings explorer](docs/explorer.md)
+bundles the option rows in [options.jsonl.gz](scripts/packages/options.jsonl.gz).
+Distribute [PACKAGES-NOTICES.txt](scripts/packages/PACKAGES-NOTICES.txt) with
+both indexes. Regenerate them with `nix develop -c bash scripts/packages/update.sh`.
 
 [The catalog expression](nix/options.nix) evaluates the unmodified inputs pinned in [flake.lock](flake.lock). [The packaging script](scripts/catalog.sh) extracts option descriptions, types, defaults and examples, plus names and available package descriptions. Keep the generated `CATALOG-NOTICES.txt` with `options.jsonl` and `names.tsv` when copying the catalog. Both the private cache and the application bundle include the upstream MIT texts and additional credits.
 

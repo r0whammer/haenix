@@ -2,6 +2,28 @@
 
 Reviewed [upstream 0dcae5e](https://github.com/anomalyco/blood/tree/0dcae5ee85d9eefcf4204f1474747be670412dad) and tested the [v0.0.23 Linux x86-64 release](https://github.com/anomalyco/blood/releases/tag/v0.0.23). The release tag resolved to f3fc22cb0beab5bef698feaf274a7d472deb61af. Development HEAD and the binary release differ. Treat the checked-in experiments as the compatibility gate.
 
+## Windows desktop host
+
+On x86-64 Windows with the [Blood 0.0.23 release](https://github.com/anomalyco/blood/releases/tag/v0.0.23)
+(5451f8f8, store ce5d0f30), MSVC 14.44, LLVM 22.1.8 and the Windows SDK,
+`blood build haenix.transport.main -o server.exe` and the web Wasm build
+both compile. The old transport needs a POSIX 0600 file. The native host
+instead sends a fresh random key down the child’s private stdin pipe.
+
+A small probe of `Fs.resolve` on the temp directory returned a drive path
+with backslashes. `std.path.file_name` returned that entire path, and
+`Fs.open(root, .ReadNonBlockNoFollow)` failed before the directory lock.
+Use the Windows path flavor for the display name. On Windows guard new
+writes with exclusive journal creation and lock the regular journal during
+publication and recovery. Keep the POSIX directory lock elsewhere.
+The Windows Forms adapter binds the installed WebView2 runtime and folder
+picker. Workspace inspection, authorization, review and writes stay in Blood.
+
+Using `blood build haenix.transport.desktop` with a separate entry point
+failed with `[solve] unsupported generics` on this release, even after
+`blood check` passed. Use the existing `haenix.transport.main` entry and
+its dedicated `--desktop` mode. The native smoke test exercises this path.
+
 ## Verified on Ubuntu WSL
 
 Run `nix develop -c bash tests/check.sh`. Initial downloads require network access. The archive SHA-256 matched the release SHA256SUMS.txt entry. This is an integrity check against the same publisher. The shell pins the SDK and Nixpkgs, with Clang and LLD 23.1.7. It assumes the host's x86-64 Linux glibc loader and a working Nix installation. Upstream lists glibc 2.27+, Haswell/Zen or newer and Clang 16+ for Linux x86-64. Windows native support is experimental.
@@ -41,7 +63,7 @@ With 0.0.23, naming the namespace source `workspace.blood` beside `package.blood
 ### Inspector harness entry point
 
 On Ubuntu x86-64 with Blood 0.0.23 (304e45c1), the temporary package
-in [the inspector harness](../../tests/inspector.sh) failed with
+in the former `tests/inspector.sh` harness failed with
 `[solve] unsupported generics` when built with `blood build haenix.editor.fixture`
 and a `fixture` entry declaring Fs, Process and Stdio. Using
 `haenix.editor.main` with the CLI's Env, Stdio, Process and Fs signature

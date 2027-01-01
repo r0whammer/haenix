@@ -1,0 +1,22 @@
+namespace haenix.project
+
+@derive(std.Json)
+priv struct ObservedMachine {
+    observedUnits: Vec<Vec<str>>, filteredUnits: Vec<Vec<str>>, observedTime: str,
+    observedSockets: Vec<Vec<str>>, filteredSockets: Vec<Vec<str>>, listenerHint: str, partialSockets: bool,
+}
+
+test "composer compatibility e2e shows service states and local listeners without persisting them" {
+    provide { std.sys.SystemFs } {
+        let ui = std.json.decode<ObservedMachine>(std.sys.Fs.read_text("observed.json")?)?
+        assert ui.observedTime != ""
+        assert ui.observedUnits == [["sshd.service", "running"], ["caddy.service", "failed"],
+            ["jellyfin.service", "stopped"], ["audit@weekly.service", "unknown"]]
+        assert ui.filteredUnits == [["caddy.service", "failed"]]
+        assert ui.observedSockets == [["0.0.0.0", "TCP", "22"], ["127.0.0.1", "TCP", "8096"], ["::", "UDP", "5353"]]
+        assert ui.filteredSockets == [["127.0.0.1", "TCP", "8096"]]
+        assert ui.partialSockets && ui.listenerHint.contains("cannot confirm firewall access or reachability")
+        let saved = std.sys.Fs.read_text("assigned/haenix.nix")?
+        assert !saved.contains("audit@weekly") && !saved.contains("5353")
+    }
+}

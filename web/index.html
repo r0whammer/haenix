@@ -11,32 +11,16 @@
   <script type="module" src="/host.js"></script>
 </head>
 <body>
-<svg width="0" height="0" aria-hidden="true"><defs>
-    <path id="icon-branch" d="M6 4v13M6 17q0-5 5-5t6-5M17 7a2 2 0 1 0 0-4 2 2 0 1 0 0 4M6 21a2 2 0 1 0 0-4 2 2 0 1 0 0 4"/>
-    <path id="icon-cabinet" d="M3 12h18v8H3zM6 16h.2M9 16h.2M15 16h3M7 12V6M17 12V4"/>
-    <path id="icon-chevron" d="m9 6 6 6-6 6"/>
-    <path id="icon-code" d="m7 7-5 5 5 5m10-10 5 5-5 5M14 3l-4 18"/>
-    <path id="icon-search" d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/>
-    <path id="icon-deploy" d="M3 16v4h18v-4M12 16V3M6 9l6-6 6 6"/>
-    <path id="icon-folder" d="M3 5h7l2 3h9v12H3z"/>
-    <path id="icon-globe" d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c-5 4-5 14 0 18 5-4 5-14 0-18"/>
-    <path id="icon-grid" d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>
-    <path id="icon-next" d="M4 12h16M14 6l6 6-6 6"/>
-    <path id="icon-people" d="M14 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M8 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 1 0 0 7M16 3.2a3.5 3.5 0 0 1 0 6.6M17 13a5 5 0 0 1 5 5v2"/>
-    <path id="icon-play" d="M5 3l15 9-15 9z"/>
-    <path id="icon-services" d="M4 3h6v6H4zM14 15h6v6h-6zM4 15h6v6H4zM14 6h6M17 3v6"/>
-    <path id="icon-sliders" d="M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z"/>
-</defs></svg>
 <header>
   <strong><img src="/mark.svg" alt="" width="32" height="32">Haenix</strong>
-  <span class="local" title="Haenix connects to a project on this computer. No account is required.">On this computer</span>
+  <span class="local" title="Your workspace is stored on this computer.">On this computer</span>
   <label for="theme" class="theme-label">Theme</label>
   <select id="theme" aria-label="Color theme" title="Color theme">
     <option value="system">System</option>
     <option value="light">Light</option>
     <option value="dark">Dark</option>
   </select>
-  <button id="disconnect" title="Clear this tab’s access and discard unsaved edits" hidden>Disconnect</button>
+  <button id="disconnect" title="Close this workspace" hidden>Close workspace</button>
 </header>
 <main>
   <section id="login" aria-labelledby="welcome">
@@ -54,117 +38,35 @@
         <path fill="currentColor" d="m98 53 6-3 16 8 14-7-16-8 6-3 28 14-6 3-7-4-14 7 7 4-6 3z"/>
       </svg>
       <h1 id="welcome">Open your workspace</h1>
-      <p>Haenix runs on this computer. The key lets this tab open the project you selected in the terminal. You don’t need an account.</p>
+      <p>Haenix runs on this computer. The key lets this tab open the workspace you selected in the terminal. You don’t need an account.</p>
     </div>
     <form id="auth" autocomplete="off" method="post">
-      <label for="key">Session key</label>
+      <label for="key">Access key</label>
       <p id="hint">Paste the 64 characters from the private file listed in the terminal. The key expires when you stop Haenix.</p>
       <input id="key" type="password" autocomplete="off" required minlength="64" maxlength="64" pattern="[a-f0-9]{64}" aria-describedby="hint" disabled>
-      <button class="primary" disabled>Connect to project <span aria-hidden="true">→</span></button>
+      <button class="primary" disabled>Open workspace <span aria-hidden="true">→</span></button>
+      <div id="managed-login" hidden>
+        <button id="managed-open" aria-describedby="managed-hint" disabled>Open deployment console</button>
+        <p id="managed-hint">For a managed machine service. Review its observations and requests separately from the configuration library.</p>
+      </div>
       <p id="fallback">If the controls stay disabled, enable JavaScript and restart Haenix to rebuild the web assets.</p>
     </form>
   </section>
   <p role="status" id="status"></p>
-  <section id="workspace" hidden aria-label="Machine workspace">
-    <div class="bar">
-      <div class="selection">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-folder"/></svg> <bdi id="project"></bdi> <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg>
-        <select id="machines" aria-label="Machine"></select>
+  <section id="composer" hidden aria-label="Configuration library"></section>
+  <section id="operations" aria-label="Deployment console" hidden>
+    <div class="op-toolbar">
+      <div>
+        <p class="op-kicker">Managed deployment</p>
+        <h1 id="op-project"></h1>
       </div>
-      <div class="tools">
-        <button id="start-setup" hidden>Project setup</button>
-        <button id="refresh">Refresh</button>
-        <button id="toggle" aria-controls="inspector" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-code"/></svg> View Nix</button>
-      </div>
+      <label for="op-machine">Machine</label>
+      <select id="op-machine"></select>
+      <button id="op-refresh">Refresh</button>
     </div>
-    <nav class="rail" aria-label="Machine navigation">
-      <div class="rail-actions">
-      <button id="home" aria-current="page" title="Overview" aria-label="Overview"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-grid"/></svg> <span>Overview</span></button>
-      <button data-edit="system" title="System" aria-label="System"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-sliders"/></svg> <span>System</span></button>
-      <button data-edit="services" title="Services" aria-label="Services"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-services"/></svg> <span>Services</span></button>
-      <button data-edit="people" title="People and homes" aria-label="People and homes"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-people"/></svg> <span>People &amp; homes</span></button>
-      <button id="all-options" title="All options" aria-label="All options" aria-controls="options"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-search"/></svg> <span>All options</span></button>
-      <button id="deployment" title="Deployment" aria-label="Deployment" aria-controls="deployment-links"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-deploy"/></svg> <span>Deployment</span></button>
-      </div>
-    </nav>
-    <div class="desk">
-      <div class="meta"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-branch"/></svg> <bdi id="branch"></bdi> · <b id="scope"></b> <span>Last read <time id="time"></time></span></div>
-      <div id="overview">
-        <div class="hero">
-          <svg viewBox="0 0 72 72" class="rack" aria-hidden="true">
-            <defs>
-              <g id="rack-unit">
-                <path fill="var(--tint)" d="M4 17 36 4l32 13v9L36 39 4 26z"/>
-                <path fill="var(--edge)" d="M36 30 68 17v9L36 39z"/>
-                <path fill="var(--paper)" d="M4 17 36 4l32 13-32 13z"/>
-                <path d="m10 24 2 1m4 1.5 2 1m5 2 7 3M43 32l19-8"/>
-              </g>
-            </defs>
-            <use href="#rack-unit" y="28"/>
-            <use href="#rack-unit" y="14"/>
-            <use href="#rack-unit"/>
-            <path stroke-width="2.4" d="m25 16 13 5m-4-9 13 5m-16 1.5 10-4"/>
-          </svg>
-          <div><h1 id="name" dir="auto" tabindex="-1"></h1><p id="system"></p></div>
-          <div class="live"><small>Active generation</small><b id="generation"></b></div>
-        </div>
-        <div id="feature">
-          <div class="spread">
-            <div><small>Project preview</small><h2 id="draft" hidden></h2><h2 id="pending"></h2></div>
-            <button id="action" class="primary" aria-controls="review" aria-expanded="false"><b id="action-label">Review changes</b> <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-next"/></svg></button>
-          </div>
-          <div id="review" hidden tabindex="-1">
-            <h2>Project file review</h2>
-            <ul id="changes"></ul>
-            <p id="manual">The flake also needs manual review.</p>
-            <p>File review alone does not validate or activate a system.</p>
-          </div>
-          <div id="route">
-            <small>Proposed route · Active endpoints unknown</small>
-            <div class="nodes">
-              <button data-edit="caddy"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-globe"/></svg> <span><b id="domain"></b><small id="exposure"></small></span></button>
-              <button data-edit="caddy"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-cabinet"/></svg> <span>Caddy<small>HTTPS · 443</small></span></button>
-              <button data-edit="jellyfin"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-play"/></svg> <span>Jellyfin<small id="upstream">Loopback · 8096</small></span></button>
-            </div>
-          </div>
-          <p id="empty"></p>
-          <p id="progress" role="status"></p>
-          <ol aria-label="Deployment steps">
-            <li>Review</li><li>Validate</li><li>Switch</li><li>Verify</li>
-          </ol>
-          <nav id="deployment-links" class="spread" aria-label="Deployment panels" tabindex="-1">
-            <button aria-controls="review">Project files</button>
-            <button aria-controls="compute">Validation</button>
-            <button aria-controls="switch-panel">Switch review</button>
-            <button aria-controls="operations">History</button>
-            <button aria-controls="recovery-panel">Recovery</button>
-          </nav>
-        </div>
-        <div id="config">
-          <div class="config-title"><h2>Configuration</h2><button id="browse-options" aria-controls="options">All options →</button></div>
-          <button data-edit="system"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-sliders"/></svg> System <span id="overrides"></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></button>
-          <button data-edit="services"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-services"/></svg> Services <span id="services"></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></button>
-          <button data-edit="people"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-people"/></svg> People &amp; homes <span id="people"></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-chevron"/></svg></button>
-        </div>
-      </div>
-      <section id="options" aria-label="All Nix options" hidden></section>
-      <section id="editor" hidden></section>
-      <section id="edit-review" hidden></section>
-      <section id="compute" tabindex="-1" aria-label="Validation"></section>
-      <section id="switch-panel" tabindex="-1" aria-label="Switch and verify"></section>
-      <section id="operations" tabindex="-1" aria-label="Operation history"></section>
-      <section id="recovery-panel" tabindex="-1" aria-label="Recovery"></section>
-      <p id="reason"></p>
-      <p>The snapshot may be stale. Restart Haenix to load external changes or select another project.</p>
-    </div>
-    <aside id="inspector" aria-label="Nix inspector" tabindex="-1" hidden>
-      <div class="spread"><h2>Nix sources</h2><button id="close">Close</button></div>
-      <small id="ownership"></small><code id="generated"></code>
-      <small>User-owned overrides</small><code id="local"></code>
-      <p id="override-detail"></p>
-    </aside>
+    <p id="op-notice" role="status"></p>
+    <div id="op-panels"></div>
   </section>
-  <section id="setup" hidden></section>
 </main>
 </body>
 </html>

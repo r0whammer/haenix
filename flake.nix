@@ -38,9 +38,30 @@
           buildInputs = [ pkgs.gtk4 pkgs.webkitgtk_6_0 pkgs.gsettings-desktop-schemas pkgs.adwaita-icon-theme ];
           installPhase = ''
             mkdir -p "$out/bin"
-            makeWrapper ${pkgs.gjs}/bin/gjs "$out/bin/haenix-window" --add-flags -m
+            makeWrapper ${pkgs.gjs}/bin/gjs "$out/bin/haenix-window" --add-flags -m \
+              --set HAENIX_MOSH_CLIENT ${pkgs.mosh}/bin/mosh \
+              --set HAENIX_XTERM ${pkgs.xterm}/bin/xterm \
+              --set HAENIX_FOOT ${pkgs.foot}/bin/foot \
+              --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.openssh pkgs.mosh ]}
           '';
         };
+        # Trusted tools for Try Atlas. Only this closure enters the private
+        # namespaces. Neither the checkout nor a Nix daemon is needed inside.
+        previewDisplay = pkgs.weston;
+        previewTools = pkgs.writeShellScript "haenix-preview-tools" ''
+          export PATH=${pkgs.lib.makeBinPath [
+            blood pkgs.bash pkgs.coreutils pkgs.gnutar pkgs.gnused pkgs.gnugrep
+            pkgs.clang pkgs.lld pkgs.nodejs
+          ]}
+          export BLOOD_CC=${pkgs.clang}/bin/clang
+          export HAENIX_WASM_CC=${pkgs.clang.cc}/bin/clang
+          export BLOOD_WASM_LD=${pkgs.lld}/bin/wasm-ld
+          export FONTCONFIG_FILE=${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}
+          export XCURSOR_PATH=${pkgs.adwaita-icon-theme}/share/icons
+          export HAENIX_DRIVER=${pkgs.playwright-driver}/index.mjs
+          export HAENIX_CHROMIUM=${pkgs.chromium}/bin/chromium
+          exec bash "$@"
+        '';
         browser = pkgs.chromium;
         cursors = pkgs.adwaita-icon-theme;
         chromium = pkgs.writeShellScriptBin "chromium" ''
@@ -62,7 +83,7 @@
           ];
         };
         default = pkgs.mkShellNoCC {
-          packages = [ blood pkgs.clang pkgs.lld pkgs.nodejs pkgs.nix pkgs.jq ];
+          packages = [ blood pkgs.clang pkgs.lld pkgs.nodejs pkgs.nix pkgs.jq pkgs.openssh ];
           BLOOD_CC = "${pkgs.clang}/bin/clang";
           HAENIX_WASM_CC = "${pkgs.clang.cc}/bin/clang";
           BLOOD_WASM_LD = "${pkgs.lld}/bin/wasm-ld";

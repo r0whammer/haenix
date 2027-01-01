@@ -1,0 +1,223 @@
+namespace haenix.project
+
+@derive(std.Json)
+priv struct SetupCard {
+    release: str, source: str, setup: SetupDefinition, text: str, description: str,
+}
+
+@derive(std.Json)
+priv struct SetupCatalog {
+    items: Vec<SetupCard> = [], components: Vec<Component>, packages: Vec<str> = [],
+    options: Vec<Setting> = [], effects: Vec<Setting> = [], omitted: u64 = 0,
+}
+
+@derive(std.Json)
+priv struct SetupPreview {
+    issue: str = "", approval: str = "", release: str = "", text: str = "",
+    added: Vec<str> = [], reused: Vec<str> = [], kept: Vec<str> = [],
+    consumers: Vec<str> = [], machines: Vec<str> = [],
+}
+
+priv fn setup_effect(id: str) -> str {
+    match id {
+        "essentials" => "Set a default time zone and choose whether to enable Git.",
+        "jellyfin" => "Run the media server on port 8096. Opening its firewall allows TCP 8096 and 8920 and UDP 1900 and 7359.",
+        "caddy" => "Serve a local TLS site with a static page or a proxy to Jellyfin on port 8096. No automatic firewall opening.",
+        "ssh" => "Enable OpenSSH with password authentication off. No automatic firewall opening.",
+        "containers" => "Enable Podman or Docker for running containers.",
+        "maintenance" => "Choose whether Nix automatically deduplicates store files.",
+        "sync" => "Run Syncthing. Opening its firewall allows TCP 22000 and UDP 21027 and 22000.",
+        _ => "",
+    }
+}
+
+priv fn setup_description(s: SetupDefinition) -> str {
+    if s.modules.len() == 1 && s.packages.len() == 0 && s.options.len() == 0 { return setup_effect(s.modules[0]) }
+    let names: Vec<str> = []
+    for part in components() { if listed(s.modules, part.id) { names.push(part.name.clone()) } }
+    for pkg in s.packages { names.push(pkg.clone()) }
+    for opt in s.options { names.push(opt.key.clone()) }
+    std.text.join(names, " · ")
+}
+
+priv fn setup_catalog(mut state: Composition, entries: Vec<SetupRelease>, c: Configuration) -> str needs { std.sys.Fs } {
+    let page = SetupCatalog { components: components() }
+    for part in page.components { page.effects.push(Setting { key: part.id.clone(), value: setup_effect(part.id) }) }
+    for entry in entries {
+        let s = entry.setup
+        page.items.push(SetupCard { release: release_label(entry), source: entry.source.clone(),
+            setup: s.clone(), text: std.json.encode(s), description: setup_description(s) })
+    }
+    for item in c.options {
+        if listed(setup_options(), item.key) && listed(["true", "false"], item.value) { page.options.push(item.clone()) }
+        else { page.omitted += 1 }
+    }
+    if c.systemPackages.len() > 0 {
+        if !load_setup_packages(mut state) { return "{\"error\":\"catalog\"}" }
+        for pkg in c.systemPackages {
+            if state.setupNames.contains(pkg) { page.packages.push(pkg.clone()) }
+            else { page.omitted += 1 }
+        }
+    }
+    std.json.encode(page)
+}
+
+priv fn setup_result(issue: str) -> str { std.json.encode(SetupPreview { issue: issue.clone() }) }
+
+priv fn setup_entry(lib: Library, c: Configuration, entries: Vec<SetupRelease>, r: SetupRequest) -> Option<SetupRelease> {
+    if r.mode == "publish" {
+        let setup = publish_setup(lib, c, r) ?? return .None
+        return .Some(SetupRelease { source: "Personal", setup })
+    }
+    if r.mode == "import" {
+        let setup = import_setup(r.text) ?? return .None
+        return .Some(SetupRelease { source: "Community", setup })
+    }
+    if r.mode == "install" {
+        for item in entries { if release_label(item) == r.release { return .Some(item.clone()) } }
+    }
+    .None
+}
+
+priv fn setup_detail(part: Component, values: Vec<Setting>) -> str {
+    let details: Vec<str> = []
+    for field in part.controls {
+        details.push("${field.label} · ${lookup(values, field.key) ?? "Choose locally"}")
+    }
+    "${part.name} — ${std.text.join(details, ", ")}"
+}
+
+// A source's explicit choice could otherwise replace a folder default in
+// an indirect consumer. Refuse if any pre-existing control would change.
+priv fn setup_consumers(lib: Library, next: Library, receiver: str, mut result: SetupPreview) -> str {
+    let before = resolve_layers(lib)
+    let after = resolve_layers(next)
+    if after.issue != "" { return after.issue.clone() }
+    for c in lib.configs {
+        let layer = layer_for(after, c)
+        if !listed(layer.sources, receiver) { continue }
+        result.consumers.push(c.name.clone())
+        for host in lib.machines { if host.config == c.name { result.machines.push(host.name.clone()) } }
+        let prior = layer_for(before, c).profile
+        for part in components() {
+            if !has_module(prior, part.id) { continue }
+            for field in part.controls {
+                if setting(lib, prior, field.key) != setting(next, layer.profile, field.key) {
+                    return "${c.name} already uses a different ${field.label}. Align the settings first."
+                }
+            }
+        }
+    }
+    ""
+}
+
+priv fn setup_install(lib: Library, mut next: Library, i: u64, c: Configuration, s: SetupDefinition,
+    answers: Vec<Setting>, mut result: SetupPreview) -> str {
+    let values = s.settings.clone()
+    if answers.len() != s.ask.len() { return "Choose a value for every setup input." }
+    for answer in answers {
+        if !listed(s.ask, answer.key) { return "Choose only the requested setup inputs." }
+        values.push(answer.clone())
+    }
+    if !valid_settings(values, .Some(Configuration { name: "", modules: s.modules.clone() })) {
+        return "Choose values from the listed options."
+    }
+    let source = Configuration { name: result.release.clone() }
+    for part in components() {
+        if !listed(s.modules, part.id) { continue }
+        let detail = setup_detail(part, values)
+        if has_module(c, part.id) {
+            let current: Vec<Setting> = []
+            for field in part.controls { current.push(Setting { key: field.key.clone(), value: setting(lib, c, field.key) }) }
+            let prior = setup_detail(part, current)
+            if prior == detail { result.reused.push(prior) }
+            else { result.kept.push("$prior. Skipping $detail.") }
+            continue
+        }
+        source.modules.push(part.id.clone())
+        for field in part.controls {
+            let value = lookup(values, field.key) ?? return "Missing setup input."
+            source.overrides.push(Setting { key: field.key.clone(), value })
+        }
+        result.added.push(detail)
+    }
+    for pkg in s.packages {
+        if listed(c.systemPackages, pkg) { result.reused.push("System package · $pkg") }
+        else {
+            source.systemPackages.push(pkg.clone())
+            result.added.push("System package · $pkg")
+        }
+    }
+    for opt in s.options {
+        if lookup(c.options, opt.key) is .Some(prior) {
+            if prior == opt.value { result.reused.push("${opt.key} = $prior") }
+            else { result.kept.push("${opt.key} = $prior. Skipping ${opt.value}.") }
+        } else {
+            source.options.push(opt.clone())
+            result.added.push("${opt.key} = ${opt.value}")
+        }
+    }
+    if result.added.len() == 0 { return "Nothing to add. This configuration already supplies these elements." }
+    if missing_target(lib, source) {
+        if !has_module(c, "jellyfin") { return "Caddy needs Jellyfin. Choose Static page or use the Media room setup." }
+        // Each source must also work by itself. Retain the dependency's
+        // membership without adding any overrides to the existing service.
+        source.modules.push("jellyfin")
+        result.reused.push("Caddy requires Jellyfin. The copy includes Jellyfin without setting its directory or firewall. Existing values still apply.")
+    }
+    if known_config(lib, source.name) {
+        for prior in lib.configs {
+            if prior.name == source.name && prior != source {
+                return "${source.name} already exists with different contents. Rename that configuration or select another version."
+            }
+        }
+        result.reused.push("Existing configuration · ${source.name}")
+    } else { next.configs.push(source.clone()) }
+    next.configs[i].includes.push(source.name.clone())
+    setup_consumers(lib, next, c.name, mut result)
+}
+
+priv fn setup_request(mut state: Composition, lib: Library, req: ComposeAction) -> str needs { std.sys.Fs } {
+    state.setupPlan = .None
+    if req.config >= lib.configs.len() || req.machine != "" || req.shared { return "{\"error\":\"invalid\"}" }
+    let c = layer_for(resolve_layers(lib), lib.configs[req.config]).profile
+    let entries = official_setups()
+    for entry in lib.setups { entries.push(entry.clone()) }
+    let .Some(r) = req.setup else { return setup_catalog(mut state, entries, c) }
+    let .Some(entry) = setup_entry(lib, c, entries, r) else {
+        if r.mode == "import" { return setup_result("Paste the complete, unchanged JSON copied from a Haenix setup.") }
+        return setup_result("This selection is unavailable. Reopen Setups and choose from the list.")
+    }
+    let s = entry.setup
+    let issue = setup_issue(s)
+    if issue != "" { return setup_result(issue) }
+    if !setup_compatible(mut state, s) { return setup_result("A package or setting is missing from the pinned offline catalog.") }
+    let next = lib.clone()
+    let result = SetupPreview { release: release_label(entry), text: std.json.encode(s) }
+    if r.mode == "install" {
+        issue = setup_install(lib, mut next, req.config, c, s, r.answers, mut result)
+        if issue == "" && option_conflict(next) {
+            issue = "A setup would overlap with a setting already managed in this folder. Resolve it in Settings first."
+        }
+    } else {
+        if has_release(lib.setups, entry) { return setup_result("This version is already in the catalog. Versions cannot be replaced.") }
+        if lib.setups.len() >= 32 { return setup_result("This folder already has 32 saved setup versions.") }
+        next.setups.push(entry.clone())
+        for part in components() {
+            if listed(s.modules, part.id) { result.added.push(setup_detail(part, s.settings)) }
+        }
+        for pkg in s.packages { result.added.push("System package · $pkg") }
+        for opt in s.options { result.added.push("${opt.key} = ${opt.value}") }
+    }
+    if issue == "" && !valid_library(next) { issue = "The setup would leave an invalid configuration." }
+    if issue == "" {
+        let source = library_source(next)
+        if source.len > 65536 { issue = "This setup would exceed the 64 KiB limit for haenix.nix." }
+        else {
+            result.approval = hash("setup:${state.revision}:${req.config}:${hash(source)}")
+            state.setupPlan = .Some(SetupPlan { approval: result.approval.clone(), config: req.config, next })
+        }
+    }
+    result.issue = issue
+    std.json.encode(result)
+}

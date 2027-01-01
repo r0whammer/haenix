@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 
-export async function guest(session, compute, out) {
+export async function guest(session, compute, out, api, managed) {
   const wait = async name => {
     for (let i = 0; i < 6000; i++) {
       if (existsSync(out + "/io/" + name)) return;
@@ -10,32 +10,31 @@ export async function guest(session, compute, out) {
     }
     throw new Error("Guest did not reach " + name);
   };
-  await session("candidate", ["--allow-plan", "--trust-evaluation", "--allow-build"], async (page, click, connect) => {
-    await compute(page, "build", "built");
-    await page.close();
+  await session("candidate", ["--allow-plan", "--trust-evaluation", "--allow-build"], async (page, _, connect, closeChecked) => {
+    await compute(page, "build", "built", "lab");
+    await closeChecked();
     await wait("prepared");
     page = await connect();
-    const queued = page.waitForResponse(r => r.url().endsWith("/api/switch") &&
-      r.request().headers()["x-haenix-switch"]?.includes('"approve"'));
-    await click("Approve switch of lab to #2");
-    if ((await (await queued).json()).code !== "queued") throw new Error("Switch approval rejected");
-    await page.close();
+    const machine = "lab";
+    const review = await api(page, "switch", {machine, action:"status", digest:""});
+    if (!review.confirm || review.machine !== machine || String(review.proposed) !== "2") throw new Error("Unexpected guest review");
+    const queued = await api(page, "switch", {machine, action:"approve", digest:review.digest});
+    if (queued.code !== "queued") throw new Error("Switch approval rejected");
+    await closeChecked();
     await wait("failed");
     page = await connect();
-    await click("Preview rollback");
-    await click("Cancel recovery");
-    await click("Preview rollback");
-    const requested = page.waitForResponse(r => r.url().endsWith("/api/recovery") &&
-      r.request().headers()["x-haenix-recovery"]?.includes('"request"'));
-    await click("Request rollback approval");
-    if ((await (await requested).json()).code !== "requested") throw new Error("Recovery request rejected");
-    await page.close();
+    await managed(page,machine);
+    await page.locator('#op-recovery[data-code="eligible"]').waitFor();
+    for (const [action, expected] of [["preview","preview"], ["cancel","cancelled"],
+      ["preview","preview"], ["request","requested"]]) {
+      if (action === "request") await page.locator("#op-recovery-accept").check();
+      await page.locator("#op-recovery-"+action).click();
+      await page.locator('#op-recovery[data-code="'+expected+'"]').waitFor();
+    }
+    await closeChecked();
     await wait("restored");
     page = await connect();
-    // The driver exits once the last observation is delivered. Its five-second
-    // freshness window may expire during reconnect on an emulated machine.
-    await page.locator("#recovery-panel [role=status]").filter({
-      hasText:/System restored|Rollback was verified earlier/,
-    }).waitFor();
+    await managed(page,machine);
+    await page.locator('#op-recovery:is([data-code="restored"],[data-code="historical"])').waitFor();
   });
 }

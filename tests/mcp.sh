@@ -3,7 +3,7 @@ set -euo pipefail
 bin=${1:?pass the built haenix executable}
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
-cp tests/fixtures/combined.json "$root/haenix.json"
+cp -R tests/fixtures/combined/. "$root/"
 
 compare() {
   local status=0
@@ -29,7 +29,7 @@ EOF
     grep -Fq '"code":"denied"' <<<"$plan"
   else
     grep -Eq '"digest":"[a-f0-9]{64}"' <<<"$plan"
-    grep -Fq 'machines/atlas/generated.nix' <<<"$plan"
+    grep -Fq '"paths":[]' <<<"$plan"
   fi
 }
 
@@ -47,5 +47,4 @@ grep -Fq '"code":-32600' <<<"$frames"
 grep -Fq '"code":-32700' <<<"$frames"
 grep -Fq '"id":7,"result":{}' <<<"$frames"
 
-test "$(ls -A "$root")" = haenix.json
-cmp tests/fixtures/combined.json "$root/haenix.json"
+diff -qr tests/fixtures/combined "$root"

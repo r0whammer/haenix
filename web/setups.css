@@ -1,0 +1,78 @@
+#setups {
+  width:min(960px,100vw - 24px); height:min(750px,100vh - 24px); height:min(750px,100dvh - 24px);
+  max-width:none; max-height:none; padding:clamp(12px,2vw,20px); color:var(--ink);
+  background:var(--paper); border:1px solid var(--line); border-radius:14px;
+  box-shadow:0 18px 70px #0003; overflow-wrap:anywhere; overscroll-behavior:contain
+}
+#setups[open],#setup-work,.setup-picker { display:flex; flex-direction:column; gap:12px }
+#setups [hidden],#setups .error:empty,#setup-result:empty { display:none }
+#setup-work,#setup-body { flex:1; min-height:0 }
+#setup-body { overflow:auto; border:1px solid var(--line); border-radius:var(--radius) }
+#setup-body>p { padding:20px }
+#setup-title { font-size:20px }
+#setup-close { flex-shrink:0 }
+#setup-tabs,.setup-toolbar,.setup-toolbar>.row { flex-wrap:wrap; gap:5px }
+#setup-tabs button { padding:7px }
+#setup-tabs span { font:11px var(--mono); color:var(--dim) }
+.setup-toolbar button[aria-pressed=true],#setup-list button[aria-pressed=true] {
+  color:var(--mint); background:var(--tint)
+}
+#setup-market { display:grid; grid-template-columns:minmax(0,40%) minmax(0,1fr); height:100% }
+.setup-picker { min-height:0; padding:10px; border-right:1px solid var(--line); background:var(--background) }
+#setup-list,#setup-detail { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
+#setup-list button {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; text-align:left;
+  width:100%; padding:12px 8px; white-space:normal; font-size:13px
+}
+#setup-list button>small { align-self:start; font:11px var(--mono); margin-top:2px }
+#setup-list button span small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:3px }
+#setup-detail,.setup-flow { padding:clamp(12px,2vw,24px); outline-offset:-3px }
+.setup-flow { max-width:690px; margin:auto }
+#setup-body h3 { font-size:19px; line-height:1.3; margin:4px 0 10px; letter-spacing:-.35px }
+#setup-body h4 { display:flex; align-items:center; gap:7px; font-size:13px; margin:0 0 5px }
+#setup-body p { color:var(--dim); margin:8px 0 12px; line-height:1.55 }
+#setup-body .setup-note { padding:12px; border-radius:8px; color:var(--amber); background:var(--warning-surface) }
+#setup-body ul { margin:0; padding-left:18px }
+#setup-body li+li { margin-top:4px }
+#setup-body summary { cursor:pointer; color:var(--blue); font-weight:550; padding:5px 0 }
+#setup-body details { margin:12px 0 }
+#setup-body select,#setup-body textarea {
+  font:inherit; color:inherit; background:var(--paper); border:1px solid var(--line);
+  border-radius:7px; padding:8px; min-width:0; max-width:100%
+}
+#setup-body textarea { display:block; resize:vertical; width:100%; font:12px/1.5 var(--mono); margin:6px 0 8px }
+#setup-body .primary { margin:12px 0 2px }
+.setup-group {
+  margin:12px 0; padding:12px; border:1px solid var(--line); border-radius:var(--radius)
+}
+.setup-control,.setup-check { display:flex; gap:8px; align-items:center; padding:4px 0 }
+.setup-control { justify-content:space-between; flex-wrap:wrap }
+.setup-check { cursor:pointer }
+#setup-body input[type=checkbox] { width:auto; margin:0; accent-color:var(--mint); flex-shrink:0 }
+.setup-asks { margin:8px 0 0 20px }
+.setup-asks small { margin-bottom:5px }
+.setup-titles { display:grid; grid-template-columns:minmax(0,1fr) 110px; gap:10px; margin:16px 0 }
+.setup-titles input { margin-top:5px }
+#setup-result { border-top:1px solid var(--line); margin-top:16px; padding-top:14px }
+#setup-result h3 { scroll-margin:8px; font-size:16px }
+#setup-status { font-size:11px }
+#setups .error { margin:0 }
+@media(max-width:680px) {
+  #setups[open],#setup-work { gap:8px }
+  #setup-market { display:flex; flex-direction:column; height:auto; min-height:100% }
+  .setup-picker { flex:none; border-right:0; border-bottom:1px solid var(--line); padding:8px; gap:6px }
+  #setup-list { max-height:21vh }
+  #setup-list button { padding:7px }
+  #setup-detail { overflow:visible }
+  #setup-body .setup-control select { width:100% }
+  #setup-body .primary { width:100%; white-space:normal }
+  #setup-tabs { gap:0 }
+  #setup-tabs button { gap:4px; padding:6px }
+}
+.setup-export-actions { flex-wrap:wrap; gap:6px }
+#setup-collection { display:grid; gap:5px; overflow:auto; max-height:185px }
+#setup-collection button { text-align:left; justify-content:flex-start; white-space:normal; overflow-wrap:anywhere }
+#setup-upload[hidden] { display:none }
+@media(max-height:480px) {
+  #setup-work,#setup-body { min-height:300px }
+}
