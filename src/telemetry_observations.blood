@@ -1,0 +1,112 @@
+namespace haenix.telemetry
+
+@derive(std.Json)
+pub struct Service { name: str, state: str }
+
+@derive(std.Json)
+pub struct Listener { protocol: str, address: str, port: u64 }
+
+// Each optional reader emits a success marker only on a clean exit. Keep
+// its rows local until then, or until the bounded scan stops it early.
+// Never transmit descriptions, peer endpoints, processes or diagnostics.
+priv fn observation_probe() -> str {
+    r#"{ if SYSTEMD_COLORS=0 SYSTEMD_URLIFY=0 systemctl list-units --type=service --all --plain --full --no-legend --no-pager --no-ask-password 2>/dev/null; then echo ok; fi; } | awk '
+    $0=="ok" {ok=1; next}
+    NR>512 {ok=partial=1; exit}
+    $2!="loaded" {next}
+    {
+        name=$1
+        if (!sub(/\.service$/, "", name) || length(name)>64 ||
+            name !~ /^[a-zA-Z0-9_.+-]+(@[a-zA-Z0-9_.+-]+)?$/) {partial=1; next}
+        if (n==128) {ok=partial=1; exit}
+        state="unknown"
+        if ($3=="active" && $4=="running") state="running"
+        if ($3=="inactive" && $4=="dead") state="stopped"
+        if ($3=="failed") state="failed"
+        rows[++n]="service " name " " state
+    }
+    END {
+        if (ok) for (i=1;i<=n;i++) print rows[i]
+        print "services", (!ok ? "unavailable" : partial ? "partial" : "available")
+    }
+'
+{ if ss -H -lntu 2>/dev/null; then echo ok; fi; } | awk '
+    $0=="ok" {ok=1; next}
+    NR>512 {ok=partial=1; exit}
+    {
+        if (!(($1=="tcp" && $2=="LISTEN") || ($1=="udp" && $2=="UNCONN")) ||
+            $5 !~ /:[1-9][0-9]*$/) {partial=1; next}
+        port=address=$5
+        sub(/^.*:/, "", port)
+        sub(/:[0-9]+$/, "", address)
+        if (address ~ /^\[.*\]$/) address=substr(address,2,length(address)-2)
+        if (length(port)>5 || port+0>65535 || length(address)>61 ||
+            address !~ /^([0-9a-f:.]+|\*)(%[a-zA-Z0-9_.+-]+)?$/) {partial=1; next}
+        row="listen " $1 " " address " " port
+        if (seen[row]++) next
+        if (n==64) {ok=partial=1; exit}
+        rows[++n]=row
+    }
+    END {
+        if (ok) for (i=1;i<=n;i++) print rows[i]
+        print "listeners", (!ok ? "unavailable" : partial ? "partial" : "available")
+    }
+'
+"#
+}
+
+priv fn service_name(value: str) -> bool {
+    if value.len > 64 { return false }
+    let instance = std.text.split_once(value, "@") ?? return token(value, 64)
+    token(instance.before, 64) && token(instance.after, 64)
+}
+
+priv fn socket_address(value: str) -> bool {
+    if value == "*" { return true }
+    let scoped = std.text.split_once(value, "%") ?? return haenix.project.valid_ip_literal(value)
+    token(scoped.after, 15) && (scoped.before == "*" || haenix.project.valid_ip_literal(scoped.before))
+}
+
+priv fn section_status(line: str, key: str, count: u64) -> Option<str> {
+    let fields = line.split(" ")
+    if fields.len() != 2 || fields[0] != key { return .None }
+    match fields[1] {
+        "available" | "partial" => .Some(fields[1].clone()),
+        "unavailable" if count == 0 => .Some("unavailable"),
+        _ => .None,
+    }
+}
+
+// HX2 requires both sections in order, even if a utility was unavailable.
+// The caller has already verified the final end marker.
+priv fn observations(mut sample: Sample, lines: Vec<str>, start: u64) -> bool {
+    let i = start
+    let names = Set.new<str>()
+    while lines[i].starts_with("service ") {
+        let row = lines[i].split(" ")
+        if sample.services.len() == 128 || row.len() != 3 || !service_name(row[1]) ||
+            names.contains(row[1]) { return false }
+        match row[2] {
+            "running" | "stopped" | "failed" | "unknown" => {},
+            _ => return false,
+        }
+        names.insert(row[1].clone())
+        sample.services.push(Service { name: row[1].clone(), state: row[2].clone() })
+        i += 1
+    }
+    sample.servicesStatus = section_status(lines[i], "services", sample.services.len()) ?? return false
+    i += 1
+    let endpoints = Set.new<str>()
+    while lines[i].starts_with("listen ") {
+        let row = lines[i].split(" ")
+        if sample.listeners.len() == 64 || row.len() != 4 || !(row[1] == "tcp" || row[1] == "udp") ||
+            !socket_address(row[2]) || endpoints.contains(lines[i]) { return false }
+        let port = number(row[3]) ?? return false
+        if port == 0 || port > 65535 { return false }
+        endpoints.insert(lines[i].clone())
+        sample.listeners.push(Listener { protocol: row[1].clone(), address: row[2].clone(), port })
+        i += 1
+    }
+    sample.listenersStatus = section_status(lines[i], "listeners", sample.listeners.len()) ?? return false
+    i == lines.len() - 2
+}

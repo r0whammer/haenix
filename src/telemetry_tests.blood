@@ -118,6 +118,7 @@ test "telemetry collects proc fields without evaluating release or process names
         script = std.text.replace(script, "uname -m", "echo x86_64")
         script = std.text.replace(script, "df -k --output=fstype,size,used /", "printf 'fs size used\\next4 104857600 41943040\\n'")
         script = std.text.replace(script, "getline line < \"mockp/stat\"", "getline line < (phase++ ? \"after\" : \"mockp/stat\")")
+        script = "systemctl() { return 1; }\nss() { return 1; }\n$script"
         let cmd = std.sys.command("sh")
         std.sys.in_dir(mut cmd, root)
         std.sys.arg(mut cmd, "-c")
@@ -128,6 +129,7 @@ test "telemetry collects proc fields without evaluating release or process names
         let .Some(sample) = parse(output.stdout.to_str()?) else { assert false; return }
         assert sample.cores == 2 && sample.uptimeSec == 86400 && sample.cpu == 25
         assert sample.system == "NixOS 25.11" && sample.processes.len() == 1
+        assert sample.servicesStatus == "unavailable" && sample.listenersStatus == "unavailable"
         let row = sample.processes[0]
         assert row.pid == 42 && row.user == "1001" && row.rssKiB == 8192
         assert row.name == "test____worker_" && row.state == "S" && row.cpuTenths == 0

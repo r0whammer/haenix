@@ -27,7 +27,8 @@ function machinePanel({app, host, view, configs, info, revision, enabled, intera
   const {state='missing', message, sample, settings, pressure, history=[], measuredAt, durationMs} = info || {};
   const checked = state==='good' || state==='slow', pending = state==='pending';
   const esc = escapeText;
-  const tabs = {overview:'Overview',processes:'Processes',hardware:'Hardware',history:'History',ssh:'SSH',mosh:'Mosh'};
+  const tabs = {overview:'Overview',processes:'Processes',services:'Services',network:'Network',
+    hardware:'Hardware',history:'History',ssh:'SSH',mosh:'Mosh'};
   const symbols = {
     cpu:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
     memory:'M2 6h20v11H2zM5 10h2v3H5zm6 0h2v3h-2zm6 0h2v3h-2zM5 17v2m4-2v2m6-2v2m4-2v2',
@@ -155,6 +156,47 @@ function machinePanel({app, host, view, configs, info, revision, enabled, intera
         <div><b>Hardware</b><small>${sample?`${esc(sample.architecture)} · ${cores()} · ${esc(sample.totalMiB)} MiB`:'No hardware snapshot'}</small></div>
         ${link('hardware','View details')}
       </div>`;
+  }
+
+  function observations({title,source,status,rows,columns,placeholder,render,description}) {
+    const header = heading(title)+stale;
+    if (!sample) return `${header}<small>Unknown until the first successful SSH check.</small>`;
+    if (!status || status==='unavailable') {
+      return `${header}<small>Unknown. This sample has no readings from ${source}.</small>`;
+    }
+    const partial = status==='partial' ?
+      '<div class="info machine-partial">Partial sample · Some entries could not be included.</div>' : '';
+    return `${header}${partial}${note(description)}
+      ${rows.length?`<div class="machine-stack compact">
+        <label class="machine-search">${glyph('search')}
+          <input type="search" name="sample-filter" aria-label="Filter ${title.toLowerCase()}" placeholder="${placeholder}" spellcheck="false">
+        </label>
+        <small role="status" id="sample-count">${rows.length} of ${rows.length} sampled entries</small>
+        <table class="machine-observations" aria-label="${title}">
+          <thead><tr>${columns.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
+          <tbody>${rows.map(render).join('')}</tbody>
+        </table>
+      </div>`:`<small>No entries reported by ${source} in this sample.</small>`}`;
+  }
+
+  function services() {
+    return observations({
+      title:'System services', source:'systemd', status:sample?.servicesStatus, rows:sample?.services,
+      columns:['Unit','State'], placeholder:'Unit name or state',
+      description:'Up to 128 loaded systemd services. A missing unit has unknown state. Running alone does not confirm service health.',
+      render:unit=>`<tr><th scope="row"><code>${esc(unit.name)}.service</code></th>
+        <td data-unit-state="${esc(unit.state)}">${esc(unit.state)}</td></tr>`
+    });
+  }
+
+  function network() {
+    return observations({
+      title:'Local listeners', source:'ss', status:sample?.listenersStatus, rows:sample?.listeners,
+      columns:['Local address','Protocol','Port'], placeholder:'Address, protocol or port',
+      description:'Up to 64 TCP listeners and unconnected UDP sockets. Local bindings alone cannot confirm firewall access or reachability from another machine.',
+      render:socket=>`<tr><th scope="row"><code>${esc(socket.address)}</code></th>
+        <td>${esc(socket.protocol.toUpperCase())}</td><td>${esc(socket.port)}</td></tr>`
+    });
   }
 
   function hardware() {
@@ -400,7 +442,7 @@ function machinePanel({app, host, view, configs, info, revision, enabled, intera
     <div id="machine-page"></div>
   </article>`;
   const card = panel.firstElementChild, $ = selector => card.querySelector(selector);
-  const pages = {overview,processes,hardware,history:generationHistory,ssh,mosh};
+  const pages = {overview,processes,services,network,hardware,history:generationHistory,ssh,mosh};
   const buttons = [...card.querySelectorAll('[data-machine-tab]')];
   // Keep the two unsent forms separate while moving between tabs.
   const accessPages = new Map();
@@ -445,6 +487,17 @@ function machinePanel({app, host, view, configs, info, revision, enabled, intera
     if (e.target.form?.id==='machine-mosh') {
       $('.mosh-command').hidden=true;
       $('.mosh-result').textContent='';
+    }
+    if (e.target.name==='sample-filter') {
+      const rows = $('.machine-observations tbody').rows;
+      const query = e.target.value.trim().toLowerCase();
+      let shown = 0;
+      for (const row of rows) {
+        row.hidden = !row.textContent.toLowerCase().includes(query);
+        if (!row.hidden) shown++;
+      }
+      $('#sample-count').textContent = shown ? `${shown} of ${rows.length} sampled entries` : 'No matching entries';
+      return;
     }
     if (e.target.name!=='filter') return;
     filter = e.target.value;

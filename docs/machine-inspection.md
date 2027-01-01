@@ -112,14 +112,38 @@ and [client settings](https://man.openbsd.org/ssh_config.5).
   capacity over roughly 250 ms. User IDs are numeric. The sampler reads
   short kernel names and omits command lines and environments. Visibility
   depends on the remote account and the system's process isolation.
+- **Services** shows up to 128 loaded systemd service units. Filter by name
+  or state. Running means systemd reported an active, running service.
+  Stopped means inactive and dead. Failed comes from systemd's failed state.
+  Other states, including a completed one-shot unit, appear as unknown.
+  A missing row leaves the state unknown too. A running service can still
+  fail a health check.
+- **Network** shows up to 64 distinct local TCP listeners and unconnected
+  UDP sockets. Filter by local address, protocol or port. A wildcard such
+  as `*`, `0.0.0.0` or `::` describes the local binding. Reachability also
+  depends on routing, firewall rules and the client's network. Inspection
+  makes no connection to these ports and cannot identify which service
+  owns a socket.
 - **Hardware** shows the kernel, architecture, logical CPUs, memory, uptime,
   firmware evidence and root filesystem. These facts are insufficient to
   generate bootable disk and hardware settings. Hardware module import,
   filesystem simulation, VM previews and deployment remain future work.
 
+**Services** and **Network** use the same SSH check and timestamp as **Processes**. The
+[optional readers](../src/telemetry_observations.blood) use `systemctl` and
+`ss` independently. Each examines at most 512 candidate lines and reports
+a partial sample when it reaches a limit or skips unsupported names or
+bindings. A missing or failed utility leaves that reading unknown. An empty
+successful result means the account saw no matching entries. The reader
+omits unit descriptions, peer addresses and socket owner details.
+
 The remote account needs a POSIX-compatible shell, Linux procfs, awk, uname,
 fractional sleep, GNU df and head. The [fixed probe](../src/telemetry.blood)
 runs without sudo, installation or writes. The [worker](../src/inspection.blood)
 accepts bounded data and exposes only parsed fields and fixed diagnostics.
-The browser workflow uses a private SSH stand-in, so tests need no remote
-credentials. [D12](compatibility/matrix.md) tracks this read-only workflow.
+The parser accepts older snapshots without service or listener records.
+New snapshots require both sections and reject malformed or duplicate
+entries. [Unit checks](../src/telemetry_observations_tests.blood) use
+synthetic command output. The [browser workflow](../tests/workflow/observations.mjs)
+uses a private SSH stand-in, so tests need no remote credentials.
+[D12](compatibility/matrix.md) tracks this read-only workflow.

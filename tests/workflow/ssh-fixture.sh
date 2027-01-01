@@ -23,10 +23,13 @@ HISTORY
   esac
   exit 0
 fi
+version=HX1
 case ${2:-} in
   slow) /bin/sleep 2.7 ;;
   empty|hostile) ;;
   reader)
+    [[ ${!#} == *'systemctl list-units --type=service'* && ${!#} == *'ss -H -lntu'* ]]
+    version=HX2
     if [[ -e ssh-sampled ]]; then
       echo 'Connection refused HAENIX_TEST_MARKER' >&2
       exit 255
@@ -36,12 +39,25 @@ case ${2:-} in
   unknown) echo 'Host key verification failed. HAENIX_TEST_MARKER' >&2; exit 255 ;;
   *) exit 1 ;;
 esac
+printf '%s nixos 25.11 6.12.3 x86_64 UEFI\n' "$version"
 /bin/cat <<'SAMPLE'
-HX1 nixos 25.11 6.12.3 x86_64 UEFI
 host 4 86400 8388608 524288
 root ext4 104857600 41943040
 cpu 100 0 30 200 4 0 0 0
 cpu 120 0 35 275 4 0 0 0
 pid 42 1000 S 8192 10 2 14 3 worker
-end
 SAMPLE
+if [[ $version == HX2 ]]; then
+  /bin/cat <<'OBSERVATIONS'
+service sshd running
+service caddy failed
+service jellyfin stopped
+service audit@weekly unknown
+services available
+listen tcp 0.0.0.0 22
+listen tcp 127.0.0.1 8096
+listen udp :: 5353
+listeners partial
+OBSERVATIONS
+fi
+printf 'end\n'

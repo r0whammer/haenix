@@ -38,15 +38,19 @@ priv fn ipv6_groups(side: str, tail: bool) -> Option<u64> {
     .Some(count)
 }
 
+// Observed socket addresses share the numeric grammar, never the DNS fallback.
+pub fn valid_ip_literal(value: str) -> bool {
+    if value.len == 0 || value.len > 45 { return false }
+    if !value.contains(":") { return ipv4_literal(value) }
+    let pair = std.text.split_once(value, "::") ?? return ipv6_groups(value, true) == .Some(8)
+    let left = ipv6_groups(pair.before, false) ?? return false
+    let right = ipv6_groups(pair.after, true) ?? return false
+    left + right < 8
+}
+
 priv fn valid_machine_address(value: str) -> bool {
     if value.len == 0 || value.len > 253 { return false }
-    if value.contains(":") {
-        if value.len > 45 { return false }
-        let pair = std.text.split_once(value, "::") ?? return ipv6_groups(value, true) == .Some(8)
-        let left = ipv6_groups(pair.before, false) ?? return false
-        let right = ipv6_groups(pair.after, true) ?? return false
-        return left + right < 8
-    }
+    if value.contains(":") { return valid_ip_literal(value) }
     if value.starts_with(".") || value.ends_with(".") || value.contains("..") { return false }
     let numeric = true
     for label in value.split(".") {

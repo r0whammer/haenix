@@ -11,6 +11,8 @@ pub struct Sample {
     cpu: u64, memory: u64, disk: u64, totalMiB: u64, usedMiB: u64,
     totalGiB: u64, usedGiB: u64, rootFs: str, firmware: str,
     processes: Vec<Task>, processAccess: bool,
+    services: Vec<Service> = [], servicesStatus: str = "unavailable",
+    listeners: Vec<Listener> = [], listenersStatus: str = "unavailable",
 }
 
 // Fixed OpenSSH command. Never source os-release, resolve users through NSS,
@@ -18,6 +20,7 @@ pub struct Sample {
 // In /proc/PID/stat, removing PID and (comm) shifts fields 14, 15 and 22
 // to 12, 13 and 20. Compare start times so a recycled PID cannot mix samples.
 pub fn probe() -> str {
+    std.text.join([
     r#"{
 export LC_ALL=C
 set -e
@@ -30,7 +33,7 @@ awk -F= -v k="$(uname -r)" -v a="$(uname -m)" -v fw="$fw" '
     $1=="VERSION_ID" {v=$2}
     END {
         gsub(/"/,"",id); gsub(/"/,"",v)
-        print "HX1", (id=="" ? "linux" : id), (v=="" ? "-" : v), k, a, fw
+        print "HX2", (id=="" ? "linux" : id), (v=="" ? "-" : v), k, a, fw
     }
 ' "$os"
 awk '
@@ -78,10 +81,10 @@ printf '%s\n' /proc/[0-9]* | awk '
             gsub(/[^A-Za-z0-9._+-]/,"_",name)
             print "pid",substr(dir[i],7),uid,state[i],rss,first[i],last[i],name
         }
-        print "end"
     }
 '
-} | head -c 126976"#
+"#, observation_probe(), r#"printf 'end\n'
+} | head -c 126976"#], "")
 }
 
 priv fn token(value: str, limit: u64) -> bool {
@@ -151,12 +154,12 @@ priv fn task(line: str, total: u64) -> Option<Task> {
 pub fn parse(raw: str) -> Option<Sample> {
     if raw.len > 126976 || !raw.ends_with("\nend\n") { return .None }
     let lines = raw[0..raw.len - 1].clone().split("\n")
-    if lines.len() < 6 || lines.len() > 774 { return .None }
+    if lines.len() < 6 || lines.len() > 774 + 128 + 64 + 2 { return .None }
     for line in lines { if line.len > 192 { return .None } }
     let id = lines[0].split(" ")
     let host = lines[1].split(" ")
     let root = lines[2].split(" ")
-    if id.len() != 6 || id[0] != "HX1" || !token(id[1], 32) || !token(id[2], 32) ||
+    if id.len() != 6 || !(id[0] == "HX1" || id[0] == "HX2") || !token(id[1], 32) || !token(id[2], 32) ||
         !token(id[3], 64) || !token(id[4], 32) || !(id[5] == "UEFI" || id[5] == "unknown") ||
         host.len() != 5 || host[0] != "host" || root.len() != 4 ||
         root[0] != "root" || !token(root[1], 32) { return .None }
@@ -176,11 +179,14 @@ pub fn parse(raw: str) -> Option<Sample> {
     let cpu = interval(lines[3], lines[4]) ?? return .None
     let tasks: Vec<Task> = []
     let seen = Set.new<u64>()
-    for i in 5..lines.len() - 1 {
+    let i = 5u64
+    while lines[i].starts_with("pid ") {
+        if tasks.len() == 768 { return .None }
         let row = task(lines[i], cpu.total) ?? return .None
         if seen.contains(row.pid) { return .None }
         seen.insert(row.pid)
         tasks.push(row)
+        i += 1
     }
     tasks.sort_by(|a: Task, b: Task| -> Ordering {
         if a.cpuTenths != b.cpuTenths { return b.cpuTenths.cmp(a.cpuTenths) }
@@ -193,12 +199,16 @@ pub fn parse(raw: str) -> Option<Sample> {
         processes.push(item.clone())
     }
     let occupied = memory - available
-    .Some(Sample {
+    let sample = Sample {
         system, kernel: id[3].clone(), architecture: id[4].clone(), cores, uptimeSec: uptime,
         cpu: share(cpu.busy, cpu.total, 100), memory: share(occupied, memory, 100),
         disk: share(used, size, 100), totalMiB: memory / 1024, usedMiB: occupied / 1024,
         totalGiB: size / 1048576, usedGiB: used / 1048576,
         rootFs: root[1].clone(), firmware: id[5].clone(),
         processAccess: processes.len() > 0, processes,
-    })
+    }
+    if id[0] == "HX1" {
+        if i != lines.len() - 1 { return .None }
+    } else if !observations(mut sample, lines, i) { return .None }
+    .Some(sample)
 }
