@@ -3,6 +3,9 @@
 A folder holds named **configurations**. Each configuration brings together
 **modules**, such as Essentials, Jellyfin and Caddy. A **machine** can use one
 configuration at a time. Several machines can use the same configuration.
+Use [Include configurations](layers.md) to assemble a base and reuse it across
+other configurations. Use [Explore all settings](explorer.md) to find options
+outside the guided cards.
 
 ## Try a media server
 
@@ -21,8 +24,9 @@ configuration at a time. Several machines can use the same configuration.
    You can also leave the machine unassigned and choose a cell later in
    **Assignments**. Choosing a different configuration moves the assignment.
    Selecting the same cell again clears it.
-5. **Preview** shows declared settings. **View Nix** shows the entire proposed
-   file. Choose **Review**, inspect the changes and approve **Accept and save**
+5. [Preview](previews.md) shows declared settings and optional isolated guest
+   checks. **View Nix** shows the entire proposed file. Choose [Review](impact.md),
+   inspect the changes by machine and approve **Accept and save**
    to write `haenix.nix`. Drafts, undo history and card positions stay in memory.
 
 The editor includes Essentials, Jellyfin, Caddy, SSH access, Containers,

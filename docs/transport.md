@@ -20,7 +20,8 @@ orphan worker. Launched terminals have an independent lifetime.
 
 Blood checks the requested layout and accepts only `read` or `edit`. Both allow
 planning. Only edit permits reviewed guided saves. The native mode rejects
-additional flags. It cannot select an evaluation or activation worker.
+additional flags. A native library window can request isolated draft checks.
+It cannot select a machine evaluation or activation worker.
 
 For an empty folder or a [configuration library](composition.md),
 `/api/machines` returns `library: true`. A library requires a planning grant
@@ -64,7 +65,16 @@ sample. Each flag must appear alone. Both deny every `/api/options` request,
 including expression editing, and withhold administrator
 grants, evaluation, builds and activation. The launcher supplies the
 disposable root. The flag by itself does not isolate a project.
-The file-based server can still serve machine projects to API clients without `--composer`. The graphical page will not open them.
+Without `--composer` a manually authenticated machine service can be opened
+using **Open deployment console**. The [console](recovery.md) requires managed
+machine details and never appears on automatic library startup.
+
+`POST /api/rehearse` uses a single `X-Haenix-Rehearse` JSON header with
+`action`, `revision`, `config` and `machine`. Use `status` first. The opaque
+snapshot and serial from that response bind evaluate, build, boot and cancel
+to one scope. The optional `downloads` flag defaults to false. Browser launchers
+must grant `--allow-rehearsal` alongside `--composer --allow-plan` for execution.
+The [guest](previews.md) uses packaged pins and generated modules only.
 
 Startup reads up to 1 MiB of regular, non-symlink machine sources with
 `haenix.project.open` and `haenix.project.load`. The session freezes the

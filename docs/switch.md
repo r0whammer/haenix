@@ -1,8 +1,7 @@
 # Switch and verify
 
-> The machine editor described here has been retired. For the current app,
-> see [Compose a configuration](composition.md). The [machine API](transport.md)
-> remains available to separate clients. UI examples below refer to the previous interface.
+> The [deployment console](recovery.md) can review worker-supplied candidates.
+> A [configuration library](composition.md) has no switch authority.
 
 The authenticated switch panel reads the same per-machine [operation journal](history.md) as the hub. An ordinary workspace starts with an empty `haenix.switching.Session`. No CLI, MCP or web request can register a worker, supply a build, select an SSH destination or mint an activation permit. Synthetic fixtures cannot be switched.
 

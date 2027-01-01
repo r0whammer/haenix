@@ -15,10 +15,18 @@ Home Manager is optional. Combine [home profiles](docs/composition.md#reuse-a-ho
 to share programs and environment variables. Open [Packages](docs/composition.md#choose-packages)
 to search offline and choose everyone, a managed user or a shared profile. **Map** lets
 you zoom from the fleet to one service and choose whether a change applies
-to the configuration or one assigned machine. **Review** shows
-the proposed changes. **Accept and save** writes a [NixOS module library](docs/composition.md)
+to the configuration or one assigned machine. [Include a configuration](docs/layers.md)
+to share a base. Open [Settings](docs/explorer.md) to search NixOS and Home Manager
+options. [Review](docs/impact.md) shows affected users, machines and the Nix diff.
+**Accept and save** writes a [NixOS module library](docs/composition.md)
 to `haenix.nix`. You can do this before you have a machine. Saving changes files
 only. No account, session key or running NixOS machine is required.
+
+[Preview](docs/previews.md) can evaluate an unsaved draft, build a guest and
+check its services in a disposable VM. These optional steps use local Linux
+Nix or WSL Ubuntu on Windows. A verified machine's [History](docs/generations.md)
+shows generations and health. Operators with a managed service can open the
+separate [deployment and recovery console](docs/recovery.md).
 
 Add machines and assign configurations offline. Select a machine in the
 native app to [inspect it over SSH](docs/machine-inspection.md). **Connect**

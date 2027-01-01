@@ -48,12 +48,20 @@ Ten depend on a field, four come from including a card, and four are constants.
 Caddy combines two choices into one path. The runtime choice selects either
 the Docker or Podman path. The starting revision generated no Home Manager settings.
 
-The current composer also includes [users and optional profiles](../composition.md#add-users-and-optional-homes).
-Across all alternatives it can emit **26 NixOS paths** (15 choices, five
-module-driven paths, five constants and a display name) and **eight Home
-Manager paths** (seven choices and one constant). The integration point
+The current composer also includes [users and optional profiles](../composition.md#add-users-and-optional-homes)
+and the [settings explorer](../explorer.md). The browser fixtures exercise
+**27 NixOS paths** (15 choices, five module-driven paths, five constants,
+a display name and printing) and **nine Home Manager paths** (seven choices,
+one constant and Bat). The integration point
 counts once in NixOS. The profile's options count separately in Home Manager.
 Machine overrides reuse the same paths.
+
+The explorer test decodes 33,461 bundled records and finds typed controls
+for 7,453 NixOS and 1,501 Home Manager paths before scope conflicts. These
+counts measure control availability. The ledger requires separate evidence
+for every assessed path, including a saved, reopened and evaluated example
+for each path counted as editable. Its inventory excludes hidden, internal
+and read-only records and groups duplicate declarations.
 
 ### How to read a path
 
@@ -149,8 +157,11 @@ The two workflow reports list IDs after verification succeeds. They count
 workflows, not individual Blood test functions or catalog entries. A pass
 covers a representative example of the shipped behavior. It does not certify
 every value combination, platform or future task in that row. For example,
-S09 checks a Caddy proxy and static response. D03 stays skipped because the
-editor itself cannot evaluate an entire system. A01 and H01 exercise account
+S09 checks a Caddy proxy and static response. D03 evaluates a guest draft.
+D04 checks cancellation by default. Set `HAENIX_CHECK_REHEARSAL=1` for
+the complete [guest check](../previews.md). D08 compares SSH fixture
+generations. The separate [recovery lab](../recovery.md) needs explicit
+authorization for its guest activation workflow. A01 and H01 exercise account
 creation and optional integration. H02 stays skipped because there is no
 standalone Home Manager editor.
 

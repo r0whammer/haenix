@@ -1,8 +1,8 @@
 # Validate a saved machine
 
-> The machine editor described here has been retired. For the current app,
-> see [Compose a configuration](composition.md). The [machine API](transport.md)
-> remains available to separate clients. UI examples below refer to the previous interface.
+> For saved machines, open the [deployment console](recovery.md) and use
+> **Saved configuration**. The correction editor below is historical.
+> For unsaved library drafts, use [Preview](previews.md).
 
 Select a machine and review **Validate**. Confirm the target, trust setting and snapshot fingerprint. Only use trusted projects whose source files are safe for the Nix store. Offline Nix does not sandbox arbitrary code. Save any draft that you want checked first.
 

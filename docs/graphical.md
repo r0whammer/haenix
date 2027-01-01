@@ -10,7 +10,8 @@ The same command launches the build for the host. The first build downloads tool
   and the WebView2 Runtime. The script verifies pinned Blood, LLVM and WebView2
   SDK archives and caches them under `%LOCALAPPDATA%\Haenix\tools`.
   The app and its companion files live together under `%LOCALAPPDATA%\Haenix\builds`.
-  Both the window and the Blood backend run on Windows. WSL and Nix are unnecessary.
+  Both the window and the Blood backend run on Windows. Only the optional
+  [guest preview steps](previews.md) use Nix in WSL Ubuntu.
   Use local drive folders. The picker excludes UNC shares, mapped drives and
   drive roots. Use the exact case of machine folders and module names.
 - **Graphical Ubuntu x86-64** uses Nix with flakes enabled and the locked
@@ -27,7 +28,8 @@ To start over, use a separate empty directory.
 
 Select **Open read-only** before choosing a folder to withhold writes. Otherwise
 you can review and accept guided file changes. Opening a folder never authorizes
-administrator changes, custom Nix edits, evaluation, builds or activation.
+administrator changes, custom Nix edits, evaluation of the folder or activation.
+Explicit guest checks can evaluate and build generated drafts in either mode.
 
 While a save is in progress, wait for the result before closing.
 **Folders** stops the current worker and returns to the folder picker.
