@@ -10,9 +10,9 @@ export async function guest(session, compute, out, api, managed) {
     }
     throw new Error("Guest did not reach " + name);
   };
-  await session("candidate", ["--allow-plan", "--trust-evaluation", "--allow-build"], async (page, _, connect) => {
+  await session("candidate", ["--allow-plan", "--trust-evaluation", "--allow-build"], async (page, _, connect, closeChecked) => {
     await compute(page, "build", "built", "lab");
-    await page.close();
+    await closeChecked();
     await wait("prepared");
     page = await connect();
     const machine = "lab";
@@ -20,7 +20,7 @@ export async function guest(session, compute, out, api, managed) {
     if (!review.confirm || review.machine !== machine || String(review.proposed) !== "2") throw new Error("Unexpected guest review");
     const queued = await api(page, "switch", {machine, action:"approve", digest:review.digest});
     if (queued.code !== "queued") throw new Error("Switch approval rejected");
-    await page.close();
+    await closeChecked();
     await wait("failed");
     page = await connect();
     await managed(page,machine);
@@ -31,7 +31,7 @@ export async function guest(session, compute, out, api, managed) {
       await page.locator("#op-recovery-"+action).click();
       await page.locator('#op-recovery[data-code="'+expected+'"]').waitFor();
     }
-    await page.close();
+    await closeChecked();
     await wait("restored");
     page = await connect();
     await managed(page,machine);

@@ -30,6 +30,12 @@ async function session(name, flags, work) {
     origin = origin.trim();
     assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+\/$/);
     const click = name => page.getByRole("button", {name, exact: true}).click();
+    // A response can reach page JavaScript before Playwright finishes reading
+    // its body. Keep the tab alive until all confidentiality checks settle.
+    const closeChecked = async () => {
+      assert.ok(responses.length && (await Promise.all(responses)).every(Boolean), "Missing or unsafe API response");
+      await page.close();
+    };
     const connect = async () => {
       page = await browser.newPage();
       page.setDefaultTimeout(180000);
@@ -49,7 +55,7 @@ async function session(name, flags, work) {
       return page;
     };
     await connect();
-    await work(page, click, connect);
+    await work(page, click, connect, closeChecked);
     assert.ok(responses.length && (await Promise.all(responses)).every(Boolean), "Missing or unsafe API response");
   } finally {
     await page?.close();
@@ -695,7 +701,7 @@ async function project() {
   await compatibility();
   // Exercise the authenticated body path for a profile too large for a
   // component header. This isolated draft is never saved or evaluated.
-  await session("new", ["--composer","--allow-plan"], async (page, click, connect) => {
+  await session("new", ["--composer","--allow-plan"], async (page, click, connect, closeChecked) => {
     page.setDefaultTimeout(15000);
     const packages = Array.from({length:210}, (_,i)=>"syntheticTools.application"+i);
     await page.evaluate(async ({key,packages})=>{
@@ -711,7 +717,7 @@ async function project() {
       });
       if ((await rejected.json()).error!=="tooLarge") throw new Error("Expected the library size limit");
     },{key:read("key"),packages});
-    await page.close();
+    await closeChecked();
     const next = await connect();
     next.setDefaultTimeout(15000);
     await next.locator("[data-tab=profiles]").click();
