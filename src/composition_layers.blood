@@ -13,6 +13,7 @@ priv struct Layer {
     profile: Configuration, inherited: Configuration,
     sources: Vec<str> = [], fields: Vec<LayerOrigin> = [], users: Vec<LayerOrigin> = [],
     conflicts: Vec<str> = [], accountConflicts: Vec<str> = [],
+    optionSources: Vec<LayerOrigin> = [],
 }
 
 priv struct Layers { entries: Vec<Layer> = [], issue: str = "" }
@@ -80,6 +81,7 @@ priv fn join_parent(mut child: Layer, own: Configuration, parent: Layer) -> str 
                 return "${own.name} inherits different values for ${item.key}. Set the option on ${own.name} first or align the sources."
             }
         } else { child.inherited.options.push(item.clone()) }
+        add_origins(mut child.optionSources, item.key, origins(parent.optionSources, item.key))
     }
     for item in base.overrides {
         let names = origins(parent.fields, item.key)
@@ -125,6 +127,9 @@ priv fn finish_layer(mut layer: Layer, own: Configuration) {
     include_names(mut layer.profile.systemPackages, own.systemPackages)
     layer.profile.targets = own.targets.clone()
     layer.profile.includes = own.includes.clone()
+    for item in own.options {
+        add_origins(mut layer.optionSources, item.key, [own.name.clone()], true)
+    }
     for item in own.overrides {
         add_origins(mut layer.fields, item.key, [own.name.clone()], true)
     }

@@ -1,0 +1,36 @@
+namespace haenix.project
+
+test "inventory follows enabled settings, included setups and host exceptions" {
+    let lib = layered_library()
+    lib.configs[3].options = [
+        Setting { key: "services.printing.openFirewall", value: "true" },
+        Setting { key: "services.printing.enable", value: "true" },
+        Setting { key: "networking.firewall.allowedTCPPorts", value: "[ 22 ]" },
+    ]
+    lib.configs[0].targets[0].options.push(Setting { key: "services.printing.enable", value: "false" })
+    let config = describe(lib, lib.configs[0]).inventory
+    let host = describe_scope(lib, lib.configs[0], "atlas").inventory
+    assert config.services.len() == 5 && host.services.len() == 5
+    assert config.services[2].unit == "sshd" && host.services[2].source.contains("atlas override")
+    assert config.services[3].unit == "" && config.services[3].name == "Podman"
+    assert config.services[4].unit == "cups" && config.services[4].state == "Enabled"
+    assert config.services[4].source == "Base Linux"
+    assert host.services[4].source == "atlas" && host.services[4].state == "Disabled"
+    assert config.options[0].network && config.options[2].network && !config.options[1].network
+    assert inventory_section("services.xserver.enable") == "desktop"
+    assert inventory_section("hardware.bluetooth.enable") == "hardware"
+    assert inventory_section("boot.loader.systemd-boot.enable") == "system"
+    assert inventory_section("swapDevices") == "storage"
+    assert inventory_section("security.polkit.enable") == "security"
+    assert inventory_section("virtualisation.libvirtd.enable") == "containers"
+    assert service_group("home-manager.users.maya.services.syncthing.enable") == ""
+}
+
+test "inventory never infers a unit from a package or switch from a service setting" {
+    let lib = initial_library()
+    lib.configs[0].systemPackages = ["jellyfin", "git"]
+    lib.configs[0].options = [Setting { key: "services.example.port", value: "42" }]
+    let report = describe(lib, lib.configs[0]).inventory
+    assert report.services.len() == 1 && report.services[0].unit == ""
+    assert report.services[0].state == "Configured"
+}

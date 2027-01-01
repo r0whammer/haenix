@@ -28,6 +28,7 @@ priv struct ConfigurationView {
     ownPackages: Vec<str>, packageOrigins: Vec<LayerOrigin> = [],
     options: Vec<Setting> = [], localOptions: Vec<Setting> = [],
     hasOverrides: bool = false, exposure: Vec<str> = [],
+    inventory: Inventory = Inventory {},
 }
 
 @derive(std.Json)
@@ -122,6 +123,7 @@ priv fn describe_layer(lib: Library, layers: Layers, base: Configuration, machin
         if part.id == "caddy" && view.problem { item.summary = "Missing Jellyfin" }
         view.parts.push(item)
     }
+    view.inventory = service_inventory(view, layer)
     view
 }
 

@@ -1,0 +1,131 @@
+namespace haenix.project
+
+// Declarations, systemd units and listening sockets are separate observations.
+// Only associate known units. Enabling Podman need not start a daemon.
+@derive(std.Json)
+priv struct DeclaredService {
+    path: str, name: str, unit: str, state: str,
+    setup: str = "", source: str, key: str = "", detail: str,
+}
+
+@derive(std.Json)
+priv struct InventoryOption { section: str, source: str, network: bool }
+
+@derive(std.Json)
+priv struct Inventory {
+    services: Vec<DeclaredService> = [],
+    // Parallel to ConfigurationView.options, including Home Manager paths.
+    options: Vec<InventoryOption> = [],
+}
+
+priv fn inventory_section(path: str) -> str {
+    let pair = std.text.split_once("$path.", ".") ?? return "system"
+    let first = pair.before
+    if first == "home-manager" { return "users" }
+    if listed(["users", "security", "krb5"], first) { return "security" }
+    if listed(["fileSystems", "swapDevices", "zramSwap", "snapraid"], first) { return "storage" }
+    if listed(["networking", "stubby"], first) { return "network" }
+    if listed(["hardware", "sound", "power", "powerManagement"], first) { return "hardware" }
+    if listed(["virtualisation", "containers", "oci", "docker-containers"], first) { return "containers" }
+    if listed(["fonts", "xdg", "gtk", "qt", "qt5"], first) { return "desktop" }
+    if first == "services" {
+        for prefix in ["xserver", "desktopManager", "displayManager", "pipewire", "pulseaudio", "libinput"] {
+            if path.starts_with("services.$prefix.") { return "desktop" }
+        }
+        if path.starts_with("services.smartd.") { return "storage" }
+        return "services"
+    }
+    "system"
+}
+
+priv fn service_group(key: str) -> str {
+    for prefix in ["services.", "virtualisation."] {
+        if key.starts_with(prefix) {
+            let pair = std.text.split_once(key[prefix.len..].clone(), ".") ?? return ""
+            if prefix == "services." || listed(["docker", "podman", "libvirtd"], pair.before) {
+                return "$prefix${pair.before}"
+            }
+        }
+    }
+    ""
+}
+
+priv fn service_unit(path: str) -> str {
+    match path {
+        "services.openssh" => "sshd",
+        "services.printing" => "cups",
+        "services.caddy" => "caddy",
+        "services.jellyfin" => "jellyfin",
+        "services.syncthing" => "syncthing",
+        "services.nginx" => "nginx",
+        "services.postgresql" => "postgresql",
+        "services.tailscale" => "tailscaled",
+        "virtualisation.docker" => "docker",
+        _ => "",
+    }
+}
+
+priv fn service_label(path: str) -> str {
+    match path {
+        "services.openssh" => "OpenSSH", "services.printing" => "Printing", "services.jellyfin" => "Jellyfin",
+        "services.caddy" => "Caddy", "services.syncthing" => "Syncthing", "services.postgresql" => "PostgreSQL",
+        "services.tailscale" => "Tailscale", "virtualisation.docker" => "Docker", "virtualisation.podman" => "Podman",
+        _ => {
+            let pair = std.text.split_once(path, ".") ?? return path.clone()
+            pair.after.clone()
+        },
+    }
+}
+
+priv fn service_inventory(view: ConfigurationView, layer: Layer) -> Inventory {
+    let result = Inventory {}
+    let seen = Set.new<str>()
+    for item in view.parts {
+        let path = match item.id {
+            "caddy" => "services.caddy",
+            "jellyfin" => "services.jellyfin",
+            "ssh" => "services.openssh",
+            "sync" => "services.syncthing",
+            "containers" => if item.summary == "Docker" { "virtualisation.docker" } else { "virtualisation.podman" },
+            _ => "",
+        }
+        if path == "" { continue }
+        let source = std.text.join(item.origins, " + ")
+        for field in item.fields {
+            if view.machine != "" && field.local {
+                source = "$source · ${view.machine} override"
+                break
+            }
+        }
+        result.services.push(DeclaredService { path: path.clone(), name: service_label(path), unit: service_unit(path),
+            state: "Enabled", source, setup: item.id.clone(), detail: item.summary.clone() })
+        seen.insert(path)
+    }
+    for entry in view.options {
+        let key = entry.key
+        let section = inventory_section(key)
+        let source = if view.machine != "" && lookup(view.localOptions, key) is .Some { .. } { view.machine.clone() }
+            else { std.text.join(origins(layer.optionSources, key), " + ") }
+        let network = section == "network" || key.ends_with(".openFirewall") || key.ends_with(".openDefaultPorts")
+        result.options.push(InventoryOption { section, source, network })
+    }
+    for i in 0..view.options.len() {
+        let path = service_group(view.options[i].key)
+        if path == "" || seen.contains(path) { continue }
+        seen.insert(path.clone())
+        // Prefer the switch as the owner even if a sibling sorts first.
+        let at = i
+        for j in i..view.options.len() {
+            if view.options[j].key == "$path.enable" {
+                at = j
+                break
+            }
+        }
+        let item = view.options[at]
+        let state = if item.key != "$path.enable" { "Configured" }
+            else if item.value == "true" { "Enabled" } else if item.value == "false" { "Disabled" } else { "Configured" }
+        result.services.push(DeclaredService { path: path.clone(), name: service_label(path), state, key: item.key.clone(),
+            unit: service_unit(path), source: result.options[at].source.clone(), detail: item.key.clone() })
+    }
+    result
+}
