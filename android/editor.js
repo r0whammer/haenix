@@ -8,7 +8,7 @@ function allocate(bytes) {
   new Uint8Array(wasm.memory.buffer, address, bytes.length).set(bytes);
   return [address, bytes.length];
 }
-self.onmessage = ({data}) => {
+export function invoke(data) {
   const inputs = [];
   try {
     if (data.module) {
@@ -17,15 +17,20 @@ self.onmessage = ({data}) => {
       packages = allocate(data.packages);
       options = allocate(data.options);
       output = wasm.blood_alloc(capacity, 16) >>> 0;
-      return postMessage(Boolean(output));
+      if (!output) throw new Error("Allocation failed");
+      return true;
     }
     for (const text of [data.saved, data.draft, data.raw]) inputs.push(allocate(encoder.encode(text)));
     const size = wasm.editor(...inputs.flat(), ...packages, ...options, output, capacity);
     if (!size) throw new Error("No reply");
     // Allocations during the call may have grown memory and detached old views.
-    postMessage(JSON.parse(decoder.decode(new Uint8Array(wasm.memory.buffer, output, size))));
-  } catch { postMessage(null); }
-  finally {
+    return JSON.parse(decoder.decode(new Uint8Array(wasm.memory.buffer, output, size)));
+  } finally {
     for (const [address, size] of inputs) wasm.blood_free(address, size || 1);
   }
+}
+
+if (typeof document === "undefined") self.onmessage = ({data}) => {
+  try { postMessage(invoke(data)); }
+  catch { postMessage(null); }
 };

@@ -4,7 +4,7 @@
 .mast .identity, .mobilePicker, .scoping:has(select option:only-child) { display: none }
 .mast .tabbar { margin-right: auto }
 .mast .tools { margin-left: auto }
-.tabs { flex-wrap: nowrap; gap: 12px; overflow-x: auto; margin: 4px -4px 0; padding: 0 4px }
+.tabs { flex-wrap: nowrap; gap: 10px; overflow-x: auto; margin: 4px -4px 0; padding: 0 4px }
 .tabs button { flex-shrink: 0 }
 .tabs button, .tabbar button, .item, .libraryItem, .tools button, .outline, .dialog button,
 .inspector select, .scope button, .find, .review .primary, .review .confirm, .heading .rename {
@@ -21,7 +21,8 @@
   .shelf { align-items: center; gap: 4px; padding: 6px }
   .shelf .pages { display: none }
   .mobilePicker { display: flex; flex: 1; min-width: 0; align-items: center }
-  .mobilePicker select { min-width: 0; flex: 1; height: 48px; padding: 0 6px; background: var(--paper); border: 1px solid var(--line); border-radius: 6px }
+  .mobilePicker select { min-width: 0; flex: 1; height: 48px; padding: 0 6px; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; text-overflow: ellipsis }
+  .trayTitle input.find { max-width: none; width: 100% }
   .shelf .setup-market { margin: 0 }
   .work:has(.empty[data-act=find]) { display: none }
   .work:has(.empty[data-act=find]) + .tray { border: none }

@@ -6,19 +6,38 @@ const session = true;
 const storageKey = "haenix.nix";
 const status = byId("status");
 
+async function startEditor(assets) {
+  let worker;
+  try {
+    worker = new Worker("/editor.js", {type:"module"});
+    const exchange = message => new Promise((resolve, reject) => {
+      worker.onmessage = ({data}) => data ? resolve(data) : reject(new Error("Editor failure"));
+      worker.onerror = worker.onmessageerror = reject;
+      worker.postMessage(message);
+    });
+    await exchange(assets);
+    return exchange;
+  } catch {
+    // Some WebViews intercept document fetches but cannot start a worker
+    // from an intercepted HTTPS URL. Use the identical local module inline.
+    worker?.terminate();
+    const {invoke} = await import("/editor.js");
+    invoke(assets);
+    return invoke;
+  }
+}
+
 async function openLibrary() {
   if (!CSS.supports("color", "light-dark(black, white)")) throw new Error("WebView");
-  const worker = new Worker("/editor.js");
-  const exchange = message => new Promise((resolve, reject) => {
-    worker.onmessage = ({data}) => data ? resolve(data) : reject(new Error("Editor failure"));
-    worker.onerror = reject;
-    worker.postMessage(message);
-  });
-  const bytes = async path => new Uint8Array(await (await fetch(path)).arrayBuffer());
+  const bytes = async path => {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error("Missing catalog");
+    return new Uint8Array(await response.arrayBuffer());
+  };
   const [module, packages, options] = await Promise.all([
     WebAssembly.compileStreaming(fetch("/editor.wasm")), bytes("/packages.bin"), bytes("/options.bin")
   ]);
-  await exchange({module, packages, options});
+  const exchange = await startEditor({module, packages, options});
 
   // Send requests in order, including searches that overlap a button press.
   // Only advance the continuation after a successful storage write.

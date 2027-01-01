@@ -13,8 +13,12 @@ const observations = [];
 try {
   for (const [width,height] of [[360,740],[1024,768]]) {
     const page = await browser.newPage({viewport:{width,height}, isMobile:true, hasTouch:true, offline:true});
+    // Exercise the same assets when a WebView cannot launch local workers.
+    if (width===1024) await page.addInitScript(() => { window.Worker = undefined; });
     page.setDefaultTimeout(12000);
     const seen = {width, unexpected:0, overflow:0};
+    seen.workers = 0;
+    page.on("worker", () => seen.workers++);
     page.on("pageerror", () => seen.unexpected++);
     await page.route("**/*", route => {
       const name = route.request().url().slice(origin.length);
@@ -48,6 +52,17 @@ try {
     await fits();
     seen.split = await at("#opt-zone").inputValue();
     await page.setViewportSize({width,height});
+    await tap("[data-tab=users]");
+    await tap("[data-act=add-user]");
+    await at("#account-name").fill("alice");
+    await tap("#account-save");
+    await tap("[data-edit-user=alice]");
+    await at("#account-full").fill("Alice Mobile");
+    await tap("#account-remove");
+    await at("#account-confirm").waitFor();
+    await back();
+    seen.account = await at("dialog[open] #account-full").inputValue();
+    await back();
     await tap("[data-tab=packages]");
     await at("#package-search").fill("ripgrep");
     await at("[data-package=ripgrep]").waitFor();

@@ -1347,7 +1347,7 @@ return async (project,localRequest=null)=>{
   offline=localRequest;
   if (offline) window.haenixBack=()=>{
     if (busy) return true;
-    const dialog=app.querySelector('dialog[open]:last-of-type');
+    const dialog=Array.from(app.querySelectorAll('dialog[open]')).at(-1);
     if (dialog) { dialog.close(); return true; }
     if (view==='review') view=previousView;
     else if (view!=='editor') view='editor';

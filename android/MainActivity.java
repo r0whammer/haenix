@@ -38,6 +38,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state != null) pending = state.getByteArray("export");
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(getColor(R.color.ink));
@@ -63,6 +64,7 @@ public final class MainActivity extends Activity {
         export.setText("Export saved");
         export.setAllCaps(false);
         export.setTextColor(0xffdeedcb);
+        export.setEnabled(pending == null);
         export.setOnClickListener(v -> exportSaved());
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         bar.addView(export);
@@ -119,6 +121,13 @@ public final class MainActivity extends Activity {
         if (state != null) notice("Reopening the last saved library. Unsaved changes were lost.");
     }
 
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        // Only the already saved, bounded document can follow the picker
+        // through Activity recreation. Never persist undo or approval state.
+        if (pending != null) state.putByteArray("export", pending);
+    }
+
     private static String mime(String name) {
         switch (name) {
             case "index.html": return "text/html";
@@ -141,10 +150,13 @@ public final class MainActivity extends Activity {
         editor.evaluateJavascript("localStorage.getItem('haenix.nix')", json -> {
             try {
                 Object value = new JSONTokener(json == null ? "null" : json).nextValue();
-                if (!(value instanceof String)) {
+                byte[] snapshot = value instanceof String ? ((String) value).getBytes(StandardCharsets.UTF_8) : null;
+                if (snapshot == null) {
                     notice("Choose Review and save your library before exporting.");
+                } else if (snapshot.length > 65536) {
+                    notice("The saved library exceeds the 64 KiB export limit.");
                 } else {
-                    pending = ((String) value).getBytes(StandardCharsets.UTF_8);
+                    pending = snapshot;
                     startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream")
                         .putExtra(Intent.EXTRA_TITLE, "haenix.nix"), EXPORT);
