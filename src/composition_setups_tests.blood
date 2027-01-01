@@ -154,3 +154,34 @@ test "setups keep overlapping declarations, protect indirect consumers and never
         assert refusal.approval == "" && refusal.issue.contains("already exists")
     }
 }
+
+test "setups reuse a Jellyfin dependency without replacing existing service or machine choices" {
+    provide { std.sys.SystemFs } {
+        let lib = initial_library()
+        lib.configs = [Configuration { name: "Studio", modules: ["jellyfin"],
+            overrides: [Setting { key: "dataDir", value: "/srv/jellyfin" }],
+            targets: [HostEdits { machine: "desk", overrides: [Setting { key: "firewall", value: "On" }] }] }]
+        lib.machines = [Assignment { name: "desk", config: "Studio" }]
+        let state = Composition { history: [lib.clone()] }
+        let media = SetupRequest { mode: "install", release: "Official Media room v1.0.0", answers: [
+            Setting { key: "site", value: "tv.home.arpa" }, Setting { key: "dataDir", value: "/var/lib/jellyfin" },
+            Setting { key: "firewall", value: "On" }] }
+        let preview = setup_preview(mut state, media)?
+        assert preview.issue == "" && preview.kept.len() == 1 && preview.reused[0].contains("requires Jellyfin")
+        assert accept_setup(mut state, preview)
+        let draft = state.history[1]
+        assert !blocked(draft) && decode_library(library_source(draft))? == draft
+        assert draft.configs[0].targets == lib.configs[0].targets
+        assert lookup(draft.configs[1].overrides, "dataDir") is .None && lookup(draft.configs[1].overrides, "firewall") is .None
+        let resolved = layer_for(resolve_layers(draft), draft.configs[0]).profile
+        assert setting(draft, resolved, "dataDir") == "/srv/jellyfin" && setting(draft, resolved, "firewall") == "Off"
+        assert describe_scope(draft, draft.configs[0], "desk").exposure.len() == 1
+        assert describe(draft, draft.configs[0]).proxy
+        let empty = initial_library()
+        empty.configs[0].options = [Setting { key: "services.jellyfin.enable", value: "false" }]
+        let owner = Composition { history: [empty.clone()] }
+        let refused = setup_preview(mut owner, media)?
+        assert refused.issue.contains("overlap") && !accept_setup(mut owner, refused)
+        assert owner.history[0] == empty
+    }
+}

@@ -58,6 +58,7 @@ function showComposerSetups({app, view, search, requestChange, escapeText:esc, i
     return modules.map(id=>{
       const part=component(id);
       return `<div class="setup-group"><h4>${icon(symbols[id])} ${esc(part.name)}</h4>
+        <small>${esc(catalog.effects.find(e=>e.key===id).value)}</small>
         ${part.controls.map(c=>{
           if (!ask.includes(c.key))return `<div class="setup-control"><span>${esc(c.label)}</span>
             <b>${esc(settings.find(v=>v.key===c.key).value)}</b></div>`;

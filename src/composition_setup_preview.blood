@@ -8,7 +8,7 @@ priv struct SetupCard {
 @derive(std.Json)
 priv struct SetupCatalog {
     items: Vec<SetupCard> = [], components: Vec<Component>, packages: Vec<str> = [],
-    options: Vec<Setting> = [], omitted: u64 = 0,
+    options: Vec<Setting> = [], effects: Vec<Setting> = [], omitted: u64 = 0,
 }
 
 @derive(std.Json)
@@ -18,7 +18,21 @@ priv struct SetupPreview {
     consumers: Vec<str> = [], machines: Vec<str> = [],
 }
 
+priv fn setup_effect(id: str) -> str {
+    match id {
+        "essentials" => "Set a default time zone and choose whether to enable Git.",
+        "jellyfin" => "Run the media server on port 8096. Opening its firewall allows TCP 8096 and 8920 and UDP 1900 and 7359.",
+        "caddy" => "Serve a local TLS site with a static page or a proxy to Jellyfin on port 8096. No automatic firewall opening.",
+        "ssh" => "Enable OpenSSH with password authentication off. No automatic firewall opening.",
+        "containers" => "Enable Podman or Docker for running containers.",
+        "maintenance" => "Choose whether Nix automatically deduplicates store files.",
+        "sync" => "Run Syncthing. Opening its firewall allows TCP 22000 and UDP 21027 and 22000.",
+        _ => "",
+    }
+}
+
 priv fn setup_description(s: SetupDefinition) -> str {
+    if s.modules.len() == 1 && s.packages.len() == 0 && s.options.len() == 0 { return setup_effect(s.modules[0]) }
     let names: Vec<str> = []
     for part in components() { if listed(s.modules, part.id) { names.push(part.name.clone()) } }
     for pkg in s.packages { names.push(pkg.clone()) }
@@ -28,6 +42,7 @@ priv fn setup_description(s: SetupDefinition) -> str {
 
 priv fn setup_catalog(mut state: Composition, entries: Vec<SetupRelease>, c: Configuration) -> str needs { std.sys.Fs } {
     let page = SetupCatalog { components: components() }
+    for part in page.components { page.effects.push(Setting { key: part.id.clone(), value: setup_effect(part.id) }) }
     for entry in entries {
         let s = entry.setup
         page.items.push(SetupCard { release: release_label(entry), source: entry.source.clone(),
@@ -144,7 +159,11 @@ priv fn setup_install(lib: Library, mut next: Library, i: u64, c: Configuration,
     }
     if result.added.len() == 0 { return "Nothing to add. This configuration already supplies these elements." }
     if missing_target(lib, source) {
-        return "This reusable configuration needs its own Jellyfin service. Choose Static page, or add Caddy directly in Compose to use an existing Jellyfin service."
+        if !has_module(c, "jellyfin") { return "Caddy needs Jellyfin. Choose Static page or use the Media room setup." }
+        // Each source must also work by itself. Retain the dependency's
+        // membership without adding any overrides to the existing service.
+        source.modules.push("jellyfin")
+        result.reused.push("Caddy requires Jellyfin. The copy includes Jellyfin without setting its directory or firewall. Existing values still apply.")
     }
     if known_config(lib, source.name) {
         for prior in lib.configs {
