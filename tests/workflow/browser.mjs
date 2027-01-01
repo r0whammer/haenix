@@ -80,8 +80,7 @@ async function parity(page, allowed, draft) {
   write(name + "-ui", ui);
 }
 
-// The machine workflow is an authenticated API exercise. Only libraries
-// have a graphical editor. Keep the same clean-clone and cross-client checks.
+// Exercise the authenticated service alongside the UI for cross-client checks.
 async function api(page, route, payload) {
   return page.evaluate(async ({ key, route, payload }) => {
     const response = await fetch("/api/" + route, {
@@ -576,6 +575,7 @@ async function layered() {
     await press("[data-tab=users]");
     await press("[data-act=add-user]");
     await at("#account-name").fill("alice");
+    await at("#account-shell").selectOption("fish");
     await at("#account-home").check();
     await press("#account-configure");
     await press("#account-add-variable");
@@ -607,6 +607,12 @@ async function layered() {
     await at("#layer-source").selectOption("Base Linux");
     await press("#include-layer");
     await at("[data-exclude-layer]").waitFor();
+    await press("[data-tab=users]");
+    await press("[data-act=add-user]");
+    await at("#account-name").fill("bob");
+    await at("#account-shell").selectOption("zsh");
+    await press("#account-save");
+    await at("#account-dialog").waitFor({state:"detached"});
     await press('[data-open="0"]');
     await at("#layer-source").selectOption("Studio");
     await press("#include-layer");
@@ -652,6 +658,17 @@ async function layered() {
 }
 
 async function project() {
+  await session("new",["--composer","--allow-plan","--allow-rehearsal"],async page=>{
+    page.setDefaultTimeout(15000);
+    await page.locator("[data-act=preview]").click();
+    await page.locator("[data-trial=evaluate]").click();
+    await page.locator("[data-trial=cancel]").waitFor();
+    await page.locator("[data-act=preview]").click();
+    await page.locator("#disconnect").click();
+    await page.locator("#composer").waitFor({state:"hidden"});
+    const trial=await api(page,"rehearse",{action:"status",revision:0,config:0,machine:""});
+    assert.equal(trial.code,"cancelled");
+  });
   await layered();
   await compatibility();
   // Exercise the authenticated body path for a profile too large for a

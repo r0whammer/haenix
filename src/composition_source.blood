@@ -122,8 +122,16 @@ priv fn scoped_modules(mut text: str, users: bool, homes: bool, profiles: bool, 
         text.push("        shell = if u.shell == \"bash\" then pkgs.bashInteractive else pkgs.$${u.shell};\n")
         text.push("      }) people;\n")
         text.push("    }\n")
-        text.push("    // lib.optionalAttrs (builtins.elem \"fish\" shells) { programs.fish.enable = true; }\n")
-        text.push("    // lib.optionalAttrs (builtins.elem \"zsh\" shells) { programs.zsh.enable = true; }\n")
+        if layered || options {
+            // Include both shells when accounts come from different layers.
+            // A shallow merge at the root would replace the first programs set.
+            text.push("    // { programs = lib.optionalAttrs (builtins.elem \"fish\" shells) { fish.enable = true; }\n")
+            text.push("        // lib.optionalAttrs (builtins.elem \"zsh\" shells) { zsh.enable = true; }; }\n")
+        } else {
+            // Preserve the exact source format of existing unlayered libraries.
+            text.push("    // lib.optionalAttrs (builtins.elem \"fish\" shells) { programs.fish.enable = true; }\n")
+            text.push("    // lib.optionalAttrs (builtins.elem \"zsh\" shells) { programs.zsh.enable = true; }\n")
+        }
         if homes {
             text.push("    // lib.optionalAttrs (managed != {}) {\n")
             text.push("      home-manager.users = builtins.mapAttrs (_: u: {\n")

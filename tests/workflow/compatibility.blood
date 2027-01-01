@@ -20,7 +20,7 @@ priv struct LayeredEvidence {
 }
 
 @derive(std.Json)
-priv struct LayeredValues { enable: bool, bat: bool, ssh: bool }
+priv struct LayeredValues { enable: bool, bat: bool, ssh: bool, shells: bool }
 
 @derive(std.Json)
 priv struct BrowserLibrary {
@@ -82,7 +82,7 @@ test "composer compatibility e2e evidence matches the workflow matrix" {
                 nix.proxy == "tls internal\nreverse_proxy 127.0.0.1:8096" && nix.staticReply == "tls internal\nrespond \"Hello\""),
             proof("S12", nix.docker && nix.podman),
             proof("S17", !nix.password && !nix.sshFirewall),
-            proof("N01", layer.ssh && flow.cycle.contains("cycle") && lib.configs.len() == 2 && lib.configs[0].modules.len() == 7 &&
+            proof("N01", layer.ssh && layer.shells && flow.cycle.contains("cycle") && lib.configs.len() == 2 && lib.configs[0].modules.len() == 7 &&
                 lookup(lib.defaults, "zone") == .Some("Europe/Berlin") && lookup(lib.configs[1].overrides, "zone") is .None),
             proof("N02", nix.overridden == "Asia/Tokyo" && nix.zone == "Europe/London"),
             proof("N03", ui.search == ["sync"] && flow.readonly.contains("read-only") && flow.origin.contains("Inherited")),

@@ -32,6 +32,7 @@ nix eval --offline --impure --json --expr '
   in {
     inherit (host.config.services.printing) enable;
     ssh = host.config.services.openssh.enable;
+    shells = host.config.programs.fish.enable && host.config.programs.zsh.enable;
     bat = host.config.home-manager.users.alice.programs.bat.enable;
   }
 ' > "$out/layered.json"
