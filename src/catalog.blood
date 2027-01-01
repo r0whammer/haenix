@@ -20,19 +20,24 @@ priv fn rows(text: str, names: str) -> Index {
             description: std.text.ascii_lower_str(meta.d), data: line.clone(), hidden: meta.i }
         if meta.h { index.home.push(row) } else { index.system.push(row) }
     }
+    index.names = name_rows(names, false)
+    index
+}
+
+priv fn name_rows(names: str, packages_only: bool) -> Vec<Row> {
+    let result: Vec<Row> = []
     for line in names.split("\n") {
         if line == "" { continue }
-        let name = line.clone()
-        let description = ""
         let tab = line.find("\t") ?? line.len()
-        if tab < line.len() {
-            name = line[0..tab].clone()
-            description = line[tab + 1..].clone()
-        }
-        index.names.push(Row { key: std.text.ascii_lower_str(name), name,
+        if packages_only && !line.starts_with("pkgs.") { continue }
+        let start: u64 = if packages_only { 5 } else { 0 }
+        let name = line[start..tab].clone()
+        if packages_only && !package_path(name) { continue }
+        let description = if tab < line.len() { line[tab + 1..].clone() } else { "" }
+        result.push(Row { key: std.text.ascii_lower_str(name), name,
             description: std.text.ascii_lower_str(description), data: description, hidden: false })
     }
-    index
+    result
 }
 
 pub fn load(dir: str) -> Index needs { std.sys.Fs } {

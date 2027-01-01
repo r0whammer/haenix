@@ -77,11 +77,12 @@ try {
     finally { Pop-Location }
 
     foreach ($ext in 'js','css') {
-        $parts = Get-Content web\assets.list | Where-Object { $_.EndsWith(".$ext") }
+        $parts = @(Get-Content web\assets.list | Where-Object { $_.EndsWith(".$ext") })
         $content = foreach ($item in $parts) { [IO.File]::ReadAllText("$PWD\web\$item") }
         [IO.File]::WriteAllText("$assets\$($parts[0])", ($content -join [Environment]::NewLine), $utf8)
     }
     Copy-Item web\mark.svg $assets
+    Copy-Item scripts\packages\packages.tsv.gz,scripts\packages\PACKAGES-NOTICES.txt $assets
     $styles = [IO.File]::ReadAllText("$PWD\web\composer.css") + [IO.File]::ReadAllText("$PWD\web\accounts.css") + [IO.File]::ReadAllText("$PWD\web\machines.css")
     [IO.File]::WriteAllText("$assets\composer.css", $styles, $utf8)
     $page = [IO.File]::ReadAllText("$PWD\web\index.html").Replace('<body>', '<body data-launch="native">').Replace('<section id="login"', '<section hidden id="login"')

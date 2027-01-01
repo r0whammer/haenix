@@ -244,7 +244,7 @@ priv fn route(raw: str, host: str, token: str) -> str {
             haenix.render.valid_name(payload) { return "operations:$payload" }
         if !payload.starts_with("{") { return "" }
         if selector == "x-haenix-preview" && request == "POST /api/preview HTTP/1.1" { return payload }
-        for operation in ["compose", "inspect", "mosh", "review", "compute", "switch", "recovery"] {
+        for operation in ["compose", "packages", "inspect", "mosh", "review", "compute", "switch", "recovery"] {
             if selector == "x-haenix-$operation" && request == "POST /api/$operation HTTP/1.1" {
                 return "$operation:$payload"
             }
@@ -305,7 +305,7 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
             // Library assignments never authorize machine operations, even
             // when other Nix files happen to exist in the same directory.
             if state.library && action != "machines" && !action.starts_with("compose:") &&
-                !action.starts_with("mosh:") &&
+                !action.starts_with("packages:") && !action.starts_with("mosh:") &&
                 !(state.scope.inspect && action.starts_with("inspect:")) &&
                 !action.starts_with("host:") && action != "" && !action.starts_with("GET ") {
                 return respond(fd, "403 Forbidden", "text/plain", b"Forbidden")?
@@ -368,6 +368,10 @@ priv fn serve(fd: std.os.Fd, host: str, token: str, pages: Vec<Asset>, mut state
                 }
                 if parts.before == "inspect" && state.library && state.scope.inspect {
                     let reply = haenix.project.inspect(mut state.inspections, state.composition, parts.after, state.scope.interactive)
+                    return respond(fd, "200 OK", "application/json", reply)?
+                }
+                if parts.before == "packages" && state.library && state.scope.plan {
+                    let reply = haenix.catalog.search_packages(mut state.packages, state.assets, parts.after)
                     return respond(fd, "200 OK", "application/json", reply)?
                 }
                 if parts.before == "compose" && state.library && state.scope.plan {

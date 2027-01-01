@@ -6,6 +6,7 @@ priv struct Browser {
     root: str, scope: Permissions,
     library: bool = false, composition: haenix.project.Composition = haenix.project.Composition {},
     assets: str = "", catalog: Option<haenix.catalog.Index> = .None,
+    packages: haenix.catalog.Packages = haenix.catalog.Packages {},
     runtime: haenix.operation.Runtime = haenix.operation.Runtime {},
     compute: haenix.compute.Runtime = haenix.compute.Runtime {},
     switches: haenix.switching.Session = haenix.switching.Session {},

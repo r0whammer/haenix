@@ -1,0 +1,69 @@
+namespace haenix.catalog
+
+test "package paths allow only simple unprefixed Nix selections" {
+    for path in ["ripgrep", "python3Packages.pip", "_7zz", "vimPlugins.nvim-cmp", "foo'.bar_2"] {
+        assert package_path(path)
+    }
+    for path in [
+        "", "pkgs", "pkgs.git", ".git", "git.", "git..name", "git.1", "a.-b",
+        "a.inherit", "let", "a.or", "a.\"git\"", "git or abort", "git\n", "git#",
+        "git; import ./bad", "git ] ++ [ x", "x.$${abort}", "a/b", std.text.repeat("p", 257),
+    ] {
+        assert !package_path(path)
+    }
+}
+
+test "package search ranks literal names, aliases, prefixes and prose in stable order" {
+    let rows = name_rows("lib.mkIf\nbuiltins.map\npkgs.a.1\npkgs.pkg\tTry RG\npkgs.large\npkgs.rg-tools\npkgs.ripgrep\npkgs.rg\npkgs.rg2\npkgs.other\n", true)
+    let page = package_page(rows, "rg", ["rg"], 0)
+    assert page.total == 7 && page.count == 6 && page.hits.len() == 6
+    assert page.hits[0].name == "rg" && page.hits[1].name == "ripgrep"
+    assert page.hits[2].name == "rg-tools" && page.hits[3].name == "rg2"
+    assert page.hits[4].name == "large" && page.hits[5].description == "Try RG"
+    let tail = package_page(rows, "rg", ["rg"], 3)
+    assert tail.count == 6 && tail.hits.len() == 3 && tail.hits[0].name == "rg2"
+    let combined = package_page(rows, "pkg try", ["pkg", "try"], 0)
+    assert combined.count == 1 && combined.hits[0].name == "pkg"
+}
+
+test "package search uses the bundled snapshot without the options catalog and reuses it" {
+    provide { std.sys.SystemFs } {
+        let catalog = Packages {}
+        let reply = search_packages(mut catalog, "scripts/packages", "{\"query\":\" PKGS.Python3Packages.PIP \",\"offset\":0}")
+        let pip = std.json.decode<PackagePage>(reply)?
+        // This pin has 41,151 package names, including two quoted selections.
+        assert pip.total == 41149 && pip.hits[0].name == "python3Packages.pip"
+        let first = std.json.decode<PackagePage>(search_packages(mut catalog, "absent", "{\"query\":\"\",\"offset\":0}"))?
+        assert first.count == first.total && first.hits.len() == 24
+        let last = std.json.decode<PackagePage>(search_packages(mut catalog, "absent", "{\"query\":\"\",\"offset\":41148}"))?
+        assert last.hits.len() == 1 && last.count == first.count
+        let beyond = std.json.decode<PackagePage>(search_packages(mut catalog, "absent", "{\"query\":\"git\",\"offset\":18446744073709551615}"))?
+        assert beyond.count > 24 && beyond.hits.len() == 0
+        let rg = std.json.decode<PackagePage>(search_packages(mut catalog, "absent", "{\"query\":\"RG\",\"offset\":0}"))?
+        assert rg.hits[0].name == "ripgrep" && rg.hits[0].description.contains("Silver Searcher")
+        let git = std.json.decode<PackagePage>(search_packages(mut catalog, "absent", "{\"query\":\"git  DISTRIBUTED\",\"offset\":0}"))?
+        assert git.hits[0].name == "git"
+    }
+}
+
+test "package search rejects malformed requests and refuses missing or damaged assets" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let temp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let dir = std.r#test.TempDir.path(temp)
+        let catalog = Packages {}
+        for raw in [
+            "{}", "{\"query\":\"git\"}", "{\"query\":\"git\",\"offset\":-1}",
+            "{\"query\":\"git\",\"offset\":0,\"path\":\"elsewhere\"}",
+            std.json.encode(PackageQuery { query: std.text.repeat("g", 513), offset: 0 }),
+            std.json.encode(PackageQuery { query: std.text.repeat("g ", 33), offset: 0 }),
+        ] {
+            assert search_packages(mut catalog, dir, raw) == "{\"code\":\"invalid\"}"
+        }
+        let valid = "{\"query\":\"git\",\"offset\":0}"
+        let unavailable = "{\"code\":\"unavailable\"}"
+        assert search_packages(mut catalog, dir, valid) == unavailable
+        std.sys.write_text("$dir/packages.tsv.gz", "pkgs.git\n")?
+        assert search_packages(mut catalog, dir, valid) == unavailable
+    }
+}
