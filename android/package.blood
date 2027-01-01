@@ -1,0 +1,9 @@
+Package {
+    name: "haenix-android"
+    version: "0.1.0"
+    toolchain: "0.0.23"
+    src: "src"
+    entry: "haenix.project.editor"
+    caps: []
+    ffi: Ffi { symbols: ["editor"], common: Link { ld_flags: ["--export-memory"] } }
+}

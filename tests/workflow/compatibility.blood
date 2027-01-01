@@ -47,6 +47,29 @@ priv struct BrowserSetup {
     sizeWarning: str, staleApply: u64,
 }
 
+@derive(std.Json)
+priv struct MobileEvidence {
+    width: u64, unexpected: u64, overflow: u64, rotated: str, split: str, back: bool,
+    before: str, disabled: bool, proposed: str, saved: str, reopened: str, preview: str,
+    cancelled: str, updated: str, unrecognized: str,
+}
+
+priv fn mobile_evidence(rows: Vec<MobileEvidence>) -> bool fails { Conflict } {
+    if rows.len() != 2 || rows[0].width != 360 || rows[1].width != 1024 { return false }
+    for row in rows {
+        let lib = decode_library(row.saved)?
+        let config = lib.configs[0]
+        if row.unexpected != 0 || row.overflow != 0 || !row.back || !row.disabled ||
+            row.before != "" || row.saved != row.proposed || row.saved != row.cancelled ||
+            config.name != "Mobile" || setting(lib, config, "zone") != "Europe/Berlin" ||
+            lookup(config.options, "services.printing.enable") != .Some("true") ||
+            row.rotated != "Europe/Berlin" || row.split != row.rotated || row.reopened != row.rotated ||
+            !row.preview.contains("Offline preview") || row.updated != "Asia/Tokyo" ||
+            row.unrecognized != "# user module" { return false }
+    }
+    true
+}
+
 // Run in the private workflow checkout after a real browser edit and restart.
 test "composer compatibility e2e evidence matches the workflow matrix" {
     provide { std.sys.SystemFs } {
@@ -61,7 +84,9 @@ test "composer compatibility e2e evidence matches the workflow matrix" {
         assert std.sys.Fs.read_text("team.haenix-setup.json")? == marketplace.portable
         let saved = std.sys.Fs.read_text("assigned/haenix.nix")?
         let lib = decode_library(saved)?
+        let mobile = std.json.decode<Vec<MobileEvidence>>(std.sys.Fs.read_text("mobile.json")?)?
         verify_matrix(matrix, [
+            proof("D15", mobile_evidence(mobile)?),
             proof("A01", nix.name == "Alice Müller" && nix.shell == "fish" && nix.plain),
             proof("A02", listed(nix.groups, "audio") && listed(nix.groups, "wheel") && !nix.localAdmin &&
                 ui.overrideReview.contains("server.home.arpa · alice · Replaces shared account · Member")),

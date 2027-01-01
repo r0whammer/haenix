@@ -1,0 +1,18 @@
+namespace haenix.project
+
+test "offline continuation requires an intact baseline and a reviewed save" {
+    let lib = initial_library()
+    let saved = library_source(lib)
+    let draft = std.json.encode(OfflineDraft { history: [lib], cursor: 0, revision: 0,
+        accepted: "", setupPlan: .None, baselineHash: hash("") })
+    provide { std.sys.MemFs } {
+        assert offline_reply("", "", "{\"action\":\"save\"}", "", "").contains("denied")
+        assert offline_reply(saved, draft, "{\"action\":\"review\"}", "", "").contains("stale")
+        assert offline_reply("", draft, "{\"action\":\"save\",\"approval\":\"old\"}", "", "").contains("denied")
+        assert std.sys.Fs.list("/library")?.len() == 0
+    }
+    provide { std.sys.MemFs } {
+        assert offline_reply("$saved\n", "", "{\"action\":\"read\"}", "", "").contains("unavailable")
+        assert std.sys.Fs.read_text("/library/haenix.nix")? == "$saved\n"
+    }
+}

@@ -1,0 +1,41 @@
+/* The native toolbar owns the app title and export action. */
+#library { padding: 8px; font-size: 14px }
+.mast { padding-bottom: 8px }
+.mast .identity, .mobilePicker, .scoping:has(select option:only-child) { display: none }
+.mast .tabbar { margin-right: auto }
+.mast .tools { margin-left: auto }
+.tabs { flex-wrap: nowrap; gap: 12px; overflow-x: auto; margin: 4px -4px 0; padding: 0 4px }
+.tabs button { flex-shrink: 0 }
+.tabs button, .tabbar button, .item, .libraryItem, .tools button, .outline, .dialog button,
+.inspector select, .scope button, .find, .review .primary, .review .confirm, .heading .rename {
+  min-height: 48px;
+}
+.square { min-width: 48px }
+.dialog input:not([type=checkbox],[type=radio]), .dialog select, .inspector select, .find {
+  font-size: 16px;
+}
+.review pre, .source pre { white-space: pre-wrap; overflow-wrap: anywhere }
+.review .confirm input { width: 22px; height: 22px; flex: none }
+.review .primary { margin: 0; width: 100% }
+@media(max-width:690px) {
+  .shelf { align-items: center; gap: 4px; padding: 6px }
+  .shelf .pages { display: none }
+  .mobilePicker { display: flex; flex: 1; min-width: 0; align-items: center }
+  .mobilePicker select { min-width: 0; flex: 1; height: 48px; padding: 0 6px; background: var(--paper); border: 1px solid var(--line); border-radius: 6px }
+  .shelf .setup-market { margin: 0 }
+  .work:has(.empty[data-act=find]) { display: none }
+  .work:has(.empty[data-act=find]) + .tray { border: none }
+  .tabs { gap: 14px }
+  .tools .primary { margin-left: 0 }
+  .mast { flex-wrap: wrap; gap: 4px }
+  .mast .identity { display: flex; max-width: none; gap: 5px; font-size: 13px }
+  .mast .tabbar { order: 3; flex: 1 0 100% }
+  .mast .tabbar button { flex: 1 }
+  .modules { grid-template-columns: repeat(auto-fit,minmax(min(140px,100%),1fr)) }
+}
+@media(max-width:360px) {
+  .mast .tabbar svg { display: none }
+  .mast .identity svg { display: none }
+  .docHead .heading { flex-basis: 120px }
+  .heading .rename { font-size: 18px }
+}

@@ -11,6 +11,7 @@ sheet.href="/composer.css";
 shadow.append(sheet,app);
 const $ = selector => app.querySelector(selector);
 let data, index, selected, shared, view, mode, previousMode, previousView, positions, error, busy, folder, query;
+let offline;
 let machineScope='', zoom=1;
 let personFocus='', peopleList=false;
 let impactView;
@@ -40,6 +41,7 @@ const moduleCount = c => c.parts.length+' setup'+(c.parts.length===1?'':'s');
 const catalog = id => data.catalog.find(p=>p.id===id);
 const part = id => current().parts.find(p=>p.id===id);
 const messages = {
+  storage:'This device could not save the library. Free up space and review again. Your draft is still open.',
   setup:'This setup preview expired. Preview again before applying.',
   catalog:"Could not load the pinned settings catalog. Restore the app’s offline assets.",
   option:"Check the value and the selected scope. Only the listed choices and bounded literals are accepted.",
@@ -151,6 +153,11 @@ function named(act,text) {
 }
 function shelf() {
   return `<aside class="shelf">
+    ${offline?`<div class="mobilePicker">
+      <select id="mobile-config" aria-label="Configuration">${data.configs.map((c,i)=>
+        `<option value="${i}" ${i===index?'selected':''}>${title(c)}</option>`).join('')}</select>
+      ${action('new','add','New configuration')}
+    </div>`:''}
     <div class="kicker">Configurations</div>
     <div class="pages">
       ${data.configs.map((c,i)=>`<button class="item" data-open="${i}" aria-pressed="${view!=='machine'&&i===index}" title="${title(c)}">
@@ -325,10 +332,16 @@ function openAccount(name,homeTab,editing) {
 function catalogSearch(action) {
   const key=session;
   return async fields=>{
+    const request={action,revision:data.revision,config:index,...(action==='explore'?{machine:machineScope}:{}),...fields};
+    if(offline) {
+      const result=await offline(request);
+      if(result.error)throw new Error(result.error);
+      return result;
+    }
     const response=await fetch('/api/compose',{
       method:'POST', mode:'same-origin', redirect:'error', credentials:'omit',cache:'no-store',
       headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
-      body:JSON.stringify({action,revision:data.revision,config:index,...(action==='explore'?{machine:machineScope}:{}),...fields}),
+      body:JSON.stringify(request),
       signal:AbortSignal.timeout(15000)
     });
     if(!response.ok||key!==session)throw new Error('unavailable');
@@ -351,7 +364,7 @@ async function browseSetups() {
 }
 function openSetups(state) {
   showComposerSetups({app,view:data.configs[index],search:catalogSearch('setups'),requestChange,
-    reopen:openSetups,escapeText,icon,messages},state);
+    fileAccess:!offline,reopen:openSetups,escapeText,icon,messages},state);
 }
 function openExplorer(state) {
   const key=session, search=catalogSearch('explore');
@@ -363,6 +376,11 @@ function openExplorer(state) {
   const dialog=showExplorer({app,view:current(),base:data.configs[index],search,change,escapeText,icon,messages},state);
 }
 async function searchPackages(query,offset) {
+  if(offline) {
+    const result=await offline({action:'packages',query,offset});
+    if(result.error||result.code)throw new Error('Search unavailable');
+    return result;
+  }
   const key=session;
   const response=await fetch('/api/packages',{
     method:'POST', mode:'same-origin', redirect:'error', credentials:'omit',cache:'no-store',
@@ -457,7 +475,7 @@ function usersView(c) {
 }
 function previewView(c) {
   return `<section class="details preview">
-    <div id="deployment-preview"></div>
+    ${offline?'<p class="info">Offline preview · Use the desktop app to evaluate Nix or run a VM.</p>':'<div id="deployment-preview"></div>'}
     <h3>Proposed settings</h3>
     ${explorerSummary(c,escapeText)}
     ${c.systemPackages.length?`<p>System packages · ${escapeText(c.systemPackages.join(', '))}</p>`:''}
@@ -718,7 +736,7 @@ function openImpact(initial) {
 }
 function review() {
   return `<section class="review">
-    <h2>Review changes</h2><p class="sub">${data.exists?'Update':'Create'} haenix.nix in ${escapeText(folder)}. Saving updates this file only.</p>
+    <h2>Review changes</h2><p class="sub">${data.exists?'Update':'Create'} haenix.nix ${offline?'on this device. Export a copy before uninstalling.':'in '+escapeText(folder)+'. Saving updates this file only.'}</p>
     ${impactView.render()}
     ${[...data.configs,...data.targets].flatMap(c=>c.users.filter(u=>u.conflicts.length&&(!c.machine||c.localUsers.includes(u.name))).map(u=>
       `<div class="between conflict info">Choose ${escapeText(u.conflicts.join(', '))} for ${escapeText(u.name)} · ${escapeText(c.machine||c.name)}
@@ -740,7 +758,7 @@ function review() {
     ${data.changes.length?`<h3>What will change</h3><ul class="changes">${data.changes.map(note=>`<li>${escapeText(note)}</li>`).join('')}</ul>`:''}
     ${data.before?`<details><summary>Saved file</summary><pre>${escapeText(data.before)}</pre></details>`:''}
     <h3>Proposed file</h3><pre>${escapeText(data.source)}</pre>
-    ${data.approval?`<label class="confirm"><input type="checkbox" id="trust">I trust this folder and approve saving all changes in the proposed file.</label>
+    ${data.approval?`<label class="confirm"><input type="checkbox" id="trust">${offline?'Save all reviewed changes on this device.':'I trust this folder and approve saving all changes in the proposed file.'}</label>
       <button data-act="save" class="primary" disabled>Accept and save</button>`:
       `<p>${!data.writable?'Read only. Saving is unavailable.':data.blocked?'Resolve the issues above before saving.':'No file changes.'}</p>`}
   </section>`;
@@ -756,6 +774,7 @@ function layout() {
   if (data && $('.peopleLines')) drawPeopleConnections(app,current().users,data.profiles,personFocus);
   const board = $('.board');
   if (!board) return drawMap();
+  if (!board.clientWidth) return;
   const nodes = board.querySelectorAll('.node');
   const count = nodes.length-1;
   $('.canvas').style.setProperty('--height',Math.max(compact()?292:364,(compact()?94:106)*count+(compact()?62:70))+'px');
@@ -806,7 +825,7 @@ let moving = null, skipClick = false;
 app.onpointerdown = e=>{
   skipClick = false;
   const el = e.target.closest('[data-node]');
-  if (!el || e.button!==0 || !e.isPrimary) return;
+  if (!el || e.pointerType==='touch' || e.button!==0 || !e.isPrimary) return;
   el.setPointerCapture(e.pointerId);
   moving = {el,x:e.clientX,y:e.clientY,left:el.offsetLeft,top:el.offsetTop,pointer:e.pointerId};
 };
@@ -859,7 +878,7 @@ function renderMachine(machine) {
   const configs=data.configs.map(c=>c.name), i=configs.indexOf(machine.config);
   machinePanel({app,host:machine.name,view:i<0?null:target(data.configs[i],machine.name),
     configs,revision:data.revision,info:reading(machine.name),enabled:inspectEnabled,interactive,escapeText,icon,
-    onInspect:inspectMachine, terminal, onMosh:requestMosh,
+    onInspect:inspectMachine, terminal, onMosh:offline?null:requestMosh,
     summary:machineView=>inventoryView(machineView,'machine'),
     onAssign(name) {
       machineTab=$('#machine-panel').dataset.tab;
@@ -967,6 +986,10 @@ function drawEditor(focus) {
   if (preview) renderRehearsal(preview, {key:session,revision:data.revision,config:index,
     machine:machineScope,info:reading(machineScope),escapeText,headerJSON});
   layout();
+  if (offline) {
+    const tabs=$('.tabs'), active=tabs?.querySelector('[aria-pressed=true]');
+    if (active) tabs.scrollLeft=active.offsetLeft-tabs.offsetLeft-(tabs.clientWidth-active.offsetWidth)/2;
+  }
   const active=focus && $(focus);
   (active||$('.zoom [aria-pressed=true]'))?.focus({preventScroll:true});
 }
@@ -1004,6 +1027,7 @@ async function requestChange(action, fields={}, done=()=>{}) {
   const saving=action==='save';
   const request={action,revision:data?.revision??0,config:index,...fields};
   const send=async()=>{
+    if (offline) return offline(request);
     // A complete account can carry a long package list. Keep small requests
     // compatible with header-only clients, using exactly one payload channel.
     const payload=headerJSON(request), body=payload.length>4096;
@@ -1044,6 +1068,8 @@ async function requestChange(action, fields={}, done=()=>{}) {
     done();
     app.inert=false;
     drawEditor(focus);
+    if (offline && (saving || action==='review')) window.scrollTo(0,0);
+    if (offline && action==='add') $('.inspector')?.scrollIntoView({block:'nearest'});
   } catch {
     if (!data) throw new Error('Library unavailable');
     if (key===session) report(saving?'Save outcome unknown. Reopen the folder to verify.':'Unable to update the draft. Reopen the folder.');
@@ -1231,6 +1257,10 @@ app.onclick=e=>{
 };
 app.onchange=e=>{
   const el=e.target;
+  if (el.id==='mobile-config') {
+    openConfig(+el.value);
+    return drawEditor('#mobile-config');
+  }
   if (el.id==='scope') {
     chooseConfig(index,el.value);
     return drawEditor('#scope');
@@ -1294,7 +1324,7 @@ app.onkeydown=e=>{
     $(e.shiftKey?'[data-act=redo]':'[data-act=undo]').click();
   }
 };
-byId('disconnect').addEventListener('click',event=>{
+byId('disconnect')?.addEventListener('click',event=>{
   if (!host.hidden && (data?.dirty||busy) && !confirm('Discard unsaved configuration changes and close this folder?')) {
     event.stopImmediatePropagation();
     event.preventDefault();
@@ -1312,7 +1342,21 @@ window.addEventListener('haenix-disconnect',()=>{
 window.addEventListener('resize',layout);
 document.fonts?.ready.then(drawMap);
 sheet.addEventListener('load',layout);
-return async project=>{
+return async (project,localRequest=null)=>{
+  // A server response can never opt into the app-private transport.
+  offline=localRequest;
+  if (offline) window.haenixBack=()=>{
+    if (busy) return true;
+    const dialog=app.querySelector('dialog[open]:last-of-type');
+    if (dialog) { dialog.close(); return true; }
+    if (view==='review') view=previousView;
+    else if (view!=='editor') view='editor';
+    else if (mode!=='graph') mode='graph';
+    else return false;
+    drawEditor();
+    window.scrollTo(0,0);
+    return true;
+  };
   folder=project.project;
   inspectEnabled=!!project.inspect;
   interactive=!!project.interactive;

@@ -50,6 +50,17 @@ priv fn verify_matrix(matrix: str, observations: Vec<Evidence>) needs { std.r#te
 }
 
 test "composer compatibility unit evidence matches the workflow matrix" {
+    let offline = false
+    provide { std.sys.MemFs } {
+        let lib = initial_library()
+        assert amend(mut lib, ComposeAction { action: "add", module: "essentials" })
+        let draft = std.json.encode(OfflineDraft { history: [lib.clone()], cursor: 0, revision: 1,
+            accepted: "", setupPlan: .None, baselineHash: hash("") })
+        let reply = offline_request("", draft, "{\"action\":\"review\",\"revision\":1}", "", "")?
+        let reference = Composition { history: [lib], revision: 1 }
+        let view = compose_request("/library", mut reference, ComposeAction { action: "review", revision: 1 }, true)?
+        offline = reference.accepted.len == 64 && reply.starts_with("[$view,") && std.sys.Fs.list("/library")?.len() == 0
+    }
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.SystemProcess } {
         let layers = layered_library()
         let key = "services.printing.enable"
@@ -130,6 +141,7 @@ test "composer compatibility unit evidence matches the workflow matrix" {
         let reopened = open_library(root)? ?? fail Conflict.Ownership
         let matrix = std.sys.Fs.read_text("docs/compatibility/matrix.md")?
         verify_matrix(matrix, [
+            proof("D15", offline),
             proof("A01", orion.users == display_users([], [login.clone()]) && plain.contains("isNormalUser = true")),
             proof("A02", atlas.users[0].role == "admin" && atlas.users[0].groups == ["audio"] && library_source(lib).contains("wheel")),
             proof("A04", atlas.localUsers == ["alice"] && orion.localUsers.len() == 0 && library_source(restored) == plain),

@@ -21,6 +21,7 @@ priv struct SetupRequest {
     release: str = "", answers: Vec<Setting> = [],
 }
 
+@derive(std.Json)
 priv struct SetupPlan { approval: str, config: u64, next: Library }
 
 priv fn official_setups() -> Vec<SetupRelease> {

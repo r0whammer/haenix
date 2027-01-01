@@ -1,0 +1,14 @@
+namespace haenix.project
+
+@export("editor")
+pub fn editor(saved: [u8], draft: [u8], request: [u8], packages: [u8], options: [u8], mut output: [u8]) -> u32 {
+    provide { std.sys.MemFs } {
+        let reply = try {
+            offline_reply(std.text.from_utf8_slice(saved)?, std.text.from_utf8_slice(draft)?,
+                std.text.from_utf8_slice(request)?, packages, options)
+        } catch { _ => return 0 }
+        if reply.len > output.len() { return 0 }
+        for i in 0..reply.len { output[i] = reply.byte(i) }
+        return reply.len.to_u32()
+    }
+}

@@ -96,7 +96,7 @@ button.primary:not(:disabled):hover { background: var(--primary); color: var(--p
   justify-content: flex-start; gap: 10px; padding: 11px 12px; text-align: left;
   border: 1px solid color-mix(in srgb,var(--line) 93%,var(--ink)); border-radius: 10px;
   box-shadow: 0 3px 7px #00000009, 0 1px 2px #00000009; background: var(--paper);
-  touch-action: none; user-select: none; cursor: grab; font-size: 13px
+  touch-action: pan-y pinch-zoom; user-select: none; cursor: grab; font-size: 13px
 }
 .node:not(:disabled):hover { border-color: var(--tone); background: var(--paper) }
 .node[aria-pressed=true] {

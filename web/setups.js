@@ -1,6 +1,6 @@
 // The editor supplies the authenticated transport. Blood owns the catalog,
 // public document, input choices, overlap decisions and one-use draft plan.
-function showComposerSetups({app, view, search, requestChange, escapeText:esc, icon, messages, reopen}, state={}) {
+function showComposerSetups({app, view, search, requestChange, escapeText:esc, icon, messages, reopen, fileAccess=true}, state={}) {
   const dialog=document.createElement('dialog');
   dialog.id='setups';
   dialog.className='dialog';
@@ -35,8 +35,8 @@ function showComposerSetups({app, view, search, requestChange, escapeText:esc, i
   const portable=text=>`<label for="setup-export">Exact public JSON · Haenix setup v1</label>
     <textarea id="setup-export" readonly rows="5" spellcheck="false">${esc(text)}</textarea>
     <div class="row setup-export-actions"><button id="setup-copy" class="outline">Copy JSON</button>
-      <button id="setup-file" class="outline">${icon('shared')}Export setup file</button>
-      ${window.showDirectoryPicker?'<button id="setup-publish" class="outline">Publish to shared folder…</button>':''}</div>`;
+      ${fileAccess?`<button id="setup-file" class="outline">${icon('shared')}Export setup file</button>`:''}
+      ${fileAccess&&window.showDirectoryPicker?'<button id="setup-publish" class="outline">Publish to shared folder…</button>':''}</div>`;
   function report(message) {
     error.textContent=message;
     if(message)error.focus();
@@ -77,7 +77,7 @@ function showComposerSetups({app, view, search, requestChange, escapeText:esc, i
     if(!item){
       panel.innerHTML=`<h3>${source==='Personal'?'Create a setup':source==='Community'?'Bring in a setup':'No matches'}</h3>
         <p>${source==='Personal'?'Choose Share a setup to save a version from this configuration.':
-          source==='Community'?'Choose Import to browse a shared folder, select setup files or paste a version for review.':'Try a shorter search.'}</p>`;
+          source==='Community'?'Choose Import to paste a version for review.':'Try a shorter search.'}</p>`;
       return;
     }
     active=item.release;
@@ -148,8 +148,8 @@ function showComposerSetups({app, view, search, requestChange, escapeText:esc, i
     screen('import');
     body.innerHTML=`<article class="setup-flow">
       <h3>Import a community setup</h3>
-      <p>Browse a shared collection or paste JSON. Publishers are unverified. Review each version before importing.</p>
-      <div class="row setup-export-actions">
+      <p>${fileAccess?'Browse a shared collection or paste':'Paste'} JSON. Publishers are unverified. Review each version before importing.</p>
+      <div class="row setup-export-actions" ${fileAccess?'':'hidden'}>
         ${window.showDirectoryPicker?'<button class="outline" id="setup-folder">Browse shared folder…</button>':''}
         <button class="outline" id="setup-files">Choose setup files…</button>
         <input type="file" id="setup-upload" accept=".json" multiple hidden>
