@@ -6,7 +6,7 @@ function showComposerSetups({app, view, search, requestChange, escapeText:esc, i
   dialog.className='dialog';
   dialog.setAttribute('aria-labelledby','setup-title');
   dialog.innerHTML=`<header class="between">
-    <div><h2 id="setup-title">Setups</h2><small>Local catalog · ${esc(view.name)}</small></div>
+    <div><h2 id="setup-title">Setup marketplace</h2><small>Configuration · ${esc(view.name)}</small></div>
     <button id="setup-close" class="square" aria-label="Close setups">${icon('cancel')}</button>
   </header>
   <div id="setup-work">
@@ -20,7 +20,7 @@ function showComposerSetups({app, view, search, requestChange, escapeText:esc, i
     <div id="setup-body"><p role="status">Loading setups…</p></div>
   </div>
   <div class="error" role="alert" tabindex="-1"></div>
-  <small id="setup-status" role="status">Offline · Changes stay in the draft until Review and save.</small>`;
+  <small id="setup-status" role="status">Local catalog · Review and save to keep draft changes.</small>`;
   const $=selector=>dialog.querySelector(selector);
   const body=$('#setup-body'), error=$('.error'), work=$('#setup-work');
   const sources=['Official','Personal','Community'];
@@ -34,7 +34,9 @@ function showComposerSetups({app, view, search, requestChange, escapeText:esc, i
   const previewButton=label=>`<button id="setup-preview" class="primary">${icon('preview')} ${label}</button><div id="setup-result"></div>`;
   const portable=text=>`<label for="setup-export">Exact public JSON · Haenix setup v1</label>
     <textarea id="setup-export" readonly rows="5" spellcheck="false">${esc(text)}</textarea>
-    <div class="row"><button id="setup-copy" class="outline">Copy JSON</button><small>No upload</small></div>`;
+    <div class="row setup-export-actions"><button id="setup-copy" class="outline">Copy JSON</button>
+      <button id="setup-file" class="outline">${icon('shared')}Export setup file</button>
+      ${window.showDirectoryPicker?'<button id="setup-publish" class="outline">Publish to shared folder…</button>':''}</div>`;
   function report(message) {
     error.textContent=message;
     if(message)error.focus();
@@ -75,7 +77,7 @@ function showComposerSetups({app, view, search, requestChange, escapeText:esc, i
     if(!item){
       panel.innerHTML=`<h3>${source==='Personal'?'Create a setup':source==='Community'?'Bring in a setup':'No matches'}</h3>
         <p>${source==='Personal'?'Choose Share a setup to save a version from this configuration.':
-          source==='Community'?'Choose Import and paste a shared setup. You can inspect it before adding it to your catalog.':'Try a shorter search.'}</p>`;
+          source==='Community'?'Choose Import to browse a shared folder, select setup files or paste a version for review.':'Try a shorter search.'}</p>`;
       return;
     }
     active=item.release;
@@ -146,7 +148,13 @@ function showComposerSetups({app, view, search, requestChange, escapeText:esc, i
     screen('import');
     body.innerHTML=`<article class="setup-flow">
       <h3>Import a community setup</h3>
-      <p>Paste the exact JSON from another Haenix user. The sender is unverified. No code runs and no configuration changes during import.</p>
+      <p>Browse a shared collection or paste JSON. Publishers are unverified. Review each version before importing.</p>
+      <div class="row setup-export-actions">
+        ${window.showDirectoryPicker?'<button class="outline" id="setup-folder">Browse shared folder…</button>':''}
+        <button class="outline" id="setup-files">Choose setup files…</button>
+        <input type="file" id="setup-upload" accept=".json" multiple hidden>
+      </div>
+      <div id="setup-collection"></div>
       <label for="setup-paste">Shared setup JSON</label>
       <textarea id="setup-paste" rows="8" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea>
       ${previewButton('Review import')}</article>`;
@@ -191,7 +199,7 @@ function showComposerSetups({app, view, search, requestChange, escapeText:esc, i
     } catch(e){report(messages[e.message]||messages.unavailable)}
     finally {
       work.inert=false;
-      $('#setup-status').textContent='Offline · Changes stay in the draft until Review and save.';
+      $('#setup-status').textContent='Local catalog · Review and save to keep draft changes.';
     }
   }
   async function apply() {
@@ -212,6 +220,73 @@ function showComposerSetups({app, view, search, requestChange, escapeText:esc, i
       $('#setup-status').textContent='Setup JSON copied.';
     } catch {$('#setup-status').textContent='JSON selected. Use your device’s Copy command.'}
   }
+  // Access is granted by a fresh picker gesture. Never keep directory handles
+  // across dialogs or write back to a file selected for import.
+  const extension='.haenix-setup.json';
+  let files=[];
+  function listFiles(items) {
+    resetPreview();
+    $('#setup-paste').value='';
+    files=items;
+    const list=$('#setup-collection');
+    list.innerHTML=items.map((f,i)=>`<button data-setup-file="${i}" class="outline">${icon('code')}${esc(f.name)}</button>`).join('');
+    if(!files.length)list.textContent='No .haenix-setup.json versions found in this folder.';
+  }
+  async function openCollection() {
+    const directory=await window.showDirectoryPicker({mode:'read'});
+    const items=[];
+    let count=0;
+    for await(const item of directory.values()){
+      if(!dialog.open||mode!=='import')return;
+      if(item.kind==='file'&&item.name.endsWith(extension))items.push(item);
+      if(++count>=512||items.length>=64)break;
+    }
+    listFiles(items);
+    if(count>=512||items.length>=64)$('#setup-status').textContent='Collection truncated. Choose individual files to see more.';
+  }
+  async function readFile(item) {
+    resetPreview();
+    const input=$('#setup-paste');
+    input.value='';
+    const file=item.getFile?await item.getFile():item;
+    if(file.size>8256)throw new Error('size');
+    const text=await file.text();
+    if(!dialog.open||input!==$('#setup-paste'))return;
+    input.value=text;
+    await preview();
+  }
+  async function exportFile(publish){
+    const entry=mode==='install'?catalog.items.find(item=>item.release===active):plan;
+    const {text,release:version}=entry;
+    const name=version.replaceAll(' ','-')+extension;
+    if(!publish){
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+      link.download=name;
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+      return;
+    }
+    const directory=await window.showDirectoryPicker({mode:'readwrite'});
+    if(!dialog.open||!confirm(`Publish ${version} in “${directory.name}”? Anyone with access to this folder can read the exact setup JSON shown here.`))return;
+    // A unique destination preserves another publisher's copy of this version.
+    const fileName=name.slice(0,-extension.length)+'-'+crypto.randomUUID()+extension;
+    const handle=await directory.getFileHandle(fileName,{create:true});
+    if((await handle.getFile()).size)throw new Error('occupied');
+    const out=await handle.createWritable();
+    try {await out.write(text);await out.close()}
+    catch(error){await out.abort().catch(()=>{});throw error}
+    $('#setup-status').textContent=`Published ${fileName} to ${directory.name}.`;
+  }
+  async function fileAction(action){
+    saving=true;
+    work.inert=true;
+    report('');
+    try {await action()}
+    catch(e){
+      if(e.name!=='AbortError')report(e.message==='size'?'Choose a setup file up to 8 KiB.':'File access failed. Try another location or share the JSON directly.');
+    }finally{work.inert=false;saving=false}
+  }
   dialog.onclick=e=>{
     e.stopPropagation();
     const button=e.target.closest('button');
@@ -222,6 +297,10 @@ function showComposerSetups({app, view, search, requestChange, escapeText:esc, i
     if(button.id==='setup-preview')return preview();
     if(button.id==='setup-apply')return apply();
     if(button.id==='setup-copy')return copy();
+    if(button.id==='setup-files')return $('#setup-upload').click();
+    if(button.id==='setup-folder')return fileAction(openCollection);
+    if(button.dataset.setupFile!==undefined)return fileAction(()=>readFile(files[Number(button.dataset.setupFile)]));
+    if(button.id==='setup-file'||button.id==='setup-publish')return fileAction(()=>exportFile(button.id==='setup-publish'));
     if(button.dataset.setupTab){source=button.dataset.setupTab;return browse()}
     if(button.dataset.setupRelease)return details(catalog.items.find(i=>i.release===button.dataset.setupRelease),true);
   };
@@ -231,7 +310,14 @@ function showComposerSetups({app, view, search, requestChange, escapeText:esc, i
     if(e.target.name==='setup-module')e.target.closest('.setup-group').querySelector('.setup-asks').hidden=!e.target.checked;
     resetPreview();
   };
-  dialog.onchange=e=>e.stopPropagation();
+  dialog.onchange=e=>{
+    e.stopPropagation();
+    if(e.target.id==='setup-upload'){
+      listFiles(Array.from(e.target.files).slice(0,64));
+      if(e.target.files.length>64)$('#setup-status').textContent='Showing the first 64 files.';
+      e.target.value='';
+    }
+  };
   dialog.oncancel=e=>{if(saving)e.preventDefault()};
   dialog.onclose=()=>dialog.remove();
   app.append(dialog);

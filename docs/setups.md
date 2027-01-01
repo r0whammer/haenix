@@ -1,7 +1,9 @@
 # Browse and share setups
 
-Open **Setups** in a configuration. Choose a source and search the local
-catalog for a task, service or package.
+Select a configuration, then open **Marketplace** in the sidebar. Choose
+a source and search the local catalog for a task, service or package.
+From an assigned machine, confirm the switch to its shared configuration.
+A setup can affect every machine that uses that configuration.
 
 - **Official** contains Haenix’s built-in setups. Try **Media room** for
   Jellyfin and Caddy, **Developer tools** for Git, a container runtime and
@@ -53,15 +55,23 @@ rename the existing configuration before installing another copy.
    configuration value. A Caddy site address always stays local. Include
    Jellyfin when publishing a fixed proxy to it.
 3. Choose **Preview public contents**. Check the list and the exact JSON.
-   **Copy JSON** puts that document on your clipboard or selects it for
-   manual copying. You decide where to share it. The app uploads nothing.
+   Choose **Copy JSON** or **Export setup file** to share that document.
+   On hosts with a directory picker, **Publish to shared folder** lets you
+   choose a folder and confirm publication. Anyone with access can read
+   the new `.haenix-setup.json` file. This writes the shared file immediately.
+   Undo and Review apply to your draft and cannot retract a published file.
 4. Choose **Save to Personal** to add the version to this folder’s draft.
    Review and save the library to keep it across sessions. You can copy
    the same document again from **Inspect setup JSON**.
 
 ## Review someone else’s setup
 
-Choose **Import**, paste the unchanged JSON and choose **Review import**.
+Choose **Import** and select a setup file, or paste the unchanged JSON and
+choose **Review import**. On supported hosts, **Browse shared folder** lists
+up to 64 setup files from the first 512 directory entries. Only the file
+you select is read. You can also choose individual files directly.
+The app asks you to select a folder each time.
+
 Read the individual settings and package names. **Add to Community** adds
 only the version to the draft catalog. To use it, select that version,
 choose its local inputs, preview the changes and apply them separately.

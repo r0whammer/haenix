@@ -69,6 +69,10 @@
   #setup-tabs { gap:0 }
   #setup-tabs button { gap:4px; padding:6px }
 }
+.setup-export-actions { flex-wrap:wrap; gap:6px }
+#setup-collection { display:grid; gap:5px; overflow:auto; max-height:185px }
+#setup-collection button { text-align:left; justify-content:flex-start; white-space:normal; overflow-wrap:anywhere }
+#setup-upload[hidden] { display:none }
 @media(max-height:480px) {
   #setup-work,#setup-body { min-height:300px }
 }
