@@ -1,0 +1,96 @@
+namespace haenix.pilot
+
+// Rehearsal only. A reservation is never a launch ticket.
+@derive(std.Json, std.Eq)
+@std.Json(deny_unknown_fields: true)
+priv struct Reservation { issue: u64, owner: u64, attempt: u64 }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct Register { batch_digest: str, claims: Vec<Reservation> }
+
+priv fn eligible(batch: Batch, issue: u64) -> bool {
+    for grant in batch.grants {
+        if grant.issue == issue { return true }
+    }
+    false
+}
+
+// Position in the sealed batch register is the sequence number. Never
+// delete entries or reuse an attempt ID, including after a lost response.
+priv fn claim_index(register: Register, batch: Batch, request: Reservation, lookup: bool) -> u64 {
+    if register.claims.len() > batch.grants.len() || request.owner == 0 ||
+        request.attempt == 0 || !eligible(batch, request.issue) { return 0 }
+    let found = 0u64
+    for i in 0..register.claims.len() {
+        let prior = register.claims[i]
+        if prior.owner == 0 || prior.attempt == 0 || !eligible(batch, prior.issue) { return 0 }
+        for j in 0..i {
+            if prior.issue == register.claims[j].issue || prior.attempt == register.claims[j].attempt { return 0 }
+        }
+        if prior.issue == request.issue || prior.attempt == request.attempt {
+            if prior != request { return 0 }
+            found = i + 1
+        }
+    }
+    if lookup { return found }
+    if found != 0 { return 0 }
+    register.claims.len() + 1
+}
+
+pub fn decide() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let raw = try {
+        std.sys.Fs.read_regular_bounded_nofollow("batch.json", 8192)?.to_str()?
+    } catch { _ => return .None }
+    let batch = std.json.decode<Batch>(raw) ?? return .None
+    if batch.main_sha != "" { return .None }
+    for grant in batch.grants {
+        if grant.ready_event != "" || grant.updated_at != "" { return .None }
+    }
+    let digest = std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(raw).view_of()))
+    let op = std.sys.Env.arg(0) ?? ""
+    let now = std.num.parse_u64(std.sys.Env.arg(4) ?? "") ?? return .None
+    if op == "init" {
+        if batch.grants.len() == 0 || allowance(batch, "${batch.grants[0].issue}", now) == 0 { return .None }
+        return .Some(std.json.encode(Register { batch_digest: digest, claims: [] }))
+    }
+    if op != "claim" && op != "lookup" { return .None }
+    let state = try {
+        std.sys.Fs.read_regular_bounded_nofollow("register.json", 4096)?.to_str()?
+    } catch { _ => return .None }
+    let register = std.json.decode<Register>(state) ?? return .None
+    if register.batch_digest != digest { return .None }
+    let issue = std.sys.Env.arg(1) ?? ""
+    let request = Reservation {
+        issue: std.num.parse_u64(issue) ?? return .None,
+        owner: std.num.parse_u64(std.sys.Env.arg(2) ?? "") ?? return .None,
+        attempt: std.num.parse_u64(std.sys.Env.arg(3) ?? "") ?? return .None,
+    }
+    let index = claim_index(register, batch, request, op == "lookup")
+    if index == 0 { return .None }
+    if op == "lookup" { return .Some("$index") }
+    if allowance(batch, issue, now) == 0 { return .None }
+    register.claims.push(request)
+    .Some(std.json.encode(register))
+}
+
+test "one attempt is bound to one owner and issue even after a lost reply" {
+    let batch = sample()
+    batch.grants.push(batch.grants[0].clone())
+    batch.grants[1].issue = 49
+    let request = Reservation { issue: 48, owner: 1, attempt: 2 }
+    let register = Register { batch_digest: "batch", claims: [] }
+    assert claim_index(register, batch, request, true) == 0
+    assert claim_index(register, batch, request, false) == 1
+    register.claims.push(request.clone())
+    assert claim_index(register, batch, request, false) == 0
+    assert claim_index(register, batch, request, true) == 1
+    request.owner = 2
+    assert claim_index(register, batch, request, true) == 0
+    request.issue = 49
+    assert claim_index(register, batch, request, false) == 0
+    request.attempt = 3
+    assert claim_index(register, batch, request, false) == 2
+    register.claims.push(register.claims[0].clone())
+    assert claim_index(register, batch, request, false) == 0
+}
