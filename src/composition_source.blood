@@ -3,6 +3,18 @@ namespace haenix.project
 priv const LIBRARY_FILE: str = "haenix.nix"
 priv const INTRO: str = "# Haenix configuration library v1\nlet\n  library = "
 priv const SEPARATOR: str = ";\n\n  modules = "
+priv const LEGACY_SHELLS: str = "    // lib.optionalAttrs (builtins.elem \"fish\" shells) { programs.fish.enable = true; }\n    // lib.optionalAttrs (builtins.elem \"zsh\" shells) { programs.zsh.enable = true; }\n"
+priv const MERGED_SHELLS: str = "    // { programs = lib.optionalAttrs (builtins.elem \"fish\" shells) { fish.enable = true; }\n        // lib.optionalAttrs (builtins.elem \"zsh\" shells) { zsh.enable = true; }; }\n"
+
+priv fn mixed_shells(users: Vec<Account>) -> bool {
+    let fish = false
+    let zsh = false
+    for u in users {
+        if u.shell == "fish" { fish = true }
+        if u.shell == "zsh" { zsh = true }
+    }
+    fish && zsh
+}
 
 // The data and the modules consuming it are both native Nix. Names are never
 // filesystem paths. Machine modules deliberately leave hardware to the host.
@@ -122,16 +134,8 @@ priv fn scoped_modules(mut text: str, users: bool, homes: bool, profiles: bool, 
         text.push("        shell = if u.shell == \"bash\" then pkgs.bashInteractive else pkgs.$${u.shell};\n")
         text.push("      }) people;\n")
         text.push("    }\n")
-        if layered || options {
-            // Include both shells when accounts come from different layers.
-            // A shallow merge at the root would replace the first programs set.
-            text.push("    // { programs = lib.optionalAttrs (builtins.elem \"fish\" shells) { fish.enable = true; }\n")
-            text.push("        // lib.optionalAttrs (builtins.elem \"zsh\" shells) { zsh.enable = true; }; }\n")
-        } else {
-            // Preserve the exact source format of existing unlayered libraries.
-            text.push("    // lib.optionalAttrs (builtins.elem \"fish\" shells) { programs.fish.enable = true; }\n")
-            text.push("    // lib.optionalAttrs (builtins.elem \"zsh\" shells) { programs.zsh.enable = true; }\n")
-        }
+        // Merge at programs depth so Zsh cannot drop a Fish declaration.
+        text.push(MERGED_SHELLS)
         if homes {
             text.push("    // lib.optionalAttrs (managed != {}) {\n")
             text.push("      home-manager.users = builtins.mapAttrs (_: u: {\n")
@@ -316,6 +320,7 @@ priv fn read_targets(value: haenix.syntax.Node) -> Vec<HostEdits> fails { Confli
 
 priv fn library_source(lib: Library) -> str {
     let layered = false
+    let mixed = false
     let options = false
     let composed = false
     let system = false
@@ -344,6 +349,7 @@ priv fn library_source(lib: Library) -> str {
     for c in lib.configs {
         out.push("      ${haenix.render.quoted(c.name)} = {\n        modules = ")
         write_list(mut out, c.modules)
+        if mixed_shells(c.users) { mixed = true }
         if c.includes.len() > 0 {
             layered = true
             out.push("        includes = ")
@@ -377,6 +383,7 @@ priv fn library_source(lib: Library) -> str {
                     out.push("            systemPackages = ")
                     write_list(mut out, items)
                 }
+                if !mixed && entry.users.len() > 0 && mixed_shells(effective(c, entry).users) { mixed = true }
                 if needs_composition(entry.users) { composed = true }
                 if entry.users.len() > 0 { users = true }
                 if write_users(mut out, entry.users, "            ") { homes = true }
@@ -392,6 +399,7 @@ priv fn library_source(lib: Library) -> str {
     }
     out.push("    };\n  };\n\n")
     out.push(module_definitions(scoped || users || system || layered || options, users, homes, lib.profiles.len() > 0, composed, system, layered, options))
+    if users && !mixed && !layered && !options { return std.text.replace(out, MERGED_SHELLS, LEGACY_SHELLS) }
     out
 }
 
@@ -454,7 +462,11 @@ priv fn decode_library(text: str) -> Library fails { Conflict } {
             } else { fail .Ownership }
         }
     }
-    if !valid_library(lib) || library_source(lib) != text { fail .Ownership }
+    if !valid_library(lib) { fail .Ownership }
+    let generated = library_source(lib)
+    // Recognize the precise previous shell fragment. Keep the original bytes
+    // as the review baseline, so an update always requires an approved diff.
+    if generated != text && std.text.replace(generated, MERGED_SHELLS, LEGACY_SHELLS) != text { fail .Ownership }
     lib
 }
 

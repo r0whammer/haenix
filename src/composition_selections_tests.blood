@@ -5,6 +5,29 @@ priv fn sample_person() -> Account {
         home: true, programs: ["git"], packages: ["htop"], variables: [Setting { key: "EDITOR", value: "vim" }] }
 }
 
+test "a mixed-shell library preserves the previous bytes until the correction is reviewed" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let lib = initial_library()
+        let other = sample_person()
+        other.name = "alex"
+        other.shell = "zsh"
+        lib.configs[0].users = [sample_person(), other]
+        let current = library_source(lib)
+        assert current.contains(MERGED_SHELLS)
+        let old = std.text.replace(current, MERGED_SHELLS, LEGACY_SHELLS)
+        let tmp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.r#test.TempDir.path(tmp)
+        std.sys.write_text("$root/haenix.nix", old)?
+        let s = Composition {}
+        let _ = compose_request(root, mut s, ComposeAction { action: "review" }, true)?
+        assert s.baseline == old && s.accepted != "" && std.sys.Fs.read_text("$root/haenix.nix")? == old
+        let approval = s.accepted.clone()
+        let _ = compose_request(root, mut s, ComposeAction { action: "save", approval }, true)?
+        assert std.sys.Fs.read_text("$root/haenix.nix")? == current
+    }
+}
+
 priv fn people_evidence() -> bool fails { Conflict } {
     let lib = initial_library()
     let u = sample_person()

@@ -324,9 +324,10 @@ priv fn compose_request(root: str, mut state: Composition, req: ComposeAction, w
         if view.kind == "empty" {
             state.history.push(initial_library())
         } else if view.kind == "library" {
-            let lib = open_library(root)? ?? fail .Ownership
+            let source = read(root, LIBRARY_FILE)? ?? fail .Ownership
+            let lib = decode_library(source)?
             if !checked_options(mut state, lib) { fail .Ownership }
-            state.baseline = library_source(lib)
+            state.baseline = source
             state.saved = lib.clone()
             state.history.push(lib)
         } else { fail .Ownership }
