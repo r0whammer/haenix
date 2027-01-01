@@ -4,6 +4,7 @@ pub struct Composition {
     history: Vec<Library> = [], cursor: u64 = 0, revision: u64 = 0,
     saved: Library = Library {}, baseline: str = "", accepted: str = "",
     assets: str = "", explorer: haenix.catalog.Explorer = haenix.catalog.Explorer {},
+    setupNames: std.Set<str> = Set.new<str>(), setupPlan: Option<SetupPlan> = .None,
 }
 
 @derive(std.Json)
@@ -225,6 +226,9 @@ priv fn review_notes(before: Library, after: Library) -> Vec<str> {
     let saved = resolve_layers(before)
     let draft = resolve_layers(after)
     profile_notes(mut notes, before, after)
+    for entry in after.setups {
+        if !has_release(before.setups, entry) { notes.push("Save setup in this folder · ${release_label(entry)}") }
+    }
     user_notes(mut notes, "Saved person", before.savedPeople, after.savedPeople, [])
     if before.stars != after.stars {
         notes.push("Saved packages · ${std.text.join(before.stars, ", ")} → ${std.text.join(after.stars, ", ")}")
@@ -329,6 +333,9 @@ priv fn compose_request(root: str, mut state: Composition, req: ComposeAction, w
             let source = read(root, LIBRARY_FILE)? ?? fail .Ownership
             let lib = decode_library(source)?
             if !checked_options(mut state, lib) { fail .Ownership }
+            for entry in lib.setups {
+                if !setup_compatible(mut state, entry.setup) { fail .Ownership }
+            }
             state.baseline = source
             state.saved = lib.clone()
             state.history.push(lib)
@@ -337,6 +344,8 @@ priv fn compose_request(root: str, mut state: Composition, req: ComposeAction, w
     if req.action == "read" { return composition_response(state, writable, false, false) }
     if state.revision != req.revision { fail .Stale }
     let lib = state.history[state.cursor].clone()
+    if req.action == "setups" { return setup_request(mut state, lib, req) }
+    if req.setup is .Some { .. } { fail .InvalidInput }
     if req.action == "explore" {
         if !haenix.catalog.ensure_options(mut state.explorer, state.assets) { return "{\"error\":\"catalog\"}" }
         return explore(state.explorer, lib, req)
@@ -370,7 +379,13 @@ priv fn compose_request(root: str, mut state: Composition, req: ComposeAction, w
     } else if req.action == "redo" && state.cursor + 1 < state.history.len() {
         state.cursor += 1
     } else {
-        if req.action == "set-option" || req.action == "inherit-option" {
+        if req.action == "apply-setup" {
+            let .Some(plan) = state.setupPlan else { return "{\"error\":\"setup\"}" }
+            if req.machine != "" || req.shared || req.approval != plan.approval || req.config != plan.config {
+                return "{\"error\":\"setup\"}"
+            }
+            lib = plan.next.clone()
+        } else if req.action == "set-option" || req.action == "inherit-option" {
             if !haenix.catalog.ensure_options(mut state.explorer, state.assets) { return "{\"error\":\"catalog\"}" }
             if !amend_option(mut lib, req, state.explorer) { return "{\"error\":\"option\"}" }
         } else if !amend(mut lib, req) { fail .InvalidInput }
@@ -392,6 +407,7 @@ priv fn compose_request(root: str, mut state: Composition, req: ComposeAction, w
         state.history = kept
     }
     state.revision += 1
+    state.setupPlan = .None
     state.accepted = ""
     composition_response(state, writable, false, req.action == "save")
 }

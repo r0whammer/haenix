@@ -20,6 +20,7 @@ priv struct Library {
     defaults: Vec<Setting> = [], configs: Vec<Configuration> = [],
     machines: Vec<Assignment> = [], profiles: Vec<HomeProfile> = [],
     savedPeople: Vec<Account> = [], stars: Vec<str> = [],
+    setups: Vec<SetupRelease> = [],
 }
 
 @derive(std.Json)
@@ -122,6 +123,7 @@ priv fn valid_settings(items: Vec<Setting>, owner: Option<Configuration>) -> boo
 }
 
 priv fn valid_library(lib: Library) -> bool {
+    if !valid_releases(lib.setups) { return false }
     if !valid_packages(lib.stars) || !valid_users(lib.savedPeople, lib.profiles) { return false }
     for person in lib.savedPeople {
         if person.role != "member" || person.groups.len() > 0 { return false }
@@ -183,6 +185,7 @@ priv struct ComposeAction {
     profile: Option<HomeProfile> = .None, saveAs: str = "", remember: bool = false,
     replaceInherited: bool = false,
     scope: str = "", query: str = "", offset: u64 = 0, nullValue: bool = false,
+    setup: Option<SetupRequest> = .None,
 }
 
 priv fn amend(mut lib: Library, req: ComposeAction) -> bool {

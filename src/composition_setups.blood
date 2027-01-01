@@ -1,0 +1,183 @@
+namespace haenix.project
+
+// The wire format deliberately has no origin, author, code, URL or host
+// field. Every setting is either a closed choice or a required local input.
+@derive(std.Json, std.Eq)
+@std.Json(deny_unknown_fields: true)
+priv struct SetupDefinition {
+    format: str = "haenix.setup.v1", name: str, version: str,
+    modules: Vec<str> = [], settings: Vec<Setting> = [], ask: Vec<str> = [],
+    packages: Vec<str> = [], options: Vec<Setting> = [],
+}
+
+@derive(std.Json, std.Eq)
+priv struct SetupRelease { source: str, setup: SetupDefinition }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct SetupRequest {
+    mode: str, name: str = "", version: str = "", text: str = "",
+    modules: Vec<str> = [], ask: Vec<str> = [], packages: Vec<str> = [], options: Vec<str> = [],
+    release: str = "", answers: Vec<Setting> = [],
+}
+
+priv struct SetupPlan { approval: str, config: u64, next: Library }
+
+priv fn official_setups() -> Vec<SetupRelease> {
+    let list: Vec<SetupRelease> = []
+    for s in [
+        SetupDefinition { name: "Media room", version: "1.0.0", modules: ["jellyfin", "caddy"],
+            ask: ["site", "dataDir", "firewall"], settings: [Setting { key: "target", value: "Jellyfin" }] },
+        SetupDefinition { name: "Developer tools", version: "1.0.0", modules: ["essentials", "containers"],
+            ask: ["zone", "runtime"], settings: [Setting { key: "git", value: "On" }],
+            packages: ["ripgrep", "jq", "tree"] },
+        SetupDefinition { name: "Desktop basics", version: "1.0.0", options: [
+            Setting { key: "programs.firefox.enable", value: "true" },
+            Setting { key: "services.printing.enable", value: "true" }] },
+    ] { list.push(SetupRelease { source: "Official", setup: s.clone() }) }
+    for part in components() {
+        let s = SetupDefinition { name: part.name.clone(), version: "1.0.0", modules: [part.id.clone()] }
+        for c in part.controls { s.ask.push(c.key.clone()) }
+        list.push(SetupRelease { source: "Official", setup: s })
+    }
+    list
+}
+
+priv fn release_label(entry: SetupRelease) -> str {
+    "${entry.source} ${entry.setup.name} v${entry.setup.version}"
+}
+
+priv fn has_release(all: Vec<SetupRelease>, entry: SetupRelease) -> bool {
+    for prior in all { if release_label(prior) == release_label(entry) { return true } }
+    false
+}
+
+// Only these public system switches can leave a folder through Settings.
+// Even a boolean under an arbitrary path could identify a user or host.
+priv fn setup_options() -> Vec<str> {
+    [
+        "services.printing.enable", "services.flatpak.enable", "services.pipewire.enable",
+        "programs.bat.enable", "programs.firefox.enable", "programs.htop.enable",
+        "programs.less.enable", "programs.nano.enable", "programs.neovim.enable",
+        "programs.starship.enable", "programs.tmux.enable", "programs.vim.enable",
+        "programs.yazi.enable", "programs.zoxide.enable",
+    ]
+}
+
+priv fn setup_version(version: str) -> bool {
+    let parts = version.split(".")
+    if parts.len() != 3 { return false }
+    for part in parts { if !option_number(part, 0, 999) { return false } }
+    true
+}
+
+priv fn setup_issue(s: SetupDefinition) -> str {
+    if s.format != "haenix.setup.v1" { return "Use a Haenix setup v1 export." }
+    if !valid_title(s.name) || s.name.len > 24 || s.name.contains(".") {
+        return "Choose a public name of 1–24 letters, numbers, spaces, dashes or underscores."
+    }
+    if !setup_version(s.version) { return "Use a version such as 1.0.0. Each number must be between 0 and 999." }
+    if s.modules.len() + s.packages.len() + s.options.len() == 0 { return "Select at least one element to share." }
+    if s.packages.len() > 32 || !valid_packages(s.packages) { return "Choose up to 32 distinct system packages." }
+    let keys: Vec<str> = []
+    for item in s.options {
+        if !listed(["true", "false"], item.value) { return "Only supported on/off settings can be shared." }
+        keys.push(item.key.clone())
+    }
+    if !subset(keys, setup_options()) { return "This setup contains an unsupported or repeated setting." }
+    let allowed: Vec<str> = []
+    let fields: Vec<str> = []
+    for part in components() {
+        allowed.push(part.id.clone())
+        if listed(s.modules, part.id) {
+            for c in part.controls { fields.push(c.key.clone()) }
+        }
+    }
+    let owner = Configuration { name: "", modules: s.modules.clone() }
+    if !subset(s.modules, allowed) || !subset(s.ask, fields) || !valid_settings(s.settings, .Some(owner)) {
+        return "Check for unsupported or duplicate components, inputs and values."
+    }
+    if lookup(s.settings, "site") is .Some { .. } { return "A site address must be chosen locally." }
+    for key in fields {
+        if (lookup(s.settings, key) is .Some { .. }) == listed(s.ask, key) {
+            return "Every control needs exactly one value or local input."
+        }
+    }
+    if lookup(s.settings, "target") == .Some("Jellyfin") && !listed(s.modules, "jellyfin") {
+        return "Include Jellyfin as well, or ask for the Caddy destination when installing."
+    }
+    if std.json.encode(s).len > 8192 { return "Reduce the selection to keep the export within 8 KiB." }
+    ""
+}
+
+priv fn valid_releases(entries: Vec<SetupRelease>) -> bool {
+    if entries.len() > 32 { return false }
+    let seen = Set.new<str>()
+    for entry in entries {
+        if !listed(["Personal", "Community"], entry.source) || setup_issue(entry.setup) != "" { return false }
+        let label = release_label(entry)
+        if seen.contains(label) { return false }
+        seen.insert(label)
+    }
+    true
+}
+
+// Do not serialize an existing configuration and redact it. Construct a
+// fresh release only from selected, resolved configuration-level values.
+priv fn publish_setup(lib: Library, c: Configuration, r: SetupRequest) -> Option<SetupDefinition> {
+    let s = SetupDefinition { name: r.name.clone(), version: r.version.clone(), modules: r.modules.clone(),
+        ask: r.ask.clone(), packages: r.packages.clone() }
+    if !subset(r.modules, c.modules) || !subset(r.packages, c.systemPackages) || !subset(r.options, setup_options()) { return .None }
+    for part in components() {
+        if !listed(r.modules, part.id) { continue }
+        for field in part.controls {
+            if field.key == "site" && !listed(s.ask, "site") { s.ask.push("site") }
+            if !listed(s.ask, field.key) {
+                s.settings.push(Setting { key: field.key.clone(), value: setting(lib, c, field.key) })
+            }
+        }
+    }
+    for key in r.options {
+        let value = lookup(c.options, key) ?? return .None
+        s.options.push(Setting { key: key.clone(), value })
+    }
+    .Some(s)
+}
+
+priv fn import_setup(text: str) -> Option<SetupDefinition> {
+    if text.len > 8256 { return .None }
+    let raw = text.trim()
+    let s = try { std.json.decode<SetupDefinition>(raw)? } catch { _ => return .None }
+    // Require the exact portable document. Duplicate keys, omitted fields
+    // and hidden extra content must never disappear between paste and review.
+    if std.json.encode(s) != raw { return .None }
+    .Some(s)
+}
+
+// Package names travel only when present in the pinned public package
+// index. Accepting any syntactically valid attribute path could leak local
+// names or permit custom attributes. No expression is evaluated here.
+priv fn load_setup_packages(mut state: Composition) -> bool needs { std.sys.Fs } {
+    if state.setupNames.contains("ripgrep") { return true }
+    if state.assets == "" { return false }
+    let text = try {
+        let gz = std.sys.Fs.read_regular_bounded_nofollow("${state.assets}/packages.tsv.gz", 4194304)?
+        std.text.from_utf8(std.compress.gzip.decompress(gz.view_of(), 16777216)?)?
+    } catch { _ => return false }
+    if hash(text) != "428056ac88ebc25d40c05c6ee27bfb6ef412b38788f8f2f3b26c02e5dab752b5" { return false }
+    for line in text.split("\n") {
+        if !line.starts_with("pkgs.") { continue }
+        let tab = line.find("\t") ?? line.len
+        state.setupNames.insert(line[5..tab].clone())
+    }
+    true
+}
+
+priv fn setup_compatible(mut state: Composition, s: SetupDefinition) -> bool needs { std.sys.Fs } {
+    if s.packages.len() > 0 {
+        if !load_setup_packages(mut state) { return false }
+        for pkg in s.packages { if !state.setupNames.contains(pkg) { return false } }
+    }
+    s.options.len() == 0 || haenix.catalog.ensure_options(mut state.explorer, state.assets) &&
+        checked_settings(state.explorer, s.options)
+}

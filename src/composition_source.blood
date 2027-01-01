@@ -339,10 +339,11 @@ priv fn library_source(lib: Library) -> str {
         }
         out.push("    };\n")
     }
-    if lib.savedPeople.len() > 0 || lib.stars.len() > 0 {
+    if lib.savedPeople.len() > 0 || lib.stars.len() > 0 || lib.setups.len() > 0 {
         out.push("    preferences = {\n      stars = ")
         write_list(mut out, lib.stars)
         let _ = write_users(mut out, lib.savedPeople, "      ")
+        write_releases(mut out, lib.setups)
         out.push("    };\n")
     }
     out.push("    configurations = {\n")
@@ -434,6 +435,7 @@ priv fn decode_library(text: str) -> Library fails { Conflict } {
             } else if key == "preferences" {
                 if name == "stars" { lib.stars = read_list(value)? }
                 else if name == "users" { lib.savedPeople = read_users(value)? }
+                else if name == "setups" { lib.setups = read_releases(value)? }
                 else { fail .Ownership }
             } else if key == "machines" {
                 lib.machines.push(Assignment { name: name.clone(), config: fixed(value)? })
