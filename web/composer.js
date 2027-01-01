@@ -13,6 +13,7 @@ const $ = selector => app.querySelector(selector);
 let data, index, selected, shared, view, mode, previousMode, previousView, positions, error, busy, folder, query;
 let machineScope='', zoom=1;
 let personFocus='', peopleList=false;
+let impactView;
 let inspectEnabled=false, interactive=false, machineName='', machineTab='overview';
 let terminal='command', launchId=0;
 const launches=new Map();
@@ -250,6 +251,7 @@ function fieldControl(control) {
       control.conflict?'<small class="override">Pinned here because included values disagree. Align the sources before inheriting.</small>':
       control.local?`<small>${machineScope?'Configuration':layered?'Inherited value':'Shared value'} · ${escapeText(control.inherited)}</small>`:
       layered?`<small class="layerOrigin">From ${source}</small>`:''}
+    ${shared&&!machineScope?impactBadge(data.reach,'field',control.key,escapeText):''}
   </div>`;
 }
 function inspector(c) {
@@ -388,7 +390,7 @@ function userRows(c) {
   }).join('');
 }
 function usersView(c) {
-  return composerPeople({c,profiles:data.profiles,focus:personFocus,list:peopleList,profileMode:mode==='profiles',icon,escapeText});
+  return composerPeople({c,profiles:data.profiles,reach:data.reach,focus:personFocus,list:peopleList,profileMode:mode==='profiles',icon,escapeText});
 }
 function previewView(c) {
   return `<section class="details preview">
@@ -589,9 +591,58 @@ function assignments() {
     <small>Assignments expose NixOS modules under machines in haenix.nix. No changes are applied to a running system.</small>
   </section>`;
 }
+function editImpact(change,result) {
+  if(result||change.kind==='account'){
+    const login=result?.login||change.key;
+    const machine=result?(result.local?result.machine:''):change.machine;
+    const i=data.configs.findIndex(c=>c.name===(result?.config||change.config));
+    if(i<0)return;
+    openConfig(i,machine);
+    personFocus=login;
+    mode='users';
+    drawEditor();
+    if(current().users.some(u=>u.name===login))openAccount(login,!!result&&change.kind!=='account');
+    return;
+  }
+  if(change.kind==='assignment'){
+    view='assignments';
+    return drawEditor();
+  }
+  if(change.kind==='system'){
+    openConfig(data.configs.findIndex(c=>c.name===change.config),change.machine);
+    mode='users';
+    drawEditor();
+    return openPackages('system');
+  }
+  if(change.module){
+    const i=data.configs.findIndex(c=>change.config?c.name===change.config:c.parts.some(p=>p.id===change.module));
+    if(i<0)return;
+    openConfig(i,change.machine);
+    if(!part(change.module))return drawEditor();
+    focusPart(change.module);
+    shared=change.kind==='shared';
+    drawEditor('#opt-'+CSS.escape(change.key));
+    $('.inspector')?.scrollIntoView({block:'nearest'});
+    return;
+  }
+  const profile=data.profiles.find(p=>p.home.name===change.source);
+  if(!profile)return;
+  view='editor';
+  mode='profiles';
+  drawEditor();
+  openAccount('',true,profile);
+}
+function openImpact(initial) {
+  return requestChange('review',{},()=>{
+    previousView=view;
+    view='review';
+    impactView=composerImpact({app,data,icon,escapeText,initial,edit:editImpact});
+  });
+}
 function review() {
   return `<section class="review">
     <h2>Review changes</h2><p class="sub">${data.exists?'Update':'Create'} haenix.nix in ${escapeText(folder)}. Saving updates this file only.</p>
+    ${impactView.render()}
     ${[...data.configs,...data.targets].flatMap(c=>c.users.filter(u=>u.conflicts.length&&(!c.machine||c.localUsers.includes(u.name))).map(u=>
       `<div class="between conflict info">Choose ${escapeText(u.conflicts.join(', '))} for ${escapeText(u.name)} · ${escapeText(c.machine||c.name)}
         <button class="outline" data-conflict="${escapeText(u.name)}" data-group="${data.configs.findIndex(x=>x.name===c.name)}" data-hostname="${escapeText(c.machine)}">Resolve ${icon('arrow')}</button></div>`)).join('')}
@@ -612,7 +663,7 @@ function review() {
     ${data.changes.length?`<h3>What will change</h3><ul class="changes">${data.changes.map(note=>`<li>${escapeText(note)}</li>`).join('')}</ul>`:''}
     ${data.before?`<details><summary>Saved file</summary><pre>${escapeText(data.before)}</pre></details>`:''}
     <h3>Proposed file</h3><pre>${escapeText(data.source)}</pre>
-    ${data.approval?`<label class="confirm"><input type="checkbox" id="trust">I trust this folder and approve saving the proposed file.</label>
+    ${data.approval?`<label class="confirm"><input type="checkbox" id="trust">I trust this folder and approve saving all changes in the proposed file.</label>
       <button data-act="save" class="primary" disabled>Accept and save</button>`:
       `<p>${!data.writable?'Read only. Saving is unavailable.':data.blocked?'Resolve the issues above before saving.':'No file changes.'}</p>`}
   </section>`;
@@ -624,6 +675,7 @@ function place(el,x,y) {
   el.style.top = Math.round(y*(area.clientHeight-el.offsetHeight))+'px';
 }
 function layout() {
+  if (view==='review') return impactView?.layout();
   if (data && $('.peopleLines')) drawPeopleConnections(app,current().users,data.profiles,personFocus);
   const board = $('.board');
   if (!board) return drawMap();
@@ -982,6 +1034,8 @@ app.onclick=e=>{
   const b=e.target.closest('button');
   if (!b || busy || (skipClick&&e.detail)) return;
   const d=b.dataset, a=d.act;
+  if(b.closest('.impactReview'))return impactView.click(d);
+  if(d.impactProfile||d.impactField)return openImpact({profile:d.impactProfile,field:d.impactField});
   let focus=a?`[data-act="${a}"]`:null;
   if (b.id==='include-layer') return changeLayer('include',$('#layer-source').value);
   if (d.excludeLayer) return changeLayer('exclude',d.excludeLayer);
@@ -1060,7 +1114,7 @@ app.onclick=e=>{
     else {previousMode=mode;mode='preview'}
   } else if (a==='review') {
     if (view==='review') view=previousView;
-    else return requestChange('review',{},()=>{previousView=view;view='review'});
+    else return openImpact();
   } else if (a==='save') return requestChange('save',{approval:data.approval},()=>{view='editor'});
   else if (a==='undo'||a==='redo') return requestChange(a,{},()=>{
     positions={};shared=false;
@@ -1147,6 +1201,7 @@ window.addEventListener('haenix-disconnect',()=>{
   app.replaceChildren();
   host.hidden=true;
   data=null;
+  impactView=null;
   readings.clear();
   busy=false;
   machineScope='';

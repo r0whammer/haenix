@@ -1,6 +1,6 @@
 // The composer supplies resolved homes and source declarations. Views here
 // only choose a focus, label those sources and draw the visible connections.
-function composerPeople({c,profiles,focus,list,profileMode,icon,escapeText:e}) {
+function composerPeople({c,profiles,reach,focus,list,profileMode,icon,escapeText:e}) {
   const chosen=c.users.find(u=>u.name===focus)||c.users[0];
   const tone=i=>['teal','ocean','violet','gold'][i%4];
   const count=(items,label)=>items.length+' '+label+(items.length===1?'':'s');
@@ -17,7 +17,7 @@ function composerPeople({c,profiles,focus,list,profileMode,icon,escapeText:e}) {
     <div class="between"><h2>Home profiles</h2>${create}</div>
     <p class="sub">Profiles are shared across this folder. Edits reach all linked accounts. Use the account buttons to change links on ${e(c.machine||c.name)}.</p>
     ${profiles.map(({home:p,usedBy},i)=>`<section class="profileBox">
-      <div class="between"><div class="row">${profileSymbol(i)}<h3>${e(p.name)}</h3></div>
+      <div class="between"><div class="row">${profileSymbol(i)}<h3>${e(p.name)}</h3>${impactBadge(reach,'profile',p.name,e)}</div>
         <div class="row"><button class="outline" data-packages="profile:${e(p.name)}">${icon('box')}Packages</button>
         <button class="outline" data-profile="${i}">Edit profile ${icon('arrow')}</button></div></div>
       <p>${e([...p.programs,...p.packages,...p.variables.map(x=>x.key+'='+x.value)].join(' · ')||'No settings yet')}</p>
@@ -45,8 +45,9 @@ function composerPeople({c,profiles,focus,list,profileMode,icon,escapeText:e}) {
   }
   function profileNode({home,usedBy},i){
     return `<div class="personNode ${tone(i)} ${chosen?.links.includes(home.name)?'linkedNode':''}" data-profile-node="${i}">
-      <button class="personSelect" data-profile="${i}">${profileSymbol(i)}
+      <div class="impactProfile"><button class="personSelect" data-profile="${i}">${profileSymbol(i)}
         <span>${e(home.name)}<small>${count(usedBy,'link')} · ${count(home.packages,'package')}</small></span></button>
+        ${impactBadge(reach,'profile',home.name,e)}</div>
       ${chosen?toggle(chosen,i):''}</div>`;
   }
   function effective(u){

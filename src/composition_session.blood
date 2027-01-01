@@ -36,6 +36,7 @@ priv struct LibraryView {
     configs: Vec<ConfigurationView>, machines: Vec<Assignment>, catalog: Vec<Component>,
     choices: AccountChoices, targets: Vec<ConfigurationView>,
     source: str, before: str, changes: Vec<str>, approval: str, blocked: bool, saved: bool,
+    reach: Vec<ImpactReach>, impact: ImpactReview,
 }
 
 priv fn describe(lib: Library, c: Configuration) -> ConfigurationView {
@@ -294,6 +295,10 @@ priv fn composition_response(state: Composition, writable: bool, review: bool, s
     }
     let source = library_source(lib)
     let changes = if review { review_notes(state.saved, lib) } else { [] }
+    let reach = impact_reach(lib, configs, targets)
+    let impact = if review {
+        composition_impact(state.saved, lib, configs, targets, state.baseline, source)
+    } else { ImpactReview {} }
     let dirty = if state.baseline == "" { lib != initial_library() } else { source != state.baseline }
     std.json.encode(LibraryView {
         profiles: profile_views(lib), copies: home_copies(lib), starters: home_starters(),
@@ -301,7 +306,8 @@ priv fn composition_response(state: Composition, writable: bool, review: bool, s
         stars: lib.stars.clone(), frequent: frequent_packages(lib),
         revision: state.revision, writable, dirty, exists: state.baseline != "", undo: state.cursor > 0,
         redo: state.cursor + 1 < state.history.len(), configs, machines: lib.machines.clone(),
-        catalog: components(), choices: account_choices(), targets, source, changes, before: if review { state.baseline.clone() } else { "" },
+        catalog: components(), choices: account_choices(), targets, source, changes, reach, impact,
+        before: if review { state.baseline.clone() } else { "" },
         approval: if review { state.accepted.clone() } else { "" }, blocked: blocked(lib), saved,
     })
 }
