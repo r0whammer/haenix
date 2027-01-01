@@ -819,7 +819,7 @@ function showMachine(name,tab='overview') {
 function renderMachine(machine) {
   const configs=data.configs.map(c=>c.name), i=configs.indexOf(machine.config);
   machinePanel({app,host:machine.name,view:i<0?null:target(data.configs[i],machine.name),
-    configs,info:reading(machine.name),enabled:inspectEnabled,interactive,escapeText,icon,
+    configs,revision:data.revision,info:reading(machine.name),enabled:inspectEnabled,interactive,escapeText,icon,
     onInspect:inspectMachine, terminal, onMosh:requestMosh,
     onAssign(name) {
       machineTab=$('#machine-panel').dataset.tab;
@@ -867,11 +867,11 @@ async function requestMosh(action,settings,udp) {
 }
 async function inspectMachine(action,settings,tab) {
   if (!session||!inspectEnabled||busy) return;
-  const key=session, name=machineName, last=reading(name);
+  const key=session, name=machineName, last={...reading(name),generations:null};
   busy=true;
   error='';
   machineTab=tab||'overview';
-  if (action==='connect'||action==='refresh') {
+  if (action==='connect'||action==='refresh'||action==='history') {
     readings.set(name,{...last,state:'pending',message:'',settings:settings||last.settings,pressure:''});
     drawEditor();
     for (const button of app.querySelectorAll('.mast button,.shelf button')) button.disabled=true;
@@ -894,7 +894,10 @@ async function inspectMachine(action,settings,tab) {
     readings.set(name,last);
     error='Haenix could not complete the inspection request. Check the local connection and retry.';
   } finally {
-    if (key===session) { busy=false; drawEditor(); }
+    if (key===session) {
+      busy=false;
+      drawEditor(action==='history'?'[data-machine-tab="history"][aria-pressed=true]':undefined);
+    }
   }
 }
 function drawEditor(focus) {
