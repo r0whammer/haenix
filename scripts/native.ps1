@@ -82,9 +82,9 @@ try {
         [IO.File]::WriteAllText("$assets\$($parts[0])", ($content -join [Environment]::NewLine), $utf8)
     }
     Copy-Item web\mark.svg $assets
-    Copy-Item scripts\packages\packages.tsv.gz,scripts\packages\PACKAGES-NOTICES.txt $assets
+    Copy-Item scripts\packages\packages.tsv.gz,scripts\packages\options.jsonl.gz,scripts\packages\PACKAGES-NOTICES.txt $assets
     Copy-Item flake.lock,nix\rehearse.nix $assets
-    $styles = foreach ($part in 'composer','accounts','people','packages','machines','layers','impact','deployment') {
+    $styles = foreach ($part in 'composer','accounts','people','packages','explorer','machines','layers','impact','deployment') {
         [IO.File]::ReadAllText("$PWD\web\$part.css")
     }
     $styles = $styles -join [Environment]::NewLine

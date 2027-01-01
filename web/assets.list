@@ -2,6 +2,7 @@ host.js
 accounts.js
 people.js
 packages.js
+explorer.js
 machines.js
 impact.js
 deployment.js

@@ -6,7 +6,7 @@ priv const SEPARATOR: str = ";\n\n  modules = "
 
 // The data and the modules consuming it are both native Nix. Names are never
 // filesystem paths. Machine modules deliberately leave hardware to the host.
-priv fn module_definitions(scoped: bool, users: bool, homes: bool, profiles: bool, composed: bool, system: bool, layered: bool) -> str {
+priv fn module_definitions(scoped: bool, users: bool, homes: bool, profiles: bool, composed: bool, system: bool, layered: bool, options: bool) -> str {
     let text = ""
     text.push("  modules = {\n")
     text.push("    essentials = s: { lib, ... }: {\n")
@@ -47,7 +47,7 @@ priv fn module_definitions(scoped: bool, users: bool, homes: bool, profiles: boo
     text.push("      services.syncthing = { enable = true; openDefaultPorts = s.syncPorts == \"On\"; };\n")
     text.push("    };\n")
     text.push("  };\n")
-    if scoped { scoped_modules(mut text, users, homes, profiles, composed, system, layered) } else {
+    if scoped { scoped_modules(mut text, users, homes, profiles, composed, system, layered, options) } else {
         text.push("  configurations = builtins.mapAttrs (_: profile: {\n")
         text.push("    imports = map (id: modules.$${id} (library.defaults // profile)) profile.modules;\n")
         text.push("  }) library.configurations;\n")
@@ -63,7 +63,7 @@ priv fn module_definitions(scoped: bool, users: bool, homes: bool, profiles: boo
 
 // Use the declarations as the only source of truth in ordinary Nix too.
 // Never carry a parent's targets or fold folder defaults into its overrides.
-priv fn layered_modules(mut text: str, users: bool, system: bool) {
+priv fn layered_modules(mut text: str, users: bool, system: bool, options: bool) {
     text.push("  unique = builtins.foldl' (xs: x: if builtins.elem x xs then xs else xs ++ [ x ]) [];\n")
     text.push("  combine = own: builtins.foldl' (acc: next:\n")
     text.push("    acc // builtins.mapAttrs (key: value:\n")
@@ -75,6 +75,9 @@ priv fn layered_modules(mut text: str, users: bool, system: bool) {
     text.push("    let parents = map (name: resolved.$${name}) (own.includes or []);\n")
     text.push("    in own // combine (fields own) (map fields parents) // {\n")
     text.push("      modules = unique (builtins.concatMap (p: p.modules) parents ++ own.modules);\n")
+    if options {
+        text.push("      options = combine (own.options or {}) (map (p: p.options) parents);\n")
+    }
     if users {
         text.push("      users = combine (own.users or {}) (map (p: p.users) parents);\n")
     }
@@ -86,8 +89,8 @@ priv fn layered_modules(mut text: str, users: bool, system: bool) {
 
 // Keep the original renderer for libraries without scoped edits. A machine
 // selects a configuration and overlays only its own values before imports.
-priv fn scoped_modules(mut text: str, users: bool, homes: bool, profiles: bool, composed: bool, system: bool, layered: bool) {
-    if layered { layered_modules(mut text, users, system) }
+priv fn scoped_modules(mut text: str, users: bool, homes: bool, profiles: bool, composed: bool, system: bool, layered: bool, options: bool) {
+    if layered { layered_modules(mut text, users, system, options) }
     let configs = if layered { "resolved" } else { "library.configurations" }
     if system || composed {
         text.push("  packages = lib: pkgs: map (name: lib.getAttrFromPath (lib.splitString \".\" name) pkgs);\n")
@@ -141,8 +144,15 @@ priv fn scoped_modules(mut text: str, users: bool, homes: bool, profiles: bool, 
     text.push("    let\n")
     text.push("      settings = library.defaults // profile // local;\n")
     if users { text.push("      people = (profile.users or {}) // (local.users or {});\n") }
+    if options { text.push("      choices = (profile.options or {}) // (local.options or {});\n") }
     text.push("    in {\n      imports = map (id: modules.$${id} settings) profile.modules")
     if users { text.push("\n        ++ (if people == {} then [] else [ (accounts people) ])") }
+    if options {
+        text.push("\n        ++ (if choices == {} then [] else [ ({ lib, ... }:\n")
+        text.push("          lib.foldl' lib.recursiveUpdate {} (lib.mapAttrsToList\n")
+        text.push("            (path: value: lib.setAttrByPath (lib.splitString \".\" path) value) choices)\n")
+        text.push("        ) ])")
+    }
     if system {
         text.push("\n        ++ (if settings ? systemPackages then [ ({ lib, pkgs, ... }: {\n")
         text.push("          environment.systemPackages = packages lib pkgs settings.systemPackages;\n")
@@ -287,6 +297,7 @@ priv fn read_targets(value: haenix.syntax.Node) -> Vec<HostEdits> fails { Confli
         for item in b.c[1].c {
             let key = key_of(item)?
             if key == "users" { edits.users = read_users(item.c[1])? }
+            else if key == "options" { edits.options = read_options(item.c[1])? }
             else if key == "systemPackages" { edits.systemPackages = .Some(read_list(item.c[1])?) }
             else { edits.overrides.push(Setting { key, value: fixed(item.c[1])? }) }
         }
@@ -297,6 +308,7 @@ priv fn read_targets(value: haenix.syntax.Node) -> Vec<HostEdits> fails { Confli
 
 priv fn library_source(lib: Library) -> str {
     let layered = false
+    let options = false
     let composed = false
     let system = false
     let scoped = false
@@ -329,6 +341,10 @@ priv fn library_source(lib: Library) -> str {
             out.push("        includes = ")
             write_list(mut out, c.includes)
         }
+        if c.options.len() > 0 {
+            options = true
+            write_options(mut out, c.options, "        ")
+        }
         if c.systemPackages.len() > 0 {
             system = true
             out.push("        systemPackages = ")
@@ -344,6 +360,10 @@ priv fn library_source(lib: Library) -> str {
             for entry in c.targets {
                 out.push("          ${haenix.render.quoted(entry.machine)} = {\n")
                 write_settings(mut out, entry.overrides, "            ")
+                if entry.options.len() > 0 {
+                    options = true
+                    write_options(mut out, entry.options, "            ")
+                }
                 if entry.systemPackages is .Some(items) {
                     system = true
                     out.push("            systemPackages = ")
@@ -363,7 +383,7 @@ priv fn library_source(lib: Library) -> str {
         out.push("      ${haenix.render.quoted(m.name)} = ${haenix.render.quoted(m.config)};\n")
     }
     out.push("    };\n  };\n\n")
-    out.push(module_definitions(scoped || users || system || layered, users, homes, lib.profiles.len() > 0, composed, system, layered))
+    out.push(module_definitions(scoped || users || system || layered || options, users, homes, lib.profiles.len() > 0, composed, system, layered, options))
     out
 }
 
@@ -410,6 +430,8 @@ priv fn decode_library(text: str) -> Library fails { Conflict } {
                         config.modules = read_list(item.c[1])?
                     } else if field == "includes" {
                         config.includes = read_list(item.c[1])?
+                    } else if field == "options" {
+                        config.options = read_options(item.c[1])?
                     } else if field == "systemPackages" {
                         config.systemPackages = read_list(item.c[1])?
                     } else if field == "users" {

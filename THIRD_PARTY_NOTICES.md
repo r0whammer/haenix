@@ -28,9 +28,10 @@ Before importing any source, record its exact revision, paths, local changes and
 
 The composer bundles the `pkgs.` rows of the pinned catalog and additional
 package family names from the same [Nixpkgs input](nix/options.nix) in
-[packages.tsv.gz](scripts/packages/packages.tsv.gz). Distribute
-[PACKAGES-NOTICES.txt](scripts/packages/PACKAGES-NOTICES.txt) with this index.
-Regenerate both from the same source with `nix develop -c bash scripts/packages/update.sh`.
+[packages.tsv.gz](scripts/packages/packages.tsv.gz). The [settings explorer](docs/explorer.md)
+bundles the option rows in [options.jsonl.gz](scripts/packages/options.jsonl.gz).
+Distribute [PACKAGES-NOTICES.txt](scripts/packages/PACKAGES-NOTICES.txt) with
+both indexes. Regenerate them with `nix develop -c bash scripts/packages/update.sh`.
 
 [The catalog expression](nix/options.nix) evaluates the unmodified inputs pinned in [flake.lock](flake.lock). [The packaging script](scripts/catalog.sh) extracts option descriptions, types, defaults and examples, plus names and available package descriptions. Keep the generated `CATALOG-NOTICES.txt` with `options.jsonl` and `names.tsv` when copying the catalog. Both the private cache and the application bundle include the upstream MIT texts and additional credits.
 

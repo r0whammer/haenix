@@ -9,6 +9,7 @@ priv struct Setting { key: str, value: str }
 priv struct Configuration {
     name: str, modules: Vec<str> = [], overrides: Vec<Setting> = [],
     includes: Vec<str> = [],
+    options: Vec<Setting> = [],
     systemPackages: Vec<str> = [],
     users: Vec<Account> = [], targets: Vec<HostEdits> = [],
 }
@@ -157,7 +158,7 @@ priv fn valid_library(lib: Library) -> bool {
             if !valid_settings(entry.overrides, .Some(resolved.clone())) || !valid_users(entry.users, lib.profiles) { return false }
         }
     }
-    true
+    !option_conflict(lib)
 }
 
 // A local setting shadows a shared value until explicitly inherited again.
@@ -181,6 +182,7 @@ priv struct ComposeAction {
     machine: str = "", assignment: str = "", account: Option<Account> = .None,
     profile: Option<HomeProfile> = .None, saveAs: str = "", remember: bool = false,
     replaceInherited: bool = false,
+    scope: str = "", query: str = "", offset: u64 = 0, nullValue: bool = false,
 }
 
 priv fn amend(mut lib: Library, req: ComposeAction) -> bool {

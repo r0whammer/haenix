@@ -12,6 +12,7 @@ priv struct Account {
 @derive(std.Json, std.Eq)
 priv struct HostEdits {
     machine: str, overrides: Vec<Setting> = [], users: Vec<Account> = [],
+    options: Vec<Setting> = [],
     systemPackages: Option<Vec<str>> = .None,
 }
 
@@ -111,7 +112,7 @@ priv fn local_edits(c: Configuration, machine: str) -> HostEdits {
 }
 
 priv fn replace_target(mut c: Configuration, edits: HostEdits) {
-    let keep = edits.overrides.len() != 0 || edits.users.len() != 0 || edits.systemPackages is .Some { .. }
+    let keep = edits.overrides.len() != 0 || edits.users.len() != 0 || edits.options.len() != 0 || edits.systemPackages is .Some { .. }
     let next: Vec<HostEdits> = []
     let found = false
     for old in c.targets {
@@ -135,6 +136,9 @@ priv fn effective(c: Configuration, edits: HostEdits) -> Configuration {
     if edits.systemPackages is .Some(items) { result.systemPackages = items.clone() }
     for item in edits.overrides {
         result.overrides = replace_setting(result.overrides, item.key, item.value)
+    }
+    for item in edits.options {
+        result.options = replace_setting(result.options, item.key, item.value)
     }
     for user in edits.users { replace_user(mut result.users, user) }
     result

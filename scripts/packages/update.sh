@@ -5,10 +5,12 @@ cd "$(dirname "$0")/../.."
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 bash scripts/catalog.sh "$work"
-# Ship only package attributes and descriptions. Keep the upstream order for
-# stable pagination and omit the gzip timestamp and original file name.
+# Keep the upstream order for stable pagination and omit the gzip timestamp
+# and original file name. Both snapshots use the same upstream notices.
 LC_ALL=C grep '^pkgs\.' "$work/names.tsv" > "$work/selection"
 nix eval --no-update-lock-file --raw .#catalog.packageFamilies >> "$work/selection"
 gzip -n -9 < "$work/selection" > "$work/packages.tsv.gz"
-cp "$work/packages.tsv.gz" scripts/packages/
+gzip -n -9 < "$work/options.jsonl" > "$work/options.jsonl.gz"
+cp "$work/packages.tsv.gz" "$work/options.jsonl.gz" scripts/packages/
+sha256sum "$work/options.jsonl"
 sed '${/^$/d;}' "$work/CATALOG-NOTICES.txt" > scripts/packages/PACKAGES-NOTICES.txt

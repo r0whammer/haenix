@@ -74,6 +74,13 @@ priv fn join_parent(mut child: Layer, own: Configuration, parent: Layer) -> str 
     include_names(mut child.sources, parent.sources)
     include_names(mut child.inherited.modules, base.modules)
     include_names(mut child.inherited.systemPackages, base.systemPackages)
+    for item in base.options {
+        if lookup(child.inherited.options, item.key) is .Some(prior) {
+            if prior != item.value && lookup(own.options, item.key) is .None {
+                return "${own.name} inherits different values for ${item.key}. Set the option on ${own.name} first or align the sources."
+            }
+        } else { child.inherited.options.push(item.clone()) }
+    }
     for item in base.overrides {
         let names = origins(parent.fields, item.key)
         if lookup(child.inherited.overrides, item.key) is .Some(prior) {
@@ -112,7 +119,7 @@ priv fn join_parent(mut child: Layer, own: Configuration, parent: Layer) -> str 
 priv fn finish_layer(mut layer: Layer, own: Configuration) {
     layer.sources.push(own.name.clone())
     layer.profile = effective(layer.inherited, HostEdits {
-        machine: "", overrides: own.overrides.clone(), users: own.users.clone(),
+        machine: "", overrides: own.overrides.clone(), users: own.users.clone(), options: own.options.clone(),
     })
     include_names(mut layer.profile.modules, own.modules)
     include_names(mut layer.profile.systemPackages, own.systemPackages)

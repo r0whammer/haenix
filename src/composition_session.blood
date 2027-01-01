@@ -3,6 +3,7 @@ namespace haenix.project
 pub struct Composition {
     history: Vec<Library> = [], cursor: u64 = 0, revision: u64 = 0,
     saved: Library = Library {}, baseline: str = "", accepted: str = "",
+    assets: str = "", explorer: haenix.catalog.Explorer = haenix.catalog.Explorer {},
 }
 
 @derive(std.Json)
@@ -25,6 +26,7 @@ priv struct ConfigurationView {
     systemPackages: Vec<str>, localPackages: bool,
     includes: Vec<str>, includedBy: Vec<str> = [], accountConflicts: Vec<str> = [],
     ownPackages: Vec<str>, packageOrigins: Vec<LayerOrigin> = [],
+    options: Vec<Setting> = [], localOptions: Vec<Setting> = [],
     hasOverrides: bool = false, exposure: Vec<str> = [],
 }
 
@@ -56,7 +58,8 @@ priv fn describe_layer(lib: Library, layers: Layers, base: Configuration, machin
         machine: machine.clone(), includes: base.includes.clone(), ownPackages: base.systemPackages.clone(),
         accountConflicts: if scoped { [] } else { layer.accountConflicts.clone() },
         systemPackages: c.systemPackages.clone(), localPackages: edits.systemPackages is .Some { .. },
-        hasOverrides: edits.overrides.len() > 0 || edits.users.len() > 0 || edits.systemPackages is .Some { .. },
+        options: c.options.clone(), localOptions: if scoped { edits.options.clone() } else { base.options.clone() },
+        hasOverrides: edits.overrides.len() > 0 || edits.users.len() > 0 || edits.options.len() > 0 || edits.systemPackages is .Some { .. },
         localUsers: if scoped { account_names(edits.users) } else { account_names(base.users) },
         inheritedUsers: if scoped { account_names(layer.profile.users) } else { account_names(layer.inherited.users) },
         name: c.name.clone(), machines: [], parts: [], problem: missing_target(lib, c),
@@ -186,6 +189,7 @@ priv fn user_notes(mut notes: Vec<str>, label: str, old: Vec<Account>, users: Ve
 }
 
 priv fn scoped_notes(mut notes: Vec<str>, lib: Library, old: Configuration, c: Configuration) {
+    option_notes(mut notes, c.name, old.options, c.options)
     if old.systemPackages != c.systemPackages {
         notes.push("${c.name} · System packages · ${std.text.join(old.systemPackages, ", ")} → ${std.text.join(c.systemPackages, ", ")}")
     }
@@ -195,6 +199,7 @@ priv fn scoped_notes(mut notes: Vec<str>, lib: Library, old: Configuration, c: C
         let edits = local_edits(c, host.name)
         if edits == prior { continue }
         let label = "${c.name} · ${host.name}"
+        option_notes(mut notes, label, prior.options, edits.options)
         if prior.systemPackages != edits.systemPackages {
             let left = "inherit"
             let right = "inherit"
@@ -320,6 +325,7 @@ priv fn compose_request(root: str, mut state: Composition, req: ComposeAction, w
             state.history.push(initial_library())
         } else if view.kind == "library" {
             let lib = open_library(root)? ?? fail .Ownership
+            if !checked_options(mut state, lib) { fail .Ownership }
             state.baseline = library_source(lib)
             state.saved = lib.clone()
             state.history.push(lib)
@@ -328,6 +334,10 @@ priv fn compose_request(root: str, mut state: Composition, req: ComposeAction, w
     if req.action == "read" { return composition_response(state, writable, false, false) }
     if state.revision != req.revision { fail .Stale }
     let lib = state.history[state.cursor].clone()
+    if req.action == "explore" {
+        if !haenix.catalog.ensure_options(mut state.explorer, state.assets) { return "{\"error\":\"catalog\"}" }
+        return explore(state.explorer, lib, req)
+    }
     if req.action == "register" {
         let issue = registration_error(lib, std.text.ascii_lower_str(req.value))
         if issue != "" { return "{\"error\":\"$issue\"}" }
@@ -357,8 +367,12 @@ priv fn compose_request(root: str, mut state: Composition, req: ComposeAction, w
     } else if req.action == "redo" && state.cursor + 1 < state.history.len() {
         state.cursor += 1
     } else {
-        if !amend(mut lib, req) { fail .InvalidInput }
+        if req.action == "set-option" || req.action == "inherit-option" {
+            if !haenix.catalog.ensure_options(mut state.explorer, state.assets) { return "{\"error\":\"catalog\"}" }
+            if !amend_option(mut lib, req, state.explorer) { return "{\"error\":\"option\"}" }
+        } else if !amend(mut lib, req) { fail .InvalidInput }
         if !valid_library(lib) {
+            if option_conflict(lib) { return "{\"error\":\"optionConflict\"}" }
             let rejected = resolve_layers(lib)
             let detail = rejected.issue.clone()
             if detail == "" && (req.action == "exclude" || req.action == "remove") { detail = orphaned_override(rejected) }

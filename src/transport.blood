@@ -291,6 +291,7 @@ priv fn respond(fd: std.os.Fd, status: str, mime: str, body: [u8]) needs { std.s
 }
 
 priv fn compose_reply(mut state: Browser, raw: str) -> str needs { std.sys.Fs } {
+    state.composition.assets = state.assets.clone()
     let reply = haenix.project.compose(state.root, mut state.composition, raw, state.scope.writable)
     haenix.project.prune_inspections(mut state.inspections, state.composition)
     reply

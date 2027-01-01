@@ -40,6 +40,9 @@ const moduleCount = c => c.parts.length+' module'+(c.parts.length===1?'':'s');
 const catalog = id => data.catalog.find(p=>p.id===id);
 const part = id => current().parts.find(p=>p.id===id);
 const messages = {
+  catalog:"Could not load the pinned settings catalog. Restore the app’s offline assets.",
+  option:"Check the value and the selected scope. Only the listed choices and bounded literals are accepted.",
+  optionConflict:"This change conflicts with a declared setting. Remove the overlapping option in Settings first. Home Manager options need a managed user on every affected machine.",
   invalid:"Check your entry. Use unique configuration names of up to 48 letters, numbers, spaces, dots, dashes or underscores. A folder holds up to 32 configurations and 64 machines.",
   address:"Enter a hostname such as server.home.arpa, or a valid IP address. Leave out the username, port and protocol.",
   duplicateMachine:"This machine is already in this folder. Choose it in Assignments to change its configuration.",
@@ -283,6 +286,11 @@ function inspector(c) {
 }
 function settingsView(c) {
   return `<section class="details">${c.problem?issue():''}
+    <button class="explorer-launch" data-act="explore">
+      <span class="tile ocean">${icon('sliders')}</span><span>Explore all settings
+      <small>NixOS and Home Manager · ${c.options.length} declared here or inherited</small></span>${icon('arrow')}
+    </button>
+    ${explorerSummary(c,escapeText)}
     ${data.catalog.map(m=>`<div class="rowLine between">
       <button class="rowLink" data-pick="${m.id}" ${part(m.id)?'':'disabled'}>${tile(m.id)}
       <span>${m.name}<small>${part(m.id)?escapeText(part(m.id).summary):'Not included'}</small></span></button>
@@ -298,6 +306,27 @@ function openAccount(name,homeTab,editing) {
     done();
   });
   showComposerAccount({app,view:current(),choices,profiles,copies,starters,people,savedPeople,requestChange:change,escapeText,icon},name,homeTab,editing);
+}
+function openExplorer(state) {
+  const key=session;
+  async function search(fields) {
+    const response=await fetch('/api/compose',{
+      method:'POST', mode:'same-origin', redirect:'error', credentials:'omit',cache:'no-store',
+      headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+      body:JSON.stringify({action:'explore',revision:data.revision,config:index,machine:machineScope,...fields}),
+      signal:AbortSignal.timeout(15000)
+    });
+    if(!response.ok||key!==session)throw new Error('unavailable');
+    const result=await response.json();
+    if(result.error)throw new Error(result.error);
+    return result;
+  }
+  async function change(action,fields,snapshot) {
+    let done=false;
+    await requestChange(action,{...fields,machine:machineScope},()=>{done=true;dialog.close()});
+    if(done&&key===session)openExplorer(snapshot);
+  }
+  const dialog=showExplorer({app,view:current(),base:data.configs[index],search,change,escapeText,icon,messages},state);
 }
 async function searchPackages(query,offset) {
   const key=session;
@@ -396,6 +425,7 @@ function previewView(c) {
   return `<section class="details preview">
     <div id="deployment-preview"></div>
     <h3>Proposed settings</h3>
+    ${explorerSummary(c,escapeText)}
     ${c.systemPackages.length?`<p>System packages · ${escapeText(c.systemPackages.join(', '))}</p>`:''}
     <small>Declared by the library. Hardware and other NixOS modules may change the result.</small>
     ${c.problem?issue():''}
@@ -430,6 +460,7 @@ function tally(c) {
 }
 function exposure(c) {
   if (!c?.exposure) return '<small>Firewall data unavailable</small>';
+  if (c.options.length) return `<span class="exposure">${c.exposure.length?'Requested · '+escapeText(c.exposure.join(' · '))+' · ':''}Check additional settings for firewall changes</span>`;
   return `<span class="exposure">${c.exposure.length?'Requested · '+escapeText(c.exposure.join(' · ')):'No firewall openings declared'}</span>`;
 }
 function configCard(c,i) {
@@ -1054,6 +1085,8 @@ app.onclick=e=>{
     if (view==='map') { zoom=1; shared=false; }
     focus=`.tabbar [data-view="${view}"]`;
   } else if(d.tab==='packages'||d.packages) return openPackages(d.packages||'system');
+  else if(a==='explore')return openExplorer();
+  else if(d.exploreKey)return openExplorer({key:d.exploreKey});
   else if(d.people){peopleList=d.people==='list';focus=`[data-people="${d.people}"]`}
   else if(d.person){personFocus=d.person;focus=`[data-person="${d.person}"]`}
   else if(d.editLinks||d.editUser)return openAccount(d.editLinks||d.editUser,!!d.editLinks);
