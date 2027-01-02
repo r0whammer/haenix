@@ -117,6 +117,35 @@ test "shared mobile pages show their actual scope and restore the selected machi
         assert frame.page == "Editor" && frame.assignment == "Editing atlas only"
         assert frame.scopes[1].selected && frame.machines[0].selected && !frame.dirty && frame.write == ""
     }
+    let assign = std.json.encode(MobileEvent { event: mobile_link("Assign").event })
+    provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, assign, "", "")? }
+    let unassign = std.json.encode(MobileEvent { event: mobile_test_row(frame, "Unassign")?.event })
+    provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, unassign, "", "")? }
+    let back = std.json.encode(MobileEvent { event: frame.back.clone() })
+    provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, back, "", "")? }
+    assert frame.scopes.len() == 2 && frame.scopes[0].selected && frame.assignment == "Assigned to orion"
+    assert frame.machines[0].note == "Unassigned" && frame.dirty && frame.write == ""
+}
+
+test "mobile profile packages show shared scope until returning to system packages" {
+    let packages = provide { std.sys.SystemFs } { std.sys.Fs.read("scripts/packages/packages.tsv.gz")? }
+    let lib = initial_library()
+    lib.profiles = [HomeProfile { name: "Tools", programs: ["git"], packages: [], variables: [] }]
+    let source = library_source(lib)
+    let frame = provide { std.sys.MemFs } {
+        mobile_step(source, std.json.encode(MobileState { page: "Packages" }), "", packages.view_of(), "")?
+    }
+    for scope in ["profile:Tools", "system"] {
+        let event = std.json.encode(MobileEvent { event: std.json.encode(ComposeAction { action: "scope" }),
+            values: [Setting { key: "value", value: scope.clone() }] })
+        provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, event, packages.view_of(), "")? }
+        assert frame.page == "Packages" && frame.write == "" && !frame.dirty
+        if scope == "system" {
+            assert frame.scopes[0].selected && frame.assignment == "No machines assigned"
+        } else {
+            assert frame.scopes.len() == 0 && frame.assignment == "Changes apply to all linked accounts"
+        }
+    }
 }
 
 test "mobile firewall summaries distinguish guided setups from configuration and machine ports" {

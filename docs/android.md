@@ -252,8 +252,11 @@ machine if it is still assigned. Tabs wrap as space narrows. In split screen,
 the editor switches to the phone layout when the sidebar no longer fits.
 
 Back dismisses a dialog, returns to the previous view or backgrounds
-the app. Save before closing or updating. Android may discard drafts
-when terminating a process.
+the app. If Android recreates the editor window, Haenix keeps the draft,
+selected machine and undo history in memory. It checks the saved library
+before restoring them. If the file changed, Haenix opens the new version
+and tells you that it could not restore the previous session. Save before
+closing or updating. Drafts do not survive process termination.
 **Uninstalling or clearing app storage removes the library.**
 
 The app stores reviewed Nix text in a private file and compares the saved
@@ -278,8 +281,9 @@ An unrecognized build still gets HTTP 404. Blood checks
 the terminal messages and compares all three downloads to the original bytes.
 The browser exercise compiles the same Blood entry point to WebAssembly
 for testing only. An offline Chromium adapter replays the Blood controls at
-360, 1024 and 1280 pixels. Checks cover the shared sidebar actions, machine scope
-and undo, the editor tabs, setup search, edit scope, explicit firewall ports,
+360, 1024 and 1280 pixels. Checks cover the shared sidebar actions, unassigning
+the selected machine, shared profile packages, the editor tabs, setup search,
+edit scope, explicit firewall ports,
 Map, Assignments, Preview, View Nix, both catalogs, user creation,
 undo and redo, review, cancellation, two saves, reopening and refusal of an
 unrecognized file. Blood compares all three saved files with the proposals and
@@ -297,7 +301,10 @@ caused zero reads of the selected document. For export, a synthetic provider
 held the write until the activity was recreated. A failed write showed a
 brief error message without opening a dialog on the old window.
 A successful write copied the exact saved bytes. Both left the saved library
-unchanged. In simulated windows at 393 and 1280 dp, the machine picker
+unchanged and retained the unsaved draft, selected machine, Network tab and
+undo history. Replacing the saved file before recreation reopened the new
+library with a warning and left its bytes untouched.
+In simulated windows at 393 and 1280 dp, the machine picker
 disappeared on shared pages and returned with the original selection in
 Compose. Against a slow loopback HTTPS transfer, Cancel, dismissing
 the dialog and closing the updater each stopped

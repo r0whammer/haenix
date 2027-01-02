@@ -103,7 +103,7 @@ priv struct MobileEvidence {
     width: u64, unexpected: u64, package: bool, market: bool, back: bool, account: str,
     before: str, confirm: bool, proposed: str, saved: str, reopened: str, preview: str,
     cancelled: str, updated: str, unrecognized: str, importCancelled: bool, imported: str,
-    firewall: Vec<Vec<str>>, sharedPages: Vec<str>,
+    firewall: Vec<Vec<str>>, sharedPages: Vec<str>, afterUnassign: str,
 }
 
 priv fn mobile_evidence(rows: Vec<MobileEvidence>) -> bool fails { Conflict } {
@@ -118,8 +118,9 @@ priv fn mobile_evidence(rows: Vec<MobileEvidence>) -> bool fails { Conflict } {
         }
         if !ports { return false }
         if !row.sidebar || row.saved != rows[0].saved { return false }
-        if row.sharedPages != ["Changes apply to all linked accounts", "Manage all machines for this configuration",
-            "Full library · all configurations"] { return false }
+        if row.afterUnassign != "Assigned to orion" || row.sharedPages != ["Changes apply to all linked accounts",
+            "Manage all machines for this configuration", "Full library · all configurations",
+            "Changes apply to all linked accounts"] { return false }
         if !row.navigation || !row.filter || !row.scope || !row.map || !row.assignments { return false }
         if row.unexpected != 0 || !row.package || !row.market || !row.back || !row.confirm || row.account != "Alice Mobile" ||
             row.before != "" || row.saved != row.proposed || row.saved != row.cancelled ||

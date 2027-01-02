@@ -265,7 +265,19 @@ try {
       await tap("Compose");
       seen.sidebar &&= await page.evaluate(() => frame.machines[0].selected && frame.scopes[1].selected);
     }
+    await tap("Assign");
+    await tap("Unassign");
+    await tap("Compose");
+    seen.afterUnassign = await page.evaluate(() => frame.scopes[0].selected ? frame.assignment : "");
+    await tap("Undo");
+    await tap("atlas");
     await tap("Configuration · all machines");
+    await tap("Home profiles");
+    await tap("New profile", {name:"Tools",git:"On"});
+    await tap("Packages");
+    await tap("Editing · system", {value:"profile:Tools"});
+    seen.sharedPages.push(await page.evaluate(() => frame.scopes.length ? "" : frame.assignment));
+    await tap("Undo");
     await tap("Undo");
     await tap("Undo");
     seen.sidebar &&= await page.evaluate(() => !frame.machines.length && frame.configs[0].note === "0");
