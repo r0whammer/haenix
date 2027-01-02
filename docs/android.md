@@ -244,7 +244,11 @@ close it. On wide tablets the sidebar stays visible.
 in the draft. Select a machine to edit
 its overrides or open **Assignments** if it has no configuration.
 Choose **Configuration · all machines** in **Edit scope** to return
-to the configuration. Tabs wrap as space narrows. In split screen,
+to the configuration. **Home profiles** and edits to a profile's packages
+affect every linked account. **Assign** manages machine assignments for
+the configuration and **View Nix** shows the whole library. These views
+hide the machine selector. Returning to **Compose** restores the selected
+machine if it is still assigned. Tabs wrap as space narrows. In split screen,
 the editor switches to the phone layout when the sidebar no longer fits.
 
 Back dismisses a dialog, returns to the previous view or backgrounds
@@ -289,8 +293,14 @@ A temporary Android 14 Robolectric exercise used the real activity, JNI
 bridge and a Linux x86-64 build of the Blood editor. With the initial render
 held back, recreating the activity and returning a selected document opened
 Review once without saving. Canceling or finding a newly saved library
-caused zero reads of the selected document. Against a slow loopback HTTPS
-transfer, Cancel, dismissing the dialog and closing the updater each stopped
+caused zero reads of the selected document. For export, a synthetic provider
+held the write until the activity was recreated. A failed write showed a
+brief error message without opening a dialog on the old window.
+A successful write copied the exact saved bytes. Both left the saved library
+unchanged. In simulated windows at 393 and 1280 dp, the machine picker
+disappeared on shared pages and returned with the original selection in
+Compose. Against a slow loopback HTTPS transfer, Cancel, dismissing
+the dialog and closing the updater each stopped
 the request, removed the partial APK and left no prompt. Repeated taps
 issued a single request and a retry reported the installed build as current.
 Repeat those checks with the system picker and a slow download on a device.

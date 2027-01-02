@@ -90,6 +90,35 @@ test "mobile sidebar counts machines and opens the owning configuration" {
     assert frame.page == "Machines" && !frame.dirty
 }
 
+test "shared mobile pages show their actual scope and restore the selected machine" {
+    let lib = initial_library()
+    lib.configs[0].name = "Work"
+    lib.profiles = [HomeProfile { name: "Tools", programs: ["git"], packages: [], variables: [] }]
+    lib.configs[0].users = [Account { name: "alice", full: "", role: "member", shell: "bash", groups: [],
+        home: true, links: ["Tools"], programs: [], packages: [], variables: [] }]
+    lib.machines = [Assignment { name: "atlas", config: "Work" }, Assignment { name: "orion", config: "Work" }]
+    let source = library_source(lib)
+    let frame = provide { std.sys.MemFs } { mobile_step(source, "", "", "", "")? }
+    let host = std.json.encode(MobileEvent { event: frame.machines[0].event.clone() })
+    provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, host, "", "")? }
+    for page in ["Home profiles", "Assign", "View Nix"] {
+        let go = std.json.encode(MobileEvent { event: mobile_link(page).event })
+        provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, go, "", "")? }
+        assert frame.page == page && frame.scopes.len() == 0 && !frame.machines[0].selected
+        if page == "Home profiles" {
+            assert frame.assignment == "Changes apply to all linked accounts"
+            assert mobile_test_row(frame, "Edit profile · Tools for all links")?.note.contains("atlas, orion")
+        } else if page == "Assign" {
+            assert frame.assignment == "Manage all machines for this configuration"
+            assert mobile_test_row(frame, "orion")?.note == "Work"
+        } else { assert frame.assignment == "Full library · all configurations" }
+        let back = std.json.encode(MobileEvent { event: frame.back.clone() })
+        provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, back, "", "")? }
+        assert frame.page == "Editor" && frame.assignment == "Editing atlas only"
+        assert frame.scopes[1].selected && frame.machines[0].selected && !frame.dirty && frame.write == ""
+    }
+}
+
 test "mobile firewall summaries distinguish guided setups from configuration and machine ports" {
     let key = "networking.firewall.allowedTCPPorts"
     let lib = initial_library()

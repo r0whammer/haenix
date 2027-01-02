@@ -42,23 +42,36 @@ priv fn mobile_chrome(mut frame: MobileFrame, nav: MobileState, view: LibraryVie
     if !frame.document { return }
     let config = nav.config
     let base = view.configs[config]
-    frame.assignment = if nav.machine != "" { "Editing ${nav.machine} only" }
-        else if base.machines.len() == 0 { "No machines assigned" }
-        else { "Assigned to ${std.text.join(base.machines, " · ")}" }
+    // Preserve the selected machine for the return to Compose. These pages
+    // operate on a wider scope and must not offer a machine-only selector.
+    let shared = match page {
+        "Home profiles" => "Changes apply to all linked accounts",
+        "Assign" => "Manage all machines for this configuration",
+        "View Nix" => "Full library · all configurations",
+        "Packages" => if nav.scope.starts_with("profile:") { "Changes apply to all linked accounts" } else { "" },
+        _ => "",
+    }
+    if shared != "" {
+        frame.assignment = shared.clone()
+    } else {
+        frame.assignment = if nav.machine != "" { "Editing ${nav.machine} only" }
+            else if base.machines.len() == 0 { "No machines assigned" }
+            else { "Assigned to ${std.text.join(base.machines, " · ")}" }
+        let all = mobile_button("Configuration · all machines", ComposeAction { action: "select", config })
+        all.selected = nav.machine == ""
+        frame.scopes.push(all)
+        for host in base.machines {
+            let select = mobile_button("$host only", ComposeAction { action: "select", config, machine: host.clone() })
+            select.selected = nav.machine == host
+            frame.scopes.push(select)
+        }
+    }
     for i in 0..view.configs.len() {
         let item = view.configs[i]
         let pick = mobile_button(item.name, ComposeAction { action: "select", config: i })
         pick.selected = config == i
         pick.note = "${item.machines.len()}"
         frame.configs.push(pick)
-    }
-    let all = mobile_button("Configuration · all machines", ComposeAction { action: "select", config })
-    all.selected = nav.machine == ""
-    frame.scopes.push(all)
-    for host in base.machines {
-        let select = mobile_button("$host only", ComposeAction { action: "select", config, machine: host.clone() })
-        select.selected = nav.machine == host
-        frame.scopes.push(select)
     }
     for host in view.machines {
         let row = mobile_tab(host.name, "Machines", false)
@@ -68,7 +81,7 @@ priv fn mobile_chrome(mut frame: MobileFrame, nav: MobileState, view: LibraryVie
                 break
             }
         }
-        row.selected = nav.machine == host.name
+        row.selected = shared == "" && nav.machine == host.name
         row.note = if host.config == "" { "Unassigned" } else { host.config.clone() }
         frame.machines.push(row)
     }

@@ -254,10 +254,19 @@ try {
       frame.nav.map(tab => tab.title).join(",") === "Editor,Map,Assignments" &&
       frame.tabs.find(tab => tab.selected)?.title === "Compose" && frame.cards.length === 7);
     await tap("Add machine", {value:"atlas"});
+    await tap("Add machine", {value:"orion"});
     await tap("atlas");
-    seen.sidebar = await page.evaluate(() => frame.machines[0].selected && frame.configs[0].note === "1" &&
+    seen.sidebar = await page.evaluate(() => frame.machines[0].selected && frame.configs[0].note === "2" &&
       frame.scopes[1].selected && frame.assignment === "Editing atlas only" && !saved);
+    seen.sharedPages = [];
+    for (const tab of ["Home profiles", "Assign", "View Nix"]) {
+      await tap(tab);
+      seen.sharedPages.push(await page.evaluate(() => frame.scopes.length ? "" : frame.assignment));
+      await tap("Compose");
+      seen.sidebar &&= await page.evaluate(() => frame.machines[0].selected && frame.scopes[1].selected);
+    }
     await tap("Configuration · all machines");
+    await tap("Undo");
     await tap("Undo");
     seen.sidebar &&= await page.evaluate(() => !frame.machines.length && frame.configs[0].note === "0");
     await tap("Search by task or name", {value:"media"});

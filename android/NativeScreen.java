@@ -538,7 +538,8 @@ final class NativeScreen {
         head.addView(names, flex());
         gap(head, 8);
         JSONArray scopes = frame.optJSONArray("scopes");
-        boolean inlineScope = wide && documentWidth >= 590 * Math.max(1f, activity.getResources().getConfiguration().fontScale);
+        boolean inlineScope = scopes.length() > 0 && wide
+            && documentWidth >= 590 * Math.max(1f, activity.getResources().getConfiguration().fontScale);
         if (inlineScope) {
             LinearLayout scope = box(false);
             scope.addView(kicker("Edit scope"));
