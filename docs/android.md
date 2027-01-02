@@ -113,17 +113,22 @@ never receives the signing key.
 Every device on the PC's private subnet can use the same delivery.
 Use the browser link once on each new phone or tablet. Each installed
 Wi-Fi build can then request updates independently.
+
 For a trusted phone routed through a VPN, append `-DeviceAddress` and its
 current private IPv4 address to the delivery command. This admits one
 additional address for that run. The PC still binds only to its private
 adapter. Both update methods and the first link keep their authentication
 checks. Verify the address again if the phone reconnects or changes networks.
-Each new delivery replaces the previous list of allowed addresses. If the
-PC recognizes your build but blocks your network, join its Wi-Fi or start
-delivery with the phone's current VPN address and retry **Wi-Fi update**.
-Older clients may say “The PC declined this build” for either problem.
-Check the latest T3 terminal for “outside the delivery network” before
-downloading another copy.
+
+The newest delivery sets the allowed addresses for **Wi-Fi update** and
+**Use browser**. Previous direct download links keep their original files
+and address limits until they expire or their terminals close.
+
+If the PC recognizes your build but blocks your network, join its Wi-Fi or
+start delivery with the phone's current VPN address and retry **Wi-Fi update**.
+Older clients may say “The PC did not return a valid APK” or, with an older
+server, “The PC declined this build”. Check the latest T3 terminal for
+“outside the delivery network” before downloading another copy.
 
 If several adapters qualify, append `-Address` and the PC's private IPv4
 address. To select an existing Windows Node.js installation, append
