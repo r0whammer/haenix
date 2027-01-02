@@ -14,6 +14,7 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -26,7 +27,10 @@ import org.json.JSONObject;
 // composer and its phone breakpoints. Only Blood reads or creates edit events.
 final class NativeScreen {
     private final MainActivity activity;
+    private final FrameLayout stage;
     private final LinearLayout root, content;
+    private FrameLayout drawer;
+    private View menu;
     private final ScrollView scroll;
     private final ProgressBar progress;
     private final TextView loading;
@@ -53,11 +57,13 @@ final class NativeScreen {
         tint = dark ? 0xff12251f : 0xffe1f0eb;
         soft = dark ? 0xff1d1d1d : 0xfff4f4f5;
         danger = dark ? 0xfffb7c7c : 0xffbd3535;
+        stage = new FrameLayout(activity);
+        stage.setBackgroundColor(BAR);
         root = box(false);
-        root.setBackgroundColor(BAR);
+        stage.addView(root);
         if (Build.VERSION.SDK_INT >= 30) {
             activity.getWindow().setDecorFitsSystemWindows(false);
-            root.setOnApplyWindowInsetsListener((v, insets) -> {
+            stage.setOnApplyWindowInsetsListener((v, insets) -> {
                 android.graphics.Insets space = insets.getInsets(WindowInsets.Type.systemBars()
                     | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 v.setPadding(space.left, space.top, space.right, space.bottom);
@@ -87,7 +93,7 @@ final class NativeScreen {
         loading = label("Opening library…", 16, text, false);
         pad(loading, 16, 16, 16, 16);
         content.addView(loading);
-        activity.setContentView(root);
+        activity.setContentView(stage);
     }
 
     int dp(int n) { return Math.round(n * activity.getResources().getDisplayMetrics().density); }
@@ -241,6 +247,8 @@ final class NativeScreen {
 
     private void draw(boolean reset) {
         if (frame == null || scroll.getWidth() == 0) return;
+        closeSidebar();
+        menu = null;
         int y = reset ? 0 : scroll.getScrollY();
         if (search != null) search.removeCallbacks(filterTask);
         search = null;
@@ -287,7 +295,11 @@ final class NativeScreen {
     private void mast() {
         LinearLayout top = box(true);
         boolean inline = wide && width >= 645 * Math.max(1f, activity.getResources().getConfiguration().fontScale);
-        TextView identity = button("This device", "folder", text, activity::files);
+        if (!wide && frame.optBoolean("document")) {
+            menu = menuButton("menu", "Open sidebar", this::openSidebar);
+            top.addView(menu);
+        }
+        TextView identity = button("This device", menu == null ? "folder" : "", text, activity::files);
         pad(identity,0,0,0,0);
         identity.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         LinearLayout tabs = segments(frame.optJSONArray("nav"));
@@ -362,22 +374,26 @@ final class NativeScreen {
         int ink = selected ? mint : color;
         LinearLayout item = box(true);
         item.setMinimumHeight(dp(48));
-        pad(item, 0, 6, large ? 8 : 5, 6);
+        pad(item, 0, 6, large || !wide ? 8 : 5, 6);
         surface(item, selected ? tint : 0, 0, 6);
         View rail = new View(activity);
         if (selected) rail.setBackgroundColor(mint);
         item.addView(rail, dp(3), dp(32));
-        gap(item, large ? 6 : 3);
-        item.addView(icon(glyph, ink, 15));
-        gap(item, large ? 7 : 5);
+        gap(item, wide ? 5 : 10);
+        item.addView(icon(glyph, ink, wide ? 15 : 18));
+        gap(item, wide ? 6 : 12);
         String name = row.optString("title");
-        item.addView(label(name, large ? 12.5f : 12, ink, selected || !count), flex());
+        item.addView(label(name, !wide ? 15 : large ? 12.5f : 12, ink, selected || !count), flex());
         if (count) {
             gap(item, 4);
             item.addView(label(row.optString("note"), 11, selected ? mint : dim, false));
         }
         String note = row.optString("note");
-        click(item, name + (note.isEmpty() ? "" : ", " + note + (count ? " machines" : "")), () -> choose(row));
+        String suffix = !count ? "" : note.equals("1") ? " machine" : " machines";
+        click(item, name + (note.isEmpty() ? "" : ", " + note + suffix), () -> {
+            closeSidebar();
+            choose(row);
+        });
         item.setSelected(selected);
         shelf.addView(item);
     }
@@ -389,37 +405,97 @@ final class NativeScreen {
         shelf.addView(heading);
     }
 
-    private void shelf(LinearLayout panel) {
-        LinearLayout shelf = box(!wide);
+    private View menuButton(String symbol, String description, Runnable action) {
+        ImageView item = icon(symbol, text, 21);
+        item.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        item.setScaleType(ImageView.ScaleType.CENTER);
+        item.setMinimumWidth(dp(48));
+        item.setMinimumHeight(dp(48));
+        surface(item, 0, 0, 7);
+        click(item, description, action);
+        return item;
+    }
+
+    private void openSidebar() {
+        if (drawer != null || wide || !frame.optBoolean("document")) return;
+        hideKeyboard();
+        drawer = new FrameLayout(activity);
+        drawer.setBackgroundColor(0x99000000);
+        drawer.setOnClickListener(v -> closeSidebar());
+        drawer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout sheet = box(false);
+        sheet.setBackgroundColor(paper);
+        sheet.setClickable(true); // Keep taps in the empty part of the sheet off the backdrop.
+        sheet.setAccessibilityPaneTitle("Configurations and machines");
+        sheet.setElevation(dp(12));
+        LinearLayout bar = box(true);
+        pad(bar, 18, 4, 6, 4);
+        bar.addView(icon("folder", dim, 18));
+        gap(bar, 10);
+        bar.addView(label("This device", 16, text, true), flex());
+        View close = menuButton("close", "Close sidebar", this::closeSidebar);
+        bar.addView(close);
+        sheet.addView(bar);
+        rule(sheet);
+        ScrollView list = new ScrollView(activity);
+        list.addView(sidebar());
+        sheet.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        drawer.addView(sheet, new FrameLayout.LayoutParams(dp(Math.min(320, width - 56)), -1, Gravity.START));
+        root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        root.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        stage.addView(drawer);
+        close.requestFocus();
+    }
+
+    boolean closeSidebar() {
+        if (drawer == null) return false;
+        stage.removeView(drawer);
+        drawer = null;
+        root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        root.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
+        if (menu != null) menu.requestFocus();
+        return true;
+    }
+
+    // Phone drawer and persistent tablet sidebar share the same Blood events.
+    private LinearLayout sidebar() {
+        LinearLayout shelf = box(false);
         JSONArray configs = frame.optJSONArray("configs");
         JSONObject market = tool("market");
+        int inset = !wide ? 12 : large ? 11 : 6;
+        pad(shelf, inset, large ? 20 : 18, inset, 16);
+        shelfHeading(shelf, "Configurations");
+        for (int i = 0; i < configs.length(); i++) {
+            shelfItem(shelf, configs.optJSONObject(i), "layers", text, true);
+        }
+        shelfItem(shelf, tool("new"), "add", mint, false);
+        if (market != null) shelfItem(shelf, market, "containers", blue, false);
+        else shelfItem(shelf, tool("base"), "editor", blue, false);
+        gap(shelf, 14);
+        rule(shelf);
+        gap(shelf, 15);
+        shelfHeading(shelf, "Machines");
+        JSONArray machines = frame.optJSONArray("machines");
+        if (machines.length() == 0) {
+            TextView none = label("None registered", wide ? 12 : 14, dim, false);
+            pad(none, 7, 2, 0, 3);
+            shelf.addView(none);
+        }
+        for (int i = 0; i < machines.length(); i++) {
+            shelfItem(shelf, machines.optJSONObject(i), "server", text, false);
+        }
+        shelfItem(shelf, tool("register"), "add", mint, false);
+        return shelf;
+    }
+
+    private void shelf(LinearLayout panel) {
         if (wide) {
-            panel.addView(shelf, dp(shelfWidth()), -2);
-            int inset = large ? 11 : 6;
-            pad(shelf, inset, large ? 20 : 18, inset, 16);
-            shelfHeading(shelf, "Configurations");
-            for (int i = 0; i < configs.length(); i++) {
-                shelfItem(shelf, configs.optJSONObject(i), "layers", text, true);
-            }
-            shelfItem(shelf, tool("new"), "add", mint, false);
-            if (market != null) shelfItem(shelf, market, "containers", blue, false);
-            else shelfItem(shelf, tool("base"), "editor", blue, false);
-            gap(shelf, 14);
-            rule(shelf);
-            gap(shelf, 15);
-            shelfHeading(shelf, "Machines");
-            JSONArray machines = frame.optJSONArray("machines");
-            if (machines.length() == 0) {
-                TextView none = label("None registered", 12, dim, false);
-                pad(none, 7, 2, 0, 3);
-                shelf.addView(none);
-            }
-            for (int i = 0; i < machines.length(); i++) {
-                shelfItem(shelf, machines.optJSONObject(i), "server", text, false);
-            }
-            shelfItem(shelf, tool("register"), "add", mint, false);
+            panel.addView(sidebar(), dp(shelfWidth()), -2);
             return;
         }
+        LinearLayout shelf = box(true);
+        JSONArray configs = frame.optJSONArray("configs");
+        JSONObject market = tool("market");
         panel.addView(shelf, -1, -2);
         pad(shelf, 6, 6, 6, 6);
         shelf.addView(picker("Configuration", configs), flex());

@@ -51,6 +51,7 @@ public final class MainActivity extends Activity {
     }
 
     private void goBack() {
+        if (screen.closeSidebar()) return;
         if (busy) return;
         if (back.isEmpty()) moveTaskToBack(true);
         else submit(back, new JSONArray());

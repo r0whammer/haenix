@@ -37,6 +37,7 @@ final class ComposerIcon extends Drawable {
         canvas.scale(getBounds().width() / 24f, getBounds().height() / 24f);
         path.rewind();
         switch (name) {
+            case "menu": line(3,5,21,5); line(3,12,21,12); line(3,19,21,19); break;
             case "folder": line(3,6,9,6,11,8,21,8,21,19,3,19,3,6); line(3,10,21,10); break;
             case "editor": box(3,4,21,20); line(9,4,9,20); break;
             case "matrix": box(3,3,21,21); line(3,10,21,10); line(10,3,10,21); break;

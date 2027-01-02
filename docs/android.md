@@ -228,9 +228,13 @@ Tap a setup in the diagram to see its fields, below the diagram on a
 phone or alongside it when there is space. **Shared** edits the setup
 defaults. **Only here** changes the selected configuration.
 
-On a tablet, the sidebar lists configurations, their machine counts
-and the registered machines. **Add machine** assigns the new machine
-to the selected configuration in the draft. Select a machine to edit
+The sidebar lists configurations, their machine counts and registered
+machines. On a phone, tap **☰** beside **This device** to open it over
+the editor. Choose an item, tap outside, tap **×** or press Back to
+close it. On wide tablets the sidebar stays visible.
+
+**Add machine** assigns the new machine to the selected configuration
+in the draft. Select a machine to edit
 its overrides or open **Assignments** if it has no configuration.
 Choose **Configuration · all machines** in **Edit scope** to return
 to the configuration. Tabs wrap as space narrows. In split screen,
@@ -263,7 +267,7 @@ An unrecognized build still gets HTTP 404. Blood checks
 the terminal messages and compares all three downloads to the original bytes.
 The browser exercise compiles the same Blood entry point to WebAssembly
 for testing only. An offline Chromium adapter replays the Blood controls at
-360, 1024 and 1280 pixels. Checks cover the tablet sidebar, machine scope
+360, 1024 and 1280 pixels. Checks cover the shared sidebar actions, machine scope
 and undo, the editor tabs, setup search, edit scope,
 Map, Assignments, Preview, View Nix, both catalogs, user creation,
 undo and redo, review, cancellation, two saves, reopening and refusal of an
@@ -273,6 +277,12 @@ time zone, user and printing setting. Native widget layout, Android lifecycle
 and permissions require separate device checks.
 
 ### Local device checks
+
+A local Robolectric check rendered the native editor with Blood screen
+data at phone and tablet sizes, including a 2000-pixel-wide landscape
+window at 250 dpi. It exercised the phone drawer's close button, backdrop
+and Back handler. The Android emulator did not boot. The tablet layout
+and system Back gesture still need a physical device check.
 
 In the separate Pixel 4a test app on Android 13, the dark editor showed
 all seven setup cards in two columns. Searching for `media` and tapping
