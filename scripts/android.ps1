@@ -40,6 +40,28 @@ function Get-DeliveryRevision {
     return $commit
 }
 
+# Only the public certificate goes into the APK. Never give the network
+# process the Android signing key or its password.
+function Export-UpdateCertificate {
+    if (!(Test-Path -LiteralPath "$tls.p12")) {
+        $random = New-Object byte[] 32
+        [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($random)
+        $env:HAENIX_TLS_PASSWORD = [Convert]::ToBase64String($random)
+        ConvertTo-SecureString $env:HAENIX_TLS_PASSWORD -AsPlainText -Force |
+            ConvertFrom-SecureString | Set-Content -LiteralPath "$tls.dpapi"
+        Invoke-AndroidTool "$Jdk\bin\keytool.exe" @('-genkeypair','-storetype','PKCS12','-keystore',"$tls.p12",
+            '-storepass:env','HAENIX_TLS_PASSWORD','-alias','wifi','-keyalg','RSA','-keysize','3072',
+            '-validity','3650','-dname','CN=Haenix Wi-Fi Updates','-ext',"SAN=ip:$Address",'-ext','EKU=serverAuth')
+    } else {
+        $pass = Get-Content -LiteralPath "$tls.dpapi" | ConvertTo-SecureString
+        $env:HAENIX_TLS_PASSWORD = [Net.NetworkCredential]::new('', $pass).Password
+    }
+    Invoke-AndroidTool "$Jdk\bin\keytool.exe" @('-exportcert','-keystore',"$tls.p12",
+        '-storepass:env','HAENIX_TLS_PASSWORD','-alias','wifi','-file',"$build\assets\update.cer")
+    Remove-Item Env:HAENIX_TLS_PASSWORD
+    Set-Content -Encoding Ascii -NoNewline -LiteralPath "$build\assets\update.host" -Value $Address
+}
+
 function Get-AndroidInputs {
     # HEAD and the dirty flag alone cannot detect further edits to a draft.
     $files = @(Get-ChildItem -LiteralPath 'src','android','web','scripts/packages' -Recurse -File -Force)
@@ -76,11 +98,31 @@ $lock = [IO.File]::Open("$base\building", 'OpenOrCreate', 'ReadWrite', 'None')
 try {
     $target = Invoke-AndroidTool wsl.exe @('-d','Ubuntu','--exec','wslpath','-u',"$build\assets")
     Invoke-AndroidTool wsl.exe @('-d','Ubuntu','--exec','bash','-l','scripts/android-wsl.sh',$target)
+    $manifest = 'android/AndroidManifest.xml'
+    $expected = @()
+    if ($Deliver) {
+        $tls = "$base\wifi-$Address"
+        Export-UpdateCertificate
+        $expected = @('android.permission.INTERNET', 'android.permission.REQUEST_INSTALL_PACKAGES')
+        $uses = $expected | ForEach-Object { '<uses-permission android:name="' + $_ + '"/>' }
+        $receiver = '<receiver android:name=".Updates$Status" android:exported="false"/>'
+        $xml = (Get-Content -Raw -LiteralPath $manifest).Replace('<!-- UPDATE_PERMISSIONS -->', ($uses -join "`n"))
+        $manifest = "$build\AndroidManifest.xml"
+        $xml.Replace('<!-- UPDATE_RECEIVER -->', $receiver) | Set-Content -LiteralPath $manifest -Encoding UTF8
+    }
+    # Serialize increasing versions across worktrees, even within the same second.
+    $version = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 1577836800
+    if (Test-Path -LiteralPath "$base\version") {
+        $version = [Math]::Max($version, [long](Get-Content -LiteralPath "$base\version") + 1)
+    }
+    $version | Set-Content -LiteralPath "$base\version"
+    $label = if ($Deliver) { "$revision.$version" } else { "local.$version" }
     Invoke-AndroidTool "$tools\aapt2.exe" @('compile','--dir','android/res','-o',"$build\resources.zip")
-    Invoke-AndroidTool "$tools\aapt2.exe" @('link','-I',$platform,'--manifest','android/AndroidManifest.xml',
+    Invoke-AndroidTool "$tools\aapt2.exe" @('link','-I',$platform,'--manifest',$manifest,
+        '--replace-version','--version-code',$version,'--version-name',$label,
         '-A',"$build\assets",'--java',$build,'-o',"$build\unsigned.apk","$build\resources.zip")
     Invoke-AndroidTool "$Jdk\bin\javac.exe" @('--release','8','-encoding','UTF-8','-classpath',$platform,
-        '-d',$classes,"$source\R.java",'android/MainActivity.java')
+        '-d',$classes,"$source\R.java",'android/MainActivity.java','android/Updates.java','android/UpdateClient.java')
     Invoke-AndroidTool "$Jdk\bin\jar.exe" @('cf',"$build\host.jar",'-C',$classes,'.')
     Invoke-AndroidTool $java @('-cp',"$tools\lib\d8.jar",'com.android.tools.r8.D8','--release',
         '--min-api','26','--lib',$platform,'--output',$build,"$build\host.jar")
@@ -113,14 +155,26 @@ try {
     Invoke-AndroidTool $java @('-jar',"$tools\lib\apksigner.jar",'verify','--verbose','--print-certs',$apk)
     Invoke-AndroidTool "$tools\zipalign.exe" @('-c','4',$apk)
     $permissions = Invoke-AndroidTool "$tools\aapt2.exe" @('dump','permissions',$apk)
-    if ($permissions -match 'uses-permission') { throw 'Unexpected APK permission' }
+    $actual = @($permissions | Where-Object { $_ -match 'uses-permission' } | ForEach-Object {
+        if ($_ -notmatch "^uses-permission: name='([^']+)'$") { throw 'Unexpected APK permission entry' }
+        $Matches[1]
+    })
+    if (($actual -join ',') -cne ($expected -join ',')) { throw 'Unexpected APK permissions' }
     $digest = (Get-FileHash -LiteralPath $apk).Hash
     $destination = "$base\Haenix.apk"
     Copy-Item -LiteralPath $apk -Destination $destination -Force
+    if ($Deliver) {
+        # Keep the publicly displayed checksum separate from the proof sent
+        # over TLS. Store only a fingerprint of the proof, never the proof.
+        $proof = (Get-FileHash -LiteralPath $apk -Algorithm SHA512).Hash.ToLowerInvariant()
+        $fingerprint = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::ASCII.GetBytes($proof))
+        Add-Content -LiteralPath "$tls.builds" -Encoding Ascii -Value ([BitConverter]::ToString($fingerprint).Replace('-', ''))
+    }
     Write-Host "Built $destination"
     Write-Host "SHA-256 $digest"
 } finally {
     Remove-Item Env:HAENIX_APK_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Item Env:HAENIX_TLS_PASSWORD -ErrorAction SilentlyContinue
     $lock.Dispose()
     $resolved = (Resolve-Path -LiteralPath $build).Path
     if ((Split-Path -Parent $resolved) -eq $base -and (Split-Path -Leaf $resolved) -match '^[a-f0-9]{32}$') {
@@ -131,6 +185,8 @@ try {
 # Release the build lock and remove signing inputs before starting the server.
 if ($Deliver) {
     $network = Get-DeliveryNetwork
-    Invoke-AndroidTool $node.FullName @('scripts/android-delivery.mjs', $network.IPAddress, $network.PrefixLength,
-        $revision, $destination, $digest)
+    $pass = Get-Content -LiteralPath "$tls.dpapi" | ConvertTo-SecureString
+    [Net.NetworkCredential]::new('', $pass).Password | & $node.FullName scripts/android-delivery.mjs `
+        $network.IPAddress $network.PrefixLength $revision $destination $digest $tls
+    if ($LASTEXITCODE -ne 0) { throw 'Android delivery stopped unexpectedly.' }
 }

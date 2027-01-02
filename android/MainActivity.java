@@ -35,6 +35,7 @@ public final class MainActivity extends Activity {
     private WebView editor;
     private Button export;
     private byte[] pending;
+    private Updates updates;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -54,7 +55,7 @@ public final class MainActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(this);
-        title.setText("Haenix  ·  Offline");
+        title.setText("Haenix");
         title.setTextSize(16);
         title.setTextColor(0xffdeedcb);
         int inset = Math.round(16 * getResources().getDisplayMetrics().density);
@@ -67,6 +68,16 @@ public final class MainActivity extends Activity {
         export.setEnabled(pending == null);
         export.setOnClickListener(v -> exportSaved());
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        if (getPackageManager().checkPermission("android.permission.INTERNET", getPackageName())
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            updates = new Updates(this);
+            Button update = new Button(this, null, android.R.attr.borderlessButtonStyle);
+            update.setText("Wi-Fi update");
+            update.setAllCaps(false);
+            update.setTextColor(0xffdeedcb);
+            update.setOnClickListener(v -> updates.check());
+            bar.addView(update);
+        }
         bar.addView(export);
         root.addView(bar);
         setContentView(root);
@@ -121,6 +132,11 @@ public final class MainActivity extends Activity {
         if (state != null) notice("Reopening the last saved library. Unsaved changes were lost.");
     }
 
+    @Override protected void onDestroy() {
+        if (updates != null) updates.close();
+        super.onDestroy();
+    }
+
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         // Only the already saved, bounded document can follow the picker
@@ -172,6 +188,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == Updates.SOURCE && updates != null) { updates.resumeInstall(); return; }
         if (code != EXPORT) return;
         byte[] bytes = pending;
         pending = null;

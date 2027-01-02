@@ -1,7 +1,31 @@
 // Exercise delivery on loopback, then feed the packaged editor to offline Chromium.
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { get } from "node:https";
 import { shareApk } from "../../scripts/android-delivery.mjs";
+
+// Generate a temporary test identity entirely in memory. No production keys or devices.
+function updateHost(out, bytes) {
+  const pem = execFileSync("openssl", ["req","-x509","-newkey","ec","-pkeyopt","ec_paramgen_curve:prime256v1",
+    "-nodes","-keyout","-","-out","-","-subj","/CN=localhost","-addext","subjectAltName=IP:127.0.0.1","-days","1"],
+    {stdio:["pipe","pipe","ignore"]});
+  const pfx = execFileSync("openssl", ["pkcs12","-export","-passout","pass:"], {input:pem});
+  const ca = execFileSync("openssl", ["x509"], {input:pem});
+  const proof = value => createHash("sha512").update(value).digest("hex");
+  const registry = out + "/builds";
+  const previous = proof("old test package"), current = proof(bytes);
+  writeFileSync(registry, [previous,current].map(value => createHash("sha256").update(value).digest("hex")).join("\n"));
+  const request = (port, base) => new Promise((resolve, reject) => {
+    get({hostname:"127.0.0.1", port, path:"/update", ca, agent:false, headers:{"X-Haenix-Base":base}}, res => {
+      const chunks = [];
+      res.on("data", chunk => chunks.push(chunk));
+      res.on("end", () => resolve({status:res.statusCode, bytes:Buffer.concat(chunks)}));
+      res.on("error", reject);
+    }).on("error", reject);
+  });
+  return {tls:{pfx, passphrase:"", port:0, registry}, previous, current, request};
+}
 
 async function delivery(browser, out) {
   // Stand in for a signed APK with a binary of comparable size. No signing key in CI.
@@ -10,13 +34,20 @@ async function delivery(browser, out) {
   const options = {address:"127.0.0.1", prefix:32, revision:"0123456789-local", apk,
     digest:createHash("sha256").update(bytes).digest("hex")};
   writeFileSync(apk, bytes);
-  const {url, stop} = await shareApk(options);
+  const host = updateHost(out, bytes);
+  const {url, downloadUrl, stop, updatePort} = await shareApk({...options, tls:host.tls});
   const page = await browser.newPage({viewport:{width:360,height:740}, isMobile:true, hasTouch:true});
   const seen = {};
   try {
     writeFileSync(apk, "other checkout");
+    const newer = await host.request(updatePort, host.previous);
+    writeFileSync(out + "/updated.apk", newer.bytes);
+    seen.update = newer.status;
+    seen.current = (await host.request(updatePort, host.current)).status;
+    seen.unknown = (await host.request(updatePort, options.digest)).status;
     const response = await page.goto(url);
     seen.page = response.status();
+    seen.slash = (await page.request.get(url + "/")).status();
     seen.overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
     const link = page.getByRole("link", {name:/Download APK/});
     const pending = page.waitForEvent("download");
@@ -24,11 +55,12 @@ async function delivery(browser, out) {
     const download = await pending;
     seen.name = download.suggestedFilename();
     await download.saveAs(out + "/download.apk");
-    const head = await page.request.head(download.url());
+    seen.direct = download.url() === downloadUrl;
+    const head = await page.request.head(downloadUrl);
     seen.mime = head.headers()["content-type"];
     seen.disposition = head.headers()["content-disposition"];
     seen.missing = (await page.request.get(new URL("/", url).href)).status();
-    seen.other = (await page.request.get(url + "development.p12")).status();
+    seen.other = (await page.request.get(url + "/development.p12")).status();
     seen.write = (await page.request.post(download.url())).status();
   } finally {
     stop();

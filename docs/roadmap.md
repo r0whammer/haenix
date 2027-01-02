@@ -103,7 +103,8 @@ See the [compatibility tracker](compatibility/README.md) for individual
 workflows, pinned option coverage and the procedure for recording changes.
 
 The [Android development build](android.md) runs the composer and both
-catalogs offline, with one private library per installation. The browser
+catalogs offline, with one private library per installation. Wi-Fi builds
+can request a signed update from the same PC on demand. The browser
 suite exercises the packaged editor at phone and tablet sizes and evaluates
 the saved Nix on the desktop. The editor launched on an Android 13 phone.
 See [device checks](android.md#local-device-checks) for the remaining tests.

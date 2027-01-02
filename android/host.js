@@ -1,5 +1,4 @@
-// Local WebView host. The application package has no network transport,
-// session token or path to the desktop service.
+// The offline WebView has no access to the native updater or desktop service.
 const byId = id => document.getElementById(id);
 const nativeHost = false;
 const session = true;

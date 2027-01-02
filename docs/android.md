@@ -3,8 +3,8 @@
 Install the same local development APK on a phone and tablet. The launcher
 opens the configuration editor in Android System WebView. The Blood core
 and the package and settings catalogs run on the device, even with the PC
-asleep. Each installation has **one independent library**. There is no sync,
-account or server connection.
+asleep. Each installation has **one independent library**. The native Wi-Fi
+update button contacts your PC only when tapped. It never sends your library.
 
 ## Windows build requirements
 
@@ -23,11 +23,18 @@ Use `-Sdk` and `-Jdk` for other locations. See [tool and catalog notices](../THI
    Wi-Fi**. The action builds and signs the current checkout, including local
    edits. Check the branch and short commit in the terminal. A `-local`
    suffix indicates uncommitted changes.
-3. Keep the terminal open. Open its link in Chrome on your phone or tablet
-   and tap **Download APK**. You can use the same link on both devices.
-4. In **Files → Downloads**, tap the APK and choose **Install** or **Update**.
-   Press **Ctrl+C** in the terminal when finished. The link expires after
-   two hours even if you leave the action running.
+3. Leave the terminal open. On each phone or tablet, save your edits first.
+   **First install or missing the Wi-Fi update button** — open the direct
+   APK link in Chrome. In **Files → Downloads**, tap the APK and choose
+   **Install** or **Update**. Keep the existing installation and its data.
+4. **Later builds** — tap **Wi-Fi update** in Haenix. Check the proposed
+   version and choose **Update**. The first time, Android may ask whether
+   Haenix can request installations. If you trust this PC and device policy
+   permits it, allow Haenix as a source, return and confirm Android's prompt.
+   If Android restarts Haenix, tap **Wi-Fi update** again.
+5. Press **Ctrl+C** in the terminal when finished. Both the link and the
+   update service expire after two hours. There is no background polling,
+   wireless debugging or automatic installation.
 
 The equivalent PowerShell command is
 
@@ -36,11 +43,26 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/android.ps
 ```
 
 The [download server](../scripts/android-delivery.mjs) binds to one physical
-adapter on a Windows **Private** network. It serves only the download page
-and a snapshot of the verified APK. A later build leaves earlier links
-unchanged. Anyone on that subnet with the link can download the file.
-HTTP is unencrypted. Keep the link private and use only a trusted network.
+adapter on a Windows **Private** network. The initial HTTP link serves a
+snapshot of the verified APK. HTTP is unencrypted. Anyone on that subnet
+with the link can download the file. Keep it private and use a trusted network.
 This is for your own trusted checkout, separate from [PR distribution](engineering/android-review.md).
+
+The [native updater](../android/Updates.java) uses [HTTPS](../android/UpdateClient.java)
+on TCP port 43871. It trusts the PC address and certificate embedded at build
+time. The most recent Wi-Fi build takes over this port across branches.
+Older browser links still serve their original files. If the address or
+certificate changes, install once from the new browser link. If the network
+blocks port 43871, the browser link is still available.
+
+Anyone retaining a Wi-Fi APK can request later builds on that subnet while
+delivery is running. The client proves possession using a digest of the
+installed APK over TLS. The PC keeps fingerprints in the local
+`wifi-<address>.builds` file. To revoke all previous downloads, stop
+delivery and remove that address's registry before the next build. Previously
+installed copies will then need the new browser link. Protect the separate
+Wi-Fi certificate store and the Android signing key. The network process
+never receives the signing key.
 
 If several adapters qualify, append `-Address` and the PC's private IPv4
 address. To select an existing Windows Node.js installation, append
@@ -62,8 +84,12 @@ policy if installation is blocked.
 
 ## Check the build and try the editor
 
-Both actions verify signing, alignment and the absence of requested
-permissions. They print the APK SHA-256 and signer fingerprint. Keep the
+Both actions verify signing, alignment and the exact permission list.
+The USB build requests no permissions and has no updater. Wi-Fi builds
+request only `INTERNET` and `REQUEST_INSTALL_PACKAGES`. The updater checks
+the transfer checksum, package name, signing identity and increasing version
+before requesting [Android installation](https://developer.android.com/reference/android/content/pm/PackageInstaller.Session).
+Both actions print the APK SHA-256 and signer fingerprint. Keep the
 development keystore and Windows-protected password in the local build
 directory private. Rebuilding under the same Windows account reuses that
 signer. This workflow is for local builds only.
@@ -87,8 +113,8 @@ terminate background processes, discarding unsaved work. **Uninstalling or
 clearing app storage removes the library. Export a copy first.**
 
 Keep secrets out of the configuration. The app stores the reviewed Nix text
-in private WebView storage. It has no broad file access, no network permission
-and no native JS bridge. Local [HTTPS asset interception](https://developer.android.com/develop/ui/views/layout/webapps/load-local-content)
+in private WebView storage. The WebView blocks network loads and has no
+broad file access or native JS bridge. Local [HTTPS asset interception](https://developer.android.com/develop/ui/views/layout/webapps/load-local-content)
 accepts only the bundled editor paths. Export uses a native button and a new
 document chosen by the user. Opening existing documents, directory sharing,
 SSH, Mosh, Nix evaluation, VMs and deployment require another host. Setup
@@ -101,6 +127,8 @@ unit suite checks that building and sharing remain separate manual actions.
 The [D15 browser exercise](../tests/workflow/android.mjs) downloads a synthetic
 APK from a loopback server. It checks the original bytes survive another
 build and rejects a stale digest, missing link, unrelated file and POST.
+A temporary TLS identity exercises updates for earlier, current and
+unrecognized builds. Blood compares both downloads to the original bytes.
 The editor checks then use offline Chromium with all requests intercepted.
 They exercise touch input, keyboard submission, Back in a nested confirmation, the two catalogs,
 resizing, review, two saves, reload and refusal to replace an unrecognized
@@ -117,6 +145,8 @@ the native export button. This was a launch check only. Both Chromium runs
 used assets extracted from that APK. They matched a clean build byte for byte.
 The Android 15 tablet emulator timed out before installation. Tablet startup
 in WebView and export through the Android document picker remain unverified.
+The update client was exercised on the desktop JVM against signed builds.
+The Android installation prompt and completion still need device testing.
 
 On each physical device, record Android and WebView versions and the APK
 hash. Repeat the steps in airplane mode, rotate during a draft, try split

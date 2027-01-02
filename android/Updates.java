@@ -1,0 +1,197 @@
+package io.github.r0whammer.haenix.local;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import android.widget.Toast;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+
+public final class Updates {
+    static final int SOURCE = 2;
+    private final Activity activity;
+    private File waiting;
+    private AlertDialog dialog;
+
+    Updates(Activity owner) { activity = owner; }
+
+    void check() {
+        if (dialog != null && dialog.isShowing()) return;
+        AlertDialog progress = new AlertDialog.Builder(activity).setTitle("Wi-Fi update")
+            .setMessage("Checking your PC for a newer build…")
+            .setNegativeButton("Cancel", null).show();
+        dialog = progress;
+        new Thread(() -> {
+            try {
+                File file = File.createTempFile("haenix-", ".apk", activity.getCacheDir());
+                download(file, progress);
+            } catch (Exception e) {
+                activity.runOnUiThread(() -> {
+                    if (progress.isShowing()) {
+                        progress.dismiss();
+                        message("Update unavailable", "Run Deliver Android APK over Wi-Fi in T3. Keep the terminal open and connect to the same Wi-Fi. If the PC address or certificate changed, use the new browser link once.");
+                    }
+                });
+            }
+        }, "Haenix update").start();
+    }
+
+    private void download(File file, AlertDialog progress) throws Exception {
+        boolean keep = false;
+        try {
+            boolean downloaded;
+            try (InputStream host = activity.getAssets().open("update.host");
+                 InputStream cert = activity.getAssets().open("update.cer")) {
+                byte[] address = new byte[16];
+                int size = host.read(address);
+                downloaded = UpdateClient.fetch(new String(address, 0, size, StandardCharsets.US_ASCII), cert,
+                    new File(activity.getApplicationInfo().sourceDir), file);
+            }
+            PackageManager pm = activity.getPackageManager();
+            int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+            PackageInfo current = pm.getPackageInfo(activity.getPackageName(), flags);
+            PackageInfo next = downloaded ? pm.getPackageArchiveInfo(file.getPath(), flags) : null;
+            if (downloaded && (next == null || !current.packageName.equals(next.packageName) ||
+                    !Arrays.equals(signers(current), signers(next)))) {
+                activity.runOnUiThread(() -> {
+                    if (!progress.isShowing()) return;
+                    progress.dismiss();
+                    message("Update rejected", "The package or signing key does not match this installation.");
+                });
+                return;
+            }
+            keep = true;
+            activity.runOnUiThread(() -> {
+                if (!progress.isShowing()) { file.delete(); return; }
+                progress.dismiss();
+                if (next == null || version(next) <= version(current)) {
+                    file.delete();
+                    message("No newer build", "Installed version " + current.versionName);
+                    return;
+                }
+                waiting = file;
+                dialog = new AlertDialog.Builder(activity).setTitle("Update Haenix?")
+                    .setMessage("Installed  " + current.versionName + "\nAvailable  " + next.versionName
+                        + "\n\nYour saved library stays on this device. Save any unsaved edits before updating.")
+                    .setNegativeButton("Later", (d, i) -> discard())
+                    .setOnCancelListener(d -> discard())
+                    .setPositiveButton("Update", (d, i) -> requestInstall()).show();
+            });
+        } finally {
+            if (!keep) file.delete();
+        }
+    }
+
+    private static Signature[] signers(PackageInfo app) {
+        return Build.VERSION.SDK_INT >= 28 ? app.signingInfo.getApkContentsSigners() : app.signatures;
+    }
+
+    private static long version(PackageInfo app) {
+        return Build.VERSION.SDK_INT >= 28 ? app.getLongVersionCode() : app.versionCode;
+    }
+
+    private void requestInstall() {
+        if (activity.getPackageManager().canRequestPackageInstalls()) { resumeInstall(); return; }
+        try {
+            activity.startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + activity.getPackageName())), SOURCE);
+        } catch (RuntimeException e) {
+            discard();
+            message("Installation unavailable", "This device does not allow Haenix to request updates.");
+        }
+    }
+
+    void resumeInstall() {
+        if (waiting == null) {
+            message("Check again", "Android reopened Haenix. Tap Wi-Fi update to check the build again.");
+            return;
+        }
+        if (!activity.getPackageManager().canRequestPackageInstalls()) {
+            discard();
+            message("Update cancelled", "Android did not allow this installation.");
+            return;
+        }
+        File file = waiting;
+        waiting = null;
+        new Thread(() -> {
+            try {
+                install(file);
+            } catch (Exception e) {
+                activity.runOnUiThread(() -> {
+                    if (!activity.isDestroyed()) message("Update failed", "Could not start Android’s installer.");
+                });
+            } finally { file.delete(); }
+        }, "Haenix installer").start();
+    }
+
+    private void install(File file) throws Exception {
+        PackageInstaller installer = activity.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params =
+            new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(activity.getPackageName());
+        if (Build.VERSION.SDK_INT >= 31) {
+            params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
+        }
+        int id = installer.createSession(params);
+        boolean submitted = false;
+        try (PackageInstaller.Session session = installer.openSession(id)) {
+            try (InputStream input = new FileInputStream(file);
+                 OutputStream output = session.openWrite("base.apk", 0, file.length())) {
+                byte[] buffer = new byte[32768];
+                for (int count; (count = input.read(buffer)) != -1;) output.write(buffer, 0, count);
+                session.fsync(output);
+            }
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+            PendingIntent result = PendingIntent.getBroadcast(activity, id, new Intent(activity, Status.class), flags);
+            session.commit(result.getIntentSender());
+            submitted = true;
+        } finally {
+            if (!submitted) installer.abandonSession(id);
+        }
+    }
+
+    public static final class Status extends BroadcastReceiver {
+        @Override public void onReceive(Context context, Intent result) {
+            int status = result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+            if (status == PackageInstaller.STATUS_SUCCESS) return;
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                Intent prompt = result.getParcelableExtra(Intent.EXTRA_INTENT);
+                if (prompt != null) {
+                    try { context.startActivity(prompt.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; }
+                    catch (RuntimeException ignored) { /* Report cancellation below. */ }
+                }
+            }
+            Toast.makeText(context, "Haenix was not updated.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void message(String title, String body) {
+        dialog = new AlertDialog.Builder(activity).setTitle(title).setMessage(body).setPositiveButton("OK", null).show();
+    }
+
+    private void discard() {
+        if (waiting != null) waiting.delete();
+        waiting = null;
+    }
+
+    void close() {
+        if (dialog != null) dialog.dismiss();
+        discard();
+    }
+}
