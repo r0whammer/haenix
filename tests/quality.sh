@@ -7,6 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/scripts" "$tmp/.github/workflows"
 cp scripts/quality.sh "$tmp/scripts/"
+cp .github/actionlint.yaml "$tmp/.github/"
 cp .github/workflows/quality.yml "$tmp/.github/workflows/"
 cd "$tmp"
 git init -q
