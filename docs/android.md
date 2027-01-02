@@ -14,9 +14,11 @@ WebView or React Native. Each device has **one independent library**.
 2. Install the update over the old app. Keep Haenix installed. The native
    build leaves the old WebView storage alone and cannot read it directly.
 3. In the empty native editor, tap **Import saved library**, select the
-   exported file and confirm. Check the configuration and **Preview**.
-   Import accepts one recognized library up to 64 KiB. It validates the
-   contents before making a private copy and never updates the original.
+   exported file and review the proposed copy. If the updated catalog no
+   longer supports any saved Marketplace releases, Haenix lists what the
+   copy would omit. Check the diff, then choose **Save library → Continue**
+   or **Cancel import**. The original stays in Files. Import accepts one
+   recognized library up to 64 KiB and requires valid active settings.
    Import is unavailable if you already have a saved library or draft.
 4. Keep the export as a backup. The updated catalogs can reject
    [previously supported settings](explorer.md#reopening-older-libraries).

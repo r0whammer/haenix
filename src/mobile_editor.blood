@@ -129,7 +129,7 @@ priv fn mobile_overview(mut rows: Vec<MobileRow>, c: ConfigurationView) {
     for item in c.options { rows.push(MobileRow { kind: "text", title: item.key.clone(), note: item.value.clone() }) }
 }
 
-priv fn mobile_review(mut rows: Vec<MobileRow>, view: LibraryView) {
+priv fn mobile_review(mut rows: Vec<MobileRow>, view: LibraryView, skipped: Vec<str>) {
     if view.blocked {
         rows.push(MobileRow { kind: "header", title: "Resolve conflicts before saving" })
     } else if view.approval == "" {
@@ -147,6 +147,9 @@ priv fn mobile_review(mut rows: Vec<MobileRow>, view: LibraryView) {
         let save = mobile_button("Save library", ComposeAction { action: "save", approval: view.approval.clone() })
         save.kind = "primary"
         save.confirm = "Save the reviewed haenix.nix on this device? No machine will be changed."
+        if skipped.len() > 0 {
+            save.confirm = "Save a copy without these unavailable setups? Your original stays in Files.\n\n${std.text.join(skipped, "\n")}"
+        }
         rows.push(save)
     }
 }

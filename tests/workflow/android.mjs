@@ -211,8 +211,9 @@ try {
       const capacity = 16777216, buffer = wasm.blood_alloc(capacity, 16) >>> 0;
       window.saved = "";
       window.fields = {};
-      window.send = (event = "", values = []) => {
-        const inputs = [saved, window.frame?.state ?? "", event && JSON.stringify({event, values})]
+      window.send = (event = "", values = [], source = null) => {
+        const request = source !== null ? "import" : event && JSON.stringify({event, values});
+        const inputs = [source ?? saved, window.frame?.state ?? "", request]
           .map(text => allocate(new TextEncoder().encode(text)));
         const length = wasm.editor(...inputs.flat(), ...packages, ...options, buffer, capacity);
         for (const [ptr, size] of inputs) wasm.blood_free(ptr, size || 1);
@@ -285,6 +286,12 @@ try {
     await tap("Save library");
     await page.evaluate(() => reopen(saved));
     seen.updated = await zone();
+    await page.evaluate(bytes => { window.saved = ""; window.frame = null; send("", [], bytes); }, seen.saved);
+    await tap("Cancel import");
+    seen.importCancelled = await page.evaluate(() => frame.canImport && !saved);
+    await page.evaluate(bytes => { window.frame = null; send("", [], bytes); }, seen.saved);
+    await tap("Save library");
+    seen.imported = await page.evaluate(() => saved);
     seen.unrecognized = await page.evaluate(() => { reopen("# user module"); return problem && saved; });
     observations.push({...seen, unexpected});
     await page.close();

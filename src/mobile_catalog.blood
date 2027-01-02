@@ -73,15 +73,25 @@ priv fn mobile_packages(mut rows: Vec<MobileRow>, view: LibraryView, c: Configur
     }
 }
 
+priv fn mobile_option_value(control: OptionControl, value: str) -> str {
+    if value == "null" || value == "" { return "" }
+    if (control.kind == "text" || control.kind == "numbers") && value.len >= 2 {
+        // checked_settings has already verified this canonical Nix literal.
+        return value[1..(value.len - 1)].trim().clone()
+    }
+    value.clone()
+}
+
 priv fn mobile_settings(mut rows: Vec<MobileRow>, mut state: Composition, c: ConfigurationView, nav: MobileState)
     needs { std.sys.Fs } fails { Conflict, std.json.Bad, std.Malformed } {
     let scopes: Vec<str> = ["system"]
-    for user in c.users { if user.home { scopes.push(user.name.clone()) } }
+    for user in c.users { if user.home { scopes.push("user:${user.name}") } }
     mobile_search(mut rows, nav, scopes)
     if !haenix.catalog.ensure_options(mut state.explorer, state.assets) { fail .InvalidInput }
-    let home = nav.scope != "system"
+    if !listed(scopes, nav.scope) { fail .InvalidInput }
+    let home = nav.scope.starts_with("user:")
     let request = ComposeAction { action: "explore", config: nav.config, machine: c.machine.clone(),
-        scope: if home { "home" } else { "system" }, field: if home { nav.scope.clone() } else { "" },
+        scope: if home { "home" } else { "system" }, field: if home { nav.scope[5..].clone() } else { "" },
         query: nav.query.clone(), offset: nav.offset }
     let page = std.json.decode<OptionPage>(explore(state.explorer, state.history[state.cursor], request))?
     mobile_paging(mut rows, page.count, 20, nav.offset)
@@ -99,7 +109,7 @@ priv fn mobile_settings(mut rows: Vec<MobileRow>, mut state: Composition, c: Con
         }
         let req = ComposeAction { action: "set-option", field: hit.key.clone(), config: nav.config, machine: nav.machine.clone() }
         let input = MobileInput { key: "value", label: "${hit.typeName} ${control.hint}", choices: control.choices.clone() }
-        if control.kind == "select" || control.kind == "integer" { input.value = value.clone() }
+        input.value = mobile_option_value(control, value)
         let edit = mobile_form(hit.name, req, input)
         edit.note = note
         rows.push(edit)

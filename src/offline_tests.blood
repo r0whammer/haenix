@@ -54,3 +54,69 @@ test "native screens preserve a draft across navigation and only write approved 
     provide { std.sys.MemFs } { frame = mobile_step(saved, "", "", "", "")? }
     assert !frame.canImport && frame.write == "" && mobile_test_row(frame, "Time zone")?.inputs[0].value == "Europe/Berlin"
 }
+
+test "Android import requires review and can leave an obsolete setup out of a new copy" {
+    let packages = provide { std.sys.SystemFs } { std.sys.Fs.read("scripts/packages/packages.tsv.gz")? }
+    let lib = initial_library()
+    lib.configs[0].name = "Media"
+    lib.setups.push(SetupRelease { source: "Personal", setup: SetupDefinition {
+        name: "Earlier desktop", version: "1.0.0", packages: ["redshift"] } })
+    lib.setups.push(SetupRelease { source: "Community", setup: SetupDefinition {
+        name: "Tools", version: "1.0.0", packages: ["ripgrep"] } })
+    let source = library_source(lib)
+    let frame = provide { std.sys.MemFs } { mobile_step(source, "", "import", packages.view_of(), "")? }
+    assert frame.page == "Review" && frame.nav.len() == 0 && frame.write == "" && !frame.canImport
+    let save = mobile_test_row(frame, "Save library")?
+    assert save.confirm.contains("Personal Earlier desktop v1.0.0") && !save.confirm.contains("Tools")
+    provide { std.sys.MemFs } {
+        let cancelled = mobile_step("", frame.state, std.json.encode(MobileEvent { event: frame.back.clone() }), "", "")?
+        assert cancelled.write == "" && cancelled.canImport
+    }
+    provide { std.sys.MemFs } {
+        let approved = mobile_step("", frame.state, std.json.encode(MobileEvent { event: save.event }), "", "")?
+        let copy = decode_library(approved.write)?
+        assert copy.configs[0].name == "Media" && copy.setups.len() == 1 && copy.setups[0] == lib.setups[1]
+    }
+    provide { std.sys.MemFs } {
+        assert mobile_reply(source, "", "import", "", "").contains("error")
+    }
+}
+
+test "Android settings prefill typed values and distinguish the system login from system scope" {
+    provide { std.sys.SystemFs } {
+        let lib = initial_library()
+        lib.configs[0].users.push(Account { name: "system", full: "", groups: [], role: "member",
+            shell: "bash", home: true, programs: [], packages: [], variables: [] })
+        let state = Composition { history: [lib.clone()], assets: "scripts/packages" }
+        assert haenix.catalog.ensure_options(mut state.explorer, state.assets)
+        for item in [Setting { key: "networking.hostName", value: "studio" },
+                     Setting { key: "networking.firewall.allowedTCPPorts", value: "22 443" }] {
+            assert amend_option(mut lib, ComposeAction { action: "set-option", field: item.key.clone(), value: item.value.clone() }, state.explorer)
+            state.history[0] = lib.clone()
+            let rows: Vec<MobileRow> = []
+            mobile_settings(mut rows, mut state, describe(lib, lib.configs[0]), MobileState { page: "Settings", query: item.key.clone() })?
+            let found = false
+            for row in rows {
+                if row.title != item.key { continue }
+                let edit = std.json.decode<ComposeAction>(row.event)?
+                edit.value = row.inputs[0].value.clone()
+                assert edit.value == item.value
+                assert amend_option(mut lib, edit, state.explorer)
+                assert lib == state.history[0]
+                found = true
+            }
+            assert found
+        }
+        let rows: Vec<MobileRow> = []
+        mobile_settings(mut rows, mut state, describe(lib, lib.configs[0]), MobileState {
+            page: "Settings", scope: "user:system", query: "programs.bat.enable" })?
+        let found = false
+        for row in rows {
+            if row.title == "programs.bat.enable" {
+                assert std.json.decode<ComposeAction>(row.event)?.field == "home-manager.users.system.programs.bat.enable"
+                found = true
+            }
+        }
+        assert found
+    }
+}

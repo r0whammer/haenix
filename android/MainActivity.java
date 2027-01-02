@@ -126,9 +126,9 @@ public final class MainActivity extends Activity {
                     options = direct(read(getAssets().open("options.bin"), 4194304));
                     output = ByteBuffer.allocateDirect(16777216);
                 }
-                byte[] prior = saved(), input = prior;
+                byte[] input = saved();
                 if (source != null) {
-                    if (prior.length != 0) throw new IOException();
+                    if (input.length != 0) throw new IOException();
                     input = read(getContentResolver().openInputStream(source), LIMIT);
                     if (input.length == 0) throw new IOException();
                 }
@@ -140,8 +140,10 @@ public final class MainActivity extends Activity {
                 JSONObject frame = new JSONObject(UTF_8.decode(output).toString());
                 if (frame.has("error")) { fail(frame.getString("error")); return; }
                 String write = frame.getString("write");
-                if (source != null) persist(prior, input);
-                else if (!write.isEmpty()) persist(prior, write.getBytes(UTF_8));
+                if (!write.isEmpty()) {
+                    if (source != null) throw new IOException();
+                    persist(input, write.getBytes(UTF_8));
+                }
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     state = frame.optString("state");
@@ -226,9 +228,7 @@ public final class MainActivity extends Activity {
         Uri uri = data == null ? null : data.getData();
         if (uri == null || !"content".equals(uri.getScheme())) { screen.failure("Select a document in Files."); return; }
         if (code == IMPORT) {
-            new AlertDialog.Builder(this).setTitle("Import saved library?")
-                .setMessage("Check this file and copy it to Haenix on this device. The original will stay in Files.")
-                .setNegativeButton("Cancel", null).setPositiveButton("Import", (d, i) -> run("", uri)).show();
+            run("import", uri);
             return;
         }
         if (bytes == null) { screen.failure("Export interrupted. Try again."); return; }
