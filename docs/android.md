@@ -246,8 +246,10 @@ over HTTPS and returned the current-build response through a private VPN.
 The desktop JVM fetched the newer signed APK with the original client's
 certificate and package. A loopback check reproduced a refused connection,
 verified recovery on retry and rejected a foreign certificate and bad checksum.
-The browser fallback worked on the Pixel 7. The App info shortcut and
-final installation through the native updater still need device testing.
+The browser fallback worked on the Pixel 7. With the UniFi Teleport subnet
+included in delivery, the PC sent the signed `1e8fa17` APK through the
+native updater and the user confirmed the update worked. The App info
+shortcut still needs device testing.
 
 On each physical device, record Android and WebView versions and the APK
 hash. Repeat the steps in airplane mode, rotate during a draft, try split
