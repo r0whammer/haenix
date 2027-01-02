@@ -99,18 +99,18 @@ priv fn delivery_evidence() -> bool needs { std.sys.Fs } fails { std.sys.IoError
 
 @derive(std.Json)
 priv struct MobileEvidence {
-    navigation: bool, filter: bool, scope: bool, map: bool, assignments: bool,
+    navigation: bool, sidebar: bool, filter: bool, scope: bool, map: bool, assignments: bool,
     width: u64, unexpected: u64, package: bool, market: bool, back: bool, account: str,
     before: str, confirm: bool, proposed: str, saved: str, reopened: str, preview: str,
     cancelled: str, updated: str, unrecognized: str, importCancelled: bool, imported: str,
 }
 
 priv fn mobile_evidence(rows: Vec<MobileEvidence>) -> bool fails { Conflict } {
-    if rows.len() != 2 || rows[0].width != 360 || rows[1].width != 1024 { return false }
-    if rows[0].saved != rows[1].saved { return false }
+    if rows.len() != 3 || rows[0].width != 360 || rows[1].width != 1024 || rows[2].width != 1280 { return false }
     for row in rows {
         let lib = decode_library(row.saved)?
         let config = lib.configs[0]
+        if !row.sidebar || row.saved != rows[0].saved { return false }
         if !row.navigation || !row.filter || !row.scope || !row.map || !row.assignments { return false }
         if row.unexpected != 0 || !row.package || !row.market || !row.back || !row.confirm || row.account != "Alice Mobile" ||
             row.before != "" || row.saved != row.proposed || row.saved != row.cancelled ||

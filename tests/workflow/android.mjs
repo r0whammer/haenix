@@ -192,7 +192,7 @@ try {
   await delivery(browser, out);
   const files = ["editor.wasm", "packages.bin", "options.bin"].map(
     file => readFileSync(out + "/mobile/" + file).toString("base64"));
-  for (const width of [360, 1024]) {
+  for (const width of [360, 1024, 1280]) {
     const page = await browser.newPage({viewport:{width,height:800}, hasTouch:true, offline:true});
     let unexpected = 0;
     page.on("request", () => unexpected++);
@@ -226,7 +226,9 @@ try {
         if (result.write) window.saved = result.write;
         const main = document.querySelector("main");
         main.replaceChildren();
-        for (const row of [...result.nav, ...result.tabs, ...result.tools, ...result.cards, ...result.rows]) {
+        const sidebar = innerWidth > 690 ? [...result.machines, ...result.configs] : [];
+        const tools = result.tools.filter(row => innerWidth > 690 || row.kind !== "register");
+        for (const row of [...result.nav, ...result.tabs, ...tools, ...sidebar, ...result.scopes, ...result.cards, ...result.rows]) {
           if (!row.event) continue;
           const button = document.createElement("button");
           button.textContent = row.kind === "add" ? "Add " + row.title : row.title;
@@ -251,6 +253,16 @@ try {
     seen.navigation = await page.evaluate(() =>
       frame.nav.map(tab => tab.title).join(",") === "Editor,Map,Assignments" &&
       frame.tabs.find(tab => tab.selected)?.title === "Compose" && frame.cards.length === 7);
+    seen.sidebar = await page.getByRole("button", {name:"Add machine", exact:true}).count() === 0;
+    if (width > 690) {
+      await tap("Add machine", {value:"atlas"});
+      await tap("atlas");
+      seen.sidebar = await page.evaluate(() => frame.machines[0].selected && frame.configs[0].note === "1" &&
+        frame.scopes[1].selected && frame.assignment === "Editing atlas only" && !saved);
+      await tap("Configuration · all machines");
+      await tap("Undo");
+      seen.sidebar &&= await page.evaluate(() => !frame.machines.length && frame.configs[0].note === "0");
+    }
     await tap("Search by task or name", {value:"media"});
     seen.filter = await page.evaluate(() => frame.refresh && frame.cards.map(card => card.title).join(",") ===
       "Jellyfin,Find package,Find setting,Find service");

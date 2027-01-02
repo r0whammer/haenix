@@ -78,12 +78,11 @@ priv fn mobile_editor(mut frame: MobileFrame, mut rows: Vec<MobileRow>, mut nav:
     }
     if root.selected {
         rows.push(MobileRow { kind: "inspector", title: c.name.clone(), icon: "layers" })
-        rows.push(MobileRow { kind: "header", title: "Included setups" })
-        if frame.nodes.len() == 0 {
-            rows.push(MobileRow { kind: "text", title: if local { "Edit the configuration to add setups." } else { "Add a setup below or reuse another configuration." } })
-        }
-        for part in frame.nodes { rows.push(part.clone()) }
-        rows.push(mobile_tab("Assign machines", "Assign", false, "matrix"))
+        let hint = if frame.nodes.len() > 0 { "" } else if local { "Edit the configuration to add setups." }
+            else { "Add a setup below or reuse another configuration." }
+        rows.push(MobileRow { kind: "included", title: "Included setups", note: hint })
+        for part in frame.nodes { rows.push(mobile_tool("jump", part)) }
+        rows.push(mobile_tool("assign", mobile_tab("Assign machines", "Assign", false)))
     }
 }
 
@@ -105,9 +104,13 @@ priv fn mobile_library(mut rows: Vec<MobileRow>, view: LibraryView, c: Configura
     }
 }
 
+priv fn mobile_register(c: ConfigurationView, title: str = "Register machine") -> MobileRow {
+    mobile_form(title, ComposeAction { action: "register", assignment: c.name.clone() },
+        mobile_field("Host name for ${c.name}", ""))
+}
+
 priv fn mobile_machines(mut rows: Vec<MobileRow>, view: LibraryView, c: ConfigurationView, config: u64) {
-    rows.push(mobile_form("Register machine", ComposeAction { action: "register", assignment: c.name.clone() },
-        mobile_field("Host name for ${c.name}", "")))
+    rows.push(mobile_register(c))
     for m in view.machines {
         let active = m.config == c.name
         let current = if m.config == "" { "Unassigned" } else { m.config.clone() }
@@ -124,8 +127,7 @@ priv fn mobile_machines(mut rows: Vec<MobileRow>, view: LibraryView, c: Configur
 
 priv fn mobile_assignments(mut rows: Vec<MobileRow>, view: LibraryView, c: ConfigurationView) {
     rows.push(MobileRow { kind: "header", title: "Assignments", note: "Each machine can use one configuration." })
-    rows.push(mobile_form("Register machine", ComposeAction { action: "register", assignment: c.name.clone() },
-        mobile_field("Host name for ${c.name}", "")))
+    rows.push(mobile_register(c))
     if view.machines.len() == 0 {
         rows.push(MobileRow { kind: "text", title: "No machines registered." })
         return

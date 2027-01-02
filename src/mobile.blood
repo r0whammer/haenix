@@ -24,7 +24,7 @@ priv struct MobileFrame {
     title: str, note: str, page: str, state: str, back: str = "", write: str = "",
     canImport: bool, nav: Vec<MobileRow> = [], rows: Vec<MobileRow> = [],
     document: bool = false, dirty: bool = false, assignment: str = "", tools: Vec<MobileRow> = [],
-    configs: Vec<MobileRow> = [], scopes: Vec<MobileRow> = [], tabs: Vec<MobileRow> = [],
+    configs: Vec<MobileRow> = [], machines: Vec<MobileRow> = [], scopes: Vec<MobileRow> = [], tabs: Vec<MobileRow> = [],
     nodes: Vec<MobileRow> = [], cards: Vec<MobileRow> = [], filter: str = "", refresh: bool = false,
     focus: bool = false,
 }
@@ -118,6 +118,10 @@ priv fn mobile_event(mut nav: MobileState, event: ComposeAction, values: Vec<Set
         nav.page = "Review"
     }
     if req.action == "save" && nav.page != "Review" { fail .Denied }
+    if req.action == "register" && nav.page != "Machines" && nav.page != "Assign" {
+        nav.page = "Editor"
+        nav.machine = ""
+    }
     if listed(["save", "apply-setup", "new", "undo", "redo"], req.action) {
         nav.page = "Editor"
         nav.machine = ""

@@ -35,7 +35,8 @@ final class SetupCanvas extends LinearLayout {
                 View item = (View)event.getLocalState();
                 item.setTranslationY(0);
                 bounds(item);
-                float y = Math.max(0, Math.min(getHeight() - item.getHeight(), event.getY() - item.getHeight()/2f));
+                float y = Math.max(getPaddingTop(), Math.min(getHeight() - getPaddingBottom() - item.getHeight(),
+                    event.getY() - item.getHeight()/2f));
                 item.setTranslationY(y - position.top);
                 invalidate();
             }

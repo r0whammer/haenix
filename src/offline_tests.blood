@@ -69,6 +69,27 @@ test "native screens preserve a draft across navigation and only write approved 
     assert !frame.canImport && frame.write == "" && mobile_test_row(frame, "Time zone")?.inputs[0].value == "Europe/Berlin"
 }
 
+test "mobile sidebar counts machines and opens the owning configuration" {
+    let lib = initial_library()
+    lib.configs = [
+        Configuration { name: "Media", modules: ["jellyfin"] },
+        Configuration { name: "Base" },
+    ]
+    lib.machines = [Assignment { name: "atlas", config: "Base" }, Assignment { name: "spare" }]
+    let source = library_source(lib)
+    let frame = provide { std.sys.MemFs } { mobile_step(source, "", "", "", "")? }
+    assert frame.configs[0].note == "0" && frame.configs[1].note == "1"
+    assert frame.scopes.len() == 1 && frame.scopes[0].selected
+    assert frame.machines.len() == 2 && frame.machines[1].note == "Unassigned"
+    let host = std.json.encode(MobileEvent { event: frame.machines[0].event.clone() })
+    let spare = std.json.encode(MobileEvent { event: frame.machines[1].event.clone() })
+    provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, host, "", "")? }
+    assert frame.title == "Base" && frame.machines[0].selected && frame.scopes[1].selected
+    assert frame.assignment == "Editing atlas only" && !frame.dirty
+    provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, spare, "", "")? }
+    assert frame.page == "Machines" && !frame.dirty
+}
+
 test "mobile review preserves search and scope and distinguishes inherited setups" {
     let nav = MobileState { page: "Packages", query: "tools", scope: "user:alice", offset: 20 }
     let review = mobile_event(mut nav, ComposeAction { action: "review" }, [])?

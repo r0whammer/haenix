@@ -221,13 +221,20 @@ independent storage and cannot deliver updates.
    the desktop to continue there. Keep secrets out of the library.
 
 Use **Map** to open a configuration or machine and **Assignments** to
-change which configuration a machine uses. Swipe the row containing
-**Compose** sideways for **All settings**, **Users**, **Packages**,
+change which configuration a machine uses. On a phone, swipe the row
+containing **Compose** sideways for **All settings**, **Users**, **Packages**,
 **View Nix** and **Assign**. **Preview** summarizes the offline draft.
 Tap a setup in the diagram to see its fields, below the diagram on a
 phone or alongside it when there is space. **Shared** edits the setup
-defaults. **Only here** changes the selected configuration. On wide
-screens a sidebar replaces the configuration picker.
+defaults. **Only here** changes the selected configuration.
+
+On a tablet, the sidebar lists configurations, their machine counts
+and the registered machines. **Add machine** assigns the new machine
+to the selected configuration in the draft. Select a machine to edit
+its overrides or open **Assignments** if it has no configuration.
+Choose **Configuration · all machines** in **Edit scope** to return
+to the configuration. Tabs wrap as space narrows. In split screen,
+the editor switches to the phone layout when the sidebar no longer fits.
 
 Back dismisses a dialog, returns to the previous view or backgrounds
 the app. Save before closing or updating. Android may discard drafts
@@ -256,10 +263,11 @@ An unrecognized build still gets HTTP 404. Blood checks
 the terminal messages and compares all three downloads to the original bytes.
 The browser exercise compiles the same Blood entry point to WebAssembly
 for testing only. An offline Chromium adapter replays the Blood controls at
-360 and 1024 pixels. Checks cover the editor tabs, setup search, edit scope,
+360, 1024 and 1280 pixels. Checks cover the tablet sidebar, machine scope
+and undo, the editor tabs, setup search, edit scope,
 Map, Assignments, Preview, View Nix, both catalogs, user creation,
 undo and redo, review, cancellation, two saves, reopening and refusal of an
-unrecognized file. Blood compares both saved files with the proposals and
+unrecognized file. Blood compares all three saved files with the proposals and
 with each other. Desktop Nix evaluates the first save. Blood checks its
 time zone, user and printing setting. Native widget layout, Android lifecycle
 and permissions require separate device checks.

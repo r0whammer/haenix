@@ -34,8 +34,8 @@ final class NativeScreen {
     private final int canvas, paper, text, dim, line, primary, mint, tint, blue, soft, danger;
     private static final int BAR = 0xff10160d, BRAND = 0xffdeedcb;
     private JSONObject frame;
-    private int width;
-    private boolean wide;
+    private int width, documentWidth;
+    private boolean wide, large;
     private LinearLayout cards;
     private EditText search;
 
@@ -248,11 +248,15 @@ final class NativeScreen {
         int full = Math.round(scroll.getWidth() / activity.getResources().getDisplayMetrics().density);
         width = Math.min(full, 1440);
         wide = width > 690;
-        int margin = (full - width) / 2 + 8;
+        large = width >= 1000;
+        int inset = wide ? Math.min(24, Math.round(width * .016f)) : 8;
+        int margin = (full - width) / 2 + inset;
+        documentWidth = width - 2 * inset - 2 - (wide ? shelfWidth() + 1 : 0);
         content.removeAllViews();
-        pad(content, margin, 8, margin, 20);
+        pad(content, margin, wide ? 12 : 8, margin, 20);
         if (frame.optJSONArray("nav").length() > 0) mast();
         LinearLayout panel = box(wide && frame.optBoolean("document"));
+        panel.setGravity(Gravity.TOP | Gravity.START);
         surface(panel, paper, line, 10);
         pad(panel, 1, 1, 1, 1);
         content.addView(panel);
@@ -282,13 +286,17 @@ final class NativeScreen {
 
     private void mast() {
         LinearLayout top = box(true);
+        boolean inline = wide && width >= 645 * Math.max(1f, activity.getResources().getConfiguration().fontScale);
         TextView identity = button("This device", "folder", text, activity::files);
         pad(identity,0,0,0,0);
         identity.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        top.addView(identity, flex());
         LinearLayout tabs = segments(frame.optJSONArray("nav"));
-        if (wide) top.addView(tabs, dp(330), -2);
-        if (wide) gap(top, 10);
+        if (inline) {
+            top.addView(identity);
+            top.addView(new Space(activity), flex());
+            top.addView(tabs, dp(330), -2);
+            top.addView(new Space(activity), flex());
+        } else top.addView(identity, flex());
         top.addView(square(tool("undo"), "undo"));
         top.addView(square(tool("redo"), "redo"));
         JSONObject review = tool("review");
@@ -299,8 +307,8 @@ final class NativeScreen {
         surface(primaryAction, primary, 0, 7);
         top.addView(primaryAction);
         content.addView(top);
-        if (!wide) { gap(content, 4); content.addView(tabs); }
-        gap(content, 8);
+        if (!inline) { gap(content, 4); content.addView(tabs); }
+        gap(content, wide ? 12 : 8);
     }
 
     private LinearLayout segments(JSONArray items) {
@@ -334,7 +342,7 @@ final class NativeScreen {
             if (items.optJSONObject(i).optBoolean("selected")) selected = i;
         }
         int initial = selected;
-        TextView v = single(choices[selected], 14, text);
+        TextView v = single(choices[selected], wide ? 13 : 14, text);
         v.setTypeface(Typeface.DEFAULT);
         v.setGravity(Gravity.CENTER_VERTICAL);
         v.setMinimumHeight(dp(48));
@@ -349,33 +357,74 @@ final class NativeScreen {
 
     private int shelfWidth() { return Math.min(202, Math.max(150, Math.round(.22f * width))); }
 
+    private void shelfItem(LinearLayout shelf, JSONObject row, String glyph, int color, boolean count) {
+        boolean selected = row.optBoolean("selected");
+        int ink = selected ? mint : color;
+        LinearLayout item = box(true);
+        item.setMinimumHeight(dp(48));
+        pad(item, 0, 6, large ? 8 : 5, 6);
+        surface(item, selected ? tint : 0, 0, 6);
+        View rail = new View(activity);
+        if (selected) rail.setBackgroundColor(mint);
+        item.addView(rail, dp(3), dp(32));
+        gap(item, large ? 6 : 3);
+        item.addView(icon(glyph, ink, 15));
+        gap(item, large ? 7 : 5);
+        String name = row.optString("title");
+        item.addView(label(name, large ? 12.5f : 12, ink, selected || !count), flex());
+        if (count) {
+            gap(item, 4);
+            item.addView(label(row.optString("note"), 11, selected ? mint : dim, false));
+        }
+        String note = row.optString("note");
+        click(item, name + (note.isEmpty() ? "" : ", " + note + (count ? " machines" : "")), () -> choose(row));
+        item.setSelected(selected);
+        shelf.addView(item);
+    }
+
+    private void shelfHeading(LinearLayout shelf, String title) {
+        TextView heading = kicker(title);
+        pad(heading, 7, 2, 0, 7);
+        heading.setAccessibilityHeading(true);
+        shelf.addView(heading);
+    }
+
     private void shelf(LinearLayout panel) {
         LinearLayout shelf = box(!wide);
         JSONArray configs = frame.optJSONArray("configs");
+        JSONObject market = tool("market");
         if (wide) {
             panel.addView(shelf, dp(shelfWidth()), -2);
-            pad(shelf, 9, 18, 9, 12);
-            shelf.addView(kicker("Configurations"));
-            gap(shelf, 7);
+            int inset = large ? 11 : 6;
+            pad(shelf, inset, large ? 20 : 18, inset, 16);
+            shelfHeading(shelf, "Configurations");
             for (int i = 0; i < configs.length(); i++) {
-                JSONObject row = configs.optJSONObject(i);
-                boolean on = row.optBoolean("selected");
-                TextView tab = button(row.optString("title"), "layers", on ? mint : text, () -> choose(row));
-                tab.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                tab.setSelected(on);
-                if (on) surface(tab, tint, 0, 6);
-                shelf.addView(tab);
+                shelfItem(shelf, configs.optJSONObject(i), "layers", text, true);
             }
-            shelf.addView(button("New configuration", "add", dim, () -> choose(tool("new"))));
-            gap(shelf, 6);
-        } else {
-            panel.addView(shelf, -1, -2);
-            pad(shelf, 6, 6, 6, 6);
-            shelf.addView(picker("Configuration", configs), flex());
-            shelf.addView(square(tool("new"), "add"));
-            gap(shelf,4);
+            shelfItem(shelf, tool("new"), "add", mint, false);
+            if (market != null) shelfItem(shelf, market, "containers", blue, false);
+            else shelfItem(shelf, tool("base"), "editor", blue, false);
+            gap(shelf, 14);
+            rule(shelf);
+            gap(shelf, 15);
+            shelfHeading(shelf, "Machines");
+            JSONArray machines = frame.optJSONArray("machines");
+            if (machines.length() == 0) {
+                TextView none = label("None registered", 12, dim, false);
+                pad(none, 7, 2, 0, 3);
+                shelf.addView(none);
+            }
+            for (int i = 0; i < machines.length(); i++) {
+                shelfItem(shelf, machines.optJSONObject(i), "server", text, false);
+            }
+            shelfItem(shelf, tool("register"), "add", mint, false);
+            return;
         }
-        JSONObject market = tool("market");
+        panel.addView(shelf, -1, -2);
+        pad(shelf, 6, 6, 6, 6);
+        shelf.addView(picker("Configuration", configs), flex());
+        shelf.addView(square(tool("new"), "add"));
+        gap(shelf,4);
         TextView last = market == null ? action(tool("base"), blue)
             : button(market.optString("title"), "containers", blue, () -> choose(market));
         surface(last, paper, line, 7);
@@ -384,7 +433,8 @@ final class NativeScreen {
 
     private void header(LinearLayout document) {
         LinearLayout head = box(true);
-        pad(head,13,11,13,0);
+        int inset = large ? 22 : wide ? 18 : 13;
+        pad(head, inset, large ? 19 : wide ? 15 : 11, inset, 0);
         LinearLayout names = box(false);
         LinearLayout path = box(true);
         path.addView(label("Configuration", 11.5f, dim, false));
@@ -411,43 +461,67 @@ final class NativeScreen {
         names.addView(label(frame.optString("assignment"), 11.5f, dim, false));
         head.addView(names, flex());
         gap(head, 8);
+        JSONArray scopes = frame.optJSONArray("scopes");
+        boolean inlineScope = wide && documentWidth >= 590 * Math.max(1f, activity.getResources().getConfiguration().fontScale);
+        if (inlineScope) {
+            LinearLayout scope = box(false);
+            scope.addView(kicker("Edit scope"));
+            gap(scope, 4);
+            scope.addView(picker("Edit scope", scopes));
+            head.addView(scope, dp(Math.min(235, Math.max(215, documentWidth / 3))), -2);
+            gap(head, 10);
+        }
         TextView preview = action(tool("preview"), text);
         surface(preview, paper, line, 7);
         head.addView(preview);
         document.addView(head);
-        JSONArray scopes = frame.optJSONArray("scopes");
-        if (scopes.length() > 0) {
+        if (!inlineScope && scopes.length() > 1) {
             LinearLayout scope = box(true);
-            pad(scope,13,8,13,0);
+            pad(scope, inset, 8, inset, 0);
             scope.addView(kicker("Edit scope"));
             gap(scope, 8);
             scope.addView(picker("Edit scope", scopes), flex());
             document.addView(scope);
         }
-        HorizontalScrollView pane = new HorizontalScrollView(activity);
-        pane.setHorizontalScrollBarEnabled(false);
-        pane.setHorizontalFadingEdgeEnabled(true);
-        pane.setFadingEdgeLength(dp(18));
+        HorizontalScrollView pane = wide ? null : new HorizontalScrollView(activity);
         LinearLayout strip = box(true);
-        pad(strip,13,7,13,0);
-        pane.addView(strip);
-        document.addView(pane);
+        pad(strip, inset, wide ? 10 : 7, inset, 0);
+        if (wide) document.addView(strip);
+        else {
+            pane.setHorizontalScrollBarEnabled(false);
+            pane.setHorizontalFadingEdgeEnabled(true);
+            pane.setFadingEdgeLength(dp(18));
+            pane.addView(strip);
+            document.addView(pane);
+        }
+        int remaining = dp(documentWidth - 2 * inset);
         JSONArray items = frame.optJSONArray("tabs");
         for (int i = 0; i < items.length(); i++) {
             JSONObject row = items.optJSONObject(i);
             boolean on = row.optBoolean("selected");
             TextView tab = action(row, on ? mint : dim);
-            tab.setTextSize(12);
+            tab.setTextSize(wide ? 12.5f : 12);
             tab.setSelected(on);
             pad(tab,0,0,0,0);
-            if (i != 0) gap(strip, 14);
             LinearLayout item = box(false);
             item.addView(tab);
             View marker = new View(activity);
             if (on) marker.setBackgroundColor(mint);
             item.addView(marker, -1, dp(2));
-            strip.addView(item);
-            if (on) pane.post(() -> pane.scrollTo(Math.max(0, item.getLeft() - (pane.getWidth() - item.getWidth()) / 2), 0));
+            if (wide) {
+                item.measure(0, 0);
+                if (strip.getChildCount() > 0 && item.getMeasuredWidth() + dp(15) > remaining) {
+                    strip = box(true);
+                    pad(strip, inset, 5, inset, 0);
+                    document.addView(strip);
+                    remaining = dp(documentWidth - 2 * inset);
+                }
+                remaining -= item.getMeasuredWidth() + (strip.getChildCount() == 0 ? 0 : dp(15));
+            }
+            if (strip.getChildCount() > 0) gap(strip, wide ? 15 : 14);
+            // Keep the underline the width of this label when the strip wraps.
+            strip.addView(item, wide ? item.getMeasuredWidth() : -2, -2);
+            if (on && pane != null) pane.post(() -> pane.scrollTo(Math.max(0, item.getLeft() - (pane.getWidth() - item.getWidth()) / 2), 0));
         }
     }
 
@@ -459,17 +533,20 @@ final class NativeScreen {
         }
         boolean populated = frame.optJSONArray("nodes").length() > 0;
         if (populated || wide || tool("base") != null) {
-            boolean split = width - (wide ? shelfWidth() : 0) > 560;
-            LinearLayout work = box(split);
+            boolean split = wide ? documentWidth > 540 : width > 560;
+            int inspectorWidth = Math.max(202, Math.min(268, Math.round(documentWidth * .34f)));
+            int canvasWidth = documentWidth - (split ? inspectorWidth + 1 : 0);
+            LinearLayout work = split ? equalHeightRow() : box(false);
             work.setGravity(Gravity.TOP);
             LinearLayout inspector = box(false);
-            pad(inspector,14,8,14,14);
+            int inset = large ? 20 : 14;
+            pad(inspector, inset, 8, inset, inset);
             renderRows(inspector, frame.optJSONArray("rows"));
-            LinearLayout graph = graph();
+            View graph = graph(canvasWidth);
             if (split) {
                 work.addView(graph, flex());
                 rule(work);
-                work.addView(inspector, dp(Math.max(202, Math.min(268,width/3))), -2);
+                work.addView(inspector, dp(inspectorWidth), -2);
             } else {
                 work.addView(graph);
                 rule(work);
@@ -489,14 +566,14 @@ final class NativeScreen {
         }
         if (tool("filter") == null) return;
         LinearLayout tray = box(false);
-        pad(tray,13,14,13,13);
-        tray.addView(label("Find & add", 13.5f, text, true));
-        gap(tray, 3);
-        tray.addView(label("Haenix setups group related settings. Combine several, once each.", 12, dim, false));
-        gap(tray, 10);
+        pad(tray, trayInset(), large ? 16 : 14, trayInset(), large ? 20 : 13);
+        LinearLayout intro = box(false);
+        intro.addView(label("Find & add", 13.5f, text, true));
+        gap(intro, 3);
+        intro.addView(label("Haenix setups group related settings. Combine several, once each.", 12, dim, false));
         search = new EditText(activity);
         search.setSingleLine();
-        search.setTextSize(16);
+        search.setTextSize(wide ? 13 : 16);
         search.setTextColor(text);
         search.setHintTextColor(dim);
         search.setHint(tool("filter").optString("title"));
@@ -520,7 +597,17 @@ final class NativeScreen {
             hideKeyboard();
             return true;
         });
-        tray.addView(search);
+        if (wide && documentWidth >= 500 * Math.max(1f, activity.getResources().getConfiguration().fontScale)) {
+            LinearLayout heading = box(true);
+            heading.addView(intro, flex());
+            gap(heading, 10);
+            heading.addView(search, dp(Math.min(235, documentWidth / 3)), -2);
+            tray.addView(heading);
+        } else {
+            tray.addView(intro);
+            gap(tray, 10);
+            tray.addView(search);
+        }
         gap(tray, 12);
         cards = box(false);
         tray.addView(cards);
@@ -542,45 +629,59 @@ final class NativeScreen {
         search.clearFocus();
     }
 
+    private int trayInset() { return large ? 22 : width > 815 ? 17 : 13; }
+
+    // In a ScrollView, match-parent children can collapse before their wrapping
+    // siblings have been measured. Size the row from its content, then stretch.
+    private LinearLayout equalHeightRow() {
+        LinearLayout row = new LinearLayout(activity) {
+            @Override protected void onMeasure(int w, int h) {
+                super.onMeasure(w, h);
+                for (int i = 0; i < getChildCount(); i++) {
+                    View child = getChildAt(i);
+                    if (child instanceof Space || child.getMeasuredHeight() == getMeasuredHeight()) continue;
+                    child.measure(MeasureSpec.makeMeasureSpec(child.getMeasuredWidth(), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
+                }
+            }
+        };
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        return row;
+    }
+
     private void drawCards() {
         cards.removeAllViews();
         float scale = Math.max(1f, activity.getResources().getConfiguration().fontScale);
-        int available = width - (wide ? shelfWidth() + 1 : 0) - 44;
-        int columns = Math.max(1, (int)((available + 6) / (146 * scale)));
+        int available = documentWidth - 2 * trayInset();
+        int spacing = large ? 11 : width > 815 ? 8 : 6;
+        int columns = Math.max(1, (int)((available + spacing) / ((wide ? 156 : 140) * scale + spacing)));
         JSONArray items = frame.optJSONArray("cards");
+        // Balance the last row so a single setup isn't stranded under six narrow cards.
+        if (wide && items.length() > 0) {
+            int rows = (items.length() + columns - 1) / columns;
+            columns = (items.length() + rows - 1) / rows;
+        }
         for (int i = 0; i < items.length(); i += columns) {
-            // Measure wrapped descriptions before stretching shorter cards.
-            // A row of only match-parent children collapses inside ScrollView.
-            LinearLayout row = new LinearLayout(activity) {
-                @Override protected void onMeasure(int w, int h) {
-                    super.onMeasure(w, h);
-                    for (int k = 0; k < getChildCount(); k++) {
-                        View cell = getChildAt(k);
-                        if (cell instanceof Space || cell.getMeasuredHeight() == getMeasuredHeight()) continue;
-                        cell.measure(MeasureSpec.makeMeasureSpec(cell.getMeasuredWidth(), MeasureSpec.EXACTLY),
-                            MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
-                    }
-                }
-            };
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            if (i > 0) gap(cards,6);
+            LinearLayout row = equalHeightRow();
+            if (i > 0) gap(cards, spacing);
             cards.addView(row);
             for (int j = 0; j < columns; ++j) {
-                if (j > 0) gap(row,6);
+                if (j > 0) gap(row, spacing);
                 JSONObject entry = items.optJSONObject(i+j);
                 if (entry == null) { row.addView(new Space(activity), flex()); continue; }
                 String kind = entry.optString("kind");
                 LinearLayout card = box(true);
-                pad(card,8,8,7,8);
+                if (large) pad(card, 11, 10, 11, 10);
+                else pad(card,8,8,7,8);
                 surface(card,paper,line,7);
                 card.setMinimumHeight(dp(56));
                 row.addView(card, flex());
                 card.addView(tile(entry.optString("icon"), width < 420 ? 22 : 26));
                 gap(card,6);
                 LinearLayout body = box(false);
-                body.addView(label(entry.optString("title"), 12, text, true));
+                body.addView(label(entry.optString("title"), large ? 13 : 12, text, true));
                 gap(body, 2);
-                body.addView(label(entry.optString("note"), 11.5f, dim, false));
+                body.addView(label(entry.optString("note"), large ? 12 : 11.5f, dim, false));
                 card.addView(body, flex());
                 gap(card,4);
                 card.addView(icon(kind.equals("button") ? "arrow" : kind,dim,14));
@@ -589,11 +690,12 @@ final class NativeScreen {
             }
         }
     }
-    private LinearLayout graph() {
+    private View graph(int canvasWidth) {
         JSONArray nodes = frame.optJSONArray("nodes");
-        LinearLayout board = box(false);
+        boolean compact = canvasWidth < 435;
+        FrameLayout board = new FrameLayout(activity);
         LinearLayout bar = box(true);
-        pad(bar, 14, 0, 8, 0);
+        pad(bar, compact ? 14 : 18, 0, compact ? 8 : 12, 0);
         bar.addView(kicker("Setups"));
         gap(bar, 8);
         TextView count = label(Integer.toString(nodes.length()), 11, dim, false);
@@ -602,31 +704,56 @@ final class NativeScreen {
         bar.addView(count);
         bar.addView(new Space(activity), flex());
         SetupCanvas graph = new SetupCanvas(activity, line, mint, dp(16));
+        board.addView(graph, -1, -1);
+        if (wide) graph.setBackgroundColor(dark ? 0xff0b0b0b : 0xfffdfdfd);
+        else bar.setBackgroundColor(paper);
         if (nodes.length() > 0) {
             TextView arrange = button("Auto arrange", "arrange", dim, graph::arrange);
             arrange.setTextSize(11.5f);
             bar.addView(arrange);
         }
         bar.setMinimumHeight(dp(48));
-        board.addView(bar);
-        pad(graph, 13, 6, 13, 18);
-        graph.setMinimumHeight(dp(188));
+        board.addView(bar, -1, -2);
+        int edge = compact ? 10 : 18;
+        int left = nodes.length() > 0 ? edge : Math.round(.05f * canvasWidth);
+        if (wide) {
+            pad(graph, left, 51, edge, 15);
+            int step = compact ? 94 : 106;
+            // Leave room for the first setup choices on short landscape tablets.
+            int minimum = dp(compact ? 292 : 364);
+            if (nodes.length() == 0 && tool("filter") != null) {
+                minimum = Math.min(minimum, Math.max(dp(214), scroll.getHeight() / 3));
+            }
+            graph.setMinimumHeight(Math.max(minimum, dp(step * nodes.length() + 70)));
+        } else {
+            pad(graph, 13, 54, 13, 18);
+            graph.setMinimumHeight(dp(236));
+        }
         LinearLayout items = box(false);
         if (nodes.length() == 0) {
             JSONObject base = tool("base");
-            TextView empty = base == null ? button("Add your first setup", "add", dim, () -> {
+            TextView empty = base == null ? button(wide ? "+  Add your first setup" : "Add your first setup", wide ? "" : "add", dim, () -> {
                 search.requestFocus();
                 activity.getSystemService(InputMethodManager.class).showSoftInput(search, InputMethodManager.SHOW_IMPLICIT);
             }) : action(base, blue);
-            surface(empty, paper, line, 8);
+            if (wide) {
+                empty.setMinimumHeight(dp(78));
+                GradientDrawable outline = new GradientDrawable();
+                outline.setColor(paper);
+                outline.setCornerRadius(dp(7));
+                outline.setStroke(dp(1), line, dp(4), dp(3));
+                empty.setBackground(new RippleDrawable(ColorStateList.valueOf(soft), outline, null));
+            } else surface(empty, paper, line, 8);
             items.addView(empty);
         }
         for (int i = 0; i < nodes.length(); i++) {
             JSONObject node = nodes.optJSONObject(i);
             String symbol = node.optString("icon");
             LinearLayout card = box(true);
-            if (i > 0) gap(items, 14);
-            pad(card,8,10,7,10);
+            if (wide) items.addView(new Space(activity), new LinearLayout.LayoutParams(1, 0, i == 0 ? .5f : 1));
+            else if (i > 0) gap(items, 14);
+            if (!compact && wide) pad(card,12,11,12,11);
+            else pad(card,8,10,7,10);
             card.setMinimumHeight(dp(69));
             card.addView(tile(symbol, 30));
             gap(card,7);
@@ -642,18 +769,33 @@ final class NativeScreen {
             items.addView(card);
             graph.node(card, tone(symbol));
         }
-        graph.addView(items, flex());
-        gap(graph, 30);
+        if (wide) {
+            int sourceWidth = nodes.length() == 0 ? Math.round(.43f * canvasWidth)
+                : compact ? Math.round(.44f * canvasWidth) : Math.min(224, Math.round(.41f * canvasWidth));
+            if (nodes.length() > 0) items.addView(new Space(activity), new LinearLayout.LayoutParams(1, 0, .5f));
+            graph.addView(items, dp(sourceWidth), nodes.length() > 0 ? -1 : -2);
+            graph.addView(new Space(activity), flex());
+        } else {
+            graph.addView(items, flex());
+            gap(graph, 30);
+        }
         JSONObject root = tool("root");
         LinearLayout config = box(false);
-        pad(config,10,13,10,13);
+        if (wide && !compact) pad(config, 15, 15, 15, 15);
+        else pad(config,10,13,10,13);
         surface(config, tint, mint, 10);
         TextView tag = kicker("Configuration");
         tag.setTextColor(mint);
         tag.setTextSize(10);
-        config.addView(tag);
+        if (wide && !compact) {
+            LinearLayout heading = box(true);
+            heading.addView(icon("layers", mint, 16));
+            gap(heading, 7);
+            heading.addView(tag);
+            config.addView(heading);
+        } else config.addView(tag);
         gap(config, 9);
-        TextView name = label(root.optString("title"), 15, text, true);
+        TextView name = label(root.optString("title"), wide && !compact ? 16 : 15, text, true);
         name.setMaxLines(3);
         name.setEllipsize(TextUtils.TruncateAt.END);
         config.addView(name);
@@ -669,9 +811,11 @@ final class NativeScreen {
         config.addView(hosts);
         click(config, "Inspect " + root.optString("title"), () -> choose(root));
         config.setSelected(root.optBoolean("selected"));
-        graph.addView(config, flex());
+        if (wide) {
+            int rootWidth = compact ? Math.round(.39f * canvasWidth) : Math.min(196, Math.round(.36f * canvasWidth));
+            graph.addView(config, dp(rootWidth), -2);
+        } else graph.addView(config, flex());
         graph.target(config);
-        board.addView(graph);
         return board;
     }
 
@@ -686,6 +830,26 @@ final class NativeScreen {
                 i = fleet(area, rows, i);
             } else if (kind.equals("column")) {
                 i = matrix(area, rows, i);
+            } else if (kind.equals("included")) {
+                gap(area, 10);
+                TextView heading = label(title, 13, text, true);
+                heading.setAccessibilityHeading(true);
+                area.addView(heading);
+                if (!note.isEmpty()) {
+                    gap(area, 4);
+                    area.addView(label(note, 12, dim, false));
+                }
+            } else if (kind.equals("assign")) {
+                gap(area, 16);
+                LinearLayout assign = box(true);
+                assign.setGravity(Gravity.CENTER);
+                assign.setMinimumHeight(dp(48));
+                assign.addView(label(title, 12, text, true));
+                gap(assign, 7);
+                assign.addView(icon("arrow", text, 16));
+                surface(assign, paper, line, 7);
+                click(assign, title, () -> choose(row));
+                area.addView(assign);
             } else if (kind.equals("scope")) {
                 gap(area,12);
                 rule(area);
@@ -704,7 +868,7 @@ final class NativeScreen {
                     () -> choose(row));
                 value.setContentDescription(title + ", " + value.getText());
                 value.setGravity(Gravity.CENTER_VERTICAL);
-                value.setTextSize(16);
+                value.setTextSize(wide ? 13 : 16);
                 value.setTypeface(Typeface.DEFAULT);
                 value.setCompoundDrawablesWithIntrinsicBounds(null,null,new ComposerIcon("down",dim,dp(16)),null);
                 surface(value, paper, line, 6);
@@ -751,7 +915,7 @@ final class NativeScreen {
                 if (active && !heading) {
                     card.setMinimumHeight(dp(48));
                     gap(card,6);
-                    card.addView(icon(main ? "arrow" : "edit", main ? Color.WHITE : dim, 15));
+                    card.addView(icon(main || kind.equals("jump") ? "arrow" : "edit", main ? Color.WHITE : dim, 15));
                     surface(card, main ? primary : 0, 0, 7);
                     click(card, title + (note.isEmpty() ? "" : ", " + note), () -> choose(row));
                 } else if (warning) surface(card, soft, 0, 8);

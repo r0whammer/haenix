@@ -49,19 +49,30 @@ priv fn mobile_chrome(mut frame: MobileFrame, nav: MobileState, view: LibraryVie
         let item = view.configs[i]
         let pick = mobile_button(item.name, ComposeAction { action: "select", config: i })
         pick.selected = config == i
-        pick.note = "${item.parts.len()}"
+        pick.note = "${item.machines.len()}"
         frame.configs.push(pick)
     }
-    if base.machines.len() > 0 {
-        let all = mobile_button("Configuration · all machines", ComposeAction { action: "select", config })
-        all.selected = nav.machine == ""
-        frame.scopes.push(all)
-        for host in base.machines {
-            let select = mobile_button("$host only", ComposeAction { action: "select", config, machine: host.clone() })
-            select.selected = nav.machine == host
-            frame.scopes.push(select)
-        }
+    let all = mobile_button("Configuration · all machines", ComposeAction { action: "select", config })
+    all.selected = nav.machine == ""
+    frame.scopes.push(all)
+    for host in base.machines {
+        let select = mobile_button("$host only", ComposeAction { action: "select", config, machine: host.clone() })
+        select.selected = nav.machine == host
+        frame.scopes.push(select)
     }
+    for host in view.machines {
+        let row = mobile_tab(host.name, "Machines", false)
+        for i in 0..view.configs.len() {
+            if view.configs[i].name == host.config {
+                row = mobile_button(host.name, ComposeAction { action: "select", config: i, machine: host.name.clone() })
+                break
+            }
+        }
+        row.selected = nav.machine == host.name
+        row.note = if host.config == "" { "Unassigned" } else { host.config.clone() }
+        frame.machines.push(row)
+    }
+    frame.tools.push(mobile_tool("register", mobile_register(c, "Add machine")))
     frame.tools.push(mobile_tool("new", mobile_form("New configuration", ComposeAction { action: "new" }, mobile_field("Name", ""))))
     if nav.machine == "" {
         frame.tools.push(mobile_tool("market", mobile_link("Marketplace")))
