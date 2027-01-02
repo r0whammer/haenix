@@ -1,0 +1,384 @@
+namespace haenix.project
+
+// Catalog navigation uses ordinary setups reads. A new read also retires
+// the previous one-use plan, including when leaving a preview without applying.
+priv fn market_browse(req: ComposeAction) -> ComposeAction {
+    ComposeAction { action: "setups", config: req.config, scope: req.scope.clone(), query: req.query.clone() }
+}
+
+priv fn market_back(mut rows: Vec<MobileRow>, req: ComposeAction) {
+    rows.push(MobileRow { kind: "button", title: "Back to setups", event: std.json.encode(market_browse(req)) })
+}
+
+priv fn market_export(mut rows: Vec<MobileRow>, text: str) {
+    rows.push(MobileRow { kind: "header", title: "Export setup JSON" })
+    rows.push(MobileRow { kind: "text", title: "Select and copy the complete document to share this version." })
+    rows.push(MobileRow { kind: "code", title: text.clone() })
+}
+
+priv fn market_group(mut rows: Vec<MobileRow>, title: str, items: Vec<str>) {
+    if items.len() == 0 { return }
+    rows.push(MobileRow { kind: "header", title: title.clone() })
+    for item in items { rows.push(MobileRow { kind: "text", title: item.clone() }) }
+}
+
+priv fn market_list(mut rows: Vec<MobileRow>, page: SetupCatalog, req: ComposeAction) {
+    let source = if req.scope == "" { "All sources" } else { req.scope.clone() }
+    let query = std.text.ascii_lower_str(req.query)
+    rows.push(MobileRow { kind: "button", title: "Search setups",
+        note: if query == "" { source.clone() } else { "$source · ${req.query}" },
+        inputs: [
+            MobileInput { key: "query", label: "Name, service or package", value: req.query.clone() },
+            MobileInput { key: "source", label: "Source", value: source.clone(),
+                choices: ["All sources", "Official", "Personal", "Community"] },
+        ], event: std.json.encode(ComposeAction { action: "market-search", config: req.config }) })
+    if query != "" || req.scope != "" {
+        rows.push(MobileRow { kind: "button", title: "Clear filters",
+            event: std.json.encode(ComposeAction { action: "setups", config: req.config }) })
+    }
+    let create = market_browse(req)
+    create.field = "create"
+    rows.push(MobileRow { kind: "button", title: "Share a setup", event: std.json.encode(create) })
+    let paste = market_browse(req)
+    paste.action = "market-import"
+    rows.push(MobileRow { kind: "button", title: "Review import",
+        note: "Paste a setup from an unverified sender. You can inspect it before adding it to Community.",
+        inputs: [MobileInput { key: "text", label: "Complete setup JSON (up to 8 KiB)", multiline: true }],
+        event: std.json.encode(paste) })
+    let found = false
+    for group in ["Official", "Personal", "Community"] {
+        if req.scope != "" && req.scope != group { continue }
+        let first = true
+        for item in page.items {
+            if item.source != group { continue }
+            if query != "" && !std.text.ascii_lower_str("${item.release} ${item.description}").contains(query) { continue }
+            if first { rows.push(MobileRow { kind: "header", title: group.clone() }); first = false }
+            let detail = market_browse(req)
+            detail.value = item.release.clone()
+            rows.push(MobileRow { kind: "button", title: "${item.setup.name} v${item.setup.version}",
+                note: item.description.clone(), event: std.json.encode(detail) })
+            found = true
+        }
+    }
+    if !found { rows.push(MobileRow { kind: "text", title: "No matching setups", note: "Change the filters or add a version." }) }
+}
+
+priv fn market_detail(mut rows: Vec<MobileRow>, page: SetupCatalog, item: SetupCard, req: ComposeAction, answers: Vec<Setting>) {
+    let s = item.setup
+    rows.push(MobileRow { kind: "header", title: item.release.clone() })
+    if item.source == "Community" {
+        rows.push(MobileRow { kind: "text", title: "Unverified community setup",
+            note: "Review every service, setting and package before applying." })
+    }
+    let inputs: Vec<MobileInput> = []
+    for part in page.components {
+        if !listed(s.modules, part.id) { continue }
+        rows.push(MobileRow { kind: "text", title: setup_detail(part, s.settings), note: lookup(page.effects, part.id) ?? "" })
+        for field in part.controls {
+            if listed(s.ask, field.key) {
+                inputs.push(MobileInput { key: field.key.clone(), label: field.label.clone(),
+                    value: lookup(answers, field.key) ?? field.choices[0].clone(), choices: field.choices.clone() })
+            }
+        }
+    }
+    market_group(mut rows, "System packages", s.packages)
+    for opt in s.options { rows.push(MobileRow { kind: "text", title: "${opt.key} = ${opt.value}" }) }
+    let preview = market_browse(req)
+    let selection = SetupRequest { mode: "install", release: item.release.clone() }
+    if inputs.len() > 0 {
+        preview.action = "market-install"
+        selection.ask = s.ask.clone()
+    }
+    preview.setup = .Some(selection)
+    rows.push(MobileRow { kind: "primary", title: "Preview changes", inputs, event: std.json.encode(preview),
+        note: "Existing choices stay in place. Check who will inherit the changes before applying." })
+    market_back(mut rows, req)
+    market_export(mut rows, item.text)
+}
+
+priv fn market_toggle(key: str, label: str, selected: bool) -> MobileInput {
+    MobileInput { key: key.clone(), label: label.clone(), value: if selected { "Include" } else { "Skip" },
+        choices: ["Skip", "Include"] }
+}
+
+priv fn market_create(mut rows: Vec<MobileRow>, c: ConfigurationView, page: SetupCatalog, req: ComposeAction, prior: SetupRequest) {
+    rows.push(MobileRow { kind: "header", title: "Share a setup" })
+    rows.push(MobileRow { kind: "text", title: "Choose public contents",
+        note: "Choose components, settings and up to 32 packages. Inherited choices are available. Keep private details out of the public name. Site addresses are always chosen locally." })
+    if page.omitted > 0 { rows.push(MobileRow { kind: "text", title: "Unsupported items hidden · ${page.omitted}" }) }
+    let inputs: Vec<MobileInput> = [
+        MobileInput { key: "name", label: "Public name (up to 24 characters)", value: prior.name.clone() },
+        MobileInput { key: "version", label: "Version", value: prior.version.clone() },
+    ]
+    // The form carries the eligible keys. Values still come from the
+    // resolved configuration in publish_setup, never from the dialog.
+    let eligible = SetupRequest { mode: "publish", packages: page.packages.clone() }
+    for part in page.components {
+        for active in c.parts {
+            if active.id != part.id { continue }
+            eligible.modules.push(part.id.clone())
+            inputs.push(market_toggle("module:${part.id}", part.name, listed(prior.modules, part.id)))
+            for field in active.fields {
+                if field.key == "site" { continue }
+                inputs.push(MobileInput { key: "ask:${field.key}", label: "${field.label} · ${field.value}",
+                    value: if listed(prior.ask, field.key) { "Ask when installing" } else { "Use current value" },
+                    choices: ["Use current value", "Ask when installing"] })
+            }
+        }
+    }
+    for opt in page.options {
+        eligible.options.push(opt.key.clone())
+        inputs.push(market_toggle("option:${opt.key}", "${opt.key} = ${opt.value}", listed(prior.options, opt.key)))
+    }
+    for pkg in page.packages { inputs.push(market_toggle("package:$pkg", "System package · $pkg", listed(prior.packages, pkg))) }
+    if inputs.len() == 2 {
+        rows.push(MobileRow { kind: "text", title: "Add a component, supported setting or system package first." })
+    } else {
+        let preview = market_browse(req)
+        preview.action = "market-publish"
+        preview.setup = .Some(eligible)
+        rows.push(MobileRow { kind: "primary", title: "Preview public contents", inputs, event: std.json.encode(preview) })
+    }
+    market_back(mut rows, req)
+}
+
+priv fn market_preview(mut rows: Vec<MobileRow>, result: SetupPreview, selection: SetupRequest, req: ComposeAction) {
+    let install = selection.mode == "install"
+    if result.release != "" { rows.push(MobileRow { kind: "header", title: result.release.clone() }) }
+    if result.issue != "" { rows.push(MobileRow { kind: "text", title: result.issue.clone() }) }
+    if selection.mode == "import" { rows.push(MobileRow { kind: "text", title: "The sender is unverified." }) }
+    market_group(mut rows, if install { "Add to the draft" } else { "Included in this version" }, result.added)
+    market_group(mut rows, "Already available", result.reused)
+    market_group(mut rows, "Keep current values", result.kept)
+    market_group(mut rows, "Affected configurations", result.consumers)
+    market_group(mut rows, "Assigned machines · overrides still apply", result.machines)
+    if !install && result.text != "" { market_export(mut rows, result.text) }
+    if result.issue == "" && result.approval != "" && result.release != "" {
+        let title = if install { "Apply to draft" } else if selection.mode == "publish" { "Save to Personal" } else { "Add to Community" }
+        let note = if install { "Include a reusable configuration. Later edits to that copy also affect its consumers." }
+            else { "Add this version to the draft catalog. Apply it separately to use it in a configuration." }
+        rows.push(MobileRow { kind: "primary", title: title.clone(), note, confirm: "$title · ${result.release}?",
+            event: std.json.encode(ComposeAction { action: "apply-setup", config: req.config, approval: result.approval.clone() }) })
+    }
+    // Keep the user's choices when correcting a preview. Never echo a
+    // pasted document back into the navigation event.
+    if install || selection.mode == "publish" {
+        let edit = market_browse(req)
+        edit.field = "edit"
+        edit.value = std.json.encode(selection)
+        rows.push(MobileRow { kind: "button", title: if install { "Setup details" } else { "Edit selection" },
+            event: std.json.encode(edit) })
+    }
+    market_back(mut rows, req)
+}
+
+priv fn mobile_setups(mut rows: Vec<MobileRow>, view: LibraryView, config: u64, response: str, req: ComposeAction)
+    fails { std.Malformed, std.json.Bad, Conflict } {
+    if config >= view.configs.len() || config != req.config || req.machine != "" || req.shared { fail .InvalidInput }
+    let c = view.configs[config]
+    rows.push(MobileRow { kind: "header", title: "Marketplace · ${c.name}" })
+    if response == "" {
+        rows.push(MobileRow { kind: "button", title: "Browse setups", event: std.json.encode(market_browse(req)) })
+        return
+    }
+    if req.setup is .Some(selection) {
+        if !listed(["install", "import", "publish"], selection.mode) { fail .InvalidInput }
+        market_preview(mut rows, std.json.decode<SetupPreview>(response)?, selection, req)
+        return
+    }
+    let page = std.json.decode<SetupCatalog>(response)?
+    if req.field == "" && req.value == "" { market_list(mut rows, page, req); return }
+    let prior = match req.field {
+        "create" => SetupRequest { mode: "publish", version: "1.0.0" },
+        "edit" => std.json.decode<SetupRequest>(req.value)?,
+        "" => SetupRequest { mode: "install", release: req.value.clone() },
+        _ => fail .InvalidInput,
+    }
+    if prior.mode == "publish" { market_create(mut rows, c, page, req, prior); return }
+    if prior.mode != "install" { fail .InvalidInput }
+    for item in page.items {
+        if item.release == prior.release { market_detail(mut rows, page, item, req, prior.answers); return }
+    }
+    fail .InvalidInput
+}
+
+priv fn market_checked(values: Vec<Setting>, key: str, off: str = "Skip", on: str = "Include") -> bool fails { Conflict } {
+    let value = lookup(values, key) ?? fail .InvalidInput
+    if value != off && value != on { fail .InvalidInput }
+    value == on
+}
+
+priv fn market_publication(eligible: SetupRequest, values: Vec<Setting>) -> SetupRequest fails { Conflict } {
+    let name = lookup(values, "name") ?? fail .InvalidInput
+    let version = lookup(values, "version") ?? fail .InvalidInput
+    let result = SetupRequest { mode: "publish", name, version }
+    let expected = 2 + eligible.modules.len() + eligible.packages.len() + eligible.options.len()
+    for part in components() {
+        if !listed(eligible.modules, part.id) { continue }
+        let include = market_checked(values, "module:${part.id}")?
+        if include { result.modules.push(part.id.clone()) }
+        for field in part.controls {
+            if field.key == "site" { continue }
+            expected += 1
+            let ask = market_checked(values, "ask:${field.key}", "Use current value", "Ask when installing")?
+            if include && ask { result.ask.push(field.key.clone()) }
+        }
+    }
+    for key in eligible.options {
+        if market_checked(values, "option:$key")? { result.options.push(key.clone()) }
+    }
+    for pkg in eligible.packages {
+        if market_checked(values, "package:$pkg")? { result.packages.push(pkg.clone()) }
+    }
+    if values.len() != expected { fail .InvalidInput }
+    result
+}
+
+// Only translate dialog fields to reads or previews. The core validates
+// public contents and returns the exact issue to show before any draft edit.
+priv fn mobile_setup_request(req: ComposeAction, values: Vec<Setting>) -> ComposeAction fails { Conflict } {
+    if req.machine != "" || req.shared || req.approval != "" { fail .InvalidInput }
+    let next = market_browse(req)
+    if req.action == "market-search" {
+        if values.len() != 2 { fail .InvalidInput }
+        let source = lookup(values, "source") ?? fail .InvalidInput
+        if !listed(["All sources", "Official", "Personal", "Community"], source) { fail .InvalidInput }
+        let query = lookup(values, "query") ?? fail .InvalidInput
+        next.scope = if source == "All sources" { "" } else { source.clone() }
+        next.query = query.trim().clone()
+    } else if req.action == "market-import" {
+        if values.len() != 1 { fail .InvalidInput }
+        let text = lookup(values, "text") ?? fail .InvalidInput
+        next.setup = .Some(SetupRequest { mode: "import", text })
+    } else if req.action == "market-install" {
+        let selection = req.setup ?? fail .InvalidInput
+        if selection.mode != "install" || selection.release == "" ||
+            values.len() != selection.ask.len() || !valid_settings(values, .None) { fail .InvalidInput }
+        for answer in values { if !listed(selection.ask, answer.key) { fail .InvalidInput } }
+        next.setup = .Some(SetupRequest { mode: "install", release: selection.release.clone(), answers: values.clone() })
+    } else if req.action == "market-publish" {
+        let eligible = req.setup ?? fail .InvalidInput
+        if eligible.mode != "publish" { fail .InvalidInput }
+        next.setup = .Some(market_publication(eligible, values)?)
+    } else { fail .InvalidInput }
+    next
+}
+
+priv fn market_test_rows(mut state: Composition, req: ComposeAction) -> Vec<MobileRow>
+    needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed, std.json.Bad } {
+    let call = req.clone()
+    call.revision = state.revision
+    let response = compose_request("", mut state, call, true)?
+    let view = std.json.decode<LibraryView>(composition_response(state, true, false, false))?
+    let rows: Vec<MobileRow> = []
+    mobile_setups(mut rows, view, call.config, response, call)?
+    rows
+}
+
+priv fn market_test_row(rows: Vec<MobileRow>, title: str) -> MobileRow fails { Conflict } {
+    for row in rows { if row.title == title { return row.clone() } }
+    fail .InvalidInput
+}
+
+test "mobile marketplace searches, previews local choices and applies only the current plan" {
+    provide { std.sys.MemFs } {
+        let lib = initial_library()
+        lib.configs.push(Configuration { name: "Studio", modules: ["jellyfin"],
+            overrides: [Setting { key: "dataDir", value: "/srv/jellyfin" }] })
+        lib.machines.push(Assignment { name: "desk", config: "Studio" })
+        let state = Composition { history: [lib.clone()] }
+        let list = market_test_rows(mut state, ComposeAction { action: "setups", config: 1 })?
+        let search = std.json.decode<ComposeAction>(market_test_row(list, "Search setups")?.event)?
+        let query = mobile_setup_request(search, [Setting { key: "query", value: " MEDIA " },
+            Setting { key: "source", value: "Official" }])?
+        let hits = market_test_rows(mut state, query)?
+        for row in hits { assert !row.title.contains("Developer tools") }
+        let detail = std.json.decode<ComposeAction>(market_test_row(hits, "Media room v1.0.0")?.event)?
+        let page = market_test_rows(mut state, detail)?
+        assert market_test_row(page, std.json.encode(official_setups()[0].setup))?.kind == "code"
+        let form = market_test_row(page, "Preview changes")?
+        let event = std.json.decode<ComposeAction>(form.event)?
+        let answers: Vec<Setting> = []
+        for input in form.inputs { answers.push(Setting { key: input.key.clone(), value: input.value.clone() }) }
+        assert answers.len() == 3 && lookup(answers, "firewall") == .Some("Off")
+        assert try { let _ = mobile_setup_request(event, [])?; false } catch { Conflict.InvalidInput => true, _ => ? }
+        answers = replace_setting(answers, "site", "tv.home.arpa")
+        let install = mobile_setup_request(event, answers)?
+        let preview = market_test_rows(mut state, install)?
+        assert market_test_row(preview, "Keep current values")?.kind == "header"
+        assert market_test_row(preview, "desk")?.kind == "text"
+        let button = market_test_row(preview, "Apply to draft")?
+        let apply = std.json.decode<ComposeAction>(button.event)?
+        assert button.confirm != "" && apply.config == 1 && apply.approval != "" && state.history == [lib.clone()]
+        let edit = std.json.decode<ComposeAction>(market_test_row(preview, "Setup details")?.event)?
+        let retry = market_test_row(market_test_rows(mut state, edit)?, "Preview changes")?
+        for input in retry.inputs { assert lookup(answers, input.key) == .Some(input.value.clone()) }
+        assert compose_request("", mut state, apply, true)? == "{\"error\":\"setup\"}"
+        let fresh = market_test_rows(mut state, install)?
+        let approved = std.json.decode<ComposeAction>(market_test_row(fresh, "Apply to draft")?.event)?
+        let _ = compose_request("", mut state, approved, true)?
+        assert state.revision == 1 && state.history[1].configs[1].includes == ["Official Media room v1.0.0"]
+        assert lookup(state.history[1].configs[2].overrides, "site") == .Some("tv.home.arpa")
+    }
+}
+
+test "mobile marketplace exports selected contents and keeps catalog approvals separate from installation" {
+    provide { std.sys.SystemFs } {
+        let lib = initial_library()
+        lib.configs[0].modules = ["jellyfin", "caddy", "ssh"]
+        lib.configs[0].systemPackages = ["ripgrep", "tree"]
+        lib.configs[0].options = [Setting { key: "programs.bat.enable", value: "true" },
+            Setting { key: "networking.hostName", value: "\"desk\"" }]
+        let state = Composition { assets: "scripts/packages", history: [lib.clone()] }
+        let list = market_test_rows(mut state, ComposeAction { action: "setups" })?
+        let desktop = std.json.decode<ComposeAction>(market_test_row(list, "Desktop basics v1.0.0")?.event)?
+        let fixed = market_test_row(market_test_rows(mut state, desktop)?, "Preview changes")?
+        assert fixed.inputs.len() == 0 && std.json.decode<ComposeAction>(fixed.event)?.action == "setups"
+        let create = std.json.decode<ComposeAction>(market_test_row(list, "Share a setup")?.event)?
+        let form = market_test_row(market_test_rows(mut state, create)?, "Preview public contents")?
+        let values: Vec<Setting> = []
+        for input in form.inputs {
+            assert input.key != "ask:site" && !input.key.contains("hostName")
+            let value = match input.key {
+                "name" => "Movie night",
+                "module:jellyfin" | "module:caddy" | "option:programs.bat.enable" | "package:ripgrep" => "Include",
+                "ask:firewall" | "ask:port" => "Ask when installing",
+                _ => input.value.clone(),
+            }
+            values.push(Setting { key: input.key.clone(), value })
+        }
+        let publish = mobile_setup_request(std.json.decode<ComposeAction>(form.event)?, values)?
+        let preview = market_test_rows(mut state, publish)?
+        let text = std.json.encode(SetupDefinition { name: "Movie night", version: "1.0.0",
+            modules: ["jellyfin", "caddy"], packages: ["ripgrep"], ask: ["firewall", "site"],
+            settings: [Setting { key: "dataDir", value: "/var/lib/jellyfin" }, Setting { key: "target", value: "Jellyfin" }],
+            options: [Setting { key: "programs.bat.enable", value: "true" }] })
+        assert market_test_row(preview, text)?.kind == "code" && state.history == [lib.clone()]
+        let edit = std.json.decode<ComposeAction>(market_test_row(preview, "Edit selection")?.event)?
+        let retry = market_test_row(market_test_rows(mut state, edit)?, "Preview public contents")?
+        let revised: Vec<Setting> = []
+        for input in retry.inputs { revised.push(Setting { key: input.key.clone(), value: input.value.clone() }) }
+        let again = mobile_setup_request(std.json.decode<ComposeAction>(retry.event)?, revised)?
+        let repeat = market_test_rows(mut state, again)?
+        assert market_test_row(repeat, text)?.kind == "code"
+        let save = std.json.decode<ComposeAction>(market_test_row(repeat, "Save to Personal")?.event)?
+        let _ = compose_request("", mut state, save, true)?
+        let paste = market_test_row(list, "Review import")?
+        assert paste.inputs[0].multiline
+        let event = std.json.decode<ComposeAction>(paste.event)?
+        let bad = mobile_setup_request(event, [Setting { key: "text", value: "{}" }])?
+        for row in market_test_rows(mut state, bad)? { assert row.kind != "primary" }
+        let import = mobile_setup_request(event, [Setting { key: "text", value: text.clone() }])?
+        let review = market_test_rows(mut state, import)?
+        assert market_test_row(review, text)?.kind == "code"
+        let add = std.json.decode<ComposeAction>(market_test_row(review, "Add to Community")?.event)?
+        add.revision = state.revision
+        let _ = compose_request("", mut state, add, true)?
+        assert state.history[2].configs == lib.configs && state.history[2].setups.len() == 2
+        assert state.history[2].setups[0].source == "Personal" && state.history[2].setups[1].source == "Community"
+        let community = market_test_rows(mut state, ComposeAction { action: "setups", scope: "Community" })?
+        let open = std.json.decode<ComposeAction>(market_test_row(community, "Movie night v1.0.0")?.event)?
+        let detail = market_test_rows(mut state, open)?
+        assert market_test_row(detail, "Unverified community setup")?.kind == "text"
+    }
+}
