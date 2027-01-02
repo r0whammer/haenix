@@ -42,7 +42,7 @@ function browserFallback({address, peers, expires, bytes, file, known, current, 
     if (!peers.check(req.socket.remoteAddress)) {
       report("Browser request outside the delivery network.");
       res.writeHead(404, {"Connection":"close", "Cache-Control":"no-store"})
-        .end("Your device is outside the delivery network. Join the PC's Wi-Fi or include the device's private VPN address when starting delivery.");
+        .end("Your device is outside the delivery network. Join the PC's Wi-Fi or include your VPN address or subnet when starting delivery.");
       return;
     }
     const issued = Number(path[1]);
@@ -87,7 +87,7 @@ async function publishUpdate({tls, address, peers, bytes, digest, expires, file}
     }
     // Only tell a registered client why its current network was refused.
     if (!peers.check(req.socket.remoteAddress)) {
-      report("Secure request outside the delivery network. Join the PC's Wi-Fi or rerun with -DeviceAddress for this VPN device.");
+      report("Secure request outside the delivery network. Join the PC's Wi-Fi or rerun with -DeviceAddress or -VpnSubnet.");
       res.writeHead(403, {"Cache-Control":"no-store"}).end();
       return;
     }
@@ -149,31 +149,49 @@ async function publishUpdate({tls, address, peers, bytes, digest, expires, file}
   return {release, port:server.address().port, browserPort:browser?.address().port};
 }
 
-export function deliveryPeers({address, prefix, deviceAddress}) {
+// The entire range must stay within a single private IPv4 block. Only
+// loopback tests may use loopback peers.
+function privateRange(ip, prefix, loopback) {
+  if (!isIPv4(ip) || !Number.isInteger(prefix) || prefix > 32) return false;
+  if (loopback) return ip.startsWith("127.") && prefix >= 8;
+  return (ip.startsWith("10.") && prefix >= 8) ||
+    (ip.startsWith("192.168.") && prefix >= 16) ||
+    (/^172\.(1[6-9]|2\d|3[01])\./.test(ip) && prefix >= 12);
+}
+
+export function deliveryPeers({address, prefix, deviceAddress, vpnSubnet}) {
   // PowerShell selects a physical Private network. Never widen it to a wildcard.
-  const local = [["10.", 8], ["172.", 12], ["192.168.", 16], ["127.0.0.1", 32]];
-  const network = local.find(([start]) => address.startsWith(start));
-  if (!isIPv4(address) || !network || prefix < network[1] || prefix > 32 ||
-      (address.startsWith("172.") && !/^172\.(1[6-9]|2\d|3[01])\./.test(address))) {
+  const loopback = address === "127.0.0.1" && prefix === 32;
+  if (!privateRange(address, prefix, loopback)) {
     throw new Error("Expected a private IPv4 subnet.");
   }
   const peers = new BlockList();
   peers.addSubnet(address, prefix);
-  // A routed phone (for example, a VPN peer) can be outside the adapter
-  // subnet. Opt in to one exact address, preserving all build/link checks.
+  if (deviceAddress !== undefined && vpnSubnet !== undefined) {
+    throw new Error("Choose either -DeviceAddress or -VpnSubnet.");
+  }
   if (deviceAddress !== undefined) {
-    const privatePeer = /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(deviceAddress);
-    const loopbackTest = address === "127.0.0.1" && deviceAddress.startsWith("127.");
-    if (!isIPv4(deviceAddress) || !(address === "127.0.0.1" ? loopbackTest : privatePeer)) {
+    if (!privateRange(deviceAddress, 32, loopback)) {
       throw new Error("Expected one private device IPv4 address.");
     }
     peers.addAddress(deviceAddress);
   }
+  if (vpnSubnet !== undefined) {
+    const [ip, size] = String(vpnSubnet).split("/");
+    const bits = Number(size);
+    // Reject host bits instead of silently rounding down to a larger range.
+    if (vpnSubnet !== ip + "/" + bits || !privateRange(ip, bits, loopback) ||
+        ip.split(".").reduce((n, octet) => n * 256 + Number(octet), 0) % 2 ** (32 - bits) !== 0) {
+      throw new Error("Expected a private IPv4 network in CIDR notation, for example 192.168.50.0/24.");
+    }
+    peers.addSubnet(ip, bits);
+  }
   return peers;
 }
 
-export async function shareApk({address, prefix, deviceAddress, revision, apk, digest, tls}, lifetime = 2 * 60 * 60 * 1000) {
-  const peers = deliveryPeers({address, prefix, deviceAddress});
+export async function shareApk(options, lifetime = 2 * 60 * 60 * 1000) {
+  const {address, revision, apk, digest, tls} = options;
+  const peers = deliveryPeers(options);
   // Another checkout can replace the shared output after the build lock is released.
   const bytes = readFileSync(apk);
   if (!/^[a-f0-9]{10,64}(-local)?$/.test(revision) ||
@@ -221,18 +239,30 @@ export async function shareApk({address, prefix, deviceAddress, revision, apk, d
   return {url:origin + root, downloadUrl:origin + path, until, stop, updatePort:update?.port, browserPort:update?.browserPort};
 }
 
-if (import.meta.main) {
-  const [, , address, prefix, revision, apk, digest, store, deviceAddress] = process.argv;
+function networkOptions(address, prefix, extra) {
+  const vpn = "--vpn-subnet=";
+  const peer = extra?.startsWith(vpn) ? {vpnSubnet:extra.slice(vpn.length)} : {deviceAddress:extra};
+  return {address, prefix:Number(prefix), ...peer};
+}
+
+if (import.meta.main && process.argv[2] === "--check-network") {
+  // Fail before building or superseding a working delivery.
+  try { deliveryPeers(networkOptions(...process.argv.slice(3))); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
+} else if (import.meta.main) {
+  const [, , address, prefix, revision, apk, digest, store, extra] = process.argv;
+  const network = networkOptions(address, prefix, extra);
   const [passphrase, ...registrations] = readFileSync(0, "utf8").trim().split(/\r?\n/);
   const browserKeys = registrations.filter(line => /^[a-f0-9]{64} [A-Za-z0-9+/]{43}=$/.test(line))
     .map(line => [line.slice(0, 64), Buffer.from(line.slice(65), "base64")]);
   const tls = {port:43871, registry:store + ".builds", pfx:readFileSync(store + ".p12"),
     passphrase, browserPort:43872, browserKeys, report:message => console.log("Wi-Fi update: " + message)};
-  const {url, downloadUrl, until, stop, updatePort} = await shareApk({address, prefix:Number(prefix), deviceAddress, revision, apk, digest, tls});
+  const {url, downloadUrl, until, stop, updatePort} = await shareApk({...network, revision, apk, digest, tls});
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
-  if (updatePort) console.log("\nReady. Open Haenix on the same Wi-Fi and tap Wi-Fi update.");
-  if (deviceAddress) console.log("This delivery also allows one configured private device address.");
+  if (updatePort) console.log("\nReady. Open Haenix and tap Wi-Fi update.");
+  if (network.deviceAddress) console.log("This delivery also allows one configured private device address.");
+  if (network.vpnSubnet) console.log("This delivery also allows the configured private VPN subnet.");
   console.log("\nFirst install or missing the update button? Open this link in Chrome:");
   console.log(downloadUrl);
   console.log("\nInstallation instructions: " + url);

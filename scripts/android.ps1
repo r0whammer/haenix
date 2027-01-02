@@ -6,7 +6,8 @@ param(
     [switch] $Deliver,
     [string] $Address,
     [string] $DeviceAddress,
-    [string] $NodePath
+    [string] $NodePath,
+    [string] $VpnSubnet
 )
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
@@ -74,6 +75,7 @@ function Get-AndroidInputs {
 }
 
 if ($Deliver) {
+    if ($DeviceAddress -and $VpnSubnet) { throw 'Choose either -DeviceAddress or -VpnSubnet.' }
     if ($DeviceAddress -and ($DeviceAddress -notmatch '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)' -or
             $DeviceAddress -notmatch '^([0-9]{1,3}\.){3}[0-9]{1,3}$' -or
             ([Net.IPAddress]::Parse($DeviceAddress)).ToString() -cne $DeviceAddress)) {
@@ -86,7 +88,14 @@ if ($Deliver) {
         $node.Name -ne 'node.exe' -or [version]$node.VersionInfo.ProductVersion -lt [version]'24.2.0') {
         throw 'Use a signed Node.js 24.2 or newer Windows installation for Android delivery.'
     }
-    $Address = (Get-DeliveryNetwork).IPAddress
+    $network = Get-DeliveryNetwork
+    $Address = $network.IPAddress
+    $extraPeer = @()
+    if ($DeviceAddress) { $extraPeer += $DeviceAddress }
+    if ($VpnSubnet) { $extraPeer += "--vpn-subnet=$VpnSubnet" }
+    # Reuse the listener's validation before registering a replacement build.
+    Invoke-AndroidTool $node.FullName (@('scripts/android-delivery.mjs','--check-network',
+        $Address,$network.PrefixLength) + $extraPeer)
     $revision = Get-DeliveryRevision
     $inputs = Get-AndroidInputs
     $branch = Invoke-AndroidTool git.exe @('rev-parse','--abbrev-ref','HEAD')
@@ -218,8 +227,7 @@ if ($Deliver) {
             } catch { Write-Warning 'Skipping an unreadable browser registration.' }
         }
     }
-    $deliveryArgs = @($network.IPAddress, $network.PrefixLength, $revision, $destination, $digest, $tls)
-    if ($DeviceAddress) { $deliveryArgs += $DeviceAddress }
+    $deliveryArgs = @($network.IPAddress, $network.PrefixLength, $revision, $destination, $digest, $tls) + $extraPeer
     $credentials | & $node.FullName scripts/android-delivery.mjs @deliveryArgs
     if ($LASTEXITCODE -ne 0) { throw 'Android delivery stopped unexpectedly.' }
 }

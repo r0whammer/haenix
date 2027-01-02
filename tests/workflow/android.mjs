@@ -70,6 +70,32 @@ async function delivery(browser, out) {
     const withVpn = deliveryPeers({...lan, deviceAddress:"192.168.50.7"});
     const addresses = ["192.168.40.1", "192.168.40.71", "192.168.40.254", "192.168.50.7", "192.168.50.8"];
     seen.lan = [peers, withVpn].flatMap(group => addresses.map(ip => group.check(ip)));
+    const subnet = deliveryPeers({...lan, vpnSubnet:"192.168.50.0/24"});
+    seen.subnet = [...addresses, "192.168.50.1", "192.168.50.254", "192.168.49.255", "192.168.51.0"]
+      .map(ip => subnet.check(ip));
+    const invalidRanges = ["203.0.113.0/24", "0.0.0.0/0", "10.0.0.0/7", "172.16.0.0/11", "192.168.0.0/15",
+      "192.168.50.4/24", "192.168.50.0/024", "192.168.50.0/33", "192.168.50.0/24/1", "192.168.50.0",
+      "::1/128", "127.0.0.0/24"];
+    seen.invalidSubnets = invalidRanges.map(vpnSubnet => {
+      try { deliveryPeers({...lan, vpnSubnet}); return false; }
+      catch (error) { return error.message.startsWith("Expected a private IPv4 network"); }
+    });
+    seen.conflict = false;
+    try { deliveryPeers({...lan, deviceAddress:"192.168.50.7", vpnSubnet:"192.168.50.0/24"}); }
+    catch (error) { seen.conflict = error.message.startsWith("Choose either"); }
+    // Exercise actual HTTP and pinned HTTPS from two VPN peers and a neighbor.
+    const vpn = await shareApk({...options, vpnSubnet:"127.0.0.4/30", tls:{...host.tls, report:undefined}});
+    try {
+      seen.vpn = [];
+      for (const ip of ["127.0.0.5", "127.0.0.6", "127.0.0.8"]) {
+        seen.vpn.push([await fromDevice(vpn.downloadUrl, ip),
+          (await host.request(vpn.updatePort, host.current, null, ip)).status,
+          await fromDevice(host.ticket(vpn.browserPort, host.current), ip)]);
+      }
+      seen.vpnDenied = [await fromDevice(vpn.url + "/unknown", "127.0.0.5"),
+        (await host.request(vpn.updatePort, host.revoked, null, "127.0.0.6")).status,
+        await fromDevice(host.ticket(vpn.browserPort, host.revoked), "127.0.0.5")];
+    } finally { vpn.stop(); }
     seen.device = [await fromDevice(downloadUrl, neighbor)];
     const routed = await shareApk({...options, deviceAddress:phone, tls:{...host.tls, report:undefined}});
     try {

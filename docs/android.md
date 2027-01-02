@@ -16,7 +16,8 @@ Use `-Sdk` and `-Jdk` for other locations. See [tool and catalog notices](../THI
 
 ## Download over Wi-Fi
 
-1. Connect your PC and Android device to the same trusted private network.
+1. Connect your PC and Android device to the same trusted private network
+   or connect your device through a [trusted VPN](#update-through-a-vpn).
    The PC can use Ethernet. Use a signed Windows installation of Node.js
    24.2 or newer and a network that allows devices to talk to one another.
 2. In the T3 thread for the branch you want, run **Deliver Android APK over
@@ -97,7 +98,7 @@ Anyone on the subnet who sees the unencrypted link can reuse it during
 that window. Keep the installed app and use Android's **Update** prompt.
 If the browser port is busy, the native check and first link still work.
 
-Anyone retaining a Wi-Fi APK can request later builds on that subnet while
+Anyone retaining a Wi-Fi APK can request later builds from an allowed network while
 delivery is running. The client proves possession using a digest of the
 installed APK over TLS. The PC keeps fingerprints in the local
 `wifi-<address>.builds` file. Each new build also derives a separate
@@ -114,18 +115,35 @@ Every device on the PC's private subnet can use the same delivery.
 Use the browser link once on each new phone or tablet. Each installed
 Wi-Fi build can then request updates independently.
 
-For a trusted phone routed through a VPN, append `-DeviceAddress` and its
-current private IPv4 address to the delivery command. This admits one
-additional address for that run. The PC still binds only to its private
-adapter. Both update methods and the first link keep their authentication
-checks. Verify the address again if the phone reconnects or changes networks.
+### Update through a VPN
+
+For a phone or tablet away from home, connect the device to a trusted
+VPN that routes to the PC. Keep the PC awake. In the saved T3 delivery
+action, append one of these options to the PowerShell command. Replace
+the example with the address or network assigned by your VPN.
+
+- `-VpnSubnet 192.168.50.0/24` includes all devices in that VPN subnet,
+  even when a device reconnects with a different address in the same range.
+- `-DeviceAddress 192.168.50.7` includes only that extra device address.
+
+Both options keep the PC's private subnet available. The VPN subnet must
+be a private IPv4 network in CIDR notation with the host bits set to zero.
+An invalid range stops the action before it replaces the current delivery.
+The listener still binds only to the PC's private adapter. The initial
+link, browser fallback and in-app update keep their authentication checks.
+No public port forwarding is needed.
+
+Run the saved action from the desired branch. Once it prints **Ready**,
+tap **Wi-Fi update** in Haenix while connected to the VPN. The same
+two-hour window applies. The repository action defaults to local Wi-Fi,
+so keep your VPN option in the project's saved action when reimporting.
 
 The newest delivery sets the allowed addresses for **Wi-Fi update** and
 **Use browser**. Previous direct download links keep their original files
 and address limits until they expire or their terminals close.
 
 If the PC recognizes your build but blocks your network, join its Wi-Fi or
-start delivery with the phone's current VPN address and retry **Wi-Fi update**.
+start delivery with the VPN subnet or device address and retry **Wi-Fi update**.
 Older clients may say “The PC did not return a valid APK” or, with an older
 server, “The PC declined this build”. Check the latest T3 terminal for
 “outside the delivery network” before downloading another copy.
@@ -196,9 +214,9 @@ build and rejects a stale digest, missing link, unrelated file and POST.
 A temporary TLS identity exercises updates for earlier, current and
 unrecognized builds. The browser fallback checks cover a current build,
 expired, future, invalid and revoked links, and a busy port. The network
-test permits a single routed phone, rejects its neighbor and verifies that
-the additional address still needs valid links and proofs. A recognized
-build outside the delivery network gets an empty HTTP 403 response.
+test covers a single routed phone and two clients in an allowed VPN subnet.
+It rejects adjacent networks, invalid ranges, bad links and revoked builds.
+A recognized build outside the delivery network gets an empty HTTP 403 response.
 An unrecognized build still gets HTTP 404. Blood checks
 the terminal messages and compares all three downloads to the original bytes.
 The editor checks then use offline Chromium with all requests intercepted.

@@ -25,6 +25,8 @@ test "Android build and Wi-Fi delivery are separate manual T3 actions" {
             assert !action.runOnWorktreeCreate && !action.runOnSettle
             if action.command.contains("-Deliver") {
                 assert action.stopOnSettle
+                // Private VPN settings belong in the operator's saved action.
+                assert !action.command.contains("-DeviceAddress") && !action.command.contains("-VpnSubnet")
                 delivery = true
             } else { build = true }
         }
