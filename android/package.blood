@@ -1,0 +1,9 @@
+Package {
+    name: "haenix-android"
+    version: "0.1.0"
+    toolchain: "0.0.30"
+    src: "src"
+    entry: "haenix.project.editor"
+    caps: []
+    ffi: Ffi { symbols: ["editor"] }
+}

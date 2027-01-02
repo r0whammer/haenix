@@ -1,0 +1,57 @@
+namespace haenix.project
+
+// Only canonical haenix.nix bytes survive closing the app. The host holds
+// this opaque continuation in memory between calls.
+@derive(std.Json)
+@std.Json(deny_unknown_fields: true)
+priv struct OfflineDraft {
+    history: Vec<Library>, cursor: u64, revision: u64, accepted: str,
+    setupPlan: Option<SetupPlan>, baselineHash: str,
+}
+
+priv fn offline_session(saved: str, draft: str, req: ComposeAction, packages: [u8], options: [u8]) -> Composition
+    needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed, std.json.Bad } {
+    let root = "/library"
+    let assets = "/catalog"
+    if saved.len > 65536 || draft.len > 4194304 ||
+        packages.len() > 4194304 || options.len() > 4194304 { fail .InvalidInput }
+    let state = Composition { assets: assets.clone() }
+    if draft != "" {
+        let prior = std.json.decode<OfflineDraft>(draft)?
+        if prior.history.len() > 31 || prior.cursor >= prior.history.len() { fail .InvalidInput }
+        if prior.baselineHash != hash(saved) { fail .Stale }
+        state.baseline = saved.clone()
+        if saved != "" { state.saved = decode_library(saved)? }
+        state.history = prior.history
+        state.cursor = prior.cursor
+        state.revision = prior.revision
+        state.accepted = prior.accepted
+        state.setupPlan = prior.setupPlan
+    } else if req.action != "read" { fail .Denied }
+
+    // Reuse the desktop checks, including stale approvals, the catalog pins
+    // and the second-save path. The export supplies a fresh MemFs each time.
+    std.sys.Fs.create_dir(root)?
+    std.sys.Fs.create_dir(assets)?
+    if saved != "" { std.sys.write_text("$root/$LIBRARY_FILE", saved)? }
+    if listed(["read", "setups", "package", "star", "inherit-packages"], req.action) {
+        std.sys.Fs.write_atomic("$assets/packages.tsv.gz", packages)?
+    }
+    if req.action == "read" || req.action == "setups" || req.action == "explore" ||
+        req.action == "set-option" || req.action == "inherit-option" {
+        std.sys.Fs.write_atomic("$assets/options.jsonl.gz", options)?
+    }
+    state
+}
+
+priv fn offline_snapshot(state: Composition) -> str fails { Conflict } {
+    let next = std.json.encode(OfflineDraft {
+        history: state.history.clone(), cursor: state.cursor, revision: state.revision,
+        accepted: state.accepted.clone(), setupPlan: state.setupPlan.clone(), baselineHash: hash(state.baseline),
+    })
+    if next.len > 4194304 { fail .InvalidInput }
+    next
+}
+
+@derive(std.Json)
+priv struct OfflineSearch { query: str, offset: u64 }

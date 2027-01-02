@@ -21,6 +21,8 @@ nix flake archive --no-update-lock-file --json ./tests/fixtures/combined >/dev/n
 driver=$(nix build --no-link --print-out-paths .#playwright)
 browser=$(nix build --no-link --print-out-paths .#chromium)
 node tests/workflow/browser.mjs "$out" "$driver/index.mjs" "$browser/bin/chromium"
+bash scripts/android-assets.sh "$out/mobile" --browser-test
+node tests/workflow/android.mjs "$out" "$driver/index.mjs" "$browser/bin/chromium"
 nix eval --offline --impure --json --expr '
   let
     library = import '"$out"'/layers/haenix.nix;

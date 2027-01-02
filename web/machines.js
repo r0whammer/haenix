@@ -29,6 +29,7 @@ function machinePanel({app, host, view, configs, info, revision, enabled, intera
   const esc = escapeText;
   const tabs = {overview:'Overview',processes:'Processes',services:'Services',network:'Network',
     hardware:'Hardware',history:'History',ssh:'SSH',mosh:'Mosh'};
+  if (!onMosh) delete tabs.mosh;
   const symbols = {
     cpu:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
     memory:'M2 6h20v11H2zM5 10h2v3H5zm6 0h2v3h-2zm6 0h2v3h-2zM5 17v2m4-2v2m6-2v2m4-2v2',
@@ -130,7 +131,7 @@ function machinePanel({app, host, view, configs, info, revision, enabled, intera
       ${view?summary(view):''}
       <section class="machine-section machine-stack compact">
         <div class="between"><h3>${checked?'Last SSH check':'Connection'}</h3>
-          <div class="row">${link('ssh','SSH settings')}${link('mosh','Mosh terminal')}</div></div>${connection()}
+          <div class="row">${link('ssh','SSH settings')}${onMosh?link('mosh','Mosh terminal'):''}</div></div>${connection()}
       </section>
       <section class="machine-section machine-stack compact">
         <label class="field"><span>Configuration <span class="sub">· Optional</span></span>

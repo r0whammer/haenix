@@ -1,0 +1,287 @@
+namespace haenix.project
+
+priv fn mobile_test_row(frame: MobileFrame, title: str) -> MobileRow fails { Conflict } {
+    for row in frame.rows { if row.title == title { return row.clone() } }
+    fail .InvalidInput
+}
+
+priv fn mobile_test_event(action: str) -> str {
+    std.json.encode(MobileEvent { event: std.json.encode(ComposeAction { action: action.clone() }) })
+}
+
+test "offline continuation requires an intact baseline and a reviewed save" {
+    let lib = initial_library()
+    let saved = library_source(lib)
+    let draft = std.json.encode(OfflineDraft { history: [lib], cursor: 0, revision: 0,
+        accepted: "", setupPlan: .None, baselineHash: hash("") })
+    let nav = std.json.encode(MobileState { page: "Review", draft })
+    provide { std.sys.MemFs } {
+        assert mobile_reply("", "", mobile_test_event("save"), "", "").contains("Review the current changes")
+        assert mobile_reply(saved, nav, mobile_test_event("review"), "", "").contains("changed")
+        assert mobile_reply("", nav, mobile_test_event("save"), "", "").contains("Review the current changes")
+        assert std.sys.Fs.list("/library")?.len() == 0
+    }
+    provide { std.sys.MemFs } {
+        assert mobile_reply("$saved\n", "", "", "", "").contains("Could not open")
+        assert std.sys.Fs.read_text("/library/haenix.nix")? == "$saved\n"
+    }
+}
+
+test "native screens preserve a draft across navigation and only write approved bytes" {
+    let frame = provide { std.sys.MemFs } { mobile_step("", "", "", "", "")? }
+    assert frame.canImport && frame.page == "Editor"
+    assert frame.nav.len() == 3 && frame.nav[2].title == "Assignments"
+    assert frame.tabs[1].selected && frame.tabs[1].title == "Compose"
+    assert frame.cards.len() == 7 && frame.nodes.len() == 0
+    let add = frame.cards[0].clone()
+    assert add.kind == "add" && add.title == "Essentials" && add.note == "Time zone and Git"
+    assert frame.tools[0].event == "" && frame.tools[1].event == ""
+    provide { std.sys.MemFs } {
+        frame = mobile_step("", frame.state, std.json.encode(MobileEvent { event: add.event }), "", "")?
+    }
+    assert !frame.canImport && frame.write == ""
+    assert frame.nodes.len() == 1 && frame.nodes[0].selected && frame.cards[0].kind == "edit"
+    assert frame.tools[0].event != "" && frame.tools[1].event == ""
+    let filtered = MobileEvent { event: std.json.encode(ComposeAction { action: "filter" }),
+        values: [Setting { key: "value", value: "media" }] }
+    provide { std.sys.MemFs } {
+        let feed = mobile_step("", frame.state, std.json.encode(filtered), "", "")?
+        assert feed.refresh && feed.cards.len() == 4 && feed.cards[0].title == "Jellyfin"
+        assert feed.cards[1].title == "Find package"
+    }
+    let zone = mobile_test_row(frame, "Time zone")?
+    assert listed(zone.inputs[0].choices, "Europe/Berlin")
+    let edit = MobileEvent { event: zone.event, values: [Setting { key: "value", value: "Europe/Berlin" }] }
+    provide { std.sys.MemFs } { frame = mobile_step("", frame.state, std.json.encode(edit), "", "")? }
+    provide { std.sys.MemFs } { frame = mobile_step("", frame.state, mobile_test_event("review"), "", "")? }
+    let save = mobile_test_row(frame, "Save library")?
+    assert save.confirm != "" && frame.back != "" && frame.write == ""
+    let confirm = std.json.encode(MobileEvent { event: save.event })
+    provide { std.sys.MemFs } {
+        let cancel = mobile_step("", frame.state, std.json.encode(MobileEvent { event: frame.back.clone() }), "", "")?
+        assert cancel.page == "Editor" && cancel.write == ""
+        assert mobile_reply("", cancel.state, confirm, "", "").contains("Review the current changes")
+    }
+    provide { std.sys.MemFs } { frame = mobile_step("", frame.state, confirm, "", "")? }
+    let saved = frame.write.clone()
+    assert saved.contains("Europe/Berlin")
+    provide { std.sys.MemFs } { frame = mobile_step(saved, "", "", "", "")? }
+    assert !frame.canImport && frame.write == "" && mobile_test_row(frame, "Time zone")?.inputs[0].value == "Europe/Berlin"
+}
+
+test "mobile sidebar counts machines and opens the owning configuration" {
+    let lib = initial_library()
+    lib.configs = [
+        Configuration { name: "Media", modules: ["jellyfin"] },
+        Configuration { name: "Base" },
+    ]
+    lib.machines = [Assignment { name: "atlas", config: "Base" }, Assignment { name: "spare" }]
+    let source = library_source(lib)
+    let frame = provide { std.sys.MemFs } { mobile_step(source, "", "", "", "")? }
+    assert frame.configs[0].note == "0" && frame.configs[1].note == "1"
+    assert frame.scopes.len() == 1 && frame.scopes[0].selected
+    assert frame.machines.len() == 2 && frame.machines[1].note == "Unassigned"
+    let host = std.json.encode(MobileEvent { event: frame.machines[0].event.clone() })
+    let spare = std.json.encode(MobileEvent { event: frame.machines[1].event.clone() })
+    provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, host, "", "")? }
+    assert frame.title == "Base" && frame.machines[0].selected && frame.scopes[1].selected
+    assert frame.assignment == "Editing atlas only" && !frame.dirty
+    provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, spare, "", "")? }
+    assert frame.page == "Machines" && !frame.dirty
+}
+
+test "shared mobile pages show their actual scope and restore the selected machine" {
+    let lib = initial_library()
+    lib.configs[0].name = "Work"
+    lib.profiles = [HomeProfile { name: "Tools", programs: ["git"], packages: [], variables: [] }]
+    lib.configs[0].users = [Account { name: "alice", full: "", role: "member", shell: "bash", groups: [],
+        home: true, links: ["Tools"], programs: [], packages: [], variables: [] }]
+    lib.machines = [Assignment { name: "atlas", config: "Work" }, Assignment { name: "orion", config: "Work" }]
+    let source = library_source(lib)
+    let frame = provide { std.sys.MemFs } { mobile_step(source, "", "", "", "")? }
+    let host = std.json.encode(MobileEvent { event: frame.machines[0].event.clone() })
+    provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, host, "", "")? }
+    for page in ["Home profiles", "Assign", "View Nix"] {
+        let go = std.json.encode(MobileEvent { event: mobile_link(page).event })
+        provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, go, "", "")? }
+        assert frame.page == page && frame.scopes.len() == 0 && !frame.machines[0].selected
+        if page == "Home profiles" {
+            assert frame.assignment == "Changes apply to all linked accounts"
+            assert mobile_test_row(frame, "Edit profile · Tools for all links")?.note.contains("atlas, orion")
+        } else if page == "Assign" {
+            assert frame.assignment == "Manage all machines for this configuration"
+            assert mobile_test_row(frame, "orion")?.note == "Work"
+        } else { assert frame.assignment == "Full library · all configurations" }
+        let back = std.json.encode(MobileEvent { event: frame.back.clone() })
+        provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, back, "", "")? }
+        assert frame.page == "Editor" && frame.assignment == "Editing atlas only"
+        assert frame.scopes[1].selected && frame.machines[0].selected && !frame.dirty && frame.write == ""
+    }
+    let assign = std.json.encode(MobileEvent { event: mobile_link("Assign").event })
+    provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, assign, "", "")? }
+    let unassign = std.json.encode(MobileEvent { event: mobile_test_row(frame, "Unassign")?.event })
+    provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, unassign, "", "")? }
+    let back = std.json.encode(MobileEvent { event: frame.back.clone() })
+    provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, back, "", "")? }
+    assert frame.scopes.len() == 2 && frame.scopes[0].selected && frame.assignment == "Assigned to orion"
+    assert frame.machines[0].note == "Unassigned" && frame.dirty && frame.write == ""
+}
+
+test "mobile profile packages show shared scope until returning to system packages" {
+    let packages = provide { std.sys.SystemFs } { std.sys.Fs.read("scripts/packages/packages.tsv.gz")? }
+    let lib = initial_library()
+    lib.profiles = [HomeProfile { name: "Tools", programs: ["git"], packages: [], variables: [] }]
+    let source = library_source(lib)
+    let frame = provide { std.sys.MemFs } {
+        mobile_step(source, std.json.encode(MobileState { page: "Packages" }), "", packages.view_of(), "")?
+    }
+    for scope in ["profile:Tools", "system"] {
+        let event = std.json.encode(MobileEvent { event: std.json.encode(ComposeAction { action: "scope" }),
+            values: [Setting { key: "value", value: scope.clone() }] })
+        provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, event, packages.view_of(), "")? }
+        assert frame.page == "Packages" && frame.write == "" && !frame.dirty
+        if scope == "system" {
+            assert frame.scopes[0].selected && frame.assignment == "No machines assigned"
+        } else {
+            assert frame.scopes.len() == 0 && frame.assignment == "Changes apply to all linked accounts"
+        }
+    }
+}
+
+test "mobile firewall summaries distinguish guided setups from configuration and machine ports" {
+    let key = "networking.firewall.allowedTCPPorts"
+    let lib = initial_library()
+    lib.configs[0].options = [Setting { key: key.clone(), value: "[ 22 ]" }]
+    lib.configs[0].targets = [HostEdits { machine: "atlas", options: [Setting { key: key.clone(), value: "[ 443 ]" }] }]
+    lib.machines = [Assignment { name: "atlas", config: lib.configs[0].name.clone() }]
+    for machine in ["", "atlas"] {
+        let c = describe_scope(lib, lib.configs[0], machine)
+        for page in ["Overview", "Network"] {
+            let rows: Vec<MobileRow> = []
+            mobile_overview(mut rows, c, page)
+            let ports = ""
+            let scoped = false
+            for row in rows {
+                assert row.title != "No openings requested."
+                if row.title == "No guided setup requests an opening." { scoped = true }
+                if row.title == key { ports = row.note.clone() }
+            }
+            assert scoped && ports == (if machine == "" { "[ 22 ]" } else { "[ 443 ]" })
+        }
+    }
+}
+
+test "mobile review preserves search and scope and distinguishes inherited setups" {
+    let nav = MobileState { page: "Packages", query: "tools", scope: "user:alice", offset: 20 }
+    let review = mobile_event(mut nav, ComposeAction { action: "review" }, [])?
+    assert review.action == "review" && nav.page == "Review"
+    let back = mobile_event(mut nav, ComposeAction { action: "close-review" }, [])?
+    assert back.action == "read" && nav.page == "Packages" && nav.query == "tools"
+    assert nav.scope == "user:alice" && nav.offset == 20
+    let lib = initial_library()
+    lib.configs = [
+        Configuration { name: "Media", modules: ["essentials"], includes: ["Base"] },
+        Configuration { name: "Base", modules: ["essentials"] },
+    ]
+    let source = library_source(lib)
+    let frame = provide { std.sys.MemFs } { mobile_step(source, "", "", "", "")? }
+    assert mobile_test_row(frame, "Inherit setup")?.confirm.contains("overrides will stay")
+    let map = std.json.encode(MobileEvent { event: frame.nav[1].event.clone() })
+    provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, map, "", "")? }
+    assert frame.page == "Map" && frame.rows[1].note.contains("Includes Base")
+    let last = frame.rows[frame.rows.len() - 1]
+    assert last.kind == "vacant"
+    let target = std.json.encode(MobileEvent { event: last.event.clone() })
+    provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, target, "", "")? }
+    assert frame.page == "Assign" && frame.title == "Base"
+}
+
+test "Android import requires review and can leave an obsolete setup out of a new copy" {
+    let packages = provide { std.sys.SystemFs } { std.sys.Fs.read("scripts/packages/packages.tsv.gz")? }
+    let lib = initial_library()
+    lib.configs[0].name = "Media"
+    lib.setups.push(SetupRelease { source: "Personal", setup: SetupDefinition {
+        name: "Earlier desktop", version: "1.0.0", packages: ["redshift"] } })
+    lib.setups.push(SetupRelease { source: "Community", setup: SetupDefinition {
+        name: "Tools", version: "1.0.0", packages: ["ripgrep"] } })
+    let source = library_source(lib)
+    let frame = provide { std.sys.MemFs } { mobile_step(source, "", "import", packages.view_of(), "")? }
+    assert frame.page == "Review" && frame.nav.len() == 0 && frame.write == "" && !frame.canImport
+    let save = mobile_test_row(frame, "Save library")?
+    assert save.confirm.contains("Personal Earlier desktop v1.0.0") && !save.confirm.contains("Tools")
+    provide { std.sys.MemFs } {
+        let cancelled = mobile_step("", frame.state, std.json.encode(MobileEvent { event: frame.back.clone() }), "", "")?
+        assert cancelled.write == "" && cancelled.canImport
+    }
+    provide { std.sys.MemFs } {
+        let approved = mobile_step("", frame.state, std.json.encode(MobileEvent { event: save.event }), "", "")?
+        let copy = decode_library(approved.write)?
+        assert copy.configs[0].name == "Media" && copy.setups.len() == 1 && copy.setups[0] == lib.setups[1]
+    }
+    provide { std.sys.MemFs } {
+        assert mobile_reply(source, "", "import", "", "").contains("error")
+    }
+}
+
+test "Android settings prefill typed values and distinguish the system login from system scope" {
+    provide { std.sys.SystemFs } {
+        let lib = initial_library()
+        lib.configs[0].users.push(Account { name: "system", full: "", groups: [], role: "member",
+            shell: "bash", home: true, programs: [], packages: [], variables: [] })
+        let state = Composition { history: [lib.clone()], assets: "scripts/packages" }
+        assert haenix.catalog.ensure_options(mut state.explorer, state.assets)
+        for item in [Setting { key: "networking.hostName", value: "studio" },
+                     Setting { key: "networking.firewall.allowedTCPPorts", value: "22 443" }] {
+            assert amend_option(mut lib, ComposeAction { action: "set-option", field: item.key.clone(), value: item.value.clone() }, state.explorer)
+            state.history[0] = lib.clone()
+            let rows: Vec<MobileRow> = []
+            mobile_settings(mut rows, mut state, describe(lib, lib.configs[0]), MobileState { page: "Settings", query: item.key.clone() })?
+            let found = false
+            for row in rows {
+                if row.title != item.key { continue }
+                let edit = std.json.decode<ComposeAction>(row.event)?
+                edit.value = row.inputs[0].value.clone()
+                assert edit.value == item.value
+                assert amend_option(mut lib, edit, state.explorer)
+                assert lib == state.history[0]
+                found = true
+            }
+            assert found
+        }
+        for key in ["hardware.nvidia.open", "services.zapret2.firewall.tcpPorts"] {
+            let control = control_at(state.explorer, option_address(key) ?? fail Conflict.InvalidInput) ?? fail Conflict.InvalidInput
+            let set = ComposeAction { action: "set-option", field: key.clone(),
+                value: if control.nullable { "" } else { "null" }, nullValue: control.nullable }
+            assert amend_option(mut lib, set, state.explorer)
+            state.history[0] = lib.clone()
+            let rows: Vec<MobileRow> = []
+            let nav = MobileState { page: "Settings", query: key.clone() }
+            mobile_settings(mut rows, mut state, describe(lib, lib.configs[0]), nav)?
+            let found = false
+            for row in rows {
+                if row.title != key { continue }
+                let input = row.inputs[0]
+                assert input.value == "null"
+                if control.kind == "select" { assert listed(input.choices, input.value) }
+                let edit = mobile_event(mut nav, std.json.decode<ComposeAction>(row.event)?, [
+                    Setting { key: input.key.clone(), value: input.value.clone() },
+                ])?
+                assert amend_option(mut lib, edit, state.explorer)
+                assert lib == state.history[0]
+                found = true
+            }
+            assert found
+        }
+        let rows: Vec<MobileRow> = []
+        mobile_settings(mut rows, mut state, describe(lib, lib.configs[0]), MobileState {
+            page: "Settings", scope: "user:system", query: "programs.bat.enable" })?
+        let found = false
+        for row in rows {
+            if row.title == "programs.bat.enable" {
+                assert std.json.decode<ComposeAction>(row.event)?.field == "home-manager.users.system.programs.bat.enable"
+                found = true
+            }
+        }
+        assert found
+    }
+}

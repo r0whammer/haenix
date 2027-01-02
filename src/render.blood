@@ -86,9 +86,9 @@ pub fn render(input: str) -> Result<Vec<File>, haenix.managed.Failure> {
     }
     let files: Vec<File> = []
     let flake = "{\n  description = \"Haenix reference machine for evaluation only\";\n"
-    flake.push("  inputs.nixpkgs.url = \"https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1151133.c6886d43ba48/nixexprs.tar.zst\";\n\n")
+    flake.push("  inputs.nixpkgs.url = \"https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1156100.2996381a2e5e/nixexprs.tar.zst\";\n\n")
     if homes {
-        flake.push("  inputs.home-manager.url = \"github:nix-community/home-manager/b6cc56a63aff4bbf35f9b147820d3ff55a4acdce\";\n")
+        flake.push("  inputs.home-manager.url = \"github:nix-community/home-manager/ac63180fc2341417bb311f18ef021fe1ec2dcb9c\";\n")
         flake.push("  inputs.home-manager.inputs.nixpkgs.follows = \"nixpkgs\";\n\n")
         flake.push("  outputs = { nixpkgs, home-manager, ... }: {\n")
     } else {

@@ -1,4 +1,4 @@
-# Evaluate only the private library that Chromium just reviewed. Collect
+# Evaluate only the private libraries that Chromium just reviewed. Collect
 # declared paths separately from merged values (defaults can mask omissions).
 root:
 let
@@ -14,6 +14,7 @@ let
       modules = [ module extra ];
     }).config;
   a = evaluate library.machines.atlas integration;
+  mobile = evaluate (import (root + "/../mobile.nix")).configurations.Mobile {};
   # This machine explicitly detached its only home. It must work without HM.
   o = evaluate library.machines."server.home.arpa" {};
   home = a.home-manager.users.alice;
@@ -50,6 +51,9 @@ let
 in
 {
   covered = keys (lib.unique emitted) == keys expected;
+  mobileZone = mobile.time.timeZone;
+  mobileUser = mobile.users.users.alice.isNormalUser;
+  mobilePrinting = mobile.services.printing.enable;
   exports = builtins.attrNames library.machines;
   plain = a.users.users.bob.isNormalUser && !(a.home-manager.users ? bob);
   name = a.users.users.alice.description;

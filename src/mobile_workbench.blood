@@ -1,0 +1,176 @@
+namespace haenix.project
+
+priv fn mobile_tool(kind: str, row: MobileRow) -> MobileRow {
+    let tool = row.clone()
+    tool.kind = kind.clone()
+    tool
+}
+
+priv fn mobile_tab(name: str, target: str, active: bool, icon: str = "") -> MobileRow {
+    let row = mobile_link(target)
+    row.title = name.clone()
+    row.selected = active
+    row.icon = icon.clone()
+    row
+}
+
+priv fn mobile_chrome(mut frame: MobileFrame, nav: MobileState, view: LibraryView, c: ConfigurationView) {
+    let page = nav.page
+    let main = listed(["Machines", "Map", "Review"], page)
+    frame.document = !main && page != "Marketplace" && page != "Library"
+    frame.nav = [
+        mobile_tab("Editor", "Editor", !main, "editor"),
+        mobile_tab("Map", "Map", page == "Map", "graph"),
+        mobile_tab("Assignments", "Machines", page == "Machines", "matrix"),
+    ]
+    if page != "Editor" { frame.back = mobile_link("Editor").event }
+    else if nav.machine != "" { frame.back = std.json.encode(ComposeAction { action: "select", config: nav.config }) }
+    let undo = mobile_button("Undo", ComposeAction { action: "undo" })
+    let redo = mobile_button("Redo", ComposeAction { action: "redo" })
+    if !view.undo { undo.event = "" }
+    if !view.redo { redo.event = "" }
+    frame.tools.push(mobile_tool("undo", undo))
+    frame.tools.push(mobile_tool("redo", redo))
+    let review = mobile_button("Review", ComposeAction { action: "review" })
+    review.icon = if view.blocked { "warning" } else { "arrow" }
+    if page == "Review" {
+        review = mobile_button("Close review", ComposeAction { action: "close-review" })
+        review.icon = "close"
+        frame.back = review.event.clone()
+    }
+    frame.tools.push(mobile_tool("review", review))
+    if !frame.document { return }
+    let config = nav.config
+    let base = view.configs[config]
+    // Preserve the selected machine for the return to Compose. These pages
+    // operate on a wider scope and must not offer a machine-only selector.
+    let shared = match page {
+        "Home profiles" => "Changes apply to all linked accounts",
+        "Assign" => "Manage all machines for this configuration",
+        "View Nix" => "Full library · all configurations",
+        "Packages" => if nav.scope.starts_with("profile:") { "Changes apply to all linked accounts" } else { "" },
+        _ => "",
+    }
+    if shared != "" {
+        frame.assignment = shared.clone()
+    } else {
+        frame.assignment = if nav.machine != "" { "Editing ${nav.machine} only" }
+            else if base.machines.len() == 0 { "No machines assigned" }
+            else { "Assigned to ${std.text.join(base.machines, " · ")}" }
+        let all = mobile_button("Configuration · all machines", ComposeAction { action: "select", config })
+        all.selected = nav.machine == ""
+        frame.scopes.push(all)
+        for host in base.machines {
+            let select = mobile_button("$host only", ComposeAction { action: "select", config, machine: host.clone() })
+            select.selected = nav.machine == host
+            frame.scopes.push(select)
+        }
+    }
+    for i in 0..view.configs.len() {
+        let item = view.configs[i]
+        let pick = mobile_button(item.name, ComposeAction { action: "select", config: i })
+        pick.selected = config == i
+        pick.note = "${item.machines.len()}"
+        frame.configs.push(pick)
+    }
+    for host in view.machines {
+        let row = mobile_tab(host.name, "Machines", false)
+        for i in 0..view.configs.len() {
+            if view.configs[i].name == host.config {
+                row = mobile_button(host.name, ComposeAction { action: "select", config: i, machine: host.name.clone() })
+                break
+            }
+        }
+        row.selected = shared == "" && nav.machine == host.name
+        row.note = if host.config == "" { "Unassigned" } else { host.config.clone() }
+        frame.machines.push(row)
+    }
+    frame.tools.push(mobile_tool("register", mobile_register(c, "Add machine")))
+    frame.tools.push(mobile_tool("new", mobile_form("New configuration", ComposeAction { action: "new" }, mobile_field("Name", ""))))
+    if nav.machine == "" {
+        frame.tools.push(mobile_tool("market", mobile_link("Marketplace")))
+        frame.tools.push(mobile_tool("rename", mobile_form("Rename ${c.name}", ComposeAction { action: "rename", config },
+            mobile_field("Name", c.name))))
+        if view.configs.len() > 1 { frame.tools.push(mobile_tool("layers", mobile_link("Library"))) }
+    }
+    if nav.machine != "" {
+        frame.tools.push(mobile_tool("base", mobile_button("Edit configuration", ComposeAction { action: "select", config })))
+    }
+    let preview = if page == "Preview" { mobile_tab("Edit", "Editor", false, "editor") }
+        else { mobile_tab("Preview", "Preview", false, "preview") }
+    frame.tools.push(mobile_tool("preview", preview))
+    for name in ["Overview", "Compose", "Services", "Network", "All settings", "Users", "Home profiles", "Packages", "View Nix", "Assign"] {
+        let target = if name == "Compose" { "Editor" } else if name == "All settings" { "Settings" } else { name.clone() }
+        frame.tabs.push(mobile_tab(name, target, page == target))
+    }
+}
+
+priv fn mobile_purpose(id: str) -> str {
+    match id {
+        "essentials" => "Time zone and Git",
+        "jellyfin" => "Media server",
+        "caddy" => "Web server and reverse proxy",
+        "ssh" => "Remote access with SSH keys",
+        "containers" => "Podman or Docker",
+        "maintenance" => "Optimise the Nix store",
+        "sync" => "Sync files with Syncthing",
+        _ => "",
+    }
+}
+
+priv fn mobile_tray(mut frame: MobileFrame, nav: MobileState, view: LibraryView, c: ConfigurationView) {
+    let query = std.text.ascii_lower_str(nav.filter.trim())
+    frame.tools.push(mobile_tool("filter", mobile_form("Search by task or name", ComposeAction { action: "filter" },
+        mobile_field("Find setups, packages or settings", nav.filter))))
+    for item in view.catalog {
+        let purpose = mobile_purpose(item.id)
+        if query != "" && !std.text.ascii_lower_str("${item.name} $purpose").contains(query) { continue }
+        let card = mobile_button(item.name, ComposeAction { action: "add", config: nav.config, module: item.id.clone() })
+        card.kind = "add"
+        card.icon = item.id.clone()
+        card.note = purpose
+        for p in c.parts {
+            if p.id != item.id { continue }
+            card.kind = "edit"
+            card.note = if p.local { "Included · Edit" } else { "From ${std.text.join(p.origins, " + ")}" }
+            card.event = std.json.encode(ComposeAction { action: "inspect", module: p.id.clone() })
+        }
+        frame.cards.push(card)
+    }
+    if query != "" {
+        for name in ["Find package", "Find setting", "Find service"] {
+            let packages = name == "Find package"
+            let service = name == "Find service"
+            let lookup = mobile_button(name, ComposeAction { action: "go", value: if packages { "Packages" } else { "Settings" },
+                query: if service { "services $query" } else { query.clone() } })
+            lookup.icon = if packages { "containers" } else if service { "caddy" } else { "essentials" }
+            lookup.note = if packages { "Install for everyone" } else if service { "Configure a service" } else { "Individual options" }
+            frame.cards.push(lookup)
+        }
+    }
+}
+
+priv fn mobile_preview(mut rows: Vec<MobileRow>, c: ConfigurationView, view: LibraryView) {
+    rows.push(MobileRow { kind: "header", title: "Offline preview", note: "Use the desktop app to evaluate Nix or run a VM." })
+    rows.push(MobileRow { kind: "header", title: "Proposed settings" })
+    for item in c.options { rows.push(MobileRow { kind: "text", title: item.key.clone(), note: item.value.clone() }) }
+    if c.systemPackages.len() > 0 {
+        rows.push(MobileRow { kind: "text", title: "System packages", note: std.text.join(c.systemPackages, ", ") })
+    }
+    for part in c.parts {
+        for item in view.catalog {
+            if part.id == item.id {
+                let edit = mobile_button(item.name, ComposeAction { action: "inspect", module: part.id.clone() })
+                edit.icon = item.id.clone()
+                rows.push(edit)
+            }
+        }
+        for field in part.fields {
+            rows.push(MobileRow { kind: "text", title: field.label.clone(), note: "${field.value} · ${field.origin}" })
+        }
+    }
+    if c.parts.len() == 0 { rows.push(MobileRow { kind: "text", title: "No setups included." }) }
+    if c.users.len() > 0 { rows.push(MobileRow { kind: "header", title: "Users" }) }
+    for user in c.users { rows.push(MobileRow { kind: "text", title: user.name.clone(), note: account_summary(person_account(user)) }) }
+    rows.push(mobile_link("View Nix"))
+}

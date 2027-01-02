@@ -102,6 +102,18 @@ on suitable builders and report missing coverage explicitly.
 See the [compatibility tracker](compatibility/README.md) for individual
 workflows, pinned option coverage and the procedure for recording changes.
 
+The [Android development build](android.md) renders a Blood UI with native
+Android controls on ARM64. The editor follows the desktop layout with
+Editor, Map and Assignments, searchable setup cards and a configuration
+diagram. Both catalogs work offline. Each installation
+has a private library, with manual import and export. Export from the old
+WebView app before upgrading. Wi-Fi builds can request a signed update from
+the same PC. Browser checks replay the Blood events and evaluate the saved
+Nix on the desktop. The Android 13 phone check covered native controls,
+review, save and relaunch.
+See [device checks](android.md#local-device-checks) for the remaining tests.
+The separate [PR review pilot](engineering/android-review.md) remains open.
+
 The [native desktop](graphical.md#start-with-a-workspace) reopens local folders
 on Windows x64 and Ubuntu x86-64. New folders start in the
 [configuration editor](composition.md). The Blood core handles module composition,

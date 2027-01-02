@@ -190,7 +190,7 @@ to everyone who can read the file. **Frequent** ranks packages by the number
 of declarations in this folder, without collecting activity history.
 
 Type to search the [pinned offline index](../scripts/packages/update.sh).
-The current snapshot includes 107,574 searchable attribute paths. Search
+The current snapshot includes 107,634 searchable attribute paths. Search
 matches full paths, shortcuts like `rg` and names inside package sets like
 `magit` in `emacsPackages.magit` before prefixes, substrings and description
 terms. Some entries only have a name. Results are paged in groups of 24.

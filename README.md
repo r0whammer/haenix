@@ -4,6 +4,17 @@ Haenix is an early-stage project for creating, understanding, and deploying NixO
 
 ## Open Haenix
 
+On an **ARM64 Android phone or tablet**, use the [native Blood editor](docs/android.md).
+**Upgrading from the WebView app?** Use **Export saved** before installing
+the native build. Then choose **Import saved library** in the empty editor.
+Choose **Deliver Android APK over Wi-Fi** in T3 Code to build the current
+checkout. Install from the browser link once. For later builds, tap
+**Wi-Fi update** inside Haenix and confirm with Android. For a build
+without network permissions, use **Build Android APK (WSL)**.
+Each device keeps its own library.
+Choose **Review** to save changes
+and **Export saved** to take a copy of `haenix.nix` to your computer.
+
 Choose **Run native GUI** in T3 Code or run `./scripts/native.cmd` from the checkout root.
 On Windows x64 it builds and starts Haenix.exe with WebView2. On Ubuntu x86-64
 it uses the locked GTK and WebKit build. See [desktop requirements](docs/graphical.md#start-with-a-workspace).
@@ -62,7 +73,7 @@ bash tests/check.sh
 
 The expected version is `haenix 0.1.0`. No arguments shows help. Invalid arguments return status 2. Run the complete suite directly with `nix develop -c bash tests/check.sh`. It requires Git and checks both handwritten and generated flakes, the bounded Blood subprocess adapter, the CLI and a freestanding WebAssembly example in Node.
 
-The shell preserves the official Blood 0.0.23 executable and requires the host glibc loader. The CLI and Nix evaluation instructions target Ubuntu. The native Windows editor uses the same Blood version. See the [toolchain notes](docs/research/blood.md) for details.
+The shell preserves the official Blood 0.0.30 executable and requires the host glibc loader. The CLI and Nix evaluation instructions target Ubuntu. The native Windows editor uses the same Blood version. See the [toolchain notes](docs/research/blood.md) for details.
 
 ## Inspect a machine
 

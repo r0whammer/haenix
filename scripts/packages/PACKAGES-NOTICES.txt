@@ -1,4 +1,4 @@
-Nixpkgs and NixOS (c6886d43ba48ee635b6fdd0959ce725b4d72efd2)
+Nixpkgs and NixOS (2996381a2e5e795cb45c4fa0d24255d4684a71f1)
 https://github.com/NixOS/nixpkgs
 
 COSMIC modules and package definitions
@@ -29,7 +29,7 @@ LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-Home Manager (b6cc56a63aff4bbf35f9b147820d3ff55a4acdce)
+Home Manager (ac63180fc2341417bb311f18ef021fe1ec2dcb9c)
 https://github.com/nix-community/home-manager
 
 modules/launchd/launchd.nix (from nix-darwin)
@@ -37,7 +37,7 @@ Copyright 2017 Daiderd Jordan
 
 MIT License
 
-Copyright (c) 2017-2026 Home Manager contributors
+Copyright (c) 2017-2027 Home Manager contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

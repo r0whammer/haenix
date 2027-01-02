@@ -1,0 +1,4 @@
+# GitHub hosts this image. Remove the extra label when the locked actionlint
+# recognizes ubuntu-26.04 (missing in 1.7.12, tracked in #46).
+self-hosted-runner:
+  labels: [ubuntu-26.04]

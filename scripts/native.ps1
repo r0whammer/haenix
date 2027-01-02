@@ -32,31 +32,41 @@ function Get-PinnedArchive($Name, $Url, $Digest) {
     }
     return $archive
 }
-function Get-DesktopSdk($Dir, $Name, $Url, $Digest) {
+function Get-DesktopSdk($Dir, $Name, $Url, $Digest, $Prefix = '', $Files = @()) {
     $target = Join-Path $tools $Dir
     $stamp = Join-Path $target '.ready'
-    if (!(Test-Path -LiteralPath $stamp)) {
+    $missing = $Files | Where-Object { !(Test-Path -LiteralPath (Join-Path $target $_) -PathType Leaf) }
+    if ($missing -or !(Test-Path -LiteralPath $stamp) -or [IO.File]::ReadAllText($stamp).Trim() -ne $Digest) {
         $archive = Get-PinnedArchive $Name $Url $Digest
         New-Item -ItemType Directory -Force -Path $target | Out-Null
-        tar.exe -xf $archive -C $target
+        $tarArgs = @()
+        if ($Prefix) {
+            $tarArgs = @('--strip-components', '1') + @($Files | ForEach-Object { "$Prefix/$_" })
+        }
+        tar.exe -xf $archive -C $target @tarArgs
         if ($LASTEXITCODE -ne 0) { throw "Could not unpack $Name" }
         Set-Content -LiteralPath $stamp -Value $Digest
     }
     return $target
 }
-$bloodDir = Get-DesktopSdk 'blood-0.0.23' 'blood.zip' 'https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-windows-x86_64.zip' '5db3eb5c56217271f373b0000e5e6f8943a2eb22bf043af9d9da8aa95a2869dc'
+$bloodVersion = '0.0.30'
+$bloodDir = Get-DesktopSdk "blood-$bloodVersion" "blood-$bloodVersion.zip" `
+    "https://github.com/anomalyco/blood/releases/download/v$bloodVersion/blood-$bloodVersion-windows-x86_64.zip" `
+    'cd2afe5aeeb4a63d72cf7800b27bb349a99b069ddbae7592852778dbf9fddbec'
 $blood = Join-Path $bloodDir 'bin\blood.exe'
-$sdk = Get-DesktopSdk 'webview-1.0.4443.33' 'webview.zip' 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4443.33/microsoft.web.webview2.1.0.4443.33.nupkg' 'a570cb0767db31c525040c4f889aa32cedbd71ff92d5fc2e0e98b85f9530d44b'
-$llvm = Join-Path $tools 'LLVM\bin'
-if (!(Test-Path "$llvm\clang.exe") -or !(Test-Path "$llvm\lld-link.exe")) {
-    $seven = "$env:ProgramFiles\7-Zip\7z.exe"
-    if (!(Test-Path $seven)) { throw 'Install 7-Zip to unpack LLVM. The build also needs Visual Studio C++ Build Tools and the Windows SDK.' }
-    $archive = Get-PinnedArchive 'llvm.exe' 'https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/LLVM-22.1.8-win64.exe' '16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c'
-    & $seven x "-o$tools\LLVM" $archive 'bin\clang.exe' 'bin\lld-link.exe' 'bin\*.dll' 'LICENSE.TXT' -y | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Could not unpack LLVM' }
-}
-# LLD selects its linker flavor from the executable name.
-if (!(Test-Path "$llvm\wasm-ld.exe")) { Copy-Item "$llvm\lld-link.exe" "$llvm\wasm-ld.exe" }
+$webviewVersion = '1.0.4443.33'
+$sdk = Get-DesktopSdk "webview-$webviewVersion" "webview-$webviewVersion.zip" `
+    "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$webviewVersion/microsoft.web.webview2.$webviewVersion.nupkg" `
+    'a570cb0767db31c525040c4f889aa32cedbd71ff92d5fc2e0e98b85f9530d44b'
+
+# The Windows x64 archive includes both linker names. Extract only the three tools.
+$llvmVersion = '23.1.7'
+$llvmPackage = "clang+llvm-$llvmVersion-x86_64-pc-windows-msvc"
+$llvmDir = Get-DesktopSdk "llvm-$llvmVersion" "llvm-$llvmVersion.tar.xz" `
+    "https://github.com/llvm/llvm-project/releases/download/llvmorg-$llvmVersion/$llvmPackage.tar.xz" `
+    '3e54d03209f260e806a303304766ce1c8451b931f846fbfb94938416c632eac0' `
+    -Prefix $llvmPackage -Files @('bin/clang.exe', 'bin/lld-link.exe', 'bin/wasm-ld.exe')
+$llvm = Join-Path $llvmDir 'bin'
 $env:Path = "$llvm;$env:Path"
 $env:BLOOD_CC = "$llvm\clang.exe"
 $env:BLOOD_WASM_LD = "$llvm\wasm-ld.exe"

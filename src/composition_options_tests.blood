@@ -10,19 +10,19 @@ test "explorer searches both pinned module systems and rejects untrusted paths a
         let request = ComposeAction { action: "explore", scope: "system", query: "Services.Printing.Enable" }
         let result = std.json.decode<OptionPage>(explore(explorer, lib, request))?
         let top = result.hits[0]
-        assert result.total == 26897 && top.key == "services.printing.enable"
+        assert result.total == 26923 && top.key == "services.printing.enable"
         assert top.description.contains("CUPS") && top.typeName == "boolean" && top.defaultNix == "false"
         assert top.source.ends_with("cupsd.nix") && top.control.choices == ["true", "false"]
         request.query = "cups daemon"
         assert std.json.decode<OptionPage>(explore(explorer, lib, request))?.hits.len() > 0
         request.query = ""
-        request.offset = 26896
+        request.offset = 26922
         assert std.json.decode<OptionPage>(explore(explorer, lib, request))?.hits.len() == 1
         request.offset = 0
         request.scope = "home"
         request.query = "programs.bat.enable"
         let home = std.json.decode<OptionPage>(explore(explorer, lib, request))?
-        assert home.total == 6564 && home.hits[0].name == request.query
+        assert home.total == 6567 && home.hits[0].name == request.query
         assert home.hits[0].control.reason.contains("Home Manager")
         assert haenix.catalog.options(explorer, "names", "", 0) is .None
         assert haenix.catalog.options(explorer, "system", std.text.repeat("x", 513), 0) is .None
@@ -114,11 +114,16 @@ test "explorer shadows one path, reviews, saves and reopens typed options" {
             let forged = std.text.replace(source, "\"services.printing.enable\" = true;", "\"services.printing.enable\" = $injected;")
             assert (try { let _ = decode_library(forged)?; false } catch { _ => true })
         }
-        let bad = std.text.replace(source, "services.printing.enable", "services.unlisted.enable")
-        std.sys.write_text("$root/haenix.nix", bad)?
-        let fresh = Composition { assets: "scripts/packages" }
-        assert compose(root, mut fresh, "{\"action\":\"read\"}", true) == "{\"error\":\"unavailable\"}"
-        assert fresh.history.len() == 0
+        // The previous catalog allowed Redshift. Never rewrite a saved
+        // setting through a hidden alias or silently drop a removed option.
+        for key in ["services.unlisted.enable", "services.redshift.enable", "home-manager.users.alice.services.redshift.enable"] {
+            let bad = std.text.replace(source, "services.printing.enable", key)
+            std.sys.write_text("$root/haenix.nix", bad)?
+            let fresh = Composition { assets: "scripts/packages" }
+            assert compose(root, mut fresh, "{\"action\":\"read\"}", true) == "{\"error\":\"unavailable\"}"
+            assert fresh.history.len() == 0
+            assert std.sys.Fs.read_text("$root/haenix.nix")? == bad
+        }
     }
 }
 
@@ -148,7 +153,7 @@ test "explorer decodes every pinned row and offers only bounded controls" {
             if option_owner(lib, c, address) != "" { continue }
             if meta.h { home += 1 } else { system += 1 }
         }
-        assert total == 33461 && system == 7453 && home == 1501
+        assert total == 33490 && system == 7457 && home == 1501
     }
 }
 

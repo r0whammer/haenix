@@ -1,9 +1,9 @@
 {
   description = "Haenix Blood development environment";
-  inputs.nixpkgs.url = "https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1151133.c6886d43ba48/nixexprs.tar.zst";
+  inputs.nixpkgs.url = "https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1156100.2996381a2e5e/nixexprs.tar.zst";
   # Read for its options only. Projects pin the same revision in src/workspace.blood.
   inputs.home-manager = {
-    url = "github:nix-community/home-manager/b6cc56a63aff4bbf35f9b147820d3ff55a4acdce";
+    url = "github:nix-community/home-manager/ac63180fc2341417bb311f18ef021fe1ec2dcb9c";
     flake = false;
   };
 
@@ -13,10 +13,10 @@
       pkgs = nixpkgs.legacyPackages.${system};
       blood = pkgs.stdenvNoCC.mkDerivation rec {
         pname = "blood";
-        version = "0.0.23";
+        version = "0.0.30";
         src = pkgs.fetchurl {
           url = "https://github.com/anomalyco/blood/releases/download/v${version}/blood-${version}-linux-x86_64.tar.gz";
-          hash = "sha256-Irx7SJZgffwNadq5HbVEFrlDZ7gWRud9EgVPaChm7Jo=";
+          hash = "sha256-Y0cJpd89zqC2kirW1IxCbP6SmH8UV8ShPmeKtJFc8as=";
         };
         dontUnpack = true;
         # Blood fingerprints its own executable for std-store compatibility.

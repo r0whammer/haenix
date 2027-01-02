@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haenix for Android</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #101711; color: #f3f8ed; font: 17px/1.5 system-ui, sans-serif; display: grid; min-height: 100svh; place-items: center }
+  main { width: min(100%, 30rem); padding: clamp(20px, 6vw, 36px) }
+  svg { color: #a4eab9 }
+  h1 { font-size: clamp(27px, 7vw, 36px); line-height: 1.1; letter-spacing: -.04em; margin: 18px 0 10px }
+  p { color: #c0cbbc; margin: 0 0 1.5rem }
+  a { display: block; background: #a4eab9; border-radius: 14px; padding: 16px 8px; font-weight: 700; color: #0d2818; text-align: center; text-decoration: none }
+  a:active { background: #d0ffe1 }
+  ol { padding-left: 1.3rem; margin: 1.5rem 0 }
+  li { margin: .5rem 0 }
+  code { overflow-wrap: anywhere }
+  footer { border-top: 1px solid #35473b; padding-top: 1rem; color: #b2c1b2; font-size: 14px }
+</style>
+<main>
+  <svg width="44" height="44" viewBox="0 0 32 32" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none" aria-hidden="true">
+    <path d="M2 9 16 2 30 9 16 16Z M2 16 16 23 30 16 M2 23 16 30 30 23"/>
+  </svg>
+  <h1>Haenix for Android</h1>
+  <p>Offline editor for phones and tablets</p>
+  <a href="@PATH@" download="@FILE@">Download APK &nbsp;·&nbsp; @SIZE@ MB</a>
+  <ol>
+    <li>Save the APK in your browser.</li>
+    <li>Open <strong>Files → Downloads</strong> and tap <code>@FILE@</code>.</li>
+    <li>Choose <strong>Install</strong> or <strong>Update</strong>, then <strong>Open</strong>.</li>
+  </ol>
+  <footer>Signed development build · ARM64 · Android 9+<br>Wi-Fi link expires at @TIME@.</footer>
+</main>
+</html>

@@ -540,7 +540,7 @@ async function loadIndex(){
    const [name,desc='']=line.split('\t');
    if(name&&!catalog.has(name))register(name,name,desc,'box','blue')
   }
-  catalogState='Nixpkgs · c6886d43';
+  catalogState='Nixpkgs · 2996381a';
  }catch{catalogState='Sample catalog · index unavailable'}
  if(tab==='packages')results()
 }

@@ -1,0 +1,418 @@
+namespace haenix.project
+
+// Editing a declaration must not turn profile contributions into personal settings.
+// Only "Make independent" deliberately takes a snapshot of the resolved home.
+priv fn person_account(u: AccountView, snapshot: bool = false) -> Account {
+    Account { name: u.name.clone(), full: u.full.clone(), role: u.role.clone(), shell: u.shell.clone(),
+        groups: u.groups.clone(), home: u.home, links: if snapshot { [] } else { u.links.clone() },
+        programs: if snapshot { u.programs.clone() } else { u.personalPrograms.clone() },
+        packages: if snapshot { u.packages.clone() } else { u.personalPackages.clone() },
+        variables: if snapshot { u.variables.clone() } else { u.personalVariables.clone() } }
+}
+
+priv fn person_switch(key: str, label: str, enabled: bool) -> MobileInput {
+    MobileInput { key: key.clone(), label: label.clone(), value: if enabled { "On" } else { "Off" },
+        choices: ["Off", "On"] }
+}
+
+priv fn person_home_inputs(mut fields: Vec<MobileInput>, home: HomeProfile, linked: bool) {
+    let choices = account_choices()
+    for program in choices.programs {
+        let label = if linked { "Personal · $program" } else { "Enable $program" }
+        fields.push(person_switch(program, label, listed(home.programs, program)))
+    }
+    for field in choices.variables {
+        let fallback = if linked { "Follow profiles" } else { "Not set" }
+        let options: Vec<str> = [fallback.clone()]
+        include_names(mut options, field.choices)
+        fields.push(MobileInput { key: field.key.clone(), label: "${field.label} · ${field.key}",
+            value: lookup(home.variables, field.key) ?? fallback, choices: options })
+    }
+}
+
+// Use the same fields for rendering and validating the native dialog submission.
+priv fn person_inputs(req: ComposeAction) -> Vec<MobileInput> {
+    let fields: Vec<MobileInput> = []
+    if req.action == "person-new-profile" || req.action == "person-profile" {
+        let p = req.profile ?? return []
+        if req.action == "person-new-profile" {
+            fields.push(MobileInput { key: "name", label: "Profile name · up to 48 characters", value: p.name.clone() })
+        }
+        person_home_inputs(mut fields, p, false)
+        return fields
+    }
+    let u = req.account ?? return []
+    if req.action == "person-home" {
+        person_home_inputs(mut fields, home_from_user("", u), u.links.len() > 0)
+    } else if req.action == "person-share" {
+        fields.push(MobileInput { key: "name", label: "New shared profile name · up to 48 characters" })
+    } else if req.action == "person-add" || req.action == "person-edit" {
+        let choices = account_choices()
+        if req.action == "person-add" {
+            fields.push(MobileInput { key: "name", label: "Login · start with a–z, up to 32 letters, digits or internal hyphens",
+                value: u.name.clone() })
+        }
+        fields.push(MobileInput { key: "full", label: "Full name (optional)", value: u.full.clone() })
+        fields.push(MobileInput { key: "shell", label: "Login shell", value: u.shell.clone(), choices: choices.shells.clone() })
+        fields.push(MobileInput { key: "role", label: "Role · admin grants wheel and may allow sudo",
+            value: u.role.clone(), choices: choices.roles.clone() })
+        for group in choices.groups {
+            fields.push(person_switch(group, "Device group · $group", listed(u.groups, group)))
+        }
+        // Clearing an existing home has a separate confirmation.
+        if !u.home { fields.push(person_switch("home", "Enable Home Manager", false)) }
+        fields.push(person_switch("remember", "Save or replace this person without role or groups", false))
+    }
+    fields
+}
+
+priv fn person_form(title: str, note: str, req: ComposeAction, kind: str = "button") -> MobileRow {
+    MobileRow { kind: kind.clone(), title: title.clone(), note: note.clone(),
+        event: std.json.encode(req), inputs: person_inputs(req) }
+}
+
+// Keep the order of existing selections on a no-op edit.
+priv fn person_selections(items: Vec<str>, names: Vec<str>, values: Vec<Setting>) -> Vec<str> {
+    let next = items.clone()
+    for name in names {
+        if listed(next, name) != (lookup(values, name) == .Some("On")) { next = toggle_name(next, name) }
+    }
+    next
+}
+
+priv fn person_home_edit(mut home: HomeProfile, values: Vec<Setting>) {
+    let choices = account_choices()
+    home.programs = person_selections(home.programs, choices.programs, values)
+    for field in choices.variables {
+        let value = lookup(values, field.key) ?? ""
+        let selected = if permitted(field, value) { value.clone() } else { "" }
+        home.variables = replace_setting(home.variables, field.key, selected)
+    }
+}
+
+priv fn mobile_person_request(req: ComposeAction, values: Vec<Setting>) -> ComposeAction fails { Conflict } {
+    let next = ComposeAction { action: "edit-user", config: req.config, machine: req.machine.clone(), revision: req.revision }
+    if req.action == "person-links" {
+        let u = req.account.clone() ?? fail .InvalidInput
+        let names: Vec<str> = []
+        for item in values {
+            if !valid_title(item.key) || !listed(["Off", "On"], item.value) || listed(names, item.key) { fail .InvalidInput }
+            names.push(item.key.clone())
+        }
+        if names.len() == 0 || !subset(u.links, names) { fail .InvalidInput }
+        u.links = person_selections(u.links, names, values)
+        if u.links.len() > 0 { u.home = true }
+        if !valid_account(u) { fail .InvalidInput }
+        next.account = .Some(u)
+        return next
+    }
+    let fields = person_inputs(req)
+    if fields.len() == 0 || fields.len() != values.len() { fail .InvalidInput }
+    for field in fields {
+        let value = lookup(values, field.key) ?? fail .InvalidInput
+        if field.choices.len() > 0 && !listed(field.choices, value) { fail .InvalidInput }
+    }
+    if req.action == "person-new-profile" || req.action == "person-profile" {
+        if req.machine != "" { fail .InvalidInput }
+        let p = req.profile.clone() ?? fail .InvalidInput
+        next.action = "edit-profile"
+        if req.action == "person-new-profile" {
+            p.name = lookup(values, "name") ?? fail .InvalidInput
+            next.action = "add-profile"
+        }
+        person_home_edit(mut p, values)
+        if !valid_profile(p) { fail .InvalidInput }
+        next.profile = .Some(p)
+        return next
+    }
+    let u = req.account.clone() ?? fail .InvalidInput
+    if req.action == "person-share" {
+        next.saveAs = lookup(values, "name") ?? fail .InvalidInput
+        if !u.home || u.links.len() != 0 || !valid_title(next.saveAs) { fail .InvalidInput }
+    } else if req.action == "person-home" {
+        let p = home_from_user("", u)
+        person_home_edit(mut p, values)
+        u.home = true
+        u.programs = p.programs.clone()
+        u.variables = p.variables.clone()
+    } else {
+        if req.action == "person-add" {
+            u.name = lookup(values, "name") ?? fail .InvalidInput
+            next.action = "add-user"
+        }
+        u.full = lookup(values, "full") ?? fail .InvalidInput
+        u.shell = lookup(values, "shell") ?? fail .InvalidInput
+        u.role = lookup(values, "role") ?? fail .InvalidInput
+        u.groups = person_selections(u.groups, account_choices().groups, values)
+        if !u.home { u.home = lookup(values, "home") == .Some("On") }
+        next.remember = lookup(values, "remember") == .Some("On")
+    }
+    if !valid_account(u) { fail .InvalidInput }
+    next.account = .Some(u)
+    next
+}
+
+priv fn person_home_rows(mut rows: Vec<MobileRow>, profiles: Vec<ProfileView>, user: AccountView, edit: ComposeAction) {
+    let login = user.name
+    let home = person_account(user, true)
+    let detail = if user.home { "In use · ${profile_summary(home_from_user("", home))}" }
+        else { "Enable Home Manager for personal programs, packages and session variables." }
+    if user.links.len() > 0 { detail.push("\nPersonal programs add to linked programs. Personal variables override linked values.") }
+    let request = edit.clone()
+    request.action = "person-home"
+    let title = if user.home { "Personal settings" } else { "Set up Home Manager" }
+    rows.push(person_form("$title · $login", detail, request))
+
+    if profiles.len() > 0 {
+        request.action = "person-links"
+        let links: Vec<MobileInput> = []
+        let sources: Vec<str> = []
+        for p in profiles {
+            let name = p.home.name
+            let linked = listed(user.links, name)
+            links.push(person_switch(name, name, linked))
+            if linked { sources.push("$name · ${profile_summary(p.home)}") }
+        }
+        let note = if sources.len() == 0 { "Linking enables Home Manager and follows future profile edits." }
+            else { std.text.join(sources, "\n") }
+        rows.push(MobileRow { kind: "button", title: "Link home profiles · $login", note, inputs: links, event: std.json.encode(request) })
+    }
+    if !user.home { return }
+    for key in user.conflicts {
+        rows.push(MobileRow { kind: "text", title: "Choose $key for $login",
+            note: "Linked profiles disagree. Choose a personal value before saving." })
+        for p in profiles {
+            if !listed(user.links, p.home.name) { continue }
+            let .Some(value) = lookup(p.home.variables, key) else { continue }
+            rows.push(MobileRow { kind: "button", title: "Use $key=$value", note: p.home.name.clone(),
+                event: std.json.encode(ComposeAction { action: "resolve-variable", config: edit.config,
+                    machine: edit.machine.clone(), field: "user:$login", module: key.clone(), value }) })
+        }
+    }
+    if user.links.len() == 0 {
+        request.action = "person-share"
+        rows.push(person_form("Save as shared profile · $login", "Move these home settings into a new profile and link $login.", request))
+    } else if user.conflicts.len() == 0 {
+        request = edit.clone()
+        request.account = .Some(home.clone())
+        rows.push(MobileRow { kind: "button", title: "Make independent", event: std.json.encode(request),
+            confirm: "Keep the current combined settings for $login and stop following all linked profiles?" })
+    }
+    home.home = false
+    home.programs = []
+    home.packages = []
+    home.variables = []
+    request = edit.clone()
+    request.account = .Some(home)
+    rows.push(MobileRow { kind: "button", title: "Disable Home Manager", event: std.json.encode(request),
+        confirm: "Clear all home settings and links for $login? The account, shared profiles and personal files stay intact." })
+}
+
+priv fn person_profile_copy(source: HomeProfile, title: str, config: u64, name: str = "") -> MobileRow {
+    let p = source.clone()
+    p.name = name.clone()
+    person_form(title, profile_summary(p), ComposeAction { action: "person-new-profile", config, profile: .Some(p) })
+}
+
+priv fn person_profiles(mut rows: Vec<MobileRow>, view: LibraryView, config: u64) {
+    rows.push(MobileRow { kind: "header", title: "Shared home profiles" })
+    let empty = HomeProfile { name: "", programs: [], packages: [], variables: [] }
+    rows.push(person_form("New profile", "Share programs and variables across accounts. Use Packages to choose software.",
+        ComposeAction { action: "person-new-profile", config, profile: .Some(empty) }))
+    let names: Vec<str> = []
+    for item in view.profiles {
+        let p = item.home
+        names.push(p.name.clone())
+        let note = profile_summary(p)
+        let title = "Edit profile · ${p.name}"
+        if item.usedBy.len() > 0 {
+            title.push(" for all links")
+            note.push("\nLinked to ${std.text.join(item.usedBy, "\n")}")
+        } else { note.push("\nNo links yet") }
+        rows.push(person_form(title, note, ComposeAction { action: "person-profile", config, profile: .Some(p.clone()) }))
+        rows.push(person_profile_copy(p, "Duplicate profile · ${p.name}", config))
+        if item.usedBy.len() == 0 {
+            rows.push(MobileRow { kind: "button", title: "Remove profile · ${p.name}",
+                event: std.json.encode(ComposeAction { action: "remove-profile", config, value: p.name.clone() }),
+                confirm: "Remove the unused profile ${p.name}? Independent copies stay unchanged." })
+        }
+    }
+    rows.push(MobileRow { kind: "header", title: "Start a profile from a copy" })
+    for p in view.starters {
+        let name = if listed(names, p.name) { "" } else { p.name.clone() }
+        rows.push(person_profile_copy(p, "Starter · ${p.name}", config, name))
+    }
+    for p in view.copies { rows.push(person_profile_copy(p, "Home · ${p.name}", config)) }
+}
+
+priv fn mobile_people(mut rows: Vec<MobileRow>, view: LibraryView, c: ConfigurationView, config: u64) {
+    let scope = if c.machine == "" { c.name.clone() } else { c.machine.clone() }
+    rows.push(MobileRow { kind: "header", title: "Users · $scope" })
+    let blank = Account { name: "", full: "", role: "member", shell: "bash", groups: [],
+        home: false, programs: [], packages: [], variables: [] }
+    let add = ComposeAction { action: "person-add", config, machine: c.machine.clone(), account: .Some(blank) }
+    rows.push(person_form("Add user", "Home Manager is optional. Configure login credentials separately.", add, "primary"))
+    let logins: Vec<str> = []
+    for user in c.users {
+        let login = user.name
+        logins.push(login.clone())
+        let account = person_account(user)
+        let edit = ComposeAction { action: "edit-user", config, machine: c.machine.clone(), account: .Some(account.clone()) }
+        let inherited = listed(c.inheritedUsers, login)
+        let summary = account_summary(account)
+        rows.push(MobileRow { kind: "header", title: login.clone() })
+        if !listed(c.localUsers, login) {
+            let origin = if c.machine == "" { user.origin.clone() } else { c.name.clone() }
+            if user.conflicts.len() > 0 { summary.push("\nConflicting variables · ${std.text.join(user.conflicts, ", ")}") }
+            rows.push(MobileRow { kind: "text", title: "Inherited from $origin", note: summary })
+            rows.push(MobileRow { kind: "button", title: "Override $login on $scope", event: std.json.encode(edit),
+                confirm: "Replace the entire inherited account on $scope? Its role, groups and home settings will stop following $origin." })
+            continue
+        }
+        if inherited { summary.push("\nOverrides the entire inherited account on $scope.") }
+        let identity = edit.clone()
+        identity.action = "person-edit"
+        rows.push(person_form("Edit $login", summary, identity))
+        person_home_rows(mut rows, view.profiles, user, edit)
+        if listed(c.accountConflicts, login) {
+            rows.push(MobileRow { kind: "text", title: "Account override required",
+                note: "Included configurations disagree on $login. Align them before restoring inheritance." })
+        } else if inherited {
+            rows.push(MobileRow { kind: "button", title: "Inherit account",
+                event: std.json.encode(ComposeAction { action: "inherit-user", config, machine: c.machine.clone(), value: login.clone() }),
+                confirm: "Discard the role, groups and home settings overridden for $login on $scope and use the inherited account?" })
+        } else {
+            rows.push(MobileRow { kind: "button", title: "Remove $login",
+                event: std.json.encode(ComposeAction { action: "remove-user", config, machine: c.machine.clone(), value: login.clone() }),
+                confirm: "Remove $login and its home settings from $scope in this draft? Personal files stay untouched." })
+        }
+    }
+    if view.savedPeople.len() > 0 {
+        rows.push(MobileRow { kind: "header", title: "Saved people" })
+        for person in view.savedPeople {
+            let start = reusable(person_account(person))
+            add.account = .Some(start.clone())
+            rows.push(person_form("Use ${person.name}", account_summary(start), add))
+            rows.push(MobileRow { kind: "button", title: "Forget ${person.name}",
+                event: std.json.encode(ComposeAction { action: "forget-person", config, value: person.name.clone() }),
+                confirm: "Remove ${person.name} from saved people? Existing accounts and profiles stay unchanged." })
+        }
+    }
+    if view.people.len() > 0 {
+        rows.push(MobileRow { kind: "header", title: "Copy a user" })
+        for person in view.people {
+            let start = reusable(person_account(person))
+            if listed(logins, start.name) { start.name = ""; start.full = "" }
+            add.account = .Some(start.clone())
+            rows.push(person_form("Copy ${person.origin}", account_summary(start), add))
+        }
+    }
+}
+
+priv fn person_test_row(lib: Library, config: u64, machine: str, title: str) -> MobileRow fails { Conflict } {
+    let state = Composition { history: [lib.clone()] }
+    let view = try { std.json.decode<LibraryView>(composition_response(state, true, false, false))? }
+        catch { _ => fail .InvalidInput }
+    let rows: Vec<MobileRow> = []
+    mobile_people(mut rows, view, describe_scope(lib, lib.configs[config], machine), config)
+    person_profiles(mut rows, view, config)
+    for row in rows { if row.title == title { return row.clone() } }
+    fail .InvalidInput
+}
+
+priv fn person_test_values(row: MobileRow) -> Vec<Setting> {
+    let values: Vec<Setting> = []
+    for field in row.inputs { values.push(Setting { key: field.key.clone(), value: field.value.clone() }) }
+    values
+}
+
+test "mobile account dialogs keep machine scope and strip privileges from saved people and copies" {
+    let lib = initial_library()
+    lib.configs.push(Configuration { name: "Work" })
+    lib.machines.push(Assignment { name: "atlas", config: "Work" })
+    let row = person_test_row(lib, 1, "atlas", "Add user")?
+    let request = std.json.decode<ComposeAction>(row.event)?
+    let values = person_test_values(row)
+    values = replace_setting(values, "name", "mira")
+    values = replace_setting(values, "shell", "fish")
+    values = replace_setting(values, "role", "admin")
+    for key in ["audio", "home", "remember"] { values = replace_setting(values, key, "On") }
+    let add = mobile_person_request(request, values)?
+    assert add.config == 1 && add.machine == "atlas" && add.action == "add-user" && add.remember
+    assert amend(mut lib, add) && valid_library(lib)
+    let user = lib.configs[1].targets[0].users[0]
+    assert user.role == "admin" && user.groups == ["audio"] && user.home
+    assert lib.configs[1].users.len() == 0 && lib.savedPeople == [reusable(user)]
+    for title in ["Use mira", "Copy Work · atlas · mira"] {
+        let copy = person_test_row(lib, 0, "", title)?
+        let reuse = mobile_person_request(std.json.decode<ComposeAction>(copy.event)?, person_test_values(copy))?
+        assert reuse.machine == "" && reuse.config == 0 && !reuse.remember && reuse.account == .Some(reusable(user))
+    }
+    for bad in [replace_setting(values, "name", "root"), replace_setting(values, "role", "owner"),
+        replace_setting(values, "shell", ""), replace_setting(values, "audio", "yes")] {
+        assert (try { let _ = mobile_person_request(request, bad)?; false } catch { Conflict.InvalidInput => true, _ => false })
+    }
+}
+
+test "mobile home edits preserve profile sources until a confirmed snapshot and restore inherited accounts" {
+    let lib = initial_library()
+    let owner = Account { name: "lee", full: "", shell: "zsh", role: "admin", groups: ["video"],
+        home: true, programs: ["bash"], packages: ["htop"], variables: [] }
+    lib.configs[0].users.push(owner.clone())
+    lib.machines.push(Assignment { name: "atlas", config: lib.configs[0].name.clone() })
+    lib.profiles = [home_starters()[1].clone(), HomeProfile { name: "Office", programs: ["git"],
+        packages: ["tree"], variables: [Setting { key: "EDITOR", value: "vim" }] }]
+    let override = person_test_row(lib, 0, "atlas", "Override lee on atlas")?
+    assert override.confirm != "" && amend(mut lib, std.json.decode<ComposeAction>(override.event)?)
+    let links = person_test_row(lib, 0, "atlas", "Link home profiles · lee")?
+    let values = person_test_values(links)
+    for i in 0..values.len() { values[i].value = "On" }
+    assert amend(mut lib, mobile_person_request(std.json.decode<ComposeAction>(links.event)?, values)?)
+    assert blocked(lib)
+    let resolve = person_test_row(lib, 0, "atlas", "Use EDITOR=vim")?
+    assert resolve.note == "Office" && amend(mut lib, std.json.decode<ComposeAction>(resolve.event)?) && !blocked(lib)
+    let home = person_test_row(lib, 0, "atlas", "Personal settings · lee")?
+    values = person_test_values(home)
+    assert lookup(values, "git") == .Some("Off") && lookup(values, "VISUAL") == .Some("Follow profiles")
+    values = replace_setting(values, "PAGER", "less")
+    assert amend(mut lib, mobile_person_request(std.json.decode<ComposeAction>(home.event)?, values)?)
+    let local = lib.configs[0].targets[0].users[0].clone()
+    assert local.programs == ["bash"] && local.packages == ["htop"] && local.links == ["Development", "Office"]
+    let snapshot = person_test_row(lib, 0, "atlas", "Make independent")?
+    assert snapshot.confirm != "" && amend(mut lib, std.json.decode<ComposeAction>(snapshot.event)?)
+    let share = person_test_row(lib, 0, "atlas", "Save as shared profile · lee")?
+    let create = mobile_person_request(std.json.decode<ComposeAction>(share.event)?, [Setting { key: "name", value: "Tools" }])?
+    assert amend(mut lib, create) && lib.configs[0].targets[0].users[0].links == ["Tools"]
+    let profile = person_test_row(lib, 0, "atlas", "Edit profile · Tools for all links")?
+    values = replace_setting(person_test_values(profile), "PAGER", "more")
+    let update = mobile_person_request(std.json.decode<ComposeAction>(profile.event)?, values)?
+    assert update.machine == "" && amend(mut lib, update)
+    let result = lib.profiles[2]
+    assert listed(result.packages, "tree") && listed(result.packages, "htop") && lookup(result.variables, "PAGER") == .Some("more")
+    let restore = person_test_row(lib, 0, "atlas", "Inherit account")?
+    assert restore.confirm != "" && amend(mut lib, std.json.decode<ComposeAction>(restore.event)?)
+    assert lib.configs[0].targets.len() == 0 && lib.configs[0].users == [owner] && valid_library(lib)
+}
+
+test "mobile profile starters link a plain account and disabling its home leaves the profile intact" {
+    let lib = initial_library()
+    let plain = Account { name: "sam", full: "Sam", shell: "fish", role: "member", groups: ["audio"],
+        home: false, programs: [], packages: [], variables: [] }
+    lib.configs[0].users.push(plain.clone())
+    let starter = person_test_row(lib, 0, "", "Starter · Command line")?
+    let request = std.json.decode<ComposeAction>(starter.event)?
+    let values = person_test_values(starter)
+    let bad = replace_setting(values, "PAGER", "unsupported")
+    assert (try { let _ = mobile_person_request(request, bad)?; false } catch { Conflict.InvalidInput => true, _ => false })
+    assert amend(mut lib, mobile_person_request(request, values)?)
+    let row = person_test_row(lib, 0, "", "Link home profiles · sam")?
+    let link = std.json.decode<ComposeAction>(row.event)?
+    let on = Setting { key: "Command line", value: "On" }
+    assert (try { let _ = mobile_person_request(link, [on.clone(), on.clone()])?; false }
+        catch { Conflict.InvalidInput => true, _ => false })
+    assert amend(mut lib, mobile_person_request(link, [on])?)
+    assert lib.configs[0].users[0].home && lib.configs[0].users[0].links == ["Command line"]
+    let disable = person_test_row(lib, 0, "", "Disable Home Manager")?
+    assert disable.confirm != "" && disable.inputs.len() == 0 && amend(mut lib, std.json.decode<ComposeAction>(disable.event)?)
+    assert lib.configs[0].users == [plain] && lib.profiles == [home_starters()[0].clone()] && valid_library(lib)
+}

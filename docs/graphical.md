@@ -5,10 +5,11 @@
 From a trusted checkout, choose **Run native GUI** or run `./scripts/native.cmd`.
 The same command launches the build for the host. The first build downloads tools.
 
-- **Windows x64** uses Windows PowerShell, the .NET Framework compiler, 7-Zip
-  in its standard location, Visual Studio 2022 C++ Build Tools, the Windows SDK
-  and the WebView2 Runtime. The script verifies pinned Blood, LLVM and WebView2
-  SDK archives and caches them under `%LOCALAPPDATA%\Haenix\tools`.
+- **Windows x64** uses Windows PowerShell, `curl.exe`, `tar.exe` with XZ support,
+  the .NET Framework compiler, Visual Studio 2022 C++ Build Tools, the Windows
+  SDK and the WebView2 Runtime. The first build downloads about 1 GiB.
+  The script checks [Blood, LLVM and WebView2 SDK archive hashes](../THIRD_PARTY_NOTICES.md#windows-development-build)
+  and caches each version under `%LOCALAPPDATA%\Haenix\tools`.
   The app and its companion files live together under `%LOCALAPPDATA%\Haenix\builds`.
   Both the window and the Blood backend run on Windows. Only the optional
   [guest preview steps](previews.md) use Nix in WSL Ubuntu.

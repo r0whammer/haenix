@@ -1,0 +1,131 @@
+namespace haenix.project
+
+@derive(std.Json)
+priv struct MobileHit { name: str, description: str }
+@derive(std.Json)
+priv struct MobileHits { hits: Vec<MobileHit>, count: u64, total: u64 }
+
+priv fn mobile_search(mut rows: Vec<MobileRow>, nav: MobileState, choices: Vec<str>) {
+    let row = mobile_form("Search ${nav.page}", ComposeAction { action: "search" }, mobile_field("Search", nav.query))
+    row.note = nav.query.clone()
+    rows.push(row)
+    if choices.len() > 1 {
+        rows.push(mobile_form("Editing · ${nav.scope}", ComposeAction { action: "scope" },
+            MobileInput { key: "value", label: "Scope", value: nav.scope.clone(), choices: choices.clone() }))
+    }
+}
+
+priv fn mobile_paging(mut rows: Vec<MobileRow>, count: u64, size: u64, offset: u64) {
+    rows.push(MobileRow { kind: "header", title: "$count results", note: "Page ${offset / size + 1}" })
+    if offset >= size { rows.push(mobile_button("Previous page", ComposeAction { action: "page", offset: offset - size })) }
+    if offset + size < count { rows.push(mobile_button("Next page", ComposeAction { action: "page", offset: offset + size })) }
+}
+
+priv fn mobile_package(mut rows: Vec<MobileRow>, nav: MobileState, name: str, note: str, active: bool) {
+    let row = mobile_button(if active { "Remove $name" } else { "Add $name" },
+        ComposeAction { action: "package", config: nav.config, machine: nav.machine.clone(), field: nav.scope.clone(), value: name.clone() })
+    row.note = note.clone()
+    rows.push(row)
+}
+
+priv fn mobile_packages(mut rows: Vec<MobileRow>, view: LibraryView, c: ConfigurationView, nav: MobileState)
+    needs { std.sys.Fs } fails { std.json.Bad, std.Malformed } {
+    let scopes: Vec<str> = ["system"]
+    let selected = c.systemPackages.clone()
+    for user in c.users {
+        if user.home && listed(c.localUsers, user.name) {
+            scopes.push("user:${user.name}")
+            if nav.scope == "user:${user.name}" { selected = user.personalPackages.clone() }
+        }
+    }
+    if c.machine == "" {
+        for p in view.profiles {
+            scopes.push("profile:${p.home.name}")
+            if nav.scope == "profile:${p.home.name}" { selected = p.home.packages.clone() }
+        }
+    }
+    mobile_search(mut rows, nav, scopes)
+    if nav.scope == "system" && c.localPackages {
+        rows.push(mobile_button("Inherit packages", ComposeAction { action: "inherit-packages", config: nav.config, machine: nav.machine.clone() }))
+    }
+    if nav.query == "" {
+        for pkg in selected {
+            if nav.scope == "system" && c.machine == "" && !listed(c.ownPackages, pkg) {
+                rows.push(MobileRow { kind: "text", title: pkg.clone(), note: "Inherited" })
+            } else { mobile_package(mut rows, nav, pkg, "Selected", true) }
+        }
+        for pkg in view.stars {
+            if !listed(selected, pkg) { mobile_package(mut rows, nav, pkg, "Starred", false) }
+        }
+    }
+    let catalog = haenix.catalog.Packages {}
+    let query = std.json.encode(OfflineSearch { query: nav.query.clone(), offset: nav.offset })
+    let page = std.json.decode<MobileHits>(haenix.catalog.search_packages(mut catalog, "/catalog", query))?
+    mobile_paging(mut rows, page.count, 24, nav.offset)
+    for hit in page.hits {
+        if nav.scope == "system" && c.machine == "" && listed(selected, hit.name) && !listed(c.ownPackages, hit.name) {
+            rows.push(MobileRow { kind: "text", title: hit.name.clone(), note: "Inherited · ${hit.description}" })
+        } else { mobile_package(mut rows, nav, hit.name, hit.description, listed(selected, hit.name)) }
+        if c.machine == "" {
+            let label = if listed(view.stars, hit.name) { "Unstar" } else { "Star" }
+            rows.push(mobile_button("$label ${hit.name}", ComposeAction { action: "star", value: hit.name.clone() }))
+        }
+    }
+}
+
+priv fn mobile_option_value(control: OptionControl, value: str) -> str {
+    if value == "null" { return if control.kind == "text" { "" } else { "null" } }
+    if (control.kind == "text" || control.kind == "numbers") && value.len >= 2 {
+        // checked_settings has already verified this canonical Nix literal.
+        return value[1..(value.len - 1)].trim().clone()
+    }
+    value.clone()
+}
+
+priv fn mobile_settings(mut rows: Vec<MobileRow>, mut state: Composition, c: ConfigurationView, nav: MobileState)
+    needs { std.sys.Fs } fails { Conflict, std.json.Bad, std.Malformed } {
+    let scopes: Vec<str> = ["system"]
+    for user in c.users { if user.home { scopes.push("user:${user.name}") } }
+    mobile_search(mut rows, nav, scopes)
+    if !haenix.catalog.ensure_options(mut state.explorer, state.assets) { fail .InvalidInput }
+    if !listed(scopes, nav.scope) { fail .InvalidInput }
+    let home = nav.scope.starts_with("user:")
+    let request = ComposeAction { action: "explore", config: nav.config, machine: c.machine.clone(),
+        scope: if home { "home" } else { "system" }, field: if home { nav.scope[5..].clone() } else { "" },
+        query: nav.query.clone(), offset: nav.offset }
+    let page = std.json.decode<OptionPage>(explore(state.explorer, state.history[state.cursor], request))?
+    mobile_paging(mut rows, page.count, 20, nav.offset)
+    for hit in page.hits {
+        let control = hit.control
+        let note = "${hit.typeName} · ${hit.description}"
+        if hit.defaultNix != "" { note = "$note\nDefault · ${hit.defaultNix}" }
+        if hit.example != "" { note = "$note\nExample · ${hit.example}" }
+        if hit.source != "" { note = "$note\n${hit.source}" }
+        let value = lookup(c.options, hit.key) ?? ""
+        if value != "" { note = "Current · $value\n$note" }
+        if control.kind == "" {
+            rows.push(MobileRow { kind: "text", title: hit.name.clone(), note: "$note\n${control.reason}" })
+            continue
+        }
+        let req = ComposeAction { action: "set-option", field: hit.key.clone(), config: nav.config, machine: nav.machine.clone() }
+        let input = MobileInput { key: "value", label: "${hit.typeName} ${control.hint}", choices: control.choices.clone() }
+        input.value = mobile_option_value(control, value)
+        // Selects already list null as a literal choice. A numeric list
+        // distinguishes null from [ ], and text can itself be "null".
+        if control.nullable {
+            input.key = if control.kind == "text" { "nullable-text" } else { "nullable-number" }
+            input.label.push(if control.kind == "text" { " Leave empty for null." } else { " Enter null for no value." })
+        }
+        let edit = mobile_form(hit.name, req, input)
+        edit.note = note
+        rows.push(edit)
+        if control.nullable {
+            req.nullValue = true
+            rows.push(mobile_button("Set to null", req))
+        }
+        if lookup(c.localOptions, hit.key) is .Some { .. } {
+            rows.push(mobile_button("Inherit ${hit.name}", ComposeAction { action: "inherit-option", field: hit.key.clone(),
+                config: nav.config, machine: nav.machine.clone() }))
+        }
+    }
+}

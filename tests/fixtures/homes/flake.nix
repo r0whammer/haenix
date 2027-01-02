@@ -1,6 +1,6 @@
 {
-  inputs.nixpkgs.url = "https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1151133.c6886d43ba48/nixexprs.tar.zst";
-  inputs.home-manager.url = "github:nix-community/home-manager/b6cc56a63aff4bbf35f9b147820d3ff55a4acdce";
+  inputs.nixpkgs.url = "https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1156100.2996381a2e5e/nixexprs.tar.zst";
+  inputs.home-manager.url = "github:nix-community/home-manager/ac63180fc2341417bb311f18ef021fe1ec2dcb9c";
   inputs.home-manager.inputs.nixpkgs.follows = "nixpkgs";
 
   outputs = { nixpkgs, home-manager, ... }: {
