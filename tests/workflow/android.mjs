@@ -1,6 +1,43 @@
-// Feed the packaged WebView resources to Chromium without a listener.
-// Blood checks the observed controls and the actual saved Nix bytes.
-import { writeFileSync } from "node:fs";
+// Exercise delivery on loopback, then feed the packaged editor to offline Chromium.
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { shareApk } from "../../scripts/android-delivery.mjs";
+
+async function delivery(browser, out) {
+  // Stand in for a signed APK with a binary of comparable size. No signing key in CI.
+  const bytes = readFileSync(out + "/mobile/editor.wasm");
+  const apk = out + "/test.apk";
+  const options = {address:"127.0.0.1", prefix:32, revision:"0123456789-local", apk,
+    digest:createHash("sha256").update(bytes).digest("hex")};
+  writeFileSync(apk, bytes);
+  const {url, stop} = await shareApk(options);
+  const page = await browser.newPage({viewport:{width:360,height:740}, isMobile:true, hasTouch:true});
+  const seen = {};
+  try {
+    writeFileSync(apk, "other checkout");
+    const response = await page.goto(url);
+    seen.page = response.status();
+    seen.overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+    const link = page.getByRole("link", {name:/Download APK/});
+    const pending = page.waitForEvent("download");
+    await link.tap();
+    const download = await pending;
+    seen.name = download.suggestedFilename();
+    await download.saveAs(out + "/download.apk");
+    const head = await page.request.head(download.url());
+    seen.mime = head.headers()["content-type"];
+    seen.disposition = head.headers()["content-disposition"];
+    seen.missing = (await page.request.get(new URL("/", url).href)).status();
+    seen.other = (await page.request.get(url + "development.p12")).status();
+    seen.write = (await page.request.post(download.url())).status();
+  } finally {
+    stop();
+    await page.close();
+  }
+  seen.replaced = false;
+  try { (await shareApk(options)).stop(); } catch { seen.replaced = true; }
+  writeFileSync(out + "/delivery.json", JSON.stringify(seen));
+}
 
 const [, , out, driver, executablePath] = process.argv;
 const { chromium } = await import(driver);
@@ -11,6 +48,7 @@ const types = {"index.html":"text/html", "app.css":"text/css", "composer.css":"t
   "options.bin":"application/octet-stream", "packages.bin":"application/octet-stream"};
 const observations = [];
 try {
+  await delivery(browser, out);
   for (const [width,height] of [[360,740],[1024,768]]) {
     const page = await browser.newPage({viewport:{width,height}, isMobile:true, hasTouch:true, offline:true});
     // Exercise the same assets when a WebView cannot launch local workers.

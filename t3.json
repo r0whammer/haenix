@@ -12,6 +12,12 @@
       "icon": "play"
     },
     {
+      "name": "Deliver Android APK over Wi-Fi",
+      "command": "powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/android.ps1 -Deliver",
+      "icon": "play",
+      "stopOnSettle": true
+    },
+    {
       "name": "Haenix · Quality (WSL)",
       "command": "wsl.exe -d Ubuntu --exec bash -lc 'nix develop --no-update-lock-file .#quality -c bash scripts/quality.sh'",
       "icon": "lint"

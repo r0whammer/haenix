@@ -5,8 +5,10 @@ Haenix is an early-stage project for creating, understanding, and deploying NixO
 ## Open Haenix
 
 On an **Android phone or tablet**, use the [offline Android app](docs/android.md).
-Choose **Build Android APK (WSL)** in T3 Code to make a local installable
-APK. Each device keeps its own library. Choose **Review** to save changes
+Choose **Deliver Android APK over Wi-Fi** in T3 Code to build the current
+checkout. Open the terminal link on your device. For USB transfers, use
+**Build Android APK (WSL)**. Each device keeps its own library.
+Choose **Review** to save changes
 and **Export saved** to take a copy of `haenix.nix` to your computer.
 
 Choose **Run native GUI** in T3 Code or run `./scripts/native.cmd` from the checkout root.

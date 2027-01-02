@@ -6,6 +6,32 @@ priv struct Evidence { id: str, passed: bool }
 
 priv fn proof(id: str, passed: bool) -> Evidence { Evidence { id: id.clone(), passed: passed } }
 
+@derive(std.Json)
+priv struct ProjectAction {
+    command: str, runOnWorktreeCreate: bool = false, runOnSettle: bool = false, stopOnSettle: bool = false,
+}
+
+@derive(std.Json)
+priv struct ProjectActions { scripts: Vec<ProjectAction> }
+
+// Building an APK must remain separate from explicitly sharing it.
+test "Android build and Wi-Fi delivery are separate manual T3 actions" {
+    provide { std.sys.SystemFs } {
+        let actions = std.json.decode<ProjectActions>(std.sys.Fs.read_text("t3.json")?)?
+        let build = false
+        let delivery = false
+        for action in actions.scripts {
+            if !action.command.contains("scripts/android.ps1") { continue }
+            assert !action.runOnWorktreeCreate && !action.runOnSettle
+            if action.command.contains("-Deliver") {
+                assert action.stopOnSettle
+                delivery = true
+            } else { build = true }
+        }
+        assert build && delivery
+    }
+}
+
 // Keep an independent expectation. Iterating just the current choices would
 // silently accept a removed preset.
 priv fn expected_choices(key: str) -> Vec<str> {

@@ -49,6 +49,21 @@ priv struct BrowserSetup {
 }
 
 @derive(std.Json)
+priv struct DeliveryEvidence {
+    page: u64, overflow: bool, name: str, mime: str, disposition: str,
+    missing: u64, other: u64, write: u64, replaced: bool,
+}
+
+priv fn delivery_evidence() -> bool needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let seen = std.json.decode<DeliveryEvidence>(std.sys.Fs.read_text("delivery.json")?)?
+    seen.page == 200 && !seen.overflow && seen.name == "Haenix-0123456789-local.apk" &&
+        seen.mime == "application/vnd.android.package-archive" &&
+        seen.disposition == "attachment; filename=\"Haenix-0123456789-local.apk\"" &&
+        seen.missing == 404 && seen.other == 404 && seen.write == 404 && seen.replaced &&
+        std.sys.Fs.read("download.apk")? == std.sys.Fs.read("mobile/editor.wasm")?
+}
+
+@derive(std.Json)
 priv struct MobileEvidence {
     width: u64, workers: u64, unexpected: u64, overflow: u64, rotated: str, split: str, back: bool, account: str,
     before: str, disabled: bool, proposed: str, saved: str, reopened: str, preview: str,
@@ -88,7 +103,7 @@ test "composer compatibility e2e evidence matches the workflow matrix" {
         let lib = decode_library(saved)?
         let mobile = std.json.decode<Vec<MobileEvidence>>(std.sys.Fs.read_text("mobile.json")?)?
         verify_matrix(matrix, [
-            proof("D15", mobile_evidence(mobile)? && nix.mobileZone == "Europe/Berlin" &&
+            proof("D15", delivery_evidence()? && mobile_evidence(mobile)? && nix.mobileZone == "Europe/Berlin" &&
                 nix.mobileUser && nix.mobilePrinting),
             proof("A01", nix.name == "Alice Müller" && nix.shell == "fish" && nix.plain),
             proof("A02", listed(nix.groups, "audio") && listed(nix.groups, "wheel") && !nix.localAdmin &&
