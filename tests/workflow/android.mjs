@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { get } from "node:https";
 import { get as download } from "node:http";
-import { shareApk } from "../../scripts/android-delivery.mjs";
+import { deliveryPeers, shareApk } from "../../scripts/android-delivery.mjs";
 
 // Generate a temporary test identity entirely in memory. No production keys or devices.
 function updateHost(out, bytes) {
@@ -59,12 +59,18 @@ async function delivery(browser, out) {
     digest:createHash("sha256").update(bytes).digest("hex")};
   writeFileSync(apk, bytes);
   const host = updateHost(out, bytes);
-  const {url, downloadUrl, stop, updatePort, browserPort} = await shareApk({...options, tls:host.tls});
+  const phone = "127.0.0.2", neighbor = "127.0.0.3";
+  const {url, downloadUrl, stop, updatePort, browserPort} = await shareApk({...options, deviceAddress:phone, tls:host.tls});
   const page = await browser.newPage({viewport:{width:360,height:740}, isMobile:true, hasTouch:true});
   const seen = {};
   try {
-    const phone = "127.0.0.2", neighbor = "127.0.0.3";
-    seen.device = [await fromDevice(downloadUrl, phone)];
+    // Use a synthetic subnet so this check never binds a real network adapter.
+    const lan = {address:"192.168.40.120", prefix:24};
+    const peers = deliveryPeers(lan);
+    const withVpn = deliveryPeers({...lan, deviceAddress:"192.168.50.7"});
+    const addresses = ["192.168.40.1", "192.168.40.71", "192.168.40.254", "192.168.50.7", "192.168.50.8"];
+    seen.lan = [peers, withVpn].flatMap(group => addresses.map(ip => group.check(ip)));
+    seen.device = [await fromDevice(downloadUrl, neighbor)];
     const routed = await shareApk({...options, deviceAddress:phone, tls:{...host.tls, report:undefined}});
     try {
       for (const device of [phone, neighbor]) {
@@ -72,9 +78,10 @@ async function delivery(browser, out) {
           (await host.request(routed.updatePort, host.current, null, device)).status,
           await fromDevice(host.ticket(routed.browserPort, host.current), device));
       }
+      const revoked = await host.request(routed.updatePort, host.revoked, null, neighbor);
       seen.device.push(await fromDevice(routed.url + "/unknown", phone),
         (await host.request(routed.updatePort, options.digest, null, phone)).status,
-        await fromDevice(host.ticket(routed.browserPort, "unknown"), phone));
+        await fromDevice(host.ticket(routed.browserPort, "unknown"), phone), revoked.status, revoked.bytes.length);
     } finally { routed.stop(); }
     seen.invalid = 0;
     for (const deviceAddress of ["0.0.0.0", "203.0.113.5", "192.168.0.0/16", "::1"]) {
@@ -112,12 +119,14 @@ async function delivery(browser, out) {
         tls:{...host.tls, port:updatePort, browserPort}});
       try {
         seen.handoff = (await host.request(replacement.updatePort, proof)).status;
+        const outside = await host.request(replacement.updatePort, host.previous, null, phone);
+        seen.outside = [outside.status, outside.bytes.length];
         seen.denied.push((await page.request.get(fallback)).status());
         const fresh = await page.request.get(host.ticket(replacement.browserPort, host.previous));
         seen.replacedLink = (await fresh.body()).equals(next);
       }
       finally { replacement.stop(); }
-    });
+    }, phone);
     writeFileSync(out + "/updated.apk", newer.bytes);
     seen.update = newer.status;
     seen.reports = host.reports.sort();

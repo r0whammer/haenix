@@ -79,12 +79,16 @@ async function publishUpdate({tls, address, peers, bytes, digest, expires, file}
     requested.add(req.socket);
     const proof = req.headers["x-haenix-base"];
     const base = /^[a-f0-9]{128}$/.test(proof) ? fingerprint(proof) : null;
-    if (Date.now() >= expires || !peers.check(req.socket.remoteAddress) || req.method !== "GET" ||
-        req.url !== "/update" || !known.has(base)) {
-      if (!peers.check(req.socket.remoteAddress)) report("Secure request outside the delivery network.");
-      else if (!base) report("Secure request missing the installed APK proof.");
+    if (Date.now() >= expires || req.method !== "GET" || req.url !== "/update" || !known.has(base)) {
+      if (!base) report("Secure request missing the installed APK proof.");
       else report("Request refused. Check that this device has a Wi-Fi build from this PC.");
       res.writeHead(404).end();
+      return;
+    }
+    // Only tell a registered client why its current network was refused.
+    if (!peers.check(req.socket.remoteAddress)) {
+      report("Secure request outside the delivery network. Join the PC's Wi-Fi or rerun with -DeviceAddress for this VPN device.");
+      res.writeHead(403, {"Cache-Control":"no-store"}).end();
       return;
     }
     if (base === current) {
@@ -145,7 +149,7 @@ async function publishUpdate({tls, address, peers, bytes, digest, expires, file}
   return {release, port:server.address().port, browserPort:browser?.address().port};
 }
 
-export async function shareApk({address, prefix, deviceAddress, revision, apk, digest, tls}, lifetime = 2 * 60 * 60 * 1000) {
+export function deliveryPeers({address, prefix, deviceAddress}) {
   // PowerShell selects a physical Private network. Never widen it to a wildcard.
   const local = [["10.", 8], ["172.", 12], ["192.168.", 16], ["127.0.0.1", 32]];
   const network = local.find(([start]) => address.startsWith(start));
@@ -165,6 +169,11 @@ export async function shareApk({address, prefix, deviceAddress, revision, apk, d
     }
     peers.addAddress(deviceAddress);
   }
+  return peers;
+}
+
+export async function shareApk({address, prefix, deviceAddress, revision, apk, digest, tls}, lifetime = 2 * 60 * 60 * 1000) {
+  const peers = deliveryPeers({address, prefix, deviceAddress});
   // Another checkout can replace the shared output after the build lock is released.
   const bytes = readFileSync(apk);
   if (!/^[a-f0-9]{10,64}(-local)?$/.test(revision) ||

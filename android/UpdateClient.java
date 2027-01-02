@@ -126,6 +126,7 @@ final class UpdateClient {
                 throw new Unreachable(url.getHost(), proof, e, connected);
             }
             if (status == 204) return false;
+            if (status == 403) throw new InvalidResponse("The PC recognized this build but blocked this network. Join the PC’s Wi-Fi or run delivery in T3 with your device’s current VPN address, then try again.");
             if (status == 404) throw new InvalidResponse("The PC declined this build. Install the latest Wi-Fi build from the T3 browser link once.");
             long length = request.getContentLengthLong();
             if (status != 200 || length < 1 || length > LIMIT) {

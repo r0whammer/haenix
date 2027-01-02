@@ -110,12 +110,20 @@ installed copies will then need the new browser link. Protect the separate
 Wi-Fi certificate store and the Android signing key. The network process
 never receives the signing key.
 
-The default delivery policy accepts only devices on the PC's subnet.
+Every device on the PC's private subnet can use the same delivery.
+Use the browser link once on each new phone or tablet. Each installed
+Wi-Fi build can then request updates independently.
 For a trusted phone routed through a VPN, append `-DeviceAddress` and its
 current private IPv4 address to the delivery command. This admits one
 additional address for that run. The PC still binds only to its private
 adapter. Both update methods and the first link keep their authentication
 checks. Verify the address again if the phone reconnects or changes networks.
+Each new delivery replaces the previous list of allowed addresses. If the
+PC recognizes your build but blocks your network, join its Wi-Fi or start
+delivery with the phone's current VPN address and retry **Wi-Fi update**.
+Older clients may say “The PC declined this build” for either problem.
+Check the latest T3 terminal for “outside the delivery network” before
+downloading another copy.
 
 If several adapters qualify, append `-Address` and the PC's private IPv4
 address. To select an existing Windows Node.js installation, append
@@ -184,7 +192,9 @@ A temporary TLS identity exercises updates for earlier, current and
 unrecognized builds. The browser fallback checks cover a current build,
 expired, future, invalid and revoked links, and a busy port. The network
 test permits a single routed phone, rejects its neighbor and verifies that
-the additional address still needs valid links and proofs. Blood checks
+the additional address still needs valid links and proofs. A recognized
+build outside the delivery network gets an empty HTTP 403 response.
+An unrecognized build still gets HTTP 404. Blood checks
 the terminal messages and compares all three downloads to the original bytes.
 The editor checks then use offline Chromium with all requests intercepted.
 They exercise touch input, keyboard submission, Back in a nested confirmation, the two catalogs,
