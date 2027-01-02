@@ -19,12 +19,12 @@ priv fn explorer_digits(text: str) -> str {
 test "composer compatibility e2e explorer groups and service discovery" {
     provide { std.sys.SystemFs } {
         let ui = std.json.decode<ExplorerEvidence>(std.sys.Fs.read_text("explorer.json")?)?
-        assert ui.groups == 55 && ui.groupSizes.len() == 55 && explorer_digits(ui.totals).contains("26897")
+        assert ui.groups == 55 && ui.groupSizes.len() == 55 && explorer_digits(ui.totals).contains("26923")
         let count = 0u64
         for label in ui.groupSizes { count += std.num.parse_u64(explorer_digits(label)) ?? 0 }
-        assert count == 26897
+        assert count == 26923
         assert ui.host == "text" && ui.hostPath == "networking.hostName"
-        assert explorer_digits(ui.serviceTotals).contains("1569") && ui.more == 20 && ui.empty.contains("No matching")
+        assert explorer_digits(ui.serviceTotals).contains("1571") && ui.more == 20 && ui.empty.contains("No matching")
         assert ui.docker == "virtualisation.docker.enable" && ui.restored == "Docker"
         assert ui.podman == "virtualisation.podman.enable"
         assert ui.mobile && ui.printing.contains("Printing") && ui.printing.contains("CUPS") && ui.printing.contains("35 settings")

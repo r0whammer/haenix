@@ -1,9 +1,9 @@
 {
   description = "Haenix Blood development environment";
-  inputs.nixpkgs.url = "https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1151133.c6886d43ba48/nixexprs.tar.zst";
+  inputs.nixpkgs.url = "https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1156100.2996381a2e5e/nixexprs.tar.zst";
   # Read for its options only. Projects pin the same revision in src/workspace.blood.
   inputs.home-manager = {
-    url = "github:nix-community/home-manager/b6cc56a63aff4bbf35f9b147820d3ff55a4acdce";
+    url = "github:nix-community/home-manager/ac63180fc2341417bb311f18ef021fe1ec2dcb9c";
     flake = false;
   };
 

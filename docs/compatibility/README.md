@@ -41,6 +41,14 @@ baseline. Rerun `summary` and inspect the difference before replacing it.
 To compare two inventories, save `paths` from each revision and run `diff -u`
 on the two outputs. The report rejects missing and duplicate assessment keys.
 
+When refreshing Nixpkgs, resolve the channel first with
+`nix flake metadata --refresh --json https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.zst`.
+Use its immutable release URL in the flakes and keep the matching `rev`,
+`lastModified` and `narHash` from `locked` in each lock. Resolving only the
+release URL can omit the revision needed by the catalog notices. After
+checking the upstream licenses, run `nix develop -c bash scripts/packages/update.sh`
+and verify both decompressed catalog digests against the Blood readers.
+
 At the starting revision, the catalog contains **24,478 NixOS** and **5,785
 Home Manager** visible writable path templates. Seven composer cards with ten
 choice fields can generate **18 distinct NixOS paths** across all alternatives.
@@ -56,8 +64,8 @@ one constant and Bat). The integration point
 counts once in NixOS. The profile's options count separately in Home Manager.
 Machine overrides reuse the same paths.
 
-The explorer test decodes 33,461 bundled records and finds typed controls
-for 7,453 NixOS and 1,501 Home Manager paths before scope conflicts. These
+The explorer test decodes 33,490 bundled records and finds typed controls
+for 7,457 NixOS and 1,501 Home Manager paths before scope conflicts. These
 counts measure control availability. The ledger requires separate evidence
 for every assessed path, including a saved, reopened and evaluated example
 for each path counted as editable. Its inventory excludes hidden, internal

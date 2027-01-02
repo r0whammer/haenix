@@ -2,7 +2,7 @@ namespace haenix.catalog
 
 // Digest of the uncompressed, ordered JSONL from scripts/packages/update.sh.
 // Never take types or choices from a client, a workspace or a second catalog.
-priv const SNAPSHOT: str = "6017dcbb6b6b448160560cb3b31c8984abed6ef70defc3dc9339e0661b127855"
+priv const SNAPSHOT: str = "7fbfb1df7c59b234b56f5930f3657bae2190d1adf7ebf1db1a0dc83e80988be4"
 
 pub struct Explorer {
     index: Index = Index {},
@@ -32,7 +32,7 @@ pub fn ensure_options(mut explorer: Explorer, dir: str) -> bool needs { std.sys.
     } catch { _ => return false }
     if std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(text).view_of())) != SNAPSHOT { return false }
     let index = rows(text, "")
-    if index.system.len() != 26897 || index.home.len() != 6564 { return false }
+    if index.system.len() != 26923 || index.home.len() != 6567 { return false }
     explorer.groups = directory(index.system, false)
     explorer.services = directory(index.system, true)
     for i in 0..index.system.len() { explorer.positions.insert("system:${index.system[i].name}", i) }

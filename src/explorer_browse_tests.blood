@@ -7,8 +7,8 @@ test "explorer browses all pinned NixOS groups without dropping direct, hidden o
         let lib = initial_library()
         let query = ComposeAction { action: "explore", scope: "groups" }
         let groups = std.json.decode<haenix.catalog.GroupPage>(explore(catalog, lib, query))?
-        assert groups.total == 55 && groups.count == 55 && groups.hits.len() == 55 && groups.paths == 26897
-        assert groups.hits[0].path == "services" && groups.hits[0].count == 22325
+        assert groups.total == 55 && groups.count == 55 && groups.hits.len() == 55 && groups.paths == 26923
+        assert groups.hits[0].path == "services" && groups.hits[0].count == 22347
         let names = Set.new<str>()
         let paths = Set.new<str>()
         for group in groups.hits {
@@ -28,7 +28,7 @@ test "explorer browses all pinned NixOS groups without dropping direct, hidden o
             }
             assert offset == group.count
         }
-        assert paths.len() == 26897 && paths.contains("fileSystems") && paths.contains("_module.check")
+        assert paths.len() == 26923 && paths.contains("fileSystems") && paths.contains("_module.check")
         assert paths.contains("powerManagement.enable") && paths.contains("services.printing.enable")
         query.query = "firewall"
         let matches = std.json.decode<haenix.catalog.GroupPage>(explore(catalog, lib, query))?
@@ -37,7 +37,7 @@ test "explorer browses all pinned NixOS groups without dropping direct, hidden o
         query.module = "networking"
         query.query = "networking.hostName"
         let host = std.json.decode<OptionPage>(explore(catalog, lib, query))?
-        assert host.hits[0].name == query.query && host.hits[0].control.kind == "text" && host.total == 433
+        assert host.hits[0].name == query.query && host.hits[0].control.kind == "text" && host.total == 434
         query.scope = "home"
         assert explore(catalog, lib, query) == "{\"error\":\"invalid\"}"
         query.scope = "system"
@@ -57,9 +57,9 @@ test "explorer finds service tasks, exact paths and containers without requiring
         let seen = Set.new<str>()
         let count = 0u64
         let flags = 0u64
-        while query.offset < 1569 {
+        while query.offset < 1571 {
             let services = std.json.decode<haenix.catalog.GroupPage>(explore(catalog, lib, query))?
-            assert services.total == 1569 && services.count == 1569 && services.paths == 22379
+            assert services.total == 1571 && services.count == 1571 && services.paths == 22401
             assert services.hits.len() > 0 && services.hits.len() <= 20
             for group in services.hits {
                 let path = group.path
@@ -77,7 +77,7 @@ test "explorer finds service tasks, exact paths and containers without requiring
             }
             query.offset += services.hits.len()
         }
-        assert seen.len() == 1569 && count == 22379 && flags == 1324
+        assert seen.len() == 1571 && count == 22401 && flags == 1326
         query.offset = 0
         for term in ["CUPS printer", "services.printing.enable", "printing.openFirewall", "PRinting"] {
             query.query = term.clone()

@@ -1,22 +1,22 @@
 {
-  "nixpkgs": "c6886d43ba48ee635b6fdd0959ce725b4d72efd2",
-  "homeManager": "b6cc56a63aff4bbf35f9b147820d3ff55a4acdce",
-  "sha256": "b781a42955c6d995709fa0d006b9823ae4fae50f7c9c136fcbbea9ab438c0018",
+  "nixpkgs": "2996381a2e5e795cb45c4fa0d24255d4684a71f1",
+  "homeManager": "ac63180fc2341417bb311f18ef021fe1ec2dcb9c",
+  "sha256": "8de725e54afa9ca266d6d73fe17e08d9672549e9bdc6d859de6a24f08391b170",
   "systems": [
     {
       "system": "home",
-      "total": 5785,
+      "total": 5790,
       "byStatus": {
         "choice": 7,
         "editable": 1,
         "fixed": 1,
         "ui": 4,
-        "unassessed": 5772
+        "unassessed": 5777
       }
     },
     {
       "system": "nixos",
-      "total": 24478,
+      "total": 24495,
       "byStatus": {
         "choice": 15,
         "editable": 2,
@@ -24,7 +24,7 @@
         "module": 5,
         "preset": 5,
         "ui": 5,
-        "unassessed": 24441
+        "unassessed": 24458
       }
     }
   ]

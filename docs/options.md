@@ -64,7 +64,7 @@ Use [saved validation](compute.md) only on projects you trust.
 ## Scope and access
 
 The [catalog](../nix/options.nix) comes from Haenix's locked x86-64 Linux
-inputs. It currently indexes 26,897 system and 6,564 home entries, including
+inputs. It currently indexes 26,923 system and 6,567 home entries, including
 internal and read-only declarations. Recursively nested configurations,
 freeform names and third-party modules cannot all be enumerated. A project's
 pins and packages may differ. Search does not evaluate your project.

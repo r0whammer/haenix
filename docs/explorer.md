@@ -8,13 +8,13 @@ builds made with `--no-catalog`. A workspace does not need a flake or Nix.
 ## Browse NixOS
 
 **Groups** lists all 55 top-level NixOS groups, largest first. The counts
-cover 26,897 option paths, including read-only options, hidden entries and
+cover 26,923 option paths, including read-only options, hidden entries and
 settings that need an instance name. Choose **Networking** and search for
 `hostName` to edit the host name. Search inside a group stays within that
 exact path. For example, **Power devices** (`power`) and **Power management**
 (`powerManagement`) have separate results.
 
-**Services** lists all 1,567 groups under `services`, plus Docker and Podman
+**Services** lists all 1,569 groups under `services`, plus Docker and Podman
 under `virtualisation`. Common tasks appear first. Search for a name, task or
 option path, such as `remote access`, `CUPS printer` or `virtualisation.docker`.
 Open a service to see its settings. Where a direct `enable` option exists,
@@ -109,20 +109,34 @@ Libraries without explorer settings retain their existing format.
   module discovery, standalone homes and other platforms remain outside
   this workflow.
 
+## Reopening older libraries
+
+Compared with the December 2026 catalog, this snapshot drops 15 controls.
+Both NixOS and Home Manager lose the `services.redshift` controls. NixOS
+also loses `boot.loader.systemd-boot.consoleMode`, `hardware.xpad-noone.enable`,
+`services.forgejo.dump.{enable,type}` and
+`services.pocket-id.settings.{ANALYTICS_DISABLED,TRUST_PROXY}`.
+
+If a configuration or machine override contains one of these settings, the
+editor refuses to load the library and leaves the file unchanged. Use the
+previous editor to review and remove affected settings on a copy before
+upgrading. Keep any needed definitions in separate modules compatible with
+your own pins. Haenix does not automatically migrate settings.
+
 ## Snapshot and verification
 
 [The catalog expression](../nix/options.nix) evaluates the trusted x86-64
 Linux [locked inputs](../flake.lock) at Nixpkgs
-`c6886d43ba48ee635b6fdd0959ce725b4d72efd2` and Home Manager
-`b6cc56a63aff4bbf35f9b147820d3ff55a4acdce`. [The refresh script](../scripts/packages/update.sh)
+`2996381a2e5e795cb45c4fa0d24255d4684a71f1` and Home Manager
+`ac63180fc2341417bb311f18ef021fe1ec2dcb9c`. [The refresh script](../scripts/packages/update.sh)
 uses the existing catalog generator and gzip without timestamps or filenames.
 Ship [options.jsonl.gz](../scripts/packages/options.jsonl.gz) with the
 [MIT notices and additional credits](../scripts/packages/PACKAGES-NOTICES.txt).
 See [third-party provenance](../THIRD_PARTY_NOTICES.md#graphical-option-catalog).
 
-The snapshot includes 26,897 NixOS and 6,564 Home Manager rows, including
+The snapshot includes 26,923 NixOS and 6,567 Home Manager rows, including
 hidden and read-only entries. In a fresh configuration with one managed home
-and no guided modules, 7,453 NixOS and 1,501 Home Manager paths have controls.
+and no guided modules, 7,457 NixOS and 1,501 Home Manager paths have controls.
 These are counts of accepted shapes. The [compatibility ledger](compatibility/README.md)
 records individual workflow evidence separately.
 

@@ -165,7 +165,7 @@ priv fn load_setup_packages(mut state: Composition) -> bool needs { std.sys.Fs }
         let gz = std.sys.Fs.read_regular_bounded_nofollow("${state.assets}/packages.tsv.gz", 4194304)?
         std.text.from_utf8(std.compress.gzip.decompress(gz.view_of(), 16777216)?)?
     } catch { _ => return false }
-    if hash(text) != "428056ac88ebc25d40c05c6ee27bfb6ef412b38788f8f2f3b26c02e5dab752b5" { return false }
+    if hash(text) != "021c55703fd935241afefbec0c0a5649d12be74ab9dac6a7714e17c329140bf8" { return false }
     for line in text.split("\n") {
         if !line.starts_with("pkgs.") { continue }
         let tab = line.find("\t") ?? line.len

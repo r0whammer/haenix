@@ -35,7 +35,7 @@ the locked inputs and evaluates the system derivation path offline, without
 building or activating the synthetic machine.
 
 The [flake](../tests/fixtures/homes/flake.nix) pins
-[Home Manager b6cc56a](https://github.com/nix-community/home-manager/blob/b6cc56a63aff4bbf35f9b147820d3ff55a4acdce/flake.nix)
-as an external [MIT-licensed dependency](https://github.com/nix-community/home-manager/blob/b6cc56a63aff4bbf35f9b147820d3ff55a4acdce/LICENSE).
-Its Nixpkgs input follows the homelab pin at c6886d43ba48 and
+[Home Manager ac63180](https://github.com/nix-community/home-manager/blob/ac63180fc2341417bb311f18ef021fe1ec2dcb9c/flake.nix)
+as an external [MIT-licensed dependency](https://github.com/nix-community/home-manager/blob/ac63180fc2341417bb311f18ef021fe1ec2dcb9c/LICENSE).
+Its Nixpkgs input follows the homelab pin at 2996381a2e5e and
 `useGlobalPkgs` shares the NixOS package set. No upstream code is vendored.
