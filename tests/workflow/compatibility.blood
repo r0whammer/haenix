@@ -53,6 +53,7 @@ priv struct DeliveryEvidence {
     page: u64, slash: u64, direct: bool, overflow: bool, name: str, mime: str, disposition: str,
     missing: u64, other: u64, write: u64, replaced: bool,
     update: u64, current: u64, unknown: u64, checksum: u64, handoff: u64,
+    reports: Vec<str>,
 }
 
 priv fn delivery_evidence() -> bool needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
@@ -64,6 +65,14 @@ priv fn delivery_evidence() -> bool needs { std.sys.Fs } fails { std.sys.IoError
         seen.missing == 404 && seen.other == 404 && seen.write == 404 && seen.replaced &&
         seen.update == 200 && seen.current == 204 && seen.unknown == 404 &&
         seen.checksum == 404 && seen.handoff == 204 &&
+        seen.reports == [
+            "A newer delivery took over Wi-Fi updates. This browser link still serves the original build.",
+            "APK sent. Check the device for confirmation.",
+            "Device already has this build.",
+            "Device already has this build.",
+            "Request refused. Check that this device has a Wi-Fi build from this PC.",
+            "Request refused. Check that this device has a Wi-Fi build from this PC.",
+        ] &&
         std.sys.Fs.read("updated.apk")? == std.sys.Fs.read("mobile/editor.wasm")? &&
         std.sys.Fs.read("download.apk")? == std.sys.Fs.read("mobile/editor.wasm")?
 }

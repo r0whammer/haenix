@@ -17,6 +17,8 @@ function* chunks(bytes) {
 // The app knows one PC and pins its TLS certificate. Only clients with a
 // copy of a previously delivered build can request a replacement.
 async function publishUpdate({tls, address, peers, bytes, digest, expires}) {
+  // Fixed messages only. Never echo client data, URLs or APK proofs.
+  const report = tls.report ?? (() => {});
   const builds = () => readFileSync(tls.registry, "ascii").trim().toLowerCase().split(/\r?\n/);
   const fingerprint = proof => createHash("sha256").update(proof).digest("hex");
   const current = fingerprint(createHash("sha512").update(bytes).digest("hex"));
@@ -27,14 +29,21 @@ async function publishUpdate({tls, address, peers, bytes, digest, expires}) {
     const base = /^[a-f0-9]{128}$/.test(proof) ? fingerprint(proof) : null;
     if (Date.now() >= expires || !peers.check(req.socket.remoteAddress) || req.method !== "GET" ||
         req.url !== "/update" || !known.has(base)) {
+      report("Request refused. Check that this device has a Wi-Fi build from this PC.");
       res.writeHead(404).end();
       return;
     }
-    if (base === current) { res.writeHead(204).end(); return; }
+    if (base === current) {
+      report("Device already has this build.");
+      res.writeHead(204).end();
+      return;
+    }
     res.writeHead(200, {"Content-Type":"application/vnd.android.package-archive", "Content-Length":bytes.length,
       "Cache-Control":"no-store", "Connection":"close", "X-Haenix-SHA256":digest});
-    pipeline(Readable.from(chunks(bytes), {objectMode:false}), res, () => {});
+    pipeline(Readable.from(chunks(bytes), {objectMode:false}), res,
+      error => report(error ? "Download interrupted." : "APK sent. Check the device for confirmation."));
   });
+  server.on("tlsClientError", () => report("Secure connection failed before the update request."));
   server.maxConnections = 8;
   server.setTimeout(15000);
   // Allow the preceding action to release the update port. Its one-time
@@ -52,6 +61,7 @@ async function publishUpdate({tls, address, peers, bytes, digest, expires}) {
   }
   const release = (drain = false) => {
     clearInterval(watch);
+    if (drain) report("A newer delivery took over Wi-Fi updates. This browser link still serves the original build.");
     server.close();
     if (!drain) server.closeAllConnections();
   };
@@ -130,7 +140,7 @@ export async function shareApk({address, prefix, revision, apk, digest, tls}, li
 if (import.meta.main) {
   const [, , address, prefix, revision, apk, digest, store] = process.argv;
   const tls = {port:43871, registry:store + ".builds", pfx:readFileSync(store + ".p12"),
-    passphrase:readFileSync(0, "utf8").trim()};
+    passphrase:readFileSync(0, "utf8").trim(), report:message => console.log("Wi-Fi update: " + message)};
   const {url, downloadUrl, until, stop, updatePort} = await shareApk({address, prefix:Number(prefix), revision, apk, digest, tls});
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);

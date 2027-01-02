@@ -6,6 +6,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.ConnectException;
 import java.net.Proxy;
 import java.net.URL;
 import java.security.KeyStore;
@@ -19,6 +20,11 @@ import javax.net.ssl.TrustManagerFactory;
 final class UpdateClient {
     private static final int LIMIT = 32 * 1024 * 1024;
 
+    // Only fixed, local text is safe to show in the update dialog.
+    static final class InvalidResponse extends IOException {
+        InvalidResponse(String message) { super(message); }
+    }
+
     static boolean fetch(String address, InputStream certificate, File installed, File target) throws Exception {
         KeyStore pins = KeyStore.getInstance(KeyStore.getDefaultType());
         pins.load(null, null);
@@ -29,6 +35,21 @@ final class UpdateClient {
         tls.init(null, trust.getTrustManagers(), null);
 
         URL url = new URL("https", address, 43871, "/update");
+        String proof;
+        try (InputStream input = new FileInputStream(installed)) {
+            proof = digest("SHA-512", input, null, installed.length());
+        }
+        // A replacement delivery briefly releases the port while it starts.
+        // Only retry connection refusal. Never retry a rejected certificate or build.
+        try {
+            return request(url, tls, proof, target);
+        } catch (ConnectException e) {
+            Thread.sleep(750);
+            return request(url, tls, proof, target);
+        }
+    }
+
+    private static boolean request(URL url, SSLContext tls, String proof, File target) throws Exception {
         HttpsURLConnection request = (HttpsURLConnection) url.openConnection(Proxy.NO_PROXY);
         request.setSSLSocketFactory(tls.getSocketFactory());
         request.setInstanceFollowRedirects(false);
@@ -36,16 +57,18 @@ final class UpdateClient {
         request.setConnectTimeout(5000);
         request.setReadTimeout(12000);
         try {
-            try (InputStream input = new FileInputStream(installed)) {
-                request.setRequestProperty("X-Haenix-Base", digest("SHA-512", input, null, installed.length()));
-            }
+            request.setRequestProperty("X-Haenix-Base", proof);
+            request.setRequestProperty("Accept-Encoding", "identity");
             int status = request.getResponseCode();
             if (status == 204) return false;
+            if (status == 404) throw new InvalidResponse("The PC declined this build. Install the latest Wi-Fi build from the T3 browser link once.");
             long length = request.getContentLengthLong();
-            if (status != 200 || length < 1 || length > LIMIT) throw new IOException("Invalid response");
+            if (status != 200 || length < 1 || length > LIMIT) {
+                throw new InvalidResponse("The PC did not return a valid APK. Run delivery again in T3.");
+            }
             try (InputStream input = request.getInputStream(); OutputStream output = new FileOutputStream(target)) {
                 if (!digest("SHA-256", input, output, length).equals(request.getHeaderField("X-Haenix-SHA256"))) {
-                    throw new IOException("Incomplete download");
+                    throw new InvalidResponse("The download checksum did not match. Try Wi-Fi update again.");
                 }
             }
             return true;

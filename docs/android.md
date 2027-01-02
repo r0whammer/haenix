@@ -27,7 +27,8 @@ Use `-Sdk` and `-Jdk` for other locations. See [tool and catalog notices](../THI
    **First install or missing the Wi-Fi update button** — open the direct
    APK link in Chrome. In **Files → Downloads**, tap the APK and choose
    **Install** or **Update**. Keep the existing installation and its data.
-4. **Later builds** — tap **Wi-Fi update** in Haenix. Check the proposed
+4. **Later builds** — wait until T3 prints **Ready**, then tap
+   **Wi-Fi update** in Haenix. Check the proposed
    version and choose **Update**. The first time, Android may ask whether
    Haenix can request installations. If you trust this PC and device policy
    permits it, allow Haenix as a source, return and confirm Android's prompt.
@@ -35,6 +36,14 @@ Use `-Sdk` and `-Jdk` for other locations. See [tool and catalog notices](../THI
 5. Press **Ctrl+C** in the terminal when finished. Both the link and the
    update service expire after two hours. There is no background polling,
    wireless debugging or automatic installation.
+
+If a check fails, keep the latest delivery terminal open and tap **Wi-Fi
+update** again. The app retries a refused connection once during a build
+change. The terminal reports a refused request, a failed secure connection,
+an up-to-date app or a sent APK without printing request data. A sent APK
+still needs verification and approval on the device. If nothing appears,
+check the PC network address and connectivity to port 43871. For a secure
+connection failure, check both device clocks and the PC certificate.
 
 The equivalent PowerShell command is
 
@@ -128,7 +137,8 @@ The [D15 browser exercise](../tests/workflow/android.mjs) downloads a synthetic
 APK from a loopback server. It checks the original bytes survive another
 build and rejects a stale digest, missing link, unrelated file and POST.
 A temporary TLS identity exercises updates for earlier, current and
-unrecognized builds. Blood compares both downloads to the original bytes.
+unrecognized builds. Blood checks the terminal messages and compares both
+downloads to the original bytes.
 The editor checks then use offline Chromium with all requests intercepted.
 They exercise touch input, keyboard submission, Back in a nested confirmation, the two catalogs,
 resizing, review, two saves, reload and refusal to replace an unrecognized
@@ -145,7 +155,11 @@ the native export button. This was a launch check only. Both Chromium runs
 used assets extracted from that APK. They matched a clean build byte for byte.
 The Android 15 tablet emulator timed out before installation. Tablet startup
 in WebView and export through the Android document picker remain unverified.
-The update client was exercised on the desktop JVM against signed builds.
+The Wi-Fi build from `6fd4965` opened on Android but one update check
+reported “Update unavailable”. The original cause remains unconfirmed.
+The desktop JVM fetched the newer signed APK with the original client's
+certificate and package. A loopback check reproduced a refused connection,
+verified recovery on retry and rejected a foreign certificate and bad checksum.
 The Android installation prompt and completion still need device testing.
 
 On each physical device, record Android and WebView versions and the APK

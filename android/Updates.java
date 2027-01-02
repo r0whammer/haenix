@@ -19,8 +19,11 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import javax.net.ssl.SSLException;
 
 public final class Updates {
     static final int SOURCE = 2;
@@ -44,11 +47,25 @@ public final class Updates {
                 activity.runOnUiThread(() -> {
                     if (progress.isShowing()) {
                         progress.dismiss();
-                        message("Update unavailable", "Run Deliver Android APK over Wi-Fi in T3. Keep the terminal open and connect to the same Wi-Fi. If the PC address or certificate changed, use the new browser link once.");
+                        showFailure(e);
                     }
                 });
             }
         }, "Haenix update").start();
+    }
+
+    private void showFailure(Exception error) {
+        if (error instanceof UpdateClient.InvalidResponse) {
+            message("Update rejected", error.getMessage());
+        } else if (error instanceof SSLException) {
+            message("Secure connection failed", "Check the date and time on both devices. If the PC certificate changed, install once from the new T3 browser link.");
+        } else if (error instanceof SocketTimeoutException || error instanceof SocketException) {
+            message("PC connection failed", "On the same Wi-Fi, run Deliver Android APK over Wi-Fi in T3. Leave it open and wait for Ready. If the PC address changed, install once from the new browser link.");
+        } else if (error instanceof SecurityException) {
+            message("Access blocked", "Check that Haenix can use your local network in Android settings.");
+        } else {
+            message("Update check failed", "Could not read or verify the APK. Check available storage and retry.\n\n" + error.getClass().getSimpleName());
+        }
     }
 
     private void download(File file, AlertDialog progress) throws Exception {

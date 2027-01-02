@@ -28,7 +28,8 @@ function updateHost(out, bytes) {
       res.on("error", reject);
     }).on("error", reject);
   });
-  return {tls:{pfx, passphrase:"", port:0, registry}, previous, current, request};
+  const reports = [];
+  return {tls:{pfx, passphrase:"", port:0, registry, report:message => reports.push(message)}, previous, current, request, reports};
 }
 
 async function delivery(browser, out) {
@@ -60,6 +61,7 @@ async function delivery(browser, out) {
     });
     writeFileSync(out + "/updated.apk", newer.bytes);
     seen.update = newer.status;
+    seen.reports = host.reports.sort();
     const response = await page.goto(url);
     seen.page = response.status();
     seen.slash = (await page.request.get(url + "/")).status();
