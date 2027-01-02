@@ -5,7 +5,14 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createSecureServer } from "node:https";
 import { BlockList, isIPv4 } from "node:net";
+import { Readable, pipeline } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
+
+// Complete each write separately so slow transfers reset the socket's idle timer.
+function* chunks(bytes) {
+  const size = 64 * 1024;
+  for (let offset = 0; offset < bytes.length; offset += size) yield bytes.subarray(offset, offset + size);
+}
 
 // The app knows one PC and pins its TLS certificate. Only clients with a
 // copy of a previously delivered build can request a replacement.
@@ -25,9 +32,11 @@ async function publishUpdate({tls, address, peers, bytes, digest, expires}) {
     }
     if (base === current) { res.writeHead(204).end(); return; }
     res.writeHead(200, {"Content-Type":"application/vnd.android.package-archive", "Content-Length":bytes.length,
-      "Cache-Control":"no-store", "Connection":"close", "X-Haenix-SHA256":digest}).end(bytes);
+      "Cache-Control":"no-store", "Connection":"close", "X-Haenix-SHA256":digest});
+    pipeline(Readable.from(chunks(bytes), {objectMode:false}), res, () => {});
   });
   server.maxConnections = 8;
+  server.setTimeout(15000);
   // Allow the preceding action to release the update port. Its one-time
   // browser link continues to serve the original snapshot until expiry.
   for (let attempt = 0; ; attempt++) {
@@ -44,8 +53,7 @@ async function publishUpdate({tls, address, peers, bytes, digest, expires}) {
   const release = (drain = false) => {
     clearInterval(watch);
     server.close();
-    if (drain) setTimeout(() => server.closeAllConnections(), 15000).unref();
-    else server.closeAllConnections();
+    if (!drain) server.closeAllConnections();
   };
   const watch = setInterval(() => {
     try { if (builds().at(-1) !== current) release(true); }

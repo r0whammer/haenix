@@ -16,8 +16,12 @@ function updateHost(out, bytes) {
   const registry = out + "/builds";
   const previous = proof("old test package"), current = proof(bytes);
   writeFileSync(registry, [previous,current].map(value => createHash("sha256").update(value).digest("hex")).join("\n"));
-  const request = (port, base) => new Promise((resolve, reject) => {
+  const request = (port, base, onHeaders) => new Promise((resolve, reject) => {
     get({hostname:"127.0.0.1", port, path:"/update", ca, agent:false, headers:{"X-Haenix-Base":base}}, res => {
+      if (onHeaders) {
+        res.pause();
+        onHeaders().then(() => res.resume(), reject);
+      }
       const chunks = [];
       res.on("data", chunk => chunks.push(chunk));
       res.on("end", () => resolve({status:res.statusCode, bytes:Buffer.concat(chunks)}));
@@ -40,11 +44,22 @@ async function delivery(browser, out) {
   const seen = {};
   try {
     writeFileSync(apk, "other checkout");
-    const newer = await host.request(updatePort, host.previous);
+    seen.current = (await host.request(updatePort, host.current)).status;
+    seen.checksum = (await host.request(updatePort, options.digest)).status;
+    seen.unknown = (await host.request(updatePort, createHash("sha512").update("unknown").digest("hex"))).status;
+    // Publish a new build on the same port while the previous client is still reading.
+    const newer = await host.request(updatePort, host.previous, async () => {
+      const next = readFileSync(apk);
+      const registry = host.tls.registry;
+      const proof = createHash("sha512").update(next).digest("hex");
+      writeFileSync(registry, readFileSync(registry, "ascii") + "\n" + createHash("sha256").update(proof).digest("hex"));
+      const replacement = await shareApk({...options, digest:createHash("sha256").update(next).digest("hex"),
+        tls:{...host.tls, port:updatePort}});
+      try { seen.handoff = (await host.request(replacement.updatePort, proof)).status; }
+      finally { replacement.stop(); }
+    });
     writeFileSync(out + "/updated.apk", newer.bytes);
     seen.update = newer.status;
-    seen.current = (await host.request(updatePort, host.current)).status;
-    seen.unknown = (await host.request(updatePort, options.digest)).status;
     const response = await page.goto(url);
     seen.page = response.status();
     seen.slash = (await page.request.get(url + "/")).status();
