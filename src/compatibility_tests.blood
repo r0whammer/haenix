@@ -14,6 +14,15 @@ priv struct ProjectAction {
 @derive(std.Json)
 priv struct ProjectActions { scripts: Vec<ProjectAction> }
 
+test "the Android download page advertises the manifest minimum" {
+    provide { std.sys.SystemFs } {
+        let manifest = std.sys.Fs.read_text("android/AndroidManifest.xml")?
+        let page = std.sys.Fs.read_text("scripts/android-download.html")?
+        assert manifest.contains("android:minSdkVersion=\"28\"")
+        assert page.contains("ARM64 · Android 9+")
+    }
+}
+
 // Building an APK must remain separate from explicitly sharing it.
 test "Android build and Wi-Fi delivery are separate manual T3 actions" {
     provide { std.sys.SystemFs } {

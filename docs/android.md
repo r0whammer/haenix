@@ -51,7 +51,8 @@ See [tool and catalog notices](../THIRD_PARTY_NOTICES.md#android-development-bui
    APK link in Chrome. In **Files → Downloads**, tap the APK and choose
    **Install** or **Update**. Keep the existing installation and its data.
 4. **Later builds** — wait until T3 prints **Ready**, then tap
-   **Wi-Fi update** in Haenix. Check the proposed
+   **Wi-Fi update** in Haenix. Canceling the check stops the transfer and
+   discards the partial APK. Check the proposed
    version and choose **Update**. The first time, Android may ask whether
    Haenix can request installations. If you trust this PC and device policy
    permits it, allow Haenix as a source, return and confirm Android's prompt.
@@ -206,9 +207,15 @@ signer. This workflow is for local builds only.
 
 The manifest targets Android 17. For a separate offline test installation,
 run `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/android.ps1 -TestCopy`.
-It builds **Haenix Test** (`io.github.r0whammer.haenix.test`) in
-`%LOCALAPPDATA%\Haenix\Android\Haenix-test.apk`. This test package has
-independent storage and cannot deliver updates.
+It builds **Haenix Offline Test** (`io.github.r0whammer.haenix.test.offline`)
+in `%LOCALAPPDATA%\Haenix\Android\Haenix-offline-test.apk`. It uses a
+dedicated local signing key and independent storage, requests no permissions
+and cannot deliver updates. The version name includes the checkout revision.
+It installs alongside both Haenix and the earlier **Haenix Test** package
+so neither library needs to be removed. Use export and import to copy data.
+All variants run build scripts under the same Windows account. Only build
+trusted local code. [Untrusted PR previews](engineering/android-review.md)
+require a separately controlled build and signing environment.
 
 1. Open **Haenix**. In **Editor**, tap the pencil beside the configuration
    name to rename it. In **Compose → Find & add**, tap **Essentials**.
@@ -268,7 +275,7 @@ the terminal messages and compares all three downloads to the original bytes.
 The browser exercise compiles the same Blood entry point to WebAssembly
 for testing only. An offline Chromium adapter replays the Blood controls at
 360, 1024 and 1280 pixels. Checks cover the shared sidebar actions, machine scope
-and undo, the editor tabs, setup search, edit scope,
+and undo, the editor tabs, setup search, edit scope, explicit firewall ports,
 Map, Assignments, Preview, View Nix, both catalogs, user creation,
 undo and redo, review, cancellation, two saves, reopening and refusal of an
 unrecognized file. Blood compares all three saved files with the proposals and
@@ -277,6 +284,17 @@ time zone, user and printing setting. Native widget layout, Android lifecycle
 and permissions require separate device checks.
 
 ### Local device checks
+
+A temporary Android 14 Robolectric exercise used the real activity, JNI
+bridge and a Linux x86-64 build of the Blood editor. With the initial render
+held back, recreating the activity and returning a selected document opened
+Review once without saving. Canceling or finding a newly saved library
+caused zero reads of the selected document. Against a slow loopback HTTPS
+transfer, Cancel, dismissing the dialog and closing the updater each stopped
+the request, removed the partial APK and left no prompt. Repeated taps
+issued a single request and a retry reported the installed build as current.
+Repeat those checks with the system picker and a slow download on a device.
+The simulation used JVM networking and a synthetic file provider.
 
 A local Robolectric check rendered the native editor with Blood screen
 data at phone and tablet sizes, including a 2000-pixel-wide landscape

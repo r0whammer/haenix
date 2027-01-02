@@ -14,13 +14,18 @@ No HTTP dependency or daemon yet. The upstream network stack has an explicit sec
 
 ## Android development build
 
-The [Android editor](../android.md) compiles the shared composition code as
-a freestanding library. The WebView supplies UTF-8 buffers, the pinned
-catalogs and the last saved Nix module. Blood provides a fresh in-memory
-filesystem per request. Its normal revision, review, ownership and save
-checks run before the host persists a result. Only the canonical module is
-durable. The continuation holds undo history and approvals within one
-editor session. The Java activity handles the Android window and the
-user-initiated export of a saved copy. It starts no listener and exposes no
-native JavaScript interface. Public distribution, untrusted PR previews
-and release signing remain outside this decision.
+The [Android editor](../android.md) compiles the shared composition code and
+screen descriptions into a native ARM64 library. The Android activity draws
+SDK controls and passes events, the pinned catalogs and the saved Nix module
+through JNI. Blood supplies a fresh in-memory filesystem per request. Its
+revision, review, ownership and save checks run before the host persists a
+result. Only the canonical module is durable. Undo history and approvals
+last for one editor session. The system file picker handles import and export.
+The APK contains no WebView or JavaScript.
+
+Offline builds request no permissions. The optional Wi-Fi build can contact
+the development PC on demand. Only the PC runs a temporary delivery service,
+with pinned HTTPS for in-app updates and an HTTP download link for trusted
+networks. The offline test copy uses a separate local key and package.
+All variants require a trusted checkout. Public distribution, untrusted PR
+previews and release signing remain outside this decision.

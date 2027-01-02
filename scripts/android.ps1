@@ -98,6 +98,8 @@ if ($Deliver) {
     # Reuse the listener's validation before registering a replacement build.
     Invoke-AndroidTool $node.FullName (@('scripts/android-delivery.mjs','--check-network',
         $Address,$network.PrefixLength) + $extraPeer)
+}
+if ($Deliver -or $TestCopy) {
     $revision = Get-DeliveryRevision
     $inputs = Get-AndroidInputs
     $branch = Invoke-AndroidTool git.exe @('rev-parse','--abbrev-ref','HEAD')
@@ -109,8 +111,12 @@ $build = Join-Path $base ([Guid]::NewGuid().ToString('N'))
 $classes = "$build\classes"
 $source = "$build\io\github\r0whammer\haenix\local"
 New-Item -ItemType Directory -Path $classes -Force | Out-Null
-$key = "$base\development.p12"
-$password = "$base\development.dpapi"
+# Keep the offline test identity separate from both ordinary app variants.
+# This is still a trusted-checkout build, never a sandbox for PR code.
+$identity = if ($TestCopy) { 'offline-test' } else { 'development' }
+$subject = if ($TestCopy) { 'CN=Haenix Offline Test' } else { 'CN=Haenix Local Development' }
+$key = "$base\$identity.p12"
+$password = "$base\$identity.dpapi"
 $lock = [IO.File]::Open("$base\building", 'OpenOrCreate', 'ReadWrite', 'None')
 try {
     $target = Invoke-AndroidTool wsl.exe @('-d','Ubuntu','--exec','wslpath','-u',"$build\assets")
@@ -119,8 +125,9 @@ try {
     $expected = @()
     $package = 'io.github.r0whammer.haenix.local'
     if ($TestCopy) {
-        $package = 'io.github.r0whammer.haenix.test'
-        $xml = (Get-Content -Raw -LiteralPath $manifest).Replace('android:label="Haenix"', 'android:label="Haenix Test"')
+        # Do not replace the earlier test installation signed by the development key.
+        $package = 'io.github.r0whammer.haenix.test.offline'
+        $xml = (Get-Content -Raw -LiteralPath $manifest).Replace('android:label="Haenix"', 'android:label="Haenix Offline Test"')
         $manifest = "$build\AndroidManifest.xml"
         $xml | Set-Content -LiteralPath $manifest -Encoding UTF8
     }
@@ -140,7 +147,7 @@ try {
         $version = [Math]::Max($version, [long](Get-Content -LiteralPath "$base\version") + 1)
     }
     $version | Set-Content -LiteralPath "$base\version"
-    $label = if ($Deliver) { "$revision.$version" } else { "local.$version" }
+    $label = if ($Deliver -or $TestCopy) { "$revision.$version" } else { "local.$version" }
     Invoke-AndroidTool "$tools\aapt2.exe" @('compile','--dir','android/res','-o',"$build\resources.zip")
     Invoke-AndroidTool "$tools\aapt2.exe" @('link','-I',$platform,'--manifest',$manifest,
         '--rename-manifest-package',$package,'--replace-version','--version-code',$version,'--version-name',$label,
@@ -154,11 +161,11 @@ try {
     Invoke-AndroidTool "$Jdk\bin\jar.exe" @('uf',"$build\unsigned.apk",'-C',$build,'classes.dex','-C',$build,'lib')
     Invoke-AndroidTool "$tools\zipalign.exe" @('4',"$build\unsigned.apk","$build\aligned.apk")
 
-    if ($Deliver -and ((Get-DeliveryRevision) -ne $revision -or (Get-AndroidInputs) -cne $inputs)) {
-        throw 'Checkout changed while building. Run delivery again.'
+    if (($Deliver -or $TestCopy) -and ((Get-DeliveryRevision) -ne $revision -or (Get-AndroidInputs) -cne $inputs)) {
+        throw 'Checkout changed while building. Run the build again.'
     }
 
-    # Keep one development signer per Windows user so local updates can
+    # Keep a stable signer per identity and Windows user so local updates can
     # preserve app data. Neither the key nor a plaintext password enters Git.
     if (!(Test-Path -LiteralPath $key)) {
         $bytes = New-Object byte[] 32
@@ -168,7 +175,7 @@ try {
             ConvertFrom-SecureString | Set-Content -LiteralPath $password
         Invoke-AndroidTool "$Jdk\bin\keytool.exe" @('-genkeypair','-storetype','PKCS12','-keystore',$key,
             '-storepass:env','HAENIX_APK_PASSWORD','-alias','local','-keyalg','RSA','-keysize','3072',
-            '-validity','3650','-dname','CN=Haenix Local Development')
+            '-validity','3650','-dname',$subject)
     } else {
         $secret = Get-Content -LiteralPath $password | ConvertTo-SecureString
         $env:HAENIX_APK_PASSWORD = [Net.NetworkCredential]::new('', $secret).Password
@@ -192,7 +199,7 @@ try {
     }
     $badging = Invoke-AndroidTool "$tools\aapt2.exe" @('dump','badging',$apk)
     if (!($badging -like "package: name='$package' *")) { throw 'Unexpected APK application ID' }
-    $destination = if ($TestCopy) { "$base\Haenix-test.apk" } else { "$base\Haenix.apk" }
+    $destination = if ($TestCopy) { "$base\Haenix-offline-test.apk" } else { "$base\Haenix.apk" }
     Copy-Item -LiteralPath $apk -Destination $destination -Force
     if ($Deliver) {
         # Keep the publicly displayed checksum separate from the proof sent
