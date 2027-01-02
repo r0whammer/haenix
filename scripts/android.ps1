@@ -5,9 +5,9 @@ param(
     [string] $Jdk = "$Sdk\jdk-17",
     [switch] $Deliver,
     [string] $Address,
-    [string] $DeviceAddress,
+    [ValidateNotNullOrEmpty()] [string] $DeviceAddress,
     [string] $NodePath,
-    [string] $VpnSubnet
+    [ValidateNotNullOrEmpty()] [string] $VpnSubnet
 )
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
