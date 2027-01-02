@@ -260,10 +260,16 @@ public final class MainActivity extends Activity {
                 if (stream == null) throw new IOException();
                 stream.write(bytes);
             } catch (IOException | SecurityException e) {
-                runOnUiThread(() -> screen.failure("Export failed. Check the destination and try again."));
+                runOnUiThread(() -> {
+                    String error = "Export failed. Check the destination and try again.";
+                    // A slow document provider can finish after this window has gone away.
+                    if (isFinishing() || isDestroyed()) {
+                        Toast.makeText(getApplicationContext(), error, Toast.LENGTH_LONG).show();
+                    } else screen.failure(error);
+                });
                 return;
             }
-            runOnUiThread(() -> Toast.makeText(this, "Saved library exported", Toast.LENGTH_SHORT).show());
+            runOnUiThread(() -> Toast.makeText(getApplicationContext(), "Saved library exported", Toast.LENGTH_SHORT).show());
         });
     }
 
