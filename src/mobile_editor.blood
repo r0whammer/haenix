@@ -1,0 +1,152 @@
+namespace haenix.project
+
+priv fn mobile_editor(mut rows: Vec<MobileRow>, view: LibraryView, c: ConfigurationView, config: u64) {
+    let local = c.machine != ""
+    if local {
+        rows.push(mobile_button("Back to ${c.name}", ComposeAction { action: "select", config }))
+    } else { rows.push(mobile_link("Library")) }
+    rows.push(mobile_link("Preview"))
+    if !local {
+        rows[0].kind = "shortcut"
+        rows[1].kind = "shortcut"
+    }
+    let review = mobile_button("Review", ComposeAction { action: "review" })
+    review.kind = "primary"
+    rows.push(review)
+    let start = rows.len()
+    if view.undo { rows.push(mobile_button("Undo", ComposeAction { action: "undo" })) }
+    if view.redo { rows.push(mobile_button("Redo", ComposeAction { action: "redo" })) }
+    for i in start..rows.len() { rows[i].kind = "shortcut" }
+    if c.problem {
+        rows.push(MobileRow { kind: "header", title: "Missing proxy target", note: "Add the destination service or change the Caddy target." })
+    }
+    for login in c.accountConflicts {
+        rows.push(MobileRow { kind: "header", title: "Resolve the account for $login in Users" })
+    }
+    let selected: Vec<str> = []
+    for part in c.parts {
+        selected.push(part.id.clone())
+        let name = part.id.clone()
+        for entry in view.catalog { if entry.id == part.id { name = entry.name.clone() } }
+        let origins = std.text.join(part.origins, ", ")
+        rows.push(MobileRow { kind: "header", title: name.clone(),
+            note: if origins == "" { part.summary.clone() } else { "${part.summary} · $origins" } })
+        for field in part.fields {
+            let req = ComposeAction { action: "set", config, machine: c.machine.clone(), module: part.id.clone(), field: field.key.clone() }
+            let input = mobile_field(field.label, field.value)
+            input.choices = field.choices.clone()
+            let edit = mobile_form(field.label, req, input)
+            edit.note = if field.conflict { "Conflicting values · choose one" } else { "${field.value} · ${field.origin}" }
+            rows.push(edit)
+            if field.local {
+                let reset = req.clone()
+                reset.action = "inherit"
+                rows.push(mobile_button("Inherit ${field.inherited}", reset))
+            }
+            if !local {
+                req.shared = true
+                input.value = field.shared.clone()
+                let shared = mobile_form("Shared default · ${field.label}", req, input)
+                shared.note = "${field.shared} · ${std.text.join(part.sharedBy, ", ")}"
+                rows.push(shared)
+            }
+        }
+        if !local && part.local {
+            let remove = mobile_button("Remove $name", ComposeAction { action: "remove", config, module: part.id.clone() })
+            remove.confirm = "Remove this component and any associated overrides from ${c.name}?"
+            rows.push(remove)
+        }
+    }
+    if !local {
+        rows.push(MobileRow { kind: "header", title: "Add components", note: "Changes stay in your draft until you review and save." })
+        for entry in view.catalog {
+            if !listed(selected, entry.id) {
+                rows.push(mobile_button("Add ${entry.name}", ComposeAction { action: "add", config, module: entry.id.clone() }))
+            }
+        }
+    } else if selected.len() == 0 {
+        rows.push(MobileRow { kind: "header", title: "No components", note: "Add components to ${c.name} first." })
+    }
+}
+
+priv fn mobile_library(mut rows: Vec<MobileRow>, view: LibraryView, c: ConfigurationView, config: u64) {
+    rows.push(mobile_form("New configuration", ComposeAction { action: "new" }, mobile_field("Name", "")))
+    rows.push(mobile_form("Rename ${c.name}", ComposeAction { action: "rename", config }, mobile_field("Name", c.name)))
+    for i in 0..view.configs.len() {
+        let other = view.configs[i]
+        let select = mobile_button(other.name, ComposeAction { action: "select", config: i })
+        select.note = if i == config { "Current configuration" } else { "${other.machines.len()} machines" }
+        rows.push(select)
+        if i != config && !listed(c.includedBy, other.name) {
+            let active = listed(c.includes, other.name)
+            let label = if active { "Exclude ${other.name} from ${c.name}" } else { "Include ${other.name} in ${c.name}" }
+            rows.push(mobile_button(label, ComposeAction {
+                action: if active { "exclude" } else { "include" }, config, value: other.name.clone(),
+            }))
+        }
+    }
+}
+
+priv fn mobile_machines(mut rows: Vec<MobileRow>, view: LibraryView, c: ConfigurationView, config: u64) {
+    rows.push(mobile_form("Register machine", ComposeAction { action: "register", assignment: c.name.clone() },
+        mobile_field("Host name for ${c.name}", "")))
+    for m in view.machines {
+        let active = m.config == c.name
+        let current = if m.config == "" { "Unassigned" } else { m.config.clone() }
+        rows.push(MobileRow { kind: "header", title: m.name.clone(), note: current })
+        if active {
+            rows.push(mobile_button("Edit machine overrides", ComposeAction { action: "select", config, machine: m.name.clone() }))
+        }
+        let label = if active { "Unassign" } else { "Assign to ${c.name}" }
+        let assign = mobile_button(label, ComposeAction { action: "assign", config, value: m.name.clone() })
+        if m.config != "" { assign.confirm = "Remove ${m.name} from ${m.config}? Check the resulting overrides in Review." }
+        rows.push(assign)
+    }
+}
+
+priv fn mobile_map(mut rows: Vec<MobileRow>, view: LibraryView) {
+    for i in 0..view.configs.len() {
+        let c = view.configs[i]
+        let title = mobile_button(c.name, ComposeAction { action: "select", config: i })
+        title.note = "${c.parts.len()} components · ${c.machines.len()} machines"
+        rows.push(title)
+        for parent in c.includes { rows.push(MobileRow { kind: "text", title: "↳ Includes $parent" }) }
+        for part in c.parts { rows.push(MobileRow { kind: "text", title: "↳ ${part.id}", note: part.summary.clone() }) }
+        for host in c.machines {
+            rows.push(mobile_button("↳ $host", ComposeAction { action: "select", config: i, machine: host.clone() }))
+        }
+    }
+}
+
+priv fn mobile_overview(mut rows: Vec<MobileRow>, c: ConfigurationView) {
+    rows.push(MobileRow { kind: "header", title: "Declared services", note: "Offline configuration only. Runtime state is unknown." })
+    for service in c.inventory.services {
+        rows.push(MobileRow { kind: "text", title: "${service.name} · ${service.state}", note: "${service.source} ${service.detail}" })
+    }
+    rows.push(MobileRow { kind: "header", title: "Requested openings" })
+    for port in c.exposure { rows.push(MobileRow { kind: "text", title: port.clone() }) }
+    rows.push(MobileRow { kind: "header", title: "Settings" })
+    for item in c.options { rows.push(MobileRow { kind: "text", title: item.key.clone(), note: item.value.clone() }) }
+}
+
+priv fn mobile_review(mut rows: Vec<MobileRow>, view: LibraryView) {
+    if view.blocked {
+        rows.push(MobileRow { kind: "header", title: "Resolve conflicts before saving" })
+    } else if view.approval == "" {
+        rows.push(MobileRow { kind: "header", title: "No pending changes" })
+    }
+    for note in view.changes { rows.push(MobileRow { kind: "text", title: note.clone() }) }
+    for change in view.impact.changes {
+        rows.push(MobileRow { kind: "header", title: change.label.clone(), note: "${change.before} → ${change.after}" })
+        for result in change.results {
+            rows.push(MobileRow { kind: "text", title: result.machine.clone(), note: "${result.before} → ${result.after} · ${result.reason}" })
+        }
+    }
+    rows.push(MobileRow { kind: "code", title: std.text.join(view.impact.diff, "\n") })
+    if view.approval != "" && !view.blocked {
+        let save = mobile_button("Save library", ComposeAction { action: "save", approval: view.approval.clone() })
+        save.kind = "primary"
+        save.confirm = "Save the reviewed haenix.nix on this device? No machine will be changed."
+        rows.push(save)
+    }
+}

@@ -84,10 +84,15 @@ test "composer compatibility unit evidence matches the workflow matrix" {
         assert amend(mut lib, ComposeAction { action: "add", module: "essentials" })
         let draft = std.json.encode(OfflineDraft { history: [lib.clone()], cursor: 0, revision: 1,
             accepted: "", setupPlan: .None, baselineHash: hash("") })
-        let reply = offline_request("", draft, "{\"action\":\"review\",\"revision\":1}", "", "")?
+        let nav = std.json.encode(MobileState { draft })
+        let frame = mobile_step("", nav, mobile_test_event("review"), "", "")?
         let reference = Composition { history: [lib], revision: 1 }
         let view = compose_request("/library", mut reference, ComposeAction { action: "review", revision: 1 }, true)?
-        offline = reference.accepted.len == 64 && reply.starts_with("[$view,") && std.sys.Fs.list("/library")?.len() == 0
+        let review = std.json.decode<LibraryView>(view)?
+        let approved = mobile_test_row(frame, "Save library")?
+        let action = std.json.decode<ComposeAction>(approved.event)?
+        offline = reference.accepted.len == 64 && action.approval == review.approval &&
+            approved.confirm != "" && frame.page == "Review" && frame.write == "" && std.sys.Fs.list("/library")?.len() == 0
     }
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.SystemProcess } {
         let layers = layered_library()

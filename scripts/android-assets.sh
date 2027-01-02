@@ -7,19 +7,25 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cp -r src android/package.blood "$work/"
 cp android/editor.blood "$work/src/offline_export.blood"
-(
-  cd "$work"
-  BLOOD_CC="$HAENIX_WASM_CC" blood build --emit cdylib --target wasm32-unknown-unknown -o "$assets/editor.wasm"
-)
-cp android/{index.html,host.js,editor.js} web/app.css "$assets/"
-while read -r asset; do
-  case "$asset" in
-    host.js|operations.js|deployment.js|*.css) continue ;;
-    *.js) cat "web/$asset" >> "$assets/host.js" ;;
-    *) exit 1 ;;
-  esac
-done < web/assets.list
-cat web/{composer,accounts,people,packages,explorer,machines,layers,impact,inventory,setups}.css android/touch.css > "$assets/composer.css"
+if [[ ${2:-} == --browser-test ]]; then
+  # Exercise the same Blood entry point in offline Chromium, outside the APK.
+  (cd "$work"; BLOOD_CC="$HAENIX_WASM_CC" blood build --emit cdylib --target wasm32-unknown-unknown -o "$assets/editor.wasm")
+else
+  ndk=${ANDROID_NDK_HOME:-"$HOME/Android/Sdk/ndk/30.0.16248370"}
+  bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+  [[ -x "$bin/clang" ]] || { echo "Install Linux Android NDK r30 under $ndk" >&2; exit 1; }
+  lib="$(dirname "$assets")/lib/arm64-v8a"
+  mkdir -p "$lib"
+  (
+    cd "$work"
+    ANDROID_NDK_HOME="$ndk" ANDROID_NDK_ROOT="$ndk" BLOOD_CC="$bin/clang" \
+      blood build --emit staticlib --target android-arm64 --emit-header editor.h -o libeditor.a
+  )
+  "$bin/clang" --target=aarch64-linux-android28 -I"$work" -fPIC -shared \
+    -Wl,-z,max-page-size=16384 -Wl,--no-undefined -Wl,--exclude-libs,ALL \
+    android/bridge.c "$work/libeditor.a" -lm -llog -o "$lib/libhaenix.so"
+  "$bin/llvm-strip" --strip-unneeded "$lib/libhaenix.so"
+fi
 # Keep the original gzip streams intact through Android resource packaging.
 cp scripts/packages/packages.tsv.gz "$assets/packages.bin"
 cp scripts/packages/options.jsonl.gz "$assets/options.bin"

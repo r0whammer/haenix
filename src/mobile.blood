@@ -1,0 +1,142 @@
+namespace haenix.project
+
+// Blood owns the screen, navigation, form descriptions and all edit decisions.
+// Android only renders rows, returns the chosen event and writes approved bytes.
+@derive(std.Json)
+priv struct MobileInput {
+    key: str, label: str, value: str = "", choices: Vec<str> = [], multiline: bool = false,
+}
+@derive(std.Json)
+priv struct MobileRow {
+    kind: str, title: str, note: str = "", event: str = "",
+    inputs: Vec<MobileInput> = [], confirm: str = "",
+}
+@derive(std.Json)
+priv struct MobileEvent { event: str, values: Vec<Setting> = [] }
+@derive(std.Json)
+priv struct MobileState {
+    page: str = "Editor", config: u64 = 0, machine: str = "", draft: str = "",
+    query: str = "", scope: str = "system", offset: u64 = 0,
+}
+@derive(std.Json)
+priv struct MobileFrame {
+    title: str, note: str, page: str, state: str, back: str = "", write: str = "",
+    canImport: bool, nav: Vec<MobileRow> = [], rows: Vec<MobileRow> = [],
+}
+
+priv fn mobile_button(title: str, req: ComposeAction) -> MobileRow {
+    MobileRow { kind: "button", title: title.clone(), event: std.json.encode(req) }
+}
+
+priv fn mobile_link(title: str) -> MobileRow {
+    mobile_button(title, ComposeAction { action: "go", value: title.clone() })
+}
+
+priv fn mobile_form(title: str, req: ComposeAction, input: MobileInput) -> MobileRow {
+    let row = mobile_button(title, req)
+    row.inputs.push(input.clone())
+    row
+}
+
+priv fn mobile_field(label: str, value: str) -> MobileInput {
+    MobileInput { key: "value", label: label.clone(), value: value.clone() }
+}
+
+priv fn mobile_event(mut nav: MobileState, input: MobileEvent) -> ComposeAction
+    fails { Conflict, std.json.Bad, std.Malformed } {
+    let req = std.json.decode<ComposeAction>(input.event)?
+    if req.action.starts_with("person-") { return mobile_person_request(req, input.values)? }
+    if req.action.starts_with("market-") { return mobile_setup_request(req, input.values)? }
+    if lookup(input.values, "value") is .Some(value) { req.value = value.clone() }
+    if req.action == "select" {
+        nav.config = req.config
+        nav.machine = req.machine.clone()
+        nav.page = "Editor"
+        return ComposeAction { action: "read" }
+    }
+    if req.action == "go" {
+        nav.page = req.value.clone()
+        nav.offset = 0
+        nav.scope = "system"
+        nav.query = ""
+        if nav.page == "Marketplace" { return ComposeAction { action: "setups", config: nav.config } }
+        return ComposeAction { action: "read" }
+    }
+    if req.action == "search" || req.action == "scope" || req.action == "page" {
+        nav.offset = req.offset
+        if req.action == "search" { nav.query = req.value.clone() }
+        if req.action == "scope" { nav.scope = req.value.clone() }
+        return ComposeAction { action: "read" }
+    }
+    if req.action == "review" { nav.page = "Review" }
+    if req.action == "save" && nav.page != "Review" { fail .Denied }
+    if listed(["save", "apply-setup", "new", "undo", "redo"], req.action) {
+        nav.page = "Editor"
+        nav.machine = ""
+    }
+    req
+}
+
+priv fn mobile_step(saved: str, prior: str, raw: str, packages: [u8], options: [u8]) -> MobileFrame
+    needs { std.sys.Fs } fails { Conflict, std.sys.IoError, std.Malformed, std.json.Bad } {
+    if prior.len > 8388608 || raw.len > 262144 { fail .InvalidInput }
+    let nav = if prior == "" { MobileState {} } else { std.json.decode<MobileState>(prior)? }
+    let req = if raw == "" { ComposeAction { action: "read" } }
+        else { mobile_event(mut nav, std.json.decode<MobileEvent>(raw)?)? }
+    let state = offline_session(saved, nav.draft, req, packages, options)?
+    req.revision = state.revision
+    let response = compose_request("/library", mut state, req, true)?
+    if response.starts_with("{\"error\":") { fail .InvalidInput }
+    let market = req.action == "setups"
+    let view = if market { std.json.decode<LibraryView>(composition_response(state, true, false, false))? }
+        else { std.json.decode<LibraryView>(response)? }
+    if req.action == "new" { nav.config = view.configs.len() - 1 }
+    if nav.config >= view.configs.len() { nav.config = 0; nav.machine = "" }
+    let c = view.configs[nav.config].clone()
+    if nav.machine != "" && !listed(c.machines, nav.machine) { nav.machine = "" }
+    for target in view.targets {
+        if nav.machine != "" && target.machine == nav.machine { c = target.clone() }
+    }
+    let title = if nav.machine == "" { c.name.clone() } else { nav.machine.clone() }
+    let note = if view.saved { "Library saved" } else if view.dirty { "Unsaved changes" }
+        else if view.exists { "Saved on this device" } else { "New library" }
+    nav.draft = offline_snapshot(state)?
+    let frame = MobileFrame { title, note, page: nav.page.clone(), state: std.json.encode(nav),
+        canImport: !view.exists && !view.dirty && !view.undo && !view.redo }
+    if view.saved { frame.write = view.source.clone() }
+    if nav.page != "Editor" { frame.back = mobile_link("Editor").event }
+    else if nav.machine != "" { frame.back = std.json.encode(ComposeAction { action: "select", config: nav.config }) }
+    for name in ["Editor", "Map", "Machines", "Users", "Packages", "Settings", "Overview"] {
+        frame.nav.push(mobile_link(name))
+    }
+    if nav.machine == "" { frame.nav.push(mobile_link("Marketplace")) }
+    let rows: Vec<MobileRow> = []
+    match nav.page {
+        "Editor" => mobile_editor(mut rows, view, c, nav.config),
+        "Library" => mobile_library(mut rows, view, c, nav.config),
+        "Machines" => mobile_machines(mut rows, view, c, nav.config),
+        "Map" => mobile_map(mut rows, view),
+        "Users" => mobile_people(mut rows, view, c, nav.config),
+        "Packages" => mobile_packages(mut rows, view, c, nav)?,
+        "Settings" => mobile_settings(mut rows, mut state, c, nav)?,
+        "Marketplace" => mobile_setups(mut rows, view, nav.config, response, req)?,
+        "Overview" => mobile_overview(mut rows, c),
+        "Review" => mobile_review(mut rows, view),
+        "Preview" => {
+            rows.push(MobileRow { kind: "header", title: "Offline preview", note: "Generated locally. No evaluation or deployment." })
+            rows.push(MobileRow { kind: "code", title: view.source.clone() })
+        },
+        _ => fail .InvalidInput,
+    }
+    frame.rows = rows
+    frame
+}
+
+priv fn mobile_reply(saved: str, prior: str, raw: str, packages: [u8], options: [u8]) -> str needs { std.sys.Fs } {
+    try { std.json.encode(mobile_step(saved, prior, raw, packages, options)?) } catch {
+        Conflict.Denied => "{\"error\":\"Review the current changes before saving.\"}",
+        Conflict.Stale => "{\"error\":\"The saved library changed. Reopen it before editing.\"}",
+        Conflict.InvalidInput => "{\"error\":\"Check the values or conflicting settings. No changes were applied.\"}",
+        _ => "{\"error\":\"Could not open this library or complete the edit. Your saved file was left in place.\"}",
+    }
+}

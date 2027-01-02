@@ -1,18 +1,56 @@
 namespace haenix.project
 
+priv fn mobile_test_row(frame: MobileFrame, title: str) -> MobileRow fails { Conflict } {
+    for row in frame.rows { if row.title == title { return row.clone() } }
+    fail .InvalidInput
+}
+
+priv fn mobile_test_event(action: str) -> str {
+    std.json.encode(MobileEvent { event: std.json.encode(ComposeAction { action: action.clone() }) })
+}
+
 test "offline continuation requires an intact baseline and a reviewed save" {
     let lib = initial_library()
     let saved = library_source(lib)
     let draft = std.json.encode(OfflineDraft { history: [lib], cursor: 0, revision: 0,
         accepted: "", setupPlan: .None, baselineHash: hash("") })
+    let nav = std.json.encode(MobileState { page: "Review", draft })
     provide { std.sys.MemFs } {
-        assert offline_reply("", "", "{\"action\":\"save\"}", "", "").contains("denied")
-        assert offline_reply(saved, draft, "{\"action\":\"review\"}", "", "").contains("stale")
-        assert offline_reply("", draft, "{\"action\":\"save\",\"approval\":\"old\"}", "", "").contains("denied")
+        assert mobile_reply("", "", mobile_test_event("save"), "", "").contains("Review the current changes")
+        assert mobile_reply(saved, nav, mobile_test_event("review"), "", "").contains("changed")
+        assert mobile_reply("", nav, mobile_test_event("save"), "", "").contains("Review the current changes")
         assert std.sys.Fs.list("/library")?.len() == 0
     }
     provide { std.sys.MemFs } {
-        assert offline_reply("$saved\n", "", "{\"action\":\"read\"}", "", "").contains("unavailable")
+        assert mobile_reply("$saved\n", "", "", "", "").contains("Could not open")
         assert std.sys.Fs.read_text("/library/haenix.nix")? == "$saved\n"
     }
+}
+
+test "native screens preserve a draft across navigation and only write approved bytes" {
+    let frame = provide { std.sys.MemFs } { mobile_step("", "", "", "", "")? }
+    assert frame.canImport && frame.page == "Editor"
+    let add = mobile_test_row(frame, "Add Essentials")?
+    provide { std.sys.MemFs } {
+        frame = mobile_step("", frame.state, std.json.encode(MobileEvent { event: add.event }), "", "")?
+    }
+    assert !frame.canImport && frame.write == ""
+    let zone = mobile_test_row(frame, "Time zone")?
+    assert listed(zone.inputs[0].choices, "Europe/Berlin")
+    let edit = MobileEvent { event: zone.event, values: [Setting { key: "value", value: "Europe/Berlin" }] }
+    provide { std.sys.MemFs } { frame = mobile_step("", frame.state, std.json.encode(edit), "", "")? }
+    provide { std.sys.MemFs } { frame = mobile_step("", frame.state, mobile_test_event("review"), "", "")? }
+    let save = mobile_test_row(frame, "Save library")?
+    assert save.confirm != "" && frame.back != "" && frame.write == ""
+    let confirm = std.json.encode(MobileEvent { event: save.event })
+    provide { std.sys.MemFs } {
+        let cancel = mobile_step("", frame.state, std.json.encode(MobileEvent { event: frame.back.clone() }), "", "")?
+        assert cancel.page == "Editor" && cancel.write == ""
+        assert mobile_reply("", cancel.state, confirm, "", "").contains("Review the current changes")
+    }
+    provide { std.sys.MemFs } { frame = mobile_step("", frame.state, confirm, "", "")? }
+    let saved = frame.write.clone()
+    assert saved.contains("Europe/Berlin")
+    provide { std.sys.MemFs } { frame = mobile_step(saved, "", "", "", "")? }
+    assert !frame.canImport && frame.write == "" && mobile_test_row(frame, "Time zone")?.inputs[0].value == "Europe/Berlin"
 }

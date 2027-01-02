@@ -99,22 +99,22 @@ priv fn delivery_evidence() -> bool needs { std.sys.Fs } fails { std.sys.IoError
 
 @derive(std.Json)
 priv struct MobileEvidence {
-    width: u64, workers: u64, unexpected: u64, overflow: u64, rotated: str, split: str, back: bool, account: str,
-    before: str, disabled: bool, proposed: str, saved: str, reopened: str, preview: str,
+    width: u64, unexpected: u64, package: bool, market: bool, back: bool, account: str,
+    before: str, confirm: bool, proposed: str, saved: str, reopened: str, preview: str,
     cancelled: str, updated: str, unrecognized: str,
 }
 
 priv fn mobile_evidence(rows: Vec<MobileEvidence>) -> bool fails { Conflict } {
     if rows.len() != 2 || rows[0].width != 360 || rows[1].width != 1024 { return false }
-    if rows[0].workers == 0 || rows[1].workers != 0 || rows[0].saved != rows[1].saved { return false }
+    if rows[0].saved != rows[1].saved { return false }
     for row in rows {
         let lib = decode_library(row.saved)?
         let config = lib.configs[0]
-        if row.unexpected != 0 || row.overflow != 0 || !row.back || !row.disabled || row.account != "Alice Mobile" ||
+        if row.unexpected != 0 || !row.package || !row.market || !row.back || !row.confirm || row.account != "Alice Mobile" ||
             row.before != "" || row.saved != row.proposed || row.saved != row.cancelled ||
             config.name != "Mobile" || setting(lib, config, "zone") != "Europe/Berlin" ||
             lookup(config.options, "services.printing.enable") != .Some("true") ||
-            row.rotated != "Europe/Berlin" || row.split != row.rotated || row.reopened != row.rotated ||
+            row.reopened != "Europe/Berlin" ||
             !row.preview.contains("Offline preview") || row.updated != "Asia/Tokyo" ||
             row.unrecognized != "# user module" { return false }
     }

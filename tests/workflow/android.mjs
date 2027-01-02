@@ -1,4 +1,4 @@
-// Exercise delivery on loopback, then feed the packaged editor to offline Chromium.
+// Exercise delivery on loopback, then exercise the same Blood screens in offline Chromium.
 import { createHash, createHmac } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -185,112 +185,110 @@ async function delivery(browser, out) {
 const [, , out, driver, executablePath] = process.argv;
 const { chromium } = await import(driver);
 const browser = await chromium.launch({executablePath});
-const origin = "https://appassets.androidplatform.net/";
-const types = {"index.html":"text/html", "app.css":"text/css", "composer.css":"text/css",
-  "host.js":"text/javascript", "editor.js":"text/javascript", "editor.wasm":"application/wasm",
-  "options.bin":"application/octet-stream", "packages.bin":"application/octet-stream"};
+// Test-only widget adapter. Android packages the ARM64 library and SDK
+// widgets. Chromium can replay these same events without a phone or NDK.
 const observations = [];
 try {
   await delivery(browser, out);
-  for (const [width,height] of [[360,740],[1024,768]]) {
-    const page = await browser.newPage({viewport:{width,height}, isMobile:true, hasTouch:true, offline:true});
-    // Exercise the same assets when a WebView cannot launch local workers.
-    if (width===1024) await page.addInitScript(() => { window.Worker = undefined; });
-    page.setDefaultTimeout(12000);
-    const seen = {width, unexpected:0, overflow:0};
-    seen.workers = 0;
-    page.on("worker", () => seen.workers++);
-    page.on("pageerror", () => seen.unexpected++);
-    await page.route("**/*", route => {
-      const name = route.request().url().slice(origin.length);
-      if (route.request().url() !== origin+name || route.request().method()!=="GET" || !Object.hasOwn(types,name)) {
-        seen.unexpected++;
-        return route.abort();
+  const files = ["editor.wasm", "packages.bin", "options.bin"].map(
+    file => readFileSync(out + "/mobile/" + file).toString("base64"));
+  for (const width of [360, 1024]) {
+    const page = await browser.newPage({viewport:{width,height:800}, hasTouch:true, offline:true});
+    let unexpected = 0;
+    page.on("request", () => unexpected++);
+    await page.setContent("<main></main>");
+    await page.evaluate(async files => {
+      const [code, pkgs, defs] = files.map(file => Uint8Array.from(atob(file), c => c.charCodeAt(0)));
+      const {exports:wasm} = await WebAssembly.instantiate(await WebAssembly.compile(code));
+      wasm.__wasm_call_ctors?.();
+      function allocate(bytes) {
+        const ptr = wasm.blood_alloc(bytes.length || 1, 16) >>> 0;
+        if (!ptr) throw new Error("Allocation failed");
+        new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
+        return [ptr, bytes.length];
       }
-      return route.fulfill({path:out+"/mobile/"+name,contentType:types[name]});
-    });
-    const at = selector => page.locator("#composer "+selector);
-    const tap = selector => at(selector).tap();
-    const fits = async () => {
-      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) seen.overflow++;
+      const packages = allocate(pkgs), options = allocate(defs);
+      const capacity = 16777216, buffer = wasm.blood_alloc(capacity, 16) >>> 0;
+      window.saved = "";
+      window.fields = {};
+      window.send = (event = "", values = []) => {
+        const inputs = [saved, window.frame?.state ?? "", event && JSON.stringify({event, values})]
+          .map(text => allocate(new TextEncoder().encode(text)));
+        const length = wasm.editor(...inputs.flat(), ...packages, ...options, buffer, capacity);
+        for (const [ptr, size] of inputs) wasm.blood_free(ptr, size || 1);
+        if (!length) throw new Error("No mobile reply");
+        const result = JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(
+          new Uint8Array(wasm.memory.buffer, buffer, length)));
+        if (result.error) { window.problem = result.error; return; }
+        window.problem = "";
+        window.frame = result;
+        if (result.write) window.saved = result.write;
+        const main = document.querySelector("main");
+        main.replaceChildren();
+        for (const row of [...result.nav, ...result.rows]) {
+          if (!row.event) continue;
+          const button = document.createElement("button");
+          button.textContent = row.title;
+          button.onclick = () => send(row.event, row.inputs.map(input => ({
+            key:input.key, value:fields[input.key] ?? input.value
+          })));
+          main.append(button);
+        }
+      };
+      window.reopen = bytes => { window.saved = bytes; window.frame = null; send(); };
+      send();
+    }, files);
+    const tap = async (name, fields = {}) => {
+      await page.evaluate(values => window.fields = values, fields);
+      await page.getByRole("button", {name, exact:true}).first().tap({timeout:3500});
+      const problem = await page.evaluate(() => window.problem);
+      if (problem) throw new Error(name + " " + problem);
     };
-    const saved = () => page.evaluate(() => localStorage.getItem("haenix.nix") ?? "");
-    const back = () => page.evaluate(() => window.haenixBack());
-    await page.goto(origin+"index.html");
-    await at(".rename").waitFor();
-    await fits();
-    await tap(".rename");
-    await at("dialog input").fill("Mobile");
-    await page.keyboard.press("Enter");
-    await at(".rename").filter({hasText:"Mobile"}).waitFor();
-    await tap("[data-add=essentials]");
-    await at("#opt-zone").selectOption("Europe/Berlin");
-    await at("[data-node=essentials]").filter({hasText:"Europe/Berlin"}).waitFor();
-    await page.setViewportSize({width:height,height:width});
-    await fits();
-    seen.rotated = await at("#opt-zone").inputValue();
-    await page.setViewportSize({width:420,height:650});
-    await fits();
-    seen.split = await at("#opt-zone").inputValue();
-    await page.setViewportSize({width,height});
-    await tap("[data-tab=users]");
-    await tap("[data-act=add-user]");
-    await at("#account-name").fill("alice");
-    await tap("#account-save");
-    await tap("[data-edit-user=alice]");
-    await at("#account-full").fill("Alice Mobile");
-    await tap("#account-remove");
-    await at("#account-confirm").waitFor();
-    await back();
-    seen.account = await at("dialog[open] #account-full").inputValue();
-    await back();
-    await tap("[data-tab=packages]");
-    await at("#package-search").fill("ripgrep");
-    await at("[data-package=ripgrep]").waitFor();
-    seen.back = await back();
-    await tap("[data-tab=settings]");
-    await tap("[data-act=explore]");
-    await at("#explorer-search").fill("services.printing.enable");
-    await tap('[data-option="services.printing.enable"]');
-    await at("#explorer-value").selectOption("true");
-    await tap("#explorer-apply");
-    await at(".explorer-feedback").waitFor();
-    await tap("#explorer-close");
-    await tap("[data-act=review]");
-    await at("#trust").waitFor();
-    await fits();
-    seen.before = await saved();
-    seen.proposed = await at(".review > pre").textContent();
-    seen.disabled = await at("[data-act=save]").isDisabled();
-    await tap("#trust");
-    await tap("[data-act=save]");
-    await at(".metaLine").filter({hasText:"Saved haenix.nix"}).waitFor();
-    seen.saved = await saved();
-    await page.reload();
-    seen.reopened = await at("#opt-zone").inputValue();
-    await tap("[data-act=preview]");
-    seen.preview = await at(".preview").textContent();
-    await back();
-    await at("#opt-zone").selectOption("Asia/Tokyo");
-    await at("[data-node=essentials]").filter({hasText:"Asia/Tokyo"}).waitFor();
-    await tap("[data-act=review]");
-    await at("#trust").waitFor();
-    await back();
-    seen.cancelled = await saved();
-    await tap("[data-act=review]");
-    await tap("#trust");
-    await tap("[data-act=save]");
-    await at(".metaLine").filter({hasText:"Saved haenix.nix"}).waitFor();
-    await page.reload();
-    seen.updated = await at("#opt-zone").inputValue();
-    await page.evaluate(() => localStorage.setItem("haenix.nix","# user module"));
-    await page.reload();
-    await page.locator("#status").filter({hasText:"Could not open"}).waitFor();
-    seen.unrecognized = await saved();
-    observations.push(seen);
+    const seen = {width, before:await page.evaluate(() => saved)};
+    await tap("Library");
+    await tap("Rename Untitled configuration", {value:"Mobile"});
+    await tap("Editor");
+    await tap("Add Essentials");
+    await tap("Time zone", {value:"Europe/Berlin"});
+    await tap("Undo");
+    await tap("Redo");
+    await tap("Users");
+    await tap("Add user", {name:"alice",full:"Alice Mobile"});
+    seen.account = await page.evaluate(() => frame.rows.find(r => r.title === "Edit alice").inputs.find(i => i.key === "full").value);
+    await tap("Packages");
+    await tap("Search Packages", {value:"ripgrep"});
+    await tap("Add ripgrep");
+    seen.package = await page.evaluate(() => frame.rows.some(r => r.title === "Remove ripgrep"));
+    await tap("Settings");
+    await tap("Search Settings", {value:"services.printing.enable"});
+    await tap("services.printing.enable", {value:"true"});
+    await tap("Marketplace");
+    seen.market = await page.evaluate(() => frame.rows.some(r => r.title === "Share a setup"));
+    await page.evaluate(() => send(frame.back));
+    seen.back = await page.evaluate(() => frame.page === "Editor");
+    await tap("Preview");
+    seen.preview = await page.evaluate(() => frame.rows[0].title);
+    seen.proposed = await page.evaluate(() => frame.rows.find(r => r.kind === "code").title);
+    await page.evaluate(() => send(frame.back));
+    await tap("Review");
+    seen.confirm = await page.evaluate(() => !!frame.rows.find(r => r.title === "Save library").confirm && !saved);
+    await tap("Save library");
+    seen.saved = await page.evaluate(() => saved);
+    const zone = () => page.evaluate(() => frame.rows.find(r => r.title === "Time zone").inputs[0].value);
+    await page.evaluate(() => reopen(saved));
+    seen.reopened = await zone();
+    await tap("Time zone", {value:"Asia/Tokyo"});
+    await tap("Review");
+    await page.evaluate(() => send(frame.back));
+    seen.cancelled = await page.evaluate(() => saved);
+    await tap("Review");
+    await tap("Save library");
+    await page.evaluate(() => reopen(saved));
+    seen.updated = await zone();
+    seen.unrecognized = await page.evaluate(() => { reopen("# user module"); return problem && saved; });
+    observations.push({...seen, unexpected});
     await page.close();
   }
-  // Evaluate the exact library saved in WebView storage with the desktop Nix runtime.
   writeFileSync(out+"/mobile.nix", observations[0].saved);
   writeFileSync(out+"/mobile.json", JSON.stringify(observations));
 } finally { await browser.close(); }

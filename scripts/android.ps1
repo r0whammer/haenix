@@ -4,6 +4,7 @@ param(
     [string] $Sdk = "$env:LOCALAPPDATA\Android\Sdk",
     [string] $Jdk = "$Sdk\jdk-17",
     [switch] $Deliver,
+    [switch] $TestCopy,
     [string] $Address,
     [ValidateNotNullOrEmpty()] [string] $DeviceAddress,
     [string] $NodePath,
@@ -11,8 +12,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
-$tools = "$Sdk\build-tools\35.0.0"
-$platform = "$Sdk\platforms\android-35\android.jar"
+$tools = "$Sdk\build-tools\37.0.0"
+$platform = "$Sdk\platforms\android-37.2\android.jar"
 $java = "$Jdk\bin\java.exe"
 foreach ($file in @($platform,$java,"$Jdk\bin\javac.exe","$tools\aapt2.exe","$tools\zipalign.exe",
                     "$tools\lib\apksigner.jar","$tools\lib\d8.jar")) {
@@ -66,7 +67,7 @@ function Export-UpdateCertificate {
 
 function Get-AndroidInputs {
     # HEAD and the dirty flag alone cannot detect further edits to a draft.
-    $files = @(Get-ChildItem -LiteralPath 'src','android','web','scripts/packages' -Recurse -File -Force)
+    $files = @(Get-ChildItem -LiteralPath 'src','android','scripts/packages' -Recurse -File -Force)
     $files += Get-Item -LiteralPath 'flake.nix','flake.lock','scripts/android.ps1','scripts/android-assets.sh',
         'scripts/android-wsl.sh','scripts/android-delivery.mjs','scripts/android-download.html'
     return (($files | Sort-Object FullName | ForEach-Object {
@@ -74,6 +75,7 @@ function Get-AndroidInputs {
     }) -join "`n")
 }
 
+if ($TestCopy -and $Deliver) { throw 'The separate test app cannot deliver updates.' }
 if ($Deliver) {
     if ($DeviceAddress -and $VpnSubnet) { throw 'Choose either -DeviceAddress or -VpnSubnet.' }
     if ($DeviceAddress -and ($DeviceAddress -notmatch '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)' -or
@@ -115,10 +117,17 @@ try {
     Invoke-AndroidTool wsl.exe @('-d','Ubuntu','--exec','bash','-l','scripts/android-wsl.sh',$target)
     $manifest = 'android/AndroidManifest.xml'
     $expected = @()
+    $package = 'io.github.r0whammer.haenix.local'
+    if ($TestCopy) {
+        $package = 'io.github.r0whammer.haenix.test'
+        $xml = (Get-Content -Raw -LiteralPath $manifest).Replace('android:label="Haenix"', 'android:label="Haenix Test"')
+        $manifest = "$build\AndroidManifest.xml"
+        $xml | Set-Content -LiteralPath $manifest -Encoding UTF8
+    }
     if ($Deliver) {
         $tls = "$base\wifi-$Address"
         Export-UpdateCertificate
-        $expected = @('android.permission.INTERNET', 'android.permission.REQUEST_INSTALL_PACKAGES')
+        $expected = @('android.permission.INTERNET', 'android.permission.ACCESS_LOCAL_NETWORK', 'android.permission.REQUEST_INSTALL_PACKAGES')
         $uses = $expected | ForEach-Object { '<uses-permission android:name="' + $_ + '"/>' }
         $receiver = '<receiver android:name=".Updates$Status" android:exported="false"/>'
         $xml = (Get-Content -Raw -LiteralPath $manifest).Replace('<!-- UPDATE_PERMISSIONS -->', ($uses -join "`n"))
@@ -134,14 +143,14 @@ try {
     $label = if ($Deliver) { "$revision.$version" } else { "local.$version" }
     Invoke-AndroidTool "$tools\aapt2.exe" @('compile','--dir','android/res','-o',"$build\resources.zip")
     Invoke-AndroidTool "$tools\aapt2.exe" @('link','-I',$platform,'--manifest',$manifest,
-        '--replace-version','--version-code',$version,'--version-name',$label,
+        '--rename-manifest-package',$package,'--replace-version','--version-code',$version,'--version-name',$label,
         '-A',"$build\assets",'--java',$build,'-o',"$build\unsigned.apk","$build\resources.zip")
     Invoke-AndroidTool "$Jdk\bin\javac.exe" @('--release','8','-encoding','UTF-8','-classpath',$platform,
-        '-d',$classes,"$source\R.java",'android/MainActivity.java','android/Updates.java','android/UpdateClient.java')
+        '-d',$classes,"$source\R.java",'android/MainActivity.java','android/NativeScreen.java','android/Updates.java','android/UpdateClient.java')
     Invoke-AndroidTool "$Jdk\bin\jar.exe" @('cf',"$build\host.jar",'-C',$classes,'.')
     Invoke-AndroidTool $java @('-cp',"$tools\lib\d8.jar",'com.android.tools.r8.D8','--release',
-        '--min-api','26','--lib',$platform,'--output',$build,"$build\host.jar")
-    Invoke-AndroidTool "$Jdk\bin\jar.exe" @('uf',"$build\unsigned.apk",'-C',$build,'classes.dex')
+        '--min-api','28','--lib',$platform,'--output',$build,"$build\host.jar")
+    Invoke-AndroidTool "$Jdk\bin\jar.exe" @('uf',"$build\unsigned.apk",'-C',$build,'classes.dex','-C',$build,'lib')
     Invoke-AndroidTool "$tools\zipalign.exe" @('4',"$build\unsigned.apk","$build\aligned.apk")
 
     if ($Deliver -and ((Get-DeliveryRevision) -ne $revision -or (Get-AndroidInputs) -cne $inputs)) {
@@ -176,7 +185,13 @@ try {
     })
     if (($actual -join ',') -cne ($expected -join ',')) { throw 'Unexpected APK permissions' }
     $digest = (Get-FileHash -LiteralPath $apk).Hash
-    $destination = "$base\Haenix.apk"
+    $entries = Invoke-AndroidTool "$Jdk\bin\jar.exe" @('tf',$apk)
+    if ('lib/arm64-v8a/libhaenix.so' -notin $entries -or ($entries -match '\.(js|mjs|html|css|wasm)$')) {
+        throw 'Expected a native Blood library and no web assets.'
+    }
+    $badging = Invoke-AndroidTool "$tools\aapt2.exe" @('dump','badging',$apk)
+    if (!($badging -like "package: name='$package' *")) { throw 'Unexpected APK application ID' }
+    $destination = if ($TestCopy) { "$base\Haenix-test.apk" } else { "$base\Haenix.apk" }
     Copy-Item -LiteralPath $apk -Destination $destination -Force
     if ($Deliver) {
         # Keep the publicly displayed checksum separate from the proof sent
