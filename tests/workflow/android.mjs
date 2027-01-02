@@ -226,10 +226,10 @@ try {
         if (result.write) window.saved = result.write;
         const main = document.querySelector("main");
         main.replaceChildren();
-        for (const row of [...result.nav, ...result.rows]) {
+        for (const row of [...result.nav, ...result.tabs, ...result.tools, ...result.cards, ...result.rows]) {
           if (!row.event) continue;
           const button = document.createElement("button");
-          button.textContent = row.title;
+          button.textContent = row.kind === "add" ? "Add " + row.title : row.title;
           button.onclick = () => send(row.event, row.inputs.map(input => ({
             key:input.key, value:fields[input.key] ?? input.value
           })));
@@ -246,10 +246,26 @@ try {
       if (problem) throw new Error(name + " " + problem);
     };
     const seen = {width, before:await page.evaluate(() => saved)};
-    await tap("Library");
     await tap("Rename Untitled configuration", {value:"Mobile"});
     await tap("Editor");
+    seen.navigation = await page.evaluate(() =>
+      frame.nav.map(tab => tab.title).join(",") === "Editor,Map,Assignments" &&
+      frame.tabs.find(tab => tab.selected)?.title === "Compose" && frame.cards.length === 7);
+    await tap("Search by task or name", {value:"media"});
+    seen.filter = await page.evaluate(() => frame.refresh && frame.cards.map(card => card.title).join(",") ===
+      "Jellyfin,Find package,Find setting,Find service");
+    await tap("Search by task or name", {value:""});
     await tap("Add Essentials");
+    await tap("Shared · 1");
+    seen.scope = await page.evaluate(() => frame.nodes[0].selected &&
+      frame.rows.some(row => row.kind === "scope" && row.selected && row.title === "Shared · 1"));
+    await tap("Only here");
+    await tap("Map");
+    seen.map = await page.evaluate(() => frame.page === "Map" && frame.rows.some(row => row.title === "Mobile"));
+    await tap("Assignments");
+    seen.assignments = await page.evaluate(() => frame.page === "Machines" &&
+      frame.rows.some(row => row.title === "Register machine"));
+    await tap("Editor");
     await tap("Time zone", {value:"Europe/Berlin"});
     await tap("Undo");
     await tap("Redo");
@@ -260,7 +276,7 @@ try {
     await tap("Search Packages", {value:"ripgrep"});
     await tap("Add ripgrep");
     seen.package = await page.evaluate(() => frame.rows.some(r => r.title === "Remove ripgrep"));
-    await tap("Settings");
+    await tap("All settings");
     await tap("Search Settings", {value:"services.printing.enable"});
     await tap("services.printing.enable", {value:"true"});
     await tap("Marketplace");
@@ -269,6 +285,7 @@ try {
     seen.back = await page.evaluate(() => frame.page === "Editor");
     await tap("Preview");
     seen.preview = await page.evaluate(() => frame.rows[0].title);
+    await tap("View Nix");
     seen.proposed = await page.evaluate(() => frame.rows.find(r => r.kind === "code").title);
     await page.evaluate(() => send(frame.back));
     await tap("Review");

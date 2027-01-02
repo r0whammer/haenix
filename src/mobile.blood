@@ -9,7 +9,7 @@ priv struct MobileInput {
 @derive(std.Json)
 priv struct MobileRow {
     kind: str, title: str, note: str = "", event: str = "",
-    inputs: Vec<MobileInput> = [], confirm: str = "",
+    inputs: Vec<MobileInput> = [], confirm: str = "", icon: str = "", selected: bool = false,
 }
 @derive(std.Json)
 priv struct MobileEvent { event: str, values: Vec<Setting> = [] }
@@ -17,11 +17,16 @@ priv struct MobileEvent { event: str, values: Vec<Setting> = [] }
 priv struct MobileState {
     page: str = "Editor", importing: bool = false, config: u64 = 0, machine: str = "", draft: str = "",
     query: str = "", scope: str = "system", offset: u64 = 0,
+    part: str = "", shared: bool = false, filter: str = "", previous: str = "Editor",
 }
 @derive(std.Json)
 priv struct MobileFrame {
     title: str, note: str, page: str, state: str, back: str = "", write: str = "",
     canImport: bool, nav: Vec<MobileRow> = [], rows: Vec<MobileRow> = [],
+    document: bool = false, dirty: bool = false, assignment: str = "", tools: Vec<MobileRow> = [],
+    configs: Vec<MobileRow> = [], scopes: Vec<MobileRow> = [], tabs: Vec<MobileRow> = [],
+    nodes: Vec<MobileRow> = [], cards: Vec<MobileRow> = [], filter: str = "", refresh: bool = false,
+    focus: bool = false,
 }
 
 priv fn mobile_button(title: str, req: ComposeAction) -> MobileRow {
@@ -42,9 +47,9 @@ priv fn mobile_field(label: str, value: str) -> MobileInput {
     MobileInput { key: "value", label: label.clone(), value: value.clone() }
 }
 
-priv fn mobile_event(mut nav: MobileState, input: MobileEvent) -> ComposeAction
-    fails { Conflict, std.json.Bad, std.Malformed } {
-    let req = std.json.decode<ComposeAction>(input.event)?
+priv fn mobile_event(mut nav: MobileState, event: ComposeAction, values: Vec<Setting>) -> ComposeAction
+    fails { Conflict, std.Malformed } {
+    let req = event.clone()
     if nav.importing {
         if req.action == "cancel-import" {
             nav = MobileState {}
@@ -53,29 +58,52 @@ priv fn mobile_event(mut nav: MobileState, input: MobileEvent) -> ComposeAction
         if req.action != "save" { fail .Denied }
         nav.importing = false
     }
-    if req.action.starts_with("person-") { return mobile_person_request(req, input.values)? }
-    if req.action.starts_with("market-") { return mobile_setup_request(req, input.values)? }
-    if lookup(input.values, "value") is .Some(value) { req.value = value.clone() }
+    if req.action.starts_with("person-") { return mobile_person_request(req, values)? }
+    if req.action.starts_with("market-") { return mobile_setup_request(req, values)? }
+    if lookup(values, "value") is .Some(value) { req.value = value.clone() }
     if req.action == "set-option" {
-        if lookup(input.values, "nullable-number") is .Some(value) {
+        if lookup(values, "nullable-number") is .Some(value) {
             req.nullValue = value == "null"
             req.value = if req.nullValue { "" } else { value.clone() }
-        } else if lookup(input.values, "nullable-text") is .Some(value) {
+        } else if lookup(values, "nullable-text") is .Some(value) {
             req.nullValue = value == ""
             req.value = value.clone()
         }
     }
+    if req.action == "filter" {
+        if req.value.len > 256 { fail .InvalidInput }
+        nav.filter = req.value.clone()
+        return ComposeAction { action: "read" }
+    }
+    if req.action == "inspect" || req.action == "add" {
+        nav.page = "Editor"
+        nav.part = req.module.clone()
+        nav.shared = req.shared
+        nav.filter = ""
+        if req.action == "inspect" { return ComposeAction { action: "read" } }
+    }
+    if req.action == "select" || req.action == "new" || req.action == "remove" {
+        nav.shared = false
+        nav.part = ""
+        nav.filter = ""
+    }
     if req.action == "select" {
         nav.config = req.config
         nav.machine = req.machine.clone()
-        nav.page = "Editor"
+        nav.page = if req.value == "Assign" { "Assign" } else { "Editor" }
+        return ComposeAction { action: "read" }
+    }
+    if req.action == "close-review" {
+        if nav.page != "Review" { fail .Denied }
+        nav.page = nav.previous.clone()
         return ComposeAction { action: "read" }
     }
     if req.action == "go" {
         nav.page = req.value.clone()
         nav.offset = 0
         nav.scope = "system"
-        nav.query = ""
+        nav.query = req.query.clone()
+        nav.filter = ""
         if nav.page == "Marketplace" { return ComposeAction { action: "setups", config: nav.config } }
         return ComposeAction { action: "read" }
     }
@@ -85,7 +113,10 @@ priv fn mobile_event(mut nav: MobileState, input: MobileEvent) -> ComposeAction
         if req.action == "scope" { nav.scope = req.value.clone() }
         return ComposeAction { action: "read" }
     }
-    if req.action == "review" { nav.page = "Review" }
+    if req.action == "review" {
+        nav.previous = if listed(["Marketplace", "Review"], nav.page) { "Editor" } else { nav.page.clone() }
+        nav.page = "Review"
+    }
     if req.action == "save" && nav.page != "Review" { fail .Denied }
     if listed(["save", "apply-setup", "new", "undo", "redo"], req.action) {
         nav.page = "Editor"
@@ -100,8 +131,14 @@ priv fn mobile_step(saved: str, prior: str, raw: str, packages: [u8], options: [
     let nav = if prior == "" { MobileState {} } else { std.json.decode<MobileState>(prior)? }
     let importing = raw == "import"
     if importing && prior != "" || nav.importing && (saved != "" || raw == "") { fail .Denied }
-    let req = if raw == "" || importing { ComposeAction { action: "read" } }
-        else { mobile_event(mut nav, std.json.decode<MobileEvent>(raw)?)? }
+    let action = ""
+    let req = ComposeAction { action: "read" }
+    if raw != "" && !importing {
+        let input = std.json.decode<MobileEvent>(raw)?
+        let event = std.json.decode<ComposeAction>(input.event)?
+        action = event.action.clone()
+        req = mobile_event(mut nav, event, input.values)?
+    }
     // The file selected in Android is an input to a proposed first save.
     // It is never the on-device baseline and is never written in place.
     let baseline = if importing { "" } else { saved.clone() }
@@ -127,22 +164,16 @@ priv fn mobile_step(saved: str, prior: str, raw: str, packages: [u8], options: [
     for target in view.targets {
         if nav.machine != "" && target.machine == nav.machine { c = target.clone() }
     }
-    let title = if nav.machine == "" { c.name.clone() } else { nav.machine.clone() }
-    let note = if view.saved { "Library saved" } else if view.dirty { "Unsaved changes" }
-        else if view.exists { "Saved on this device" } else { "New library" }
+    let note = if view.saved { "Saved haenix.nix" } else if view.dirty { "Unsaved changes" }
+        else if view.exists { "haenix.nix" } else { "New library · No files written" }
     nav.draft = offline_snapshot(state)?
-    let frame = MobileFrame { title, note, page: nav.page.clone(), state: std.json.encode(nav),
+    let frame = MobileFrame { title: c.name.clone(), note, page: nav.page.clone(), state: "", dirty: view.dirty,
+        filter: nav.filter.clone(), refresh: action == "filter", focus: action == "add" || action == "inspect",
         canImport: !nav.importing && !view.exists && !view.dirty && !view.undo && !view.redo }
     if view.saved { frame.write = view.source.clone() }
-    if nav.page != "Editor" { frame.back = mobile_link("Editor").event }
-    else if nav.machine != "" { frame.back = std.json.encode(ComposeAction { action: "select", config: nav.config }) }
-    for name in ["Editor", "Map", "Machines", "Users", "Packages", "Settings", "Overview"] {
-        frame.nav.push(mobile_link(name))
-    }
-    if nav.machine == "" { frame.nav.push(mobile_link("Marketplace")) }
+    if !nav.importing { mobile_chrome(mut frame, nav, view, c) }
     let rows: Vec<MobileRow> = []
     if nav.importing {
-        frame.nav = []
         let cancel = mobile_button("Cancel import", ComposeAction { action: "cancel-import" })
         frame.back = cancel.event.clone()
         rows.push(cancel)
@@ -155,22 +186,25 @@ priv fn mobile_step(saved: str, prior: str, raw: str, packages: [u8], options: [
         }
     }
     match nav.page {
-        "Editor" => mobile_editor(mut rows, view, c, nav.config),
+        "Editor" => mobile_editor(mut frame, mut rows, mut nav, view, c),
         "Library" => mobile_library(mut rows, view, c, nav.config),
-        "Machines" => mobile_machines(mut rows, view, c, nav.config),
+        "Machines" => mobile_assignments(mut rows, view, c),
+        "Assign" => mobile_machines(mut rows, view, c, nav.config),
         "Map" => mobile_map(mut rows, view),
         "Users" => mobile_people(mut rows, view, c, nav.config),
+        "Home profiles" => person_profiles(mut rows, view, nav.config),
         "Packages" => mobile_packages(mut rows, view, c, nav)?,
         "Settings" => mobile_settings(mut rows, mut state, c, nav)?,
         "Marketplace" => mobile_setups(mut rows, view, nav.config, response, req)?,
-        "Overview" => mobile_overview(mut rows, c),
+        "Overview" => mobile_overview(mut rows, c, nav.page),
+        "Network" => mobile_overview(mut rows, c, nav.page),
+        "Services" => mobile_overview(mut rows, c, nav.page),
         "Review" => mobile_review(mut rows, view, skipped),
-        "Preview" => {
-            rows.push(MobileRow { kind: "header", title: "Offline preview", note: "Generated locally. No evaluation or deployment." })
-            rows.push(MobileRow { kind: "code", title: view.source.clone() })
-        },
+        "Preview" => mobile_preview(mut rows, c, view),
+        "View Nix" => rows.push(MobileRow { kind: "code", title: view.source.clone() }),
         _ => fail .InvalidInput,
     }
+    frame.state = std.json.encode(nav)
     frame.rows = rows
     frame
 }

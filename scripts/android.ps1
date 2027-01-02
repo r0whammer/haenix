@@ -146,7 +146,8 @@ try {
         '--rename-manifest-package',$package,'--replace-version','--version-code',$version,'--version-name',$label,
         '-A',"$build\assets",'--java',$build,'-o',"$build\unsigned.apk","$build\resources.zip")
     Invoke-AndroidTool "$Jdk\bin\javac.exe" @('--release','8','-encoding','UTF-8','-classpath',$platform,
-        '-d',$classes,"$source\R.java",'android/MainActivity.java','android/NativeScreen.java','android/Updates.java','android/UpdateClient.java')
+        '-d',$classes,"$source\R.java",'android/MainActivity.java','android/NativeScreen.java',
+        'android/ComposerIcon.java','android/SetupCanvas.java','android/Updates.java','android/UpdateClient.java')
     Invoke-AndroidTool "$Jdk\bin\jar.exe" @('cf',"$build\host.jar",'-C',$classes,'.')
     Invoke-AndroidTool $java @('-cp',"$tools\lib\d8.jar",'com.android.tools.r8.D8','--release',
         '--min-api','28','--lib',$platform,'--output',$build,"$build\host.jar")

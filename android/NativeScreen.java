@@ -2,35 +2,59 @@ package io.github.r0whammer.haenix.local;
 
 import android.app.AlertDialog;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-// Render only the widget vocabulary declared by Blood. Events stay opaque.
+// Android widget adapter for the Blood workbench. Layout follows the desktop
+// composer and its phone breakpoints. Only Blood reads or creates edit events.
 final class NativeScreen {
-    private static final int INK = 0xff101714, PANEL = 0xff1c2923, LINE = 0xff34473e;
-    private static final int TEXT = 0xfff1f6ee, MUTED = 0xffb4c7bc, MINT = 0xffaae9b7;
     private final MainActivity activity;
-    private final LinearLayout toolbar, tabs, content;
-    private JSONArray navigation;
+    private final LinearLayout root, content;
     private final ScrollView scroll;
     private final ProgressBar progress;
-    private final TextView title, note;
-    private String page = "";
+    private final TextView loading;
+    private final boolean dark;
+    private final int canvas, paper, text, dim, line, primary, mint, tint, blue, soft, danger;
+    private static final int BAR = 0xff10160d, BRAND = 0xffdeedcb;
+    private JSONObject frame;
+    private int width;
+    private boolean wide;
+    private LinearLayout cards;
+    private EditText search;
 
     NativeScreen(MainActivity owner, boolean wifi) {
         activity = owner;
-        LinearLayout root = box(false);
-        root.setBackgroundColor(INK);
+        dark = (owner.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        canvas = dark ? 0xff080808 : 0xfffcfcfc;
+        paper = dark ? 0xff111111 : Color.WHITE;
+        text = dark ? 0xfff5f5f5 : 0xff27272a;
+        dim = dark ? 0xffb3b3b3 : 0xff595960;
+        line = dark ? 0xff333333 : 0xffd9d9dc;
+        primary = dark ? 0xff346bf1 : 0xff1b4ed8;
+        blue = dark ? 0xff6490f2 : 0xff1e44ad;
+        mint = dark ? 0xff42c69b : 0xff0d704f;
+        tint = dark ? 0xff12251f : 0xffe1f0eb;
+        soft = dark ? 0xff1d1d1d : 0xfff4f4f5;
+        danger = dark ? 0xfffb7c7c : 0xffbd3535;
+        root = box(false);
+        root.setBackgroundColor(BAR);
         if (Build.VERSION.SDK_INT >= 30) {
             activity.getWindow().setDecorFitsSystemWindows(false);
             root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -40,185 +64,794 @@ final class NativeScreen {
                 return insets;
             });
         }
-        toolbar = box(true);
-        toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        toolbar.setPadding(dp(16), 0, dp(8), 0);
-        TextView brand = label("Haenix", 20, MINT, true);
-        toolbar.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        if (wifi) toolbar.addView(action("Wi-Fi update", activity::update));
-        toolbar.addView(action("Files", activity::files));
+        LinearLayout toolbar = box(true);
+        pad(toolbar, 16, 0, 4, 0);
+        toolbar.addView(label("Haenix", 16, BRAND, false), flex());
+        if (wifi) toolbar.addView(button("Wi-Fi update", "", BRAND, activity::update));
+        toolbar.addView(button("Export saved", "", BRAND, activity::export));
         root.addView(toolbar);
-        tabs = box(true);
-        tabs.setPadding(dp(10), 0, dp(10), 0);
-        tabs.setGravity(Gravity.CENTER);
-        tabs.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
-            if (r - l != oldR - oldL) layoutTabs();
-        });
-        root.addView(tabs, -1, -2);
-        progress = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setIndeterminate(true);
-        root.addView(progress, -1, dp(6));
+        FrameLayout body = new FrameLayout(activity);
         scroll = new ScrollView(activity);
+        scroll.setBackgroundColor(canvas);
         content = box(false);
         scroll.addView(content);
-        scroll.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
-            int margin = Math.max(dp(16), (r - l - dp(760)) / 2);
-            content.setPadding(margin, dp(12), margin, dp(32));
+        scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+            if (r - l != or - ol && frame != null) scroll.post(() -> draw(false));
         });
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        title = label("Opening library…", 26, TEXT, true);
-        note = label("", 14, MINT, false);
-        content.addView(title);
+        body.addView(scroll);
+        progress = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setIndeterminate(true);
+        progress.setIndeterminateTintList(ColorStateList.valueOf(primary));
+        body.addView(progress, -1, dp(4));
+        root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+        loading = label("Opening library…", 16, text, false);
+        pad(loading, 16, 16, 16, 16);
+        content.addView(loading);
         activity.setContentView(root);
     }
 
-    private int dp(int value) { return Math.round(value * activity.getResources().getDisplayMetrics().density); }
+    int dp(int n) { return Math.round(n * activity.getResources().getDisplayMetrics().density); }
+    private LinearLayout.LayoutParams flex() { return new LinearLayout.LayoutParams(0, -2, 1); }
 
     private LinearLayout box(boolean horizontal) {
         LinearLayout layout = new LinearLayout(activity);
         layout.setOrientation(horizontal ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        if (horizontal) layout.setGravity(Gravity.CENTER_VERTICAL);
         return layout;
     }
 
-    private TextView label(String text, int size, int color, boolean bold) {
-        TextView view = new TextView(activity);
-        view.setText(text);
-        view.setTextSize(size);
-        view.setTextColor(color);
-        if (bold) view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        return view;
+    private void pad(View v, int left, int top, int right, int bottom) {
+        v.setPadding(dp(left), dp(top), dp(right), dp(bottom));
     }
 
-    private void surface(View view, int color, int edge) {
+    private void gap(LinearLayout parent, int size) {
+        boolean row = parent.getOrientation() == LinearLayout.HORIZONTAL;
+        parent.addView(new Space(activity), row ? dp(size) : 1, row ? 1 : dp(size));
+    }
+
+    private void rule(LinearLayout parent) {
+        View border = new View(activity);
+        border.setBackgroundColor(line);
+        boolean row = parent.getOrientation() == LinearLayout.HORIZONTAL;
+        parent.addView(border, row ? dp(1) : -1, row ? -1 : dp(1));
+    }
+
+    private TextView label(String value, float size, int color, boolean bold) {
+        TextView v = new TextView(activity);
+        v.setText(value);
+        v.setTextSize(size);
+        v.setTextColor(color);
+        v.setIncludeFontPadding(false);
+        v.setLineSpacing(0, 1.14f);
+        if (bold) v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        return v;
+    }
+
+    private TextView single(String value, float size, int color) {
+        TextView v = label(value, size, color, true);
+        v.setSingleLine();
+        v.setEllipsize(TextUtils.TruncateAt.END);
+        return v;
+    }
+
+    private TextView kicker(String value) {
+        TextView v = label(value.toUpperCase(java.util.Locale.ROOT), 11, dim, true);
+        v.setLetterSpacing(.07f);
+        return v;
+    }
+
+    private void surface(View v, int color, int edge, int radius) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(color);
-        shape.setCornerRadius(dp(14));
-        shape.setStroke(dp(1), edge);
-        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x4464c485), shape, null));
+        shape.setCornerRadius(dp(radius));
+        if (edge != 0) shape.setStroke(dp(1), edge);
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(dark ? 0x30ffffff : 0x18000000), shape, null));
     }
 
-    private Button action(String text, Runnable run) {
-        Button button = new Button(activity);
-        button.setAllCaps(false);
-        button.setText(text);
-        button.setTextColor(MINT);
-        button.setTextSize(15);
-        button.setMinimumHeight(dp(48));
-        button.setMinWidth(dp(48));
-        button.setStateListAnimator(null);
-        button.setElevation(0);
-        button.setPadding(dp(12), 0, dp(12), 0);
-        surface(button, INK, INK);
-        button.setOnClickListener(v -> run.run());
-        return button;
+    private ImageView icon(String name, int color, int size) {
+        ImageView v = new ImageView(activity);
+        v.setImageDrawable(new ComposerIcon(name, color, dp(size)));
+        v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return v;
+    }
+
+    private int tone(String name) {
+        switch (name) {
+            case "essentials": case "ssh": return dark ? 0xffcb9bfb : 0xff712fa0;
+            case "caddy": case "sync": case "layers": return mint;
+            case "maintenance": return dark ? 0xfffdb241 : 0xff945300;
+            default: return blue;
+        }
+    }
+
+    private ImageView tile(String name, int size) {
+        int color = tone(name);
+        ImageView v = icon(name, color, size < 30 ? 16 : 19);
+        v.setScaleType(ImageView.ScaleType.CENTER);
+        surface(v, (color & 0xffffff) | 0x20000000, 0, 6);
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+        return v;
+    }
+
+    private void click(View v, String description, Runnable action) {
+        v.setFocusable(true);
+        if (!description.isEmpty()) v.setContentDescription(description);
+        v.setOnClickListener(ignore -> { if (!activity.busy) action.run(); });
+        v.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName(Button.class.getName());
+            }
+        });
+    }
+
+    private TextView button(String name, String symbol, int color, Runnable action) {
+        TextView v = label(name, 13, color, true);
+        v.setGravity(Gravity.CENTER);
+        v.setMinimumHeight(dp(48));
+        v.setMinimumWidth(dp(48));
+        pad(v, 10, 2, 10, 2);
+        if (!symbol.isEmpty()) {
+            v.setCompoundDrawablesWithIntrinsicBounds(new ComposerIcon(symbol,color,dp(16)), null,null,null);
+            v.setCompoundDrawablePadding(dp(6));
+        }
+        surface(v, 0, 0, 7);
+        click(v, name, action);
+        return v;
+    }
+
+    private JSONObject tool(String kind) {
+        JSONArray tools = frame.optJSONArray("tools");
+        for (int i = 0; i < tools.length(); ++i) {
+            JSONObject row = tools.optJSONObject(i);
+            if (kind.equals(row.optString("kind"))) return row;
+        }
+        return null;
+    }
+
+    private TextView action(JSONObject row, int color) {
+        return button(row.optString("title"), row.optString("icon"), color, () -> choose(row));
+    }
+
+    private TextView square(JSONObject row, String symbol) {
+        TextView v = button("", symbol, dim, () -> choose(row));
+        v.setContentDescription(row.optString("title"));
+        if (row.optString("event").isEmpty()) { v.setEnabled(false); v.setAlpha(.35f); }
+        return v;
     }
 
     void busy(boolean active) { progress.setVisibility(active ? View.VISIBLE : View.INVISIBLE); }
 
     void failure(String message) {
-        if (page.isEmpty()) title.setText("Library unavailable");
-        new AlertDialog.Builder(activity).setTitle("Haenix").setMessage(message)
-            .setPositiveButton("OK", null).show();
+        if (frame == null) loading.setText("Library unavailable");
+        new AlertDialog.Builder(activity).setTitle("Haenix").setMessage(message).setPositiveButton("OK", null).show();
     }
 
-    private void layoutTabs() {
-        if (navigation == null || tabs.getWidth() == 0) return;
-        tabs.removeAllViews();
-        int remaining = tabs.getWidth() - tabs.getPaddingLeft() - tabs.getPaddingRight();
-        Button more = action("More ▾", () -> {
-            String[] names = new String[navigation.length()];
-            for (int i = 0; i < names.length; i++) names[i] = navigation.optJSONObject(i).optString("title");
-            new AlertDialog.Builder(activity).setTitle("Sections").setItems(names,
-                (dialog, index) -> choose(navigation.optJSONObject(index))).show();
-        });
-        more.measure(0, 0);
-        for (int i = 0; i < navigation.length(); ++i) {
-            JSONObject row = navigation.optJSONObject(i);
-            String name = row.optString("title");
-            Button tab = action(name, () -> choose(row));
-            tab.measure(0, 0);
-            int reserve = i + 1 < navigation.length() ? more.getMeasuredWidth() : 0;
-            if (tab.getMeasuredWidth() + reserve > remaining) {
-                tabs.addView(more);
-                break;
-            }
-            if (name.equals(page)) {
-                surface(tab, PANEL, LINE);
-                tab.setSelected(true);
-            }
-            remaining -= tab.getMeasuredWidth();
-            tabs.addView(tab);
+    void show(JSONObject next) {
+        boolean reset = frame == null || !next.optString("page").equals(frame.optString("page"))
+            || !next.optString("title").equals(frame.optString("title"));
+        frame = next;
+        if (next.optBoolean("refresh") && cards != null && search != null) {
+            drawCards();
+            if (!search.getText().toString().equals(frame.optString("filter"))) search.post(filterTask);
+            return;
         }
+        if (scroll.getWidth() > 0) draw(reset);
     }
 
-    void show(JSONObject frame) {
-        String next = frame.optString("page");
-        boolean changed = !next.equals(page) || !frame.optString("title").equals(title.getText().toString());
-        page = next;
-        int y = changed ? 0 : scroll.getScrollY();
+    private void draw(boolean reset) {
+        if (frame == null || scroll.getWidth() == 0) return;
+        int y = reset ? 0 : scroll.getScrollY();
+        if (search != null) search.removeCallbacks(filterTask);
+        search = null;
+        cards = null;
+        int full = Math.round(scroll.getWidth() / activity.getResources().getDisplayMetrics().density);
+        width = Math.min(full, 1440);
+        wide = width > 690;
+        int margin = (full - width) / 2 + 8;
         content.removeAllViews();
-        navigation = frame.optJSONArray("nav");
-        layoutTabs();
-        title.setText(frame.optString("title"));
-        note.setText(page + "   ·   " + frame.optString("note"));
-        content.addView(note);
-        content.addView(title);
-        if (frame.optBoolean("canImport")) content.addView(action("Import saved library", activity::pick));
-        JSONArray rows = frame.optJSONArray("rows");
-        for (int i = 0; i < rows.length(); i++) {
-            JSONObject row = rows.optJSONObject(i);
-            if (!"shortcut".equals(row.optString("kind"))) { addRow(row); continue; }
-            LinearLayout group = box(true);
-            do {
-                JSONObject item = rows.optJSONObject(i);
-                Button button = action(item.optString("title"), () -> choose(item));
-                surface(button, PANEL, LINE);
-                LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, -2, 1);
-                cell.setMargins(dp(2), dp(8), dp(2), 0);
-                group.addView(button, cell);
-                ++i;
-            } while (i < rows.length() && "shortcut".equals(rows.optJSONObject(i).optString("kind")));
-            --i;
-            content.addView(group);
+        pad(content, margin, 8, margin, 20);
+        if (frame.optJSONArray("nav").length() > 0) mast();
+        LinearLayout panel = box(wide && frame.optBoolean("document"));
+        surface(panel, paper, line, 10);
+        pad(panel, 1, 1, 1, 1);
+        content.addView(panel);
+        LinearLayout document = box(false);
+        if (frame.optBoolean("document")) {
+            shelf(panel);
+            rule(panel);
+            header(document);
+            rule(document);
         }
+        if (panel.getOrientation() == LinearLayout.HORIZONTAL) panel.addView(document, flex());
+        else panel.addView(document, -1, -2);
+        if (frame.optString("page").equals("Editor")) compose(document);
+        else {
+            LinearLayout list = box(false);
+            pad(list, 13, 6, 13, 14);
+            renderRows(list, frame.optJSONArray("rows"));
+            document.addView(list);
+        }
+        LinearLayout footer = box(true);
+        footer.addView(label(frame.optString("note"), 12, dim, false), flex());
+        if (frame.optBoolean("canImport")) footer.addView(button("Import saved library", "", blue, activity::pick));
+        else footer.addView(button("Files", "", dim, activity::files));
+        content.addView(footer);
         scroll.post(() -> scroll.scrollTo(0, y));
     }
 
-    private void addRow(JSONObject row) {
-        String kind = row.optString("kind"), detail = row.optString("note");
-        boolean primary = kind.equals("primary"), heading = kind.equals("header"), code = kind.equals("code");
-        LinearLayout card = box(false);
-        card.setPadding(dp(heading ? 2 : 14), dp(12), dp(heading ? 2 : 14), dp(12));
-        TextView text = label(row.optString("title"), code ? 13 : heading ? 20 : 16,
-            primary ? INK : TEXT, !code);
-        if (code) { text.setTypeface(Typeface.MONOSPACE); text.setTextIsSelectable(true); }
-        if (heading && Build.VERSION.SDK_INT >= 28) text.setAccessibilityHeading(true);
-        card.addView(text);
-        if (!detail.isEmpty()) {
-            TextView description = label(detail, 14, primary ? INK : MUTED, false);
-            description.setPadding(0, dp(4), 0, 0);
-            card.addView(description);
+    private void mast() {
+        LinearLayout top = box(true);
+        TextView identity = button("This device", "folder", text, activity::files);
+        pad(identity,0,0,0,0);
+        identity.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        top.addView(identity, flex());
+        LinearLayout tabs = segments(frame.optJSONArray("nav"));
+        if (wide) top.addView(tabs, dp(330), -2);
+        if (wide) gap(top, 10);
+        top.addView(square(tool("undo"), "undo"));
+        top.addView(square(tool("redo"), "redo"));
+        JSONObject review = tool("review");
+        TextView primaryAction = button(review.optString("title"), "", Color.WHITE, () -> choose(review));
+        primaryAction.setCompoundDrawablesWithIntrinsicBounds(null, null,
+            new ComposerIcon(review.optString("icon"),Color.WHITE,dp(16)),null);
+        primaryAction.setCompoundDrawablePadding(dp(6));
+        surface(primaryAction, primary, 0, 7);
+        top.addView(primaryAction);
+        content.addView(top);
+        if (!wide) { gap(content, 4); content.addView(tabs); }
+        gap(content, 8);
+    }
+
+    private LinearLayout segments(JSONArray items) {
+        LinearLayout tabs = box(true);
+        surface(tabs, paper, line, 9);
+        pad(tabs, 4, 4, 4, 4);
+        for (int i = 0; i < items.length(); ++i) {
+            JSONObject row = items.optJSONObject(i);
+            boolean on = row.optBoolean("selected");
+            int color = on ? text : dim;
+            LinearLayout tab = box(true);
+            tab.setGravity(Gravity.CENTER);
+            tab.setMinimumHeight(dp(48));
+            if (width > 360 && !row.optString("icon").isEmpty()) {
+                tab.addView(icon(row.optString("icon"), color, 16));
+                gap(tab, 5);
+            }
+            tab.addView(label(row.optString("title"), 11.5f, color, true));
+            click(tab, row.optString("title"), () -> choose(row));
+            surface(tab, on ? paper : 0, on ? line : 0, 7);
+            tab.setSelected(on);
+            tabs.addView(tab, flex());
         }
-        if (!heading) surface(card, primary ? MINT : PANEL, primary ? MINT : LINE);
-        if (!row.optString("event").isEmpty()) {
-            card.setMinimumHeight(dp(52));
-            card.setGravity(Gravity.CENTER_VERTICAL);
-            card.setFocusable(true);
-            card.setOnClickListener(v -> choose(row));
-            card.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-                @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
-                    super.onInitializeAccessibilityNodeInfo(host, info);
-                    info.setClassName(Button.class.getName());
+        return tabs;
+    }
+    private TextView picker(String name, JSONArray items) {
+        String[] choices = new String[items.length()];
+        int selected = 0;
+        for (int i = 0; i < choices.length; i++) {
+            choices[i] = items.optJSONObject(i).optString("title");
+            if (items.optJSONObject(i).optBoolean("selected")) selected = i;
+        }
+        int initial = selected;
+        TextView v = single(choices[selected], 14, text);
+        v.setTypeface(Typeface.DEFAULT);
+        v.setGravity(Gravity.CENTER_VERTICAL);
+        v.setMinimumHeight(dp(48));
+        v.setCompoundDrawablesWithIntrinsicBounds(null,null,new ComposerIcon("down",dim,dp(15)),null);
+        pad(v, 9, 0, 4, 0);
+        surface(v, paper, line, 6);
+        click(v, name + ", " + choices[selected], () -> new AlertDialog.Builder(activity).setTitle(name)
+            .setSingleChoiceItems(choices, initial, (d,i) -> { d.dismiss(); choose(items.optJSONObject(i)); })
+            .setNegativeButton("Cancel", null).show());
+        return v;
+    }
+
+    private int shelfWidth() { return Math.min(202, Math.max(150, Math.round(.22f * width))); }
+
+    private void shelf(LinearLayout panel) {
+        LinearLayout shelf = box(!wide);
+        JSONArray configs = frame.optJSONArray("configs");
+        if (wide) {
+            panel.addView(shelf, dp(shelfWidth()), -2);
+            pad(shelf, 9, 18, 9, 12);
+            shelf.addView(kicker("Configurations"));
+            gap(shelf, 7);
+            for (int i = 0; i < configs.length(); i++) {
+                JSONObject row = configs.optJSONObject(i);
+                boolean on = row.optBoolean("selected");
+                TextView tab = button(row.optString("title"), "layers", on ? mint : text, () -> choose(row));
+                tab.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                tab.setSelected(on);
+                if (on) surface(tab, tint, 0, 6);
+                shelf.addView(tab);
+            }
+            shelf.addView(button("New configuration", "add", dim, () -> choose(tool("new"))));
+            gap(shelf, 6);
+        } else {
+            panel.addView(shelf, -1, -2);
+            pad(shelf, 6, 6, 6, 6);
+            shelf.addView(picker("Configuration", configs), flex());
+            shelf.addView(square(tool("new"), "add"));
+            gap(shelf,4);
+        }
+        JSONObject market = tool("market");
+        TextView last = market == null ? action(tool("base"), blue)
+            : button(market.optString("title"), "containers", blue, () -> choose(market));
+        surface(last, paper, line, 7);
+        shelf.addView(last);
+    }
+
+    private void header(LinearLayout document) {
+        LinearLayout head = box(true);
+        pad(head,13,11,13,0);
+        LinearLayout names = box(false);
+        LinearLayout path = box(true);
+        path.addView(label("Configuration", 11.5f, dim, false));
+        if (frame.optBoolean("dirty")) {
+            gap(path, 6);
+            TextView draft = label("Draft", 11, mint, true);
+            pad(draft,5,1,5,1);
+            surface(draft,tint,0,4);
+            path.addView(draft);
+        }
+        names.addView(path);
+        JSONObject rename = tool("rename");
+        TextView name = label(frame.optString("title"), width <= 360 ? 18 : 21, text, true);
+        name.setLetterSpacing(-.018f);
+        name.setTypeface(Typeface.create(Typeface.DEFAULT, 650, false));
+        name.setMinimumHeight(dp(48));
+        name.setGravity(Gravity.CENTER_VERTICAL);
+        if (rename != null) {
+            name.setCompoundDrawablesWithIntrinsicBounds(null, null, new ComposerIcon("edit", dim, dp(15)), null);
+            name.setCompoundDrawablePadding(dp(6));
+            click(name, rename.optString("title"), () -> choose(rename));
+        }
+        names.addView(name, -2, -2);
+        names.addView(label(frame.optString("assignment"), 11.5f, dim, false));
+        head.addView(names, flex());
+        gap(head, 8);
+        TextView preview = action(tool("preview"), text);
+        surface(preview, paper, line, 7);
+        head.addView(preview);
+        document.addView(head);
+        JSONArray scopes = frame.optJSONArray("scopes");
+        if (scopes.length() > 0) {
+            LinearLayout scope = box(true);
+            pad(scope,13,8,13,0);
+            scope.addView(kicker("Edit scope"));
+            gap(scope, 8);
+            scope.addView(picker("Edit scope", scopes), flex());
+            document.addView(scope);
+        }
+        HorizontalScrollView pane = new HorizontalScrollView(activity);
+        pane.setHorizontalScrollBarEnabled(false);
+        pane.setHorizontalFadingEdgeEnabled(true);
+        pane.setFadingEdgeLength(dp(18));
+        LinearLayout strip = box(true);
+        pad(strip,13,7,13,0);
+        pane.addView(strip);
+        document.addView(pane);
+        JSONArray items = frame.optJSONArray("tabs");
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject row = items.optJSONObject(i);
+            boolean on = row.optBoolean("selected");
+            TextView tab = action(row, on ? mint : dim);
+            tab.setTextSize(12);
+            tab.setSelected(on);
+            pad(tab,0,0,0,0);
+            if (i != 0) gap(strip, 14);
+            LinearLayout item = box(false);
+            item.addView(tab);
+            View marker = new View(activity);
+            if (on) marker.setBackgroundColor(mint);
+            item.addView(marker, -1, dp(2));
+            strip.addView(item);
+            if (on) pane.post(() -> pane.scrollTo(Math.max(0, item.getLeft() - (pane.getWidth() - item.getWidth()) / 2), 0));
+        }
+    }
+
+    private void compose(LinearLayout document) {
+        JSONObject layers = tool("layers");
+        if (layers != null) {
+            document.addView(button("Include configurations", "layers", blue, () -> choose(layers)));
+            rule(document);
+        }
+        boolean populated = frame.optJSONArray("nodes").length() > 0;
+        if (populated || wide || tool("base") != null) {
+            boolean split = width - (wide ? shelfWidth() : 0) > 560;
+            LinearLayout work = box(split);
+            work.setGravity(Gravity.TOP);
+            LinearLayout inspector = box(false);
+            pad(inspector,14,8,14,14);
+            renderRows(inspector, frame.optJSONArray("rows"));
+            LinearLayout graph = graph();
+            if (split) {
+                work.addView(graph, flex());
+                rule(work);
+                work.addView(inspector, dp(Math.max(202, Math.min(268,width/3))), -2);
+            } else {
+                work.addView(graph);
+                rule(work);
+                work.addView(inspector);
+            }
+            document.addView(work);
+            rule(document);
+            if (frame.optBoolean("focus") && !split) {
+                inspector.post(() -> {
+                    if (!inspector.isAttachedToWindow()) return;
+                    android.graphics.Rect pos = new android.graphics.Rect();
+                    inspector.getDrawingRect(pos);
+                    content.offsetDescendantRectToMyCoords(inspector, pos);
+                    scroll.smoothScrollTo(0, pos.top - dp(12));
+                });
+            }
+        }
+        if (tool("filter") == null) return;
+        LinearLayout tray = box(false);
+        pad(tray,13,14,13,13);
+        tray.addView(label("Find & add", 13.5f, text, true));
+        gap(tray, 3);
+        tray.addView(label("Haenix setups group related settings. Combine several, once each.", 12, dim, false));
+        gap(tray, 10);
+        search = new EditText(activity);
+        search.setSingleLine();
+        search.setTextSize(16);
+        search.setTextColor(text);
+        search.setHintTextColor(dim);
+        search.setHint(tool("filter").optString("title"));
+        search.setText(frame.optString("filter"));
+        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setMinimumHeight(dp(48));
+        pad(search, 9, 0, 9, 0);
+        surface(search, paper, line, 6);
+        search.setOnFocusChangeListener((v,focused) -> surface(v, paper, focused ? primary : line, 6));
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                search.removeCallbacks(filterTask);
+                search.postDelayed(filterTask, 160);
+            }
+        });
+        search.setOnEditorActionListener((v,id,event) -> {
+            if (id != EditorInfo.IME_ACTION_SEARCH) return false;
+            hideKeyboard();
+            return true;
+        });
+        tray.addView(search);
+        gap(tray, 12);
+        cards = box(false);
+        tray.addView(cards);
+        document.addView(tray);
+        drawCards();
+    }
+
+    private final Runnable filterTask = new Runnable() {
+        @Override public void run() {
+            if (search == null || activity.busy || tool("filter") == null) return;
+            String value = search.getText().toString();
+            if (!value.equals(frame.optString("filter"))) submitValue(tool("filter"), value);
+        }
+    };
+
+    private void hideKeyboard() {
+        if (search == null || !search.hasFocus()) return;
+        activity.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(search.getWindowToken(), 0);
+        search.clearFocus();
+    }
+
+    private void drawCards() {
+        cards.removeAllViews();
+        float scale = Math.max(1f, activity.getResources().getConfiguration().fontScale);
+        int available = width - (wide ? shelfWidth() + 1 : 0) - 44;
+        int columns = Math.max(1, (int)((available + 6) / (146 * scale)));
+        JSONArray items = frame.optJSONArray("cards");
+        for (int i = 0; i < items.length(); i += columns) {
+            // Measure wrapped descriptions before stretching shorter cards.
+            // A row of only match-parent children collapses inside ScrollView.
+            LinearLayout row = new LinearLayout(activity) {
+                @Override protected void onMeasure(int w, int h) {
+                    super.onMeasure(w, h);
+                    for (int k = 0; k < getChildCount(); k++) {
+                        View cell = getChildAt(k);
+                        if (cell instanceof Space || cell.getMeasuredHeight() == getMeasuredHeight()) continue;
+                        cell.measure(MeasureSpec.makeMeasureSpec(cell.getMeasuredWidth(), MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
+                    }
                 }
-            });
+            };
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            if (i > 0) gap(cards,6);
+            cards.addView(row);
+            for (int j = 0; j < columns; ++j) {
+                if (j > 0) gap(row,6);
+                JSONObject entry = items.optJSONObject(i+j);
+                if (entry == null) { row.addView(new Space(activity), flex()); continue; }
+                String kind = entry.optString("kind");
+                LinearLayout card = box(true);
+                pad(card,8,8,7,8);
+                surface(card,paper,line,7);
+                card.setMinimumHeight(dp(56));
+                row.addView(card, flex());
+                card.addView(tile(entry.optString("icon"), width < 420 ? 22 : 26));
+                gap(card,6);
+                LinearLayout body = box(false);
+                body.addView(label(entry.optString("title"), 12, text, true));
+                gap(body, 2);
+                body.addView(label(entry.optString("note"), 11.5f, dim, false));
+                card.addView(body, flex());
+                gap(card,4);
+                card.addView(icon(kind.equals("button") ? "arrow" : kind,dim,14));
+                String verb = kind.equals("add") ? "Add " : kind.equals("edit") ? "Edit " : "";
+                click(card, verb + entry.optString("title") + ", " + entry.optString("note"), () -> choose(entry));
+            }
         }
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(8);
-        content.addView(card, params);
+    }
+    private LinearLayout graph() {
+        JSONArray nodes = frame.optJSONArray("nodes");
+        LinearLayout board = box(false);
+        LinearLayout bar = box(true);
+        pad(bar, 14, 0, 8, 0);
+        bar.addView(kicker("Setups"));
+        gap(bar, 8);
+        TextView count = label(Integer.toString(nodes.length()), 11, dim, false);
+        pad(count,6,2,6,2);
+        surface(count, soft, 0, 5);
+        bar.addView(count);
+        bar.addView(new Space(activity), flex());
+        SetupCanvas graph = new SetupCanvas(activity, line, mint, dp(16));
+        if (nodes.length() > 0) {
+            TextView arrange = button("Auto arrange", "arrange", dim, graph::arrange);
+            arrange.setTextSize(11.5f);
+            bar.addView(arrange);
+        }
+        bar.setMinimumHeight(dp(48));
+        board.addView(bar);
+        pad(graph, 13, 6, 13, 18);
+        graph.setMinimumHeight(dp(188));
+        LinearLayout items = box(false);
+        if (nodes.length() == 0) {
+            JSONObject base = tool("base");
+            TextView empty = base == null ? button("Add your first setup", "add", dim, () -> {
+                search.requestFocus();
+                activity.getSystemService(InputMethodManager.class).showSoftInput(search, InputMethodManager.SHOW_IMPLICIT);
+            }) : action(base, blue);
+            surface(empty, paper, line, 8);
+            items.addView(empty);
+        }
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject node = nodes.optJSONObject(i);
+            String symbol = node.optString("icon");
+            LinearLayout card = box(true);
+            if (i > 0) gap(items, 14);
+            pad(card,8,10,7,10);
+            card.setMinimumHeight(dp(69));
+            card.addView(tile(symbol, 30));
+            gap(card,7);
+            LinearLayout title = box(false);
+            title.addView(single(node.optString("title"), 13, text));
+            gap(title, 3);
+            title.addView(single(node.optString("note"), 11.5f, dim));
+            card.addView(title,flex());
+            boolean selected = node.optBoolean("selected");
+            surface(card, paper, selected ? tone(symbol) : line, 10);
+            card.setSelected(selected);
+            click(card, "Edit " + node.optString("title") + ", " + node.optString("note"), () -> choose(node));
+            items.addView(card);
+            graph.node(card, tone(symbol));
+        }
+        graph.addView(items, flex());
+        gap(graph, 30);
+        JSONObject root = tool("root");
+        LinearLayout config = box(false);
+        pad(config,10,13,10,13);
+        surface(config, tint, mint, 10);
+        TextView tag = kicker("Configuration");
+        tag.setTextColor(mint);
+        tag.setTextSize(10);
+        config.addView(tag);
+        gap(config, 9);
+        TextView name = label(root.optString("title"), 15, text, true);
+        name.setMaxLines(3);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        config.addView(name);
+        gap(config, 4);
+        config.addView(label(nodes.length() + (nodes.length() == 1 ? " setup" : " setups"), 12, dim, false));
+        gap(config,10);
+        rule(config);
+        gap(config,10);
+        LinearLayout hosts = box(true);
+        hosts.addView(icon("server", dim, 14));
+        gap(hosts,5);
+        hosts.addView(single(root.optString("note"),12,text), flex());
+        config.addView(hosts);
+        click(config, "Inspect " + root.optString("title"), () -> choose(root));
+        config.setSelected(root.optBoolean("selected"));
+        graph.addView(config, flex());
+        graph.target(config);
+        board.addView(graph);
+        return board;
+    }
+
+    private void renderRows(LinearLayout area, JSONArray rows) {
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            String kind = row.optString("kind");
+            String title = row.optString("title");
+            String note = row.optString("note");
+            boolean active = !row.optString("event").isEmpty();
+            if (kind.equals("configuration")) {
+                i = fleet(area, rows, i);
+            } else if (kind.equals("column")) {
+                i = matrix(area, rows, i);
+            } else if (kind.equals("scope")) {
+                gap(area,12);
+                rule(area);
+                gap(area,10);
+                area.addView(kicker("Edit scope"));
+                gap(area,6);
+                JSONObject other = rows.optJSONObject(++i);
+                area.addView(segments(new JSONArray().put(row).put(other)));
+                gap(area, 5);
+                area.addView(label(row.optBoolean("selected") ? note : other.optString("note"), 11.5f, dim, false));
+            } else if (kind.equals("field")) {
+                gap(area,10);
+                area.addView(label(title,12,text,true));
+                gap(area,6);
+                TextView value = button(row.optJSONArray("inputs").optJSONObject(0).optString("value"), "", text,
+                    () -> choose(row));
+                value.setContentDescription(title + ", " + value.getText());
+                value.setGravity(Gravity.CENTER_VERTICAL);
+                value.setTextSize(16);
+                value.setTypeface(Typeface.DEFAULT);
+                value.setCompoundDrawablesWithIntrinsicBounds(null,null,new ComposerIcon("down",dim,dp(16)),null);
+                surface(value, paper, line, 6);
+                area.addView(value);
+                if (!note.isEmpty()) area.addView(label(note,12,danger,false));
+            } else if (kind.equals("inherit") || kind.equals("remove")) {
+                if (kind.equals("remove")) gap(area,10);
+                TextView link = button(title,kind.equals("remove") ? "remove" : "",kind.equals("remove") ? danger : blue,
+                    () -> choose(row));
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+                params.gravity = Gravity.CENTER_HORIZONTAL;
+                area.addView(link, params);
+            } else if (kind.equals("code")) {
+                if (title.isEmpty()) continue;
+                TextView code = label(title,12,text,false);
+                code.setTypeface(Typeface.MONOSPACE);
+                code.setTextIsSelectable(true);
+                pad(code,9,12,9,12);
+                gap(area,10);
+                surface(code,canvas,line,7);
+                area.addView(code);
+            } else {
+                boolean heading = kind.equals("header") || kind.equals("inspector");
+                boolean main = kind.equals("primary");
+                boolean warning = kind.equals("warning");
+                LinearLayout card = box(true);
+                if (i > 0 && !heading && !main && !warning) rule(area);
+                if (main || warning) gap(area,10);
+                pad(card,main || warning ? 10 : 0,heading ? 12 : 9,main || warning ? 10 : 0,9);
+                if (!row.optString("icon").isEmpty()) {
+                    card.addView(tile(row.optString("icon"),heading ? 36 : 26));
+                    gap(card,9);
+                }
+                LinearLayout body = box(false);
+                int color = main ? Color.WHITE : warning ? danger : text;
+                TextView name = label(title, heading ? 17 : 13, color, active || heading || warning);
+                if (heading) name.setAccessibilityHeading(true);
+                body.addView(name);
+                if (!note.isEmpty()) {
+                    gap(body,3);
+                    body.addView(label(note, 12, main ? Color.WHITE : dim, false));
+                }
+                card.addView(body, flex());
+                if (active && !heading) {
+                    card.setMinimumHeight(dp(48));
+                    gap(card,6);
+                    card.addView(icon(main ? "arrow" : "edit", main ? Color.WHITE : dim, 15));
+                    surface(card, main ? primary : 0, 0, 7);
+                    click(card, title + (note.isEmpty() ? "" : ", " + note), () -> choose(row));
+                } else if (warning) surface(card, soft, 0, 8);
+                area.addView(card);
+            }
+        }
+    }
+
+    private int fleet(LinearLayout area, JSONArray rows, int start) {
+        SetupCanvas group = new SetupCanvas(activity, line, mint, dp(16));
+        pad(group, 0, 9, 0, 9);
+        area.addView(group);
+        JSONObject row = rows.optJSONObject(start);
+        LinearLayout config = box(false);
+        pad(config, 11, 13, 11, 13);
+        config.addView(kicker("Configuration"));
+        gap(config, 6);
+        config.addView(label(row.optString("title"), 15, text, true));
+        gap(config, 5);
+        config.addView(label(row.optString("note"), 12, dim, false));
+        surface(config, tint, mint, 10);
+        click(config, row.optString("title") + ", " + row.optString("note"), () -> choose(row));
+        group.addView(config, flex());
+        group.target(config);
+        gap(group, 28);
+        LinearLayout hosts = box(false);
+        group.addView(hosts, flex());
+        int i = start + 1;
+        while (i < rows.length()) {
+            JSONObject host = rows.optJSONObject(i);
+            boolean vacant = host.optString("kind").equals("vacant");
+            if (!vacant && !host.optString("kind").equals("machine")) break;
+            if (hosts.getChildCount() > 0) gap(hosts, 9);
+            TextView name = button(host.optString("title"), vacant ? "add" : "server", vacant ? dim : text, () -> choose(host));
+            name.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            surface(name, paper, line, 8);
+            hosts.addView(name);
+            group.machine(name, vacant ? line : blue);
+            ++i;
+        }
+        return i - 1;
+    }
+
+    private int matrix(LinearLayout area, JSONArray rows, int start) {
+        HorizontalScrollView pane = new HorizontalScrollView(activity);
+        LinearLayout table = box(false);
+        pane.addView(table);
+        area.addView(pane);
+        int i = start;
+        LinearLayout line = box(true);
+        line.addView(kicker("Configuration"),dp(146),-2);
+        table.addView(line);
+        while (i < rows.length()) {
+            JSONObject row = rows.optJSONObject(i);
+            String kind = row.optString("kind");
+            if (kind.equals("column")) {
+                line.addView(single(row.optString("title"),12,dim),dp(106),dp(40));
+            } else if (kind.equals("axis")) {
+                rule(table);
+                line = box(true);
+                table.addView(line);
+                line.addView(action(row, text),dp(146),-2);
+            } else if (kind.equals("cell")) {
+                boolean on = row.optBoolean("selected");
+                TextView cell = button("", on ? "check" : "add", on ? mint : dim, () -> choose(row));
+                cell.setSelected(on);
+                cell.setContentDescription(row.optString("title") + (on ? ", assigned" : ", unassigned"));
+                if (on) surface(cell, tint, mint, 6);
+                line.addView(cell,dp(106),-2);
+            } else break;
+            ++i;
+        }
+        return i - 1;
+    }
+
+    private void submitValue(JSONObject row, String value) {
+        try {
+            String key = row.getJSONArray("inputs").getJSONObject(0).getString("key");
+            activity.submit(row.optString("event"), new JSONArray().put(new JSONObject().put("key",key).put("value",value)));
+        } catch (JSONException error) { failure("Could not read the field."); }
     }
 
     private void choose(JSONObject row) {
         if (activity.busy) return;
+        hideKeyboard();
+        if ("field".equals(row.optString("kind")) &&
+                row.optJSONArray("inputs").optJSONObject(0).optJSONArray("choices").length() > 0) {
+            JSONObject spec = row.optJSONArray("inputs").optJSONObject(0);
+            JSONArray choices = spec.optJSONArray("choices");
+            String[] names = new String[choices.length()];
+            int current = -1;
+            for (int i = 0; i < names.length; i++) {
+                names[i] = choices.optString(i);
+                if (names[i].equals(spec.optString("value"))) current = i;
+            }
+            new AlertDialog.Builder(activity).setTitle(row.optString("title"))
+                .setSingleChoiceItems(names, current, (d,i) -> { d.dismiss(); submitValue(row,names[i]); })
+                .setNegativeButton("Cancel", null).show();
+            return;
+        }
         String confirm = row.optString("confirm");
         JSONArray inputs = row.optJSONArray("inputs");
         if (inputs.length() == 0 && confirm.isEmpty()) {
@@ -227,13 +860,13 @@ final class NativeScreen {
         }
         LinearLayout form = box(false);
         form.setPadding(dp(24), dp(8), dp(24), dp(8));
-        if (!confirm.isEmpty()) form.addView(label(confirm, 16, TEXT, false));
+        if (!confirm.isEmpty()) form.addView(label(confirm, 16, text, false));
         View[] fields = new View[inputs.length()];
         for (int i = 0; i < inputs.length(); i++) {
             JSONObject spec = inputs.optJSONObject(i);
             JSONArray items = spec.optJSONArray("choices");
             String value = spec.optString("value");
-            TextView caption = label(spec.optString("label"), 14, MINT, true);
+            TextView caption = label(spec.optString("label"), 14, mint, true);
             caption.setPadding(0, dp(14), 0, dp(4));
             form.addView(caption);
             if (items.length() > 0) {

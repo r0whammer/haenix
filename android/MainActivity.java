@@ -193,7 +193,8 @@ public final class MainActivity extends Activity {
         } catch (ActivityNotFoundException e) { screen.failure("Could not open the file picker."); }
     }
 
-    private void export() {
+    void export() {
+        if (busy || pending != null) return;
         busy = true;
         WORKER.execute(() -> {
             try {

@@ -103,7 +103,9 @@ See the [compatibility tracker](compatibility/README.md) for individual
 workflows, pinned option coverage and the procedure for recording changes.
 
 The [Android development build](android.md) renders a Blood UI with native
-Android controls on ARM64. Both catalogs work offline. Each installation
+Android controls on ARM64. The editor follows the desktop layout with
+Editor, Map and Assignments, searchable setup cards and a configuration
+diagram. Both catalogs work offline. Each installation
 has a private library, with manual import and export. Export from the old
 WebView app before upgrading. Wi-Fi builds can request a signed update from
 the same PC. Browser checks replay the Blood events and evaluate the saved

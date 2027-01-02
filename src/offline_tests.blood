@@ -30,11 +30,25 @@ test "offline continuation requires an intact baseline and a reviewed save" {
 test "native screens preserve a draft across navigation and only write approved bytes" {
     let frame = provide { std.sys.MemFs } { mobile_step("", "", "", "", "")? }
     assert frame.canImport && frame.page == "Editor"
-    let add = mobile_test_row(frame, "Add Essentials")?
+    assert frame.nav.len() == 3 && frame.nav[2].title == "Assignments"
+    assert frame.tabs[1].selected && frame.tabs[1].title == "Compose"
+    assert frame.cards.len() == 7 && frame.nodes.len() == 0
+    let add = frame.cards[0].clone()
+    assert add.kind == "add" && add.title == "Essentials" && add.note == "Time zone and Git"
+    assert frame.tools[0].event == "" && frame.tools[1].event == ""
     provide { std.sys.MemFs } {
         frame = mobile_step("", frame.state, std.json.encode(MobileEvent { event: add.event }), "", "")?
     }
     assert !frame.canImport && frame.write == ""
+    assert frame.nodes.len() == 1 && frame.nodes[0].selected && frame.cards[0].kind == "edit"
+    assert frame.tools[0].event != "" && frame.tools[1].event == ""
+    let filtered = MobileEvent { event: std.json.encode(ComposeAction { action: "filter" }),
+        values: [Setting { key: "value", value: "media" }] }
+    provide { std.sys.MemFs } {
+        let feed = mobile_step("", frame.state, std.json.encode(filtered), "", "")?
+        assert feed.refresh && feed.cards.len() == 4 && feed.cards[0].title == "Jellyfin"
+        assert feed.cards[1].title == "Find package"
+    }
     let zone = mobile_test_row(frame, "Time zone")?
     assert listed(zone.inputs[0].choices, "Europe/Berlin")
     let edit = MobileEvent { event: zone.event, values: [Setting { key: "value", value: "Europe/Berlin" }] }
@@ -53,6 +67,31 @@ test "native screens preserve a draft across navigation and only write approved 
     assert saved.contains("Europe/Berlin")
     provide { std.sys.MemFs } { frame = mobile_step(saved, "", "", "", "")? }
     assert !frame.canImport && frame.write == "" && mobile_test_row(frame, "Time zone")?.inputs[0].value == "Europe/Berlin"
+}
+
+test "mobile review preserves search and scope and distinguishes inherited setups" {
+    let nav = MobileState { page: "Packages", query: "tools", scope: "user:alice", offset: 20 }
+    let review = mobile_event(mut nav, ComposeAction { action: "review" }, [])?
+    assert review.action == "review" && nav.page == "Review"
+    let back = mobile_event(mut nav, ComposeAction { action: "close-review" }, [])?
+    assert back.action == "read" && nav.page == "Packages" && nav.query == "tools"
+    assert nav.scope == "user:alice" && nav.offset == 20
+    let lib = initial_library()
+    lib.configs = [
+        Configuration { name: "Media", modules: ["essentials"], includes: ["Base"] },
+        Configuration { name: "Base", modules: ["essentials"] },
+    ]
+    let source = library_source(lib)
+    let frame = provide { std.sys.MemFs } { mobile_step(source, "", "", "", "")? }
+    assert mobile_test_row(frame, "Inherit setup")?.confirm.contains("overrides will stay")
+    let map = std.json.encode(MobileEvent { event: frame.nav[1].event.clone() })
+    provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, map, "", "")? }
+    assert frame.page == "Map" && frame.rows[1].note.contains("Includes Base")
+    let last = frame.rows[frame.rows.len() - 1]
+    assert last.kind == "vacant"
+    let target = std.json.encode(MobileEvent { event: last.event.clone() })
+    provide { std.sys.MemFs } { frame = mobile_step(source, frame.state, target, "", "")? }
+    assert frame.page == "Assign" && frame.title == "Base"
 }
 
 test "Android import requires review and can leave an obsolete setup out of a new copy" {
@@ -122,9 +161,9 @@ test "Android settings prefill typed values and distinguish the system login fro
                 let input = row.inputs[0]
                 assert input.value == "null"
                 if control.kind == "select" { assert listed(input.choices, input.value) }
-                let edit = mobile_event(mut nav, MobileEvent { event: row.event.clone(), values: [
+                let edit = mobile_event(mut nav, std.json.decode<ComposeAction>(row.event)?, [
                     Setting { key: input.key.clone(), value: input.value.clone() },
-                ] })?
+                ])?
                 assert amend_option(mut lib, edit, state.explorer)
                 assert lib == state.history[0]
                 found = true

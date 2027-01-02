@@ -307,7 +307,6 @@ priv fn mobile_people(mut rows: Vec<MobileRow>, view: LibraryView, c: Configurat
             rows.push(person_form("Copy ${person.origin}", account_summary(start), add))
         }
     }
-    person_profiles(mut rows, view, config)
 }
 
 priv fn person_test_row(lib: Library, config: u64, machine: str, title: str) -> MobileRow fails { Conflict } {
@@ -316,6 +315,7 @@ priv fn person_test_row(lib: Library, config: u64, machine: str, title: str) -> 
         catch { _ => fail .InvalidInput }
     let rows: Vec<MobileRow> = []
     mobile_people(mut rows, view, describe_scope(lib, lib.configs[config], machine), config)
+    person_profiles(mut rows, view, config)
     for row in rows { if row.title == title { return row.clone() } }
     fail .InvalidInput
 }

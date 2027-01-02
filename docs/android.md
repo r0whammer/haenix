@@ -210,17 +210,27 @@ It builds **Haenix Test** (`io.github.r0whammer.haenix.test`) in
 `%LOCALAPPDATA%\Haenix\Android\Haenix-test.apk`. This test package has
 independent storage and cannot deliver updates.
 
-1. Open **Haenix**. Use **Library** to rename the initial configuration.
-   Add **Essentials**, choose a time zone and tap **Apply**.
+1. Open **Haenix**. In **Editor**, tap the pencil beside the configuration
+   name to rename it. In **Compose → Find & add**, tap **Essentials**.
+   Under **Only here**, tap **Time zone** and choose a value for the draft.
 2. Select **Review**. Check the changes and Nix diff. Tap **Save library**
    at the bottom and **Continue**. Reopen Haenix to check the saved setting.
-3. **Files → Export saved** sends the last saved bytes to the Android
+3. **Export saved** sends the last saved bytes to the Android
    [document picker](https://developer.android.com/training/data-storage/shared/documents-files#create-file).
    Choose local storage to keep it offline. Copy it to an empty folder on
    the desktop to continue there. Keep secrets out of the library.
 
-Use **More** on narrow screens to open the other sections. Back dismisses
-a dialog, returns to the editor or backgrounds the app. Save before closing
+Use **Map** to open a configuration or machine and **Assignments** to
+change which configuration a machine uses. Swipe the row containing
+**Compose** sideways for **All settings**, **Users**, **Packages**,
+**View Nix** and **Assign**. **Preview** summarizes the offline draft.
+Tap a setup in the diagram to see its fields, below the diagram on a
+phone or alongside it when there is space. **Shared** edits the setup
+defaults. **Only here** changes the selected configuration. On wide
+screens a sidebar replaces the configuration picker.
+
+Back dismisses a dialog, returns to the previous view or backgrounds
+the app. Save before closing
 or updating. Android may discard drafts when terminating a process.
 **Uninstalling or clearing app storage removes the library.**
 
@@ -246,7 +256,8 @@ An unrecognized build still gets HTTP 404. Blood checks
 the terminal messages and compares all three downloads to the original bytes.
 The browser exercise compiles the same Blood entry point to WebAssembly
 for testing only. An offline Chromium adapter replays the Blood controls at
-360 and 1024 pixels. Checks cover navigation, both catalogs, user creation,
+360 and 1024 pixels. Checks cover the editor tabs, setup search, edit scope,
+Map, Assignments, Preview, View Nix, both catalogs, user creation,
 undo and redo, review, cancellation, two saves, reopening and refusal of an
 unrecognized file. Blood compares both saved files with the proposals and
 with each other. Desktop Nix evaluates the first save. Blood checks its
