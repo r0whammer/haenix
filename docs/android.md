@@ -255,7 +255,8 @@ Back dismisses a dialog, returns to the previous view or backgrounds
 the app. If Android recreates the editor window, Haenix keeps the draft,
 selected machine and undo history in memory. It checks the saved library
 before restoring them. If the file changed, Haenix opens the new version
-and tells you that it could not restore the previous session. Save before
+and keeps a warning on screen until you dismiss it. If a document provider
+fails during import, select the file again to retry. Save before
 closing or updating. Drafts do not survive process termination.
 **Uninstalling or clearing app storage removes the library.**
 
@@ -302,8 +303,18 @@ held the write until the activity was recreated. A failed write showed a
 brief error message without opening a dialog on the old window.
 A successful write copied the exact saved bytes. Both left the saved library
 unchanged and retained the unsaved draft, selected machine, Network tab and
-undo history. Replacing the saved file before recreation reopened the new
-library with a warning and left its bytes untouched.
+undo history.
+
+Two additional checks used a disposable library and a delayed file provider.
+
+- Hold an export open, recreate the window twice, replace the saved library
+  and release the write. The export contained the original saved bytes.
+  The new library opened unchanged. The warning survived another recreation
+  and stopped appearing once dismissed.
+- Hold an import read open, recreate twice and let the read fail. The
+  provider saw one read and no writes. The editor showed one error.
+  Selecting the same file again after the provider recovered opened Review.
+
 In simulated windows at 393 and 1280 dp, the machine picker
 disappeared on shared pages and returned with the original selection in
 Compose. Against a slow loopback HTTPS transfer, Cancel, dismissing

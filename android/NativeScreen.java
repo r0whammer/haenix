@@ -228,9 +228,9 @@ final class NativeScreen {
 
     void busy(boolean active) { progress.setVisibility(active ? View.VISIBLE : View.INVISIBLE); }
 
-    void failure(String message) {
+    AlertDialog failure(String message) {
         if (frame == null) loading.setText("Library unavailable");
-        new AlertDialog.Builder(activity).setTitle("Haenix").setMessage(message).setPositiveButton("OK", null).show();
+        return new AlertDialog.Builder(activity).setTitle("Haenix").setMessage(message).setPositiveButton("OK", null).show();
     }
 
     void show(JSONObject next) {

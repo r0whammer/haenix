@@ -16,6 +16,7 @@ import org.json.JSONObject;
 
 import java.io.*;
 import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -30,12 +31,14 @@ public final class MainActivity extends Activity {
     private static native int render(ByteBuffer saved, ByteBuffer state, ByteBuffer event,
         ByteBuffer packages, ByteBuffer options, ByteBuffer output);
 
-    // Only WORKER updates the session. Retain the completed Blood frame, never
-    // an Activity, a View or a multi-megabyte draft in the saved-state Bundle.
+    // Retain data only. No window references or large drafts in the Bundle.
     private static final class EditorSession {
+        // Serialized on WORKER.
         JSONObject frame;
         byte[] baseline;
-        boolean imported;
+        // Main thread only, shared by successive windows.
+        Uri pendingImport;
+        final ArrayDeque<String> notices = new ArrayDeque<>();
     }
 
     private EditorSession session;
@@ -44,20 +47,20 @@ public final class MainActivity extends Activity {
     private NativeScreen screen;
     private Updates updates;
     private String back = "";
-    private boolean canImport;
-    private Uri pendingImport;
+    private boolean canImport, resumed;
+    private AlertDialog notice;
     private byte[] pending;
     boolean busy;
 
     @Override protected void onCreate(Bundle previous) {
         super.onCreate(previous);
         session = (EditorSession) getLastNonConfigurationInstance();
-        if (session == null) session = new EditorSession();
-        library = new AtomicFile(new File(getFilesDir(), "haenix.nix"));
-        if (previous != null) {
-            pending = previous.getByteArray("export");
-            pendingImport = previous.getParcelable("import");
+        if (session == null) {
+            session = new EditorSession();
+            if (previous != null) session.pendingImport = previous.getParcelable("import");
         }
+        library = new AtomicFile(new File(getFilesDir(), "haenix.nix"));
+        if (previous != null) pending = previous.getByteArray("export");
         if (Updates.isWifiBuild(this)) updates = new Updates(this);
         screen = new NativeScreen(this, updates != null);
         if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -66,6 +69,17 @@ public final class MainActivity extends Activity {
     }
 
     @Override public Object onRetainNonConfigurationInstance() { return session; }
+
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+        deliverPending();
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        super.onPause();
+    }
 
     private void goBack() {
         if (screen.closeSidebar()) return;
@@ -77,6 +91,12 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed() { goBack(); }
 
     @Override protected void onDestroy() {
+        if (notice != null) {
+            // Closing the window does not acknowledge the message.
+            notice.setOnDismissListener(null);
+            notice.dismiss();
+            notice = null;
+        }
         if (updates != null) updates.close();
         super.onDestroy();
     }
@@ -132,16 +152,28 @@ public final class MainActivity extends Activity {
         catch (JSONException e) { screen.failure("Could not read this action."); }
     }
 
-    // Android may deliver the picker result before the recreated editor's first frame.
-    // Only the newly loaded library can tell us whether importing is still safe.
-    private void importWhenReady() {
-        if (busy || pendingImport == null) return;
+    private void deliverPending() {
+        if (!resumed || busy || isFinishing() || isDestroyed() || notice != null) return;
+        if (!session.notices.isEmpty()) {
+            notice = screen.failure(session.notices.getFirst());
+            notice.setOnDismissListener(dialog -> {
+                if (dialog != notice) return;
+                notice = null;
+                session.notices.removeFirst();
+                deliverPending();
+            });
+            return;
+        }
+        // Wait for the recreated editor's first frame. Consume the selection
+        // before starting I/O so a failed read requires a new picker action.
+        Uri source = session.pendingImport;
+        if (source == null) return;
+        session.pendingImport = null;
         if (!canImport) {
-            pendingImport = null;
             screen.failure("Import requires an empty library with no draft. Your file is unchanged.");
             return;
         }
-        run("import", pendingImport);
+        run("import", source);
     }
 
     private void run(String event, Uri source) {
@@ -154,7 +186,7 @@ public final class MainActivity extends Activity {
                 boolean restoring = event.isEmpty() && session.frame != null;
                 if (restoring && Arrays.equals(session.baseline, baseline)) {
                     // Repaint only. Never replay the event, write or document read.
-                    display(session.frame, session.imported, false);
+                    complete(session.frame, null);
                     return;
                 }
                 String previous = source == null && !event.isEmpty() && session.frame != null
@@ -186,9 +218,10 @@ public final class MainActivity extends Activity {
                     persist(input, baseline);
                 }
                 session.baseline = baseline;
-                session.imported = source != null;
                 session.frame = frame;
-                display(frame, session.imported, restoring);
+                complete(frame, restoring
+                    ? "The saved library changed. Haenix reopened it without restoring the previous session."
+                    : null);
             } catch (Exception | LinkageError e) {
                 fail(source != null ? "Choose a saved Haenix library up to 64 KiB." :
                     "Could not complete the editor action. Check storage and reopen your saved library.");
@@ -196,29 +229,27 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void display(JSONObject frame, boolean imported, boolean changed) {
+    private void complete(JSONObject frame, String message) {
         runOnUiThread(() -> {
-            if (isDestroyed()) return;
-            back = frame.optString("back");
-            canImport = frame.optBoolean("canImport");
-            if (imported || changed) pendingImport = null;
+            // A worker can finish after its window is gone. Queue the outcome
+            // before the next window receives its frame from the same worker.
+            if (message != null) {
+                session.pendingImport = null;
+                if (!session.notices.contains(message)) session.notices.addLast(message);
+            }
+            if (isDestroyed() || isFinishing()) return;
             busy = false;
             screen.busy(false);
-            screen.show(frame);
-            if (changed) screen.failure("The saved library changed. Haenix reopened it without restoring the previous session.");
-            else importWhenReady();
+            if (frame != null) {
+                back = frame.optString("back");
+                canImport = frame.optBoolean("canImport");
+                screen.show(frame);
+            }
+            deliverPending();
         });
     }
 
-    private void fail(String message) {
-        runOnUiThread(() -> {
-            if (isDestroyed()) return;
-            pendingImport = null;
-            busy = false;
-            screen.busy(false);
-            screen.failure(message);
-        });
-    }
+    private void fail(String message) { complete(null, message); }
 
     void files() {
         if (busy) return;
@@ -268,7 +299,7 @@ public final class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         if (pending != null) state.putByteArray("export", pending);
-        if (pendingImport != null) state.putParcelable("import", pendingImport);
+        if (session.pendingImport != null) state.putParcelable("import", session.pendingImport);
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
@@ -281,8 +312,8 @@ public final class MainActivity extends Activity {
         Uri uri = data == null ? null : data.getData();
         if (uri == null || !"content".equals(uri.getScheme())) { screen.failure("Select a document in Files."); return; }
         if (code == IMPORT) {
-            pendingImport = uri;
-            importWhenReady();
+            session.pendingImport = uri;
+            deliverPending();
             return;
         }
         if (bytes == null) { screen.failure("Export interrupted. Try again."); return; }
