@@ -56,6 +56,15 @@ priv fn mobile_event(mut nav: MobileState, input: MobileEvent) -> ComposeAction
     if req.action.starts_with("person-") { return mobile_person_request(req, input.values)? }
     if req.action.starts_with("market-") { return mobile_setup_request(req, input.values)? }
     if lookup(input.values, "value") is .Some(value) { req.value = value.clone() }
+    if req.action == "set-option" {
+        if lookup(input.values, "nullable-number") is .Some(value) {
+            req.nullValue = value == "null"
+            req.value = if req.nullValue { "" } else { value.clone() }
+        } else if lookup(input.values, "nullable-text") is .Some(value) {
+            req.nullValue = value == ""
+            req.value = value.clone()
+        }
+    }
     if req.action == "select" {
         nav.config = req.config
         nav.machine = req.machine.clone()

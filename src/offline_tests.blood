@@ -107,6 +107,30 @@ test "Android settings prefill typed values and distinguish the system login fro
             }
             assert found
         }
+        for key in ["hardware.nvidia.open", "services.zapret2.firewall.tcpPorts"] {
+            let control = control_at(state.explorer, option_address(key) ?? fail Conflict.InvalidInput) ?? fail Conflict.InvalidInput
+            let set = ComposeAction { action: "set-option", field: key.clone(),
+                value: if control.nullable { "" } else { "null" }, nullValue: control.nullable }
+            assert amend_option(mut lib, set, state.explorer)
+            state.history[0] = lib.clone()
+            let rows: Vec<MobileRow> = []
+            let nav = MobileState { page: "Settings", query: key.clone() }
+            mobile_settings(mut rows, mut state, describe(lib, lib.configs[0]), nav)?
+            let found = false
+            for row in rows {
+                if row.title != key { continue }
+                let input = row.inputs[0]
+                assert input.value == "null"
+                if control.kind == "select" { assert listed(input.choices, input.value) }
+                let edit = mobile_event(mut nav, MobileEvent { event: row.event.clone(), values: [
+                    Setting { key: input.key.clone(), value: input.value.clone() },
+                ] })?
+                assert amend_option(mut lib, edit, state.explorer)
+                assert lib == state.history[0]
+                found = true
+            }
+            assert found
+        }
         let rows: Vec<MobileRow> = []
         mobile_settings(mut rows, mut state, describe(lib, lib.configs[0]), MobileState {
             page: "Settings", scope: "user:system", query: "programs.bat.enable" })?

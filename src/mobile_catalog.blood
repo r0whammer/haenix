@@ -74,7 +74,7 @@ priv fn mobile_packages(mut rows: Vec<MobileRow>, view: LibraryView, c: Configur
 }
 
 priv fn mobile_option_value(control: OptionControl, value: str) -> str {
-    if value == "null" || value == "" { return "" }
+    if value == "null" { return if control.kind == "text" { "" } else { "null" } }
     if (control.kind == "text" || control.kind == "numbers") && value.len >= 2 {
         // checked_settings has already verified this canonical Nix literal.
         return value[1..(value.len - 1)].trim().clone()
@@ -110,6 +110,12 @@ priv fn mobile_settings(mut rows: Vec<MobileRow>, mut state: Composition, c: Con
         let req = ComposeAction { action: "set-option", field: hit.key.clone(), config: nav.config, machine: nav.machine.clone() }
         let input = MobileInput { key: "value", label: "${hit.typeName} ${control.hint}", choices: control.choices.clone() }
         input.value = mobile_option_value(control, value)
+        // Selects already list null as a literal choice. A numeric list
+        // distinguishes null from [ ], and text can itself be "null".
+        if control.nullable {
+            input.key = if control.kind == "text" { "nullable-text" } else { "nullable-number" }
+            input.label.push(if control.kind == "text" { " Leave empty for null." } else { " Enter null for no value." })
+        }
         let edit = mobile_form(hit.name, req, input)
         edit.note = note
         rows.push(edit)
