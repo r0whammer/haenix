@@ -230,8 +230,8 @@ defaults. **Only here** changes the selected configuration. On wide
 screens a sidebar replaces the configuration picker.
 
 Back dismisses a dialog, returns to the previous view or backgrounds
-the app. Save before closing
-or updating. Android may discard drafts when terminating a process.
+the app. Save before closing or updating. Android may discard drafts
+when terminating a process.
 **Uninstalling or clearing app storage removes the library.**
 
 The app stores reviewed Nix text in a private file and compares the saved
@@ -265,6 +265,14 @@ time zone, user and printing setting. Native widget layout, Android lifecycle
 and permissions require separate device checks.
 
 ### Local device checks
+
+In the separate Pixel 4a test app on Android 13, the dark editor showed
+all seven setup cards in two columns. Searching for `media` and tapping
+Jellyfin opened its scope and settings. With two configurations in the
+draft, tapping an empty machine slot in Map opened Assign for that
+configuration. After registering a test host, Assignments marked the
+correct cell and Map showed the host under the same configuration.
+The test used a local draft and left the regular app untouched.
 
 On a physical Pixel 4a running Android 13, a separate **Haenix Test** app
 added Essentials, chose Europe/Berlin in the native spinner, reviewed the

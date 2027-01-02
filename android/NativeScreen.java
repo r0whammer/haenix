@@ -808,18 +808,26 @@ final class NativeScreen {
             JSONObject row = rows.optJSONObject(i);
             String kind = row.optString("kind");
             if (kind.equals("column")) {
-                line.addView(single(row.optString("title"),12,dim),dp(106),dp(40));
+                TextView heading = single(row.optString("title"), 12, dim);
+                heading.setGravity(Gravity.CENTER);
+                line.addView(heading, dp(106), dp(40));
             } else if (kind.equals("axis")) {
                 rule(table);
                 line = box(true);
                 table.addView(line);
-                line.addView(action(row, text),dp(146),-2);
+                TextView title = action(row, text);
+                title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                pad(title, 0, 2, 8, 2);
+                line.addView(title, dp(146), -2);
             } else if (kind.equals("cell")) {
                 boolean on = row.optBoolean("selected");
-                TextView cell = button("", on ? "check" : "add", on ? mint : dim, () -> choose(row));
+                LinearLayout cell = box(true);
+                cell.setMinimumHeight(dp(48));
+                cell.setGravity(Gravity.CENTER);
+                cell.addView(icon(on ? "check" : "add", on ? mint : dim, 16));
                 cell.setSelected(on);
-                cell.setContentDescription(row.optString("title") + (on ? ", assigned" : ", unassigned"));
-                if (on) surface(cell, tint, mint, 6);
+                click(cell, row.optString("title") + (on ? ", assigned" : ", unassigned"), () -> choose(row));
+                surface(cell, on ? tint : 0, on ? mint : 0, 6);
                 line.addView(cell,dp(106),-2);
             } else break;
             ++i;
