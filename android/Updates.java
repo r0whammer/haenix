@@ -124,7 +124,7 @@ public final class Updates {
         }
         boolean blocked = "EPERM".equals(socket) || "EACCES".equals(socket) || "denied".equals(socket);
         if (blocked) {
-            reason = "Android blocked network access before Haenix could reach your PC. In App info, open Permissions. If Network is listed, allow it and tap Wi-Fi update again.";
+            reason = "Save your edits before changing permissions. Android may restart Haenix.\n\nOpen App info → Permissions. If Network is listed, allow it and tap Wi-Fi update again.";
         } else if ("EMFILE".equals(socket) || "ENFILE".equals(socket)) {
             reason = "Android ran out of open files. Save your edits and restart Haenix.";
         }

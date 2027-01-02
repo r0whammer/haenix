@@ -59,7 +59,8 @@ or `socket EACCES` means Android denied even that step. The PC will see no
 request. Keep Haenix installed to preserve the library.
 
 On [GrapheneOS](https://grapheneos.org/features#network-permission-toggle),
-tap **App info** in the blocked network dialog or long-press the Haenix
+save your edits before changing permissions. Android may restart Haenix.
+Tap **App info** in the blocked network dialog or long-press the Haenix
 icon and open **App info**. For in-app updates, choose **Permissions →
 Network → Allow**, then return to Haenix and tap **Wi-Fi update** again.
 This grants network access to Haenix in that profile. You can leave it
