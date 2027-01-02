@@ -22,11 +22,25 @@ Ubuntu clone of the same commit avoids differences in filesystem modes.
 
 ## Windows desktop host
 
-On x86-64 Windows with the [Blood 0.0.23 release](https://github.com/anomalyco/blood/releases/tag/v0.0.23)
-(5451f8f8, store ce5d0f30), MSVC 14.44, LLVM 22.1.8 and the Windows SDK,
-`blood build haenix.transport.main -o server.exe` and the web Wasm build
-both compile. The old transport needs a POSIX 0600 file. The native host
-instead sends a fresh random key down the child’s private stdin pipe.
+On Windows x64, `./scripts/native.cmd -BuildOnly` built the native backend,
+web Wasm module and WinForms host with [Blood 0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30)
+(29ac5249, store 0a10e4f8), MSVC 14.44, Windows SDK 10.0.26100.0,
+LLVM 23.1.7 and WebView2 SDK 1.0.4443.33. The web package's two Blood tests
+passed. Node instantiated the module with zero imports and exercised `view`
+and `label_byte`. Adding `-SmokeTest` compiled the test host. Neither build
+launched a window.
+
+As of 2027-01-02, [LLVM 23.1.8](https://github.com/llvm/llvm-project/releases/tag/llvmorg-23.1.8)
+had no Windows x64 assets. For 23.1.7, `tar.exe -tf` on the Windows x64
+`.tar.zst` failed with “Frame requires too much memory for decoding” in
+bsdtar 3.8.9. The [build script](../../scripts/native.ps1) reads the
+`.tar.xz` archive directly and extracts just Clang and the two LLD tools.
+The versioned tool directory avoids reusing an older checkout's linkers.
+
+Earlier probes used [Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23)
+(5451f8f8, store ce5d0f30) and LLVM 22.1.8. The old transport needs a POSIX
+0600 file. The native host sends a fresh random key down the child’s private
+stdin pipe.
 
 A small probe of `Fs.resolve` on the temp directory returned a drive path
 with backslashes. `std.path.file_name` returned that entire path, and
@@ -38,7 +52,7 @@ The Windows Forms adapter binds the installed WebView2 runtime and folder
 picker. Workspace inspection, authorization, review and writes stay in Blood.
 
 Using `blood build haenix.transport.desktop` with a separate entry point
-failed with `[solve] unsupported generics` on this release, even after
+failed with `[solve] unsupported generics` on 0.0.23, even after
 `blood check` passed. Use the existing `haenix.transport.main` entry and
 its dedicated `--desktop` mode. The native smoke test exercises this path.
 

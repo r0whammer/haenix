@@ -12,17 +12,27 @@ Before importing any source, record its exact revision, paths, local changes and
 
 ## Windows development build
 
-- The [Blood v0.0.23 Windows x86-64 archive](https://github.com/anomalyco/blood/releases/tag/v0.0.23)
-  uses the same MIT license. Keep the archive’s three notices beside the build.
+- The [Blood v0.0.30 Windows x86-64 archive](https://github.com/anomalyco/blood/releases/tag/v0.0.30)
+  uses the [MIT license](https://github.com/anomalyco/blood/blob/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309/LICENSE),
+  copyright 2026 Anomaly. The build copies `LICENSE`, `THIRD-PARTY-NOTICES.md`
+  and `UNICODE-LICENSE.txt` alongside the executable.
 - [Microsoft.Web.WebView2 1.0.4443.33](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4443.33)
   provides the unmodified Core and WinForms assemblies under `lib/net462` and
   `runtimes/win-x64/native/WebView2Loader.dll`. The package’s BSD three-clause
   `LICENSE.txt` credits Microsoft Corporation. The build copies it as
   `WebView2-LICENSE.txt`. The Evergreen Runtime is installed separately.
-- [LLVM 22.1.8](https://github.com/llvm/llvm-project/releases/tag/llvmorg-22.1.8)
-  supplies the build-time Clang and LLD tools under
-  [Apache 2.0 with LLVM exceptions](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/llvm/LICENSE.TXT).
-  The build uses LLD’s wasm-ld invocation name. No LLVM tools ship in the app folder.
+- The [LLVM 23.1.7 Windows x64 archive](https://github.com/llvm/llvm-project/releases/tag/llvmorg-23.1.7)
+  supplies `bin/clang.exe`, `bin/lld-link.exe` and `bin/wasm-ld.exe` under
+  [Apache 2.0 with LLVM exceptions](https://github.com/llvm/llvm-project/blob/6532c21545b74e8dbc62183785d397da73e2442e/llvm/LICENSE.TXT).
+  No LLVM tools ship in the app folder.
+
+The [Windows build](scripts/native.ps1) verifies these downloads before extraction.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `blood-0.0.30-windows-x86_64.zip` | `cd2afe5aeeb4a63d72cf7800b27bb349a99b069ddbae7592852778dbf9fddbec` |
+| `microsoft.web.webview2.1.0.4443.33.nupkg` | `a570cb0767db31c525040c4f889aa32cedbd71ff92d5fc2e0e98b85f9530d44b` |
+| `clang+llvm-23.1.7-x86_64-pc-windows-msvc.tar.xz` | `3e54d03209f260e806a303304766ce1c8451b931f846fbfb94938416c632eac0` |
 
 ## Android development build
 
