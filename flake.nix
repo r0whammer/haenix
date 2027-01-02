@@ -13,10 +13,10 @@
       pkgs = nixpkgs.legacyPackages.${system};
       blood = pkgs.stdenvNoCC.mkDerivation rec {
         pname = "blood";
-        version = "0.0.23";
+        version = "0.0.30";
         src = pkgs.fetchurl {
           url = "https://github.com/anomalyco/blood/releases/download/v${version}/blood-${version}-linux-x86_64.tar.gz";
-          hash = "sha256-Irx7SJZgffwNadq5HbVEFrlDZ7gWRud9EgVPaChm7Jo=";
+          hash = "sha256-Y0cJpd89zqC2kirW1IxCbP6SmH8UV8ShPmeKtJFc8as=";
         };
         dontUnpack = true;
         # Blood fingerprints its own executable for std-store compatibility.

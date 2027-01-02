@@ -1,7 +1,7 @@
 Package {
     name: "haenix"
     version: "0.1.0"
-    toolchain: "0.0.23"
+    toolchain: "0.0.30"
     src: "src"
     entry: "haenix.main"
     caps: [.Env, .Stdio, .Process, .Fs, .Random, .Net, .Clock]

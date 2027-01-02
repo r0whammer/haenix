@@ -71,7 +71,7 @@ bash tests/check.sh
 
 The expected version is `haenix 0.1.0`. No arguments shows help. Invalid arguments return status 2. Run the complete suite directly with `nix develop -c bash tests/check.sh`. It requires Git and checks both handwritten and generated flakes, the bounded Blood subprocess adapter, the CLI and a freestanding WebAssembly example in Node.
 
-The shell preserves the official Blood 0.0.23 executable and requires the host glibc loader. The CLI and Nix evaluation instructions target Ubuntu. The native Windows editor uses the same Blood version. See the [toolchain notes](docs/research/blood.md) for details.
+The shell preserves the official Blood 0.0.30 executable and requires the host glibc loader. The CLI and Nix evaluation instructions target Ubuntu. The native Windows editor uses the same Blood version. See the [toolchain notes](docs/research/blood.md) for details.
 
 ## Inspect a machine
 
