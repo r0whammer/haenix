@@ -103,6 +103,7 @@ priv struct MobileEvidence {
     width: u64, unexpected: u64, package: bool, market: bool, back: bool, account: str,
     before: str, confirm: bool, proposed: str, saved: str, reopened: str, preview: str,
     cancelled: str, updated: str, unrecognized: str, importCancelled: bool, imported: str,
+    firewall: Vec<Vec<str>>,
 }
 
 priv fn mobile_evidence(rows: Vec<MobileEvidence>) -> bool fails { Conflict } {
@@ -110,6 +111,12 @@ priv fn mobile_evidence(rows: Vec<MobileEvidence>) -> bool fails { Conflict } {
     for row in rows {
         let lib = decode_library(row.saved)?
         let config = lib.configs[0]
+        let ports = false
+        for item in row.firewall {
+            if item[0] == "No openings requested." { return false }
+            if item == ["networking.firewall.allowedTCPPorts", "[ 22 443 ]"] { ports = true }
+        }
+        if !ports { return false }
         if !row.sidebar || row.saved != rows[0].saved { return false }
         if !row.navigation || !row.filter || !row.scope || !row.map || !row.assignments { return false }
         if row.unexpected != 0 || !row.package || !row.market || !row.back || !row.confirm || row.account != "Alice Mobile" ||

@@ -90,6 +90,29 @@ test "mobile sidebar counts machines and opens the owning configuration" {
     assert frame.page == "Machines" && !frame.dirty
 }
 
+test "mobile firewall summaries distinguish guided setups from configuration and machine ports" {
+    let key = "networking.firewall.allowedTCPPorts"
+    let lib = initial_library()
+    lib.configs[0].options = [Setting { key: key.clone(), value: "[ 22 ]" }]
+    lib.configs[0].targets = [HostEdits { machine: "atlas", options: [Setting { key: key.clone(), value: "[ 443 ]" }] }]
+    lib.machines = [Assignment { name: "atlas", config: lib.configs[0].name.clone() }]
+    for machine in ["", "atlas"] {
+        let c = describe_scope(lib, lib.configs[0], machine)
+        for page in ["Overview", "Network"] {
+            let rows: Vec<MobileRow> = []
+            mobile_overview(mut rows, c, page)
+            let ports = ""
+            let scoped = false
+            for row in rows {
+                assert row.title != "No openings requested."
+                if row.title == "No guided setup requests an opening." { scoped = true }
+                if row.title == key { ports = row.note.clone() }
+            }
+            assert scoped && ports == (if machine == "" { "[ 22 ]" } else { "[ 443 ]" })
+        }
+    }
+}
+
 test "mobile review preserves search and scope and distinguishes inherited setups" {
     let nav = MobileState { page: "Packages", query: "tools", scope: "user:alice", offset: 20 }
     let review = mobile_event(mut nav, ComposeAction { action: "review" }, [])?

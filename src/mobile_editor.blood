@@ -190,15 +190,21 @@ priv fn mobile_overview(mut rows: Vec<MobileRow>, c: ConfigurationView, page: st
         if c.inventory.services.len() == 0 { rows.push(MobileRow { kind: "text", title: "No services declared." }) }
     }
     if page != "Services" {
-        rows.push(MobileRow { kind: "header", title: "Requested openings" })
+        rows.push(MobileRow { kind: "header", title: "Firewall openings from guided setups" })
         for port in c.exposure { rows.push(MobileRow { kind: "text", title: port.clone() }) }
-        if c.exposure.len() == 0 { rows.push(MobileRow { kind: "text", title: "No openings requested." }) }
+        if c.exposure.len() == 0 { rows.push(MobileRow { kind: "text", title: "No guided setup requests an opening." }) }
         if c.site != "" { rows.push(MobileRow { kind: "text", title: c.site.clone(), note: c.destination.clone() }) }
     }
+    let first = true
     for i in 0..c.options.len() {
         let item = c.options[i]
         if page == "Network" && !c.inventory.options[i].network { continue }
         if page == "Services" && !item.key.starts_with("services.") { continue }
+        if first && page != "Services" {
+            rows.push(MobileRow { kind: "header", title: "Additional settings",
+                note: "Check these settings separately for firewall changes." })
+            first = false
+        }
         rows.push(MobileRow { kind: "text", title: item.key.clone(), note: item.value.clone() })
     }
 }

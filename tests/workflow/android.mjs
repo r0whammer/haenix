@@ -318,6 +318,11 @@ try {
     await page.evaluate(bytes => { window.frame = null; send("", [], bytes); }, seen.saved);
     await tap("Save library");
     seen.imported = await page.evaluate(() => saved);
+    await tap("All settings");
+    await tap("Search Settings", {value:"networking.firewall.allowedTCPPorts"});
+    await tap("networking.firewall.allowedTCPPorts", {value:"22 443"});
+    await tap("Network");
+    seen.firewall = await page.evaluate(() => frame.rows.map(row => [row.title, row.note]));
     seen.unrecognized = await page.evaluate(() => { reopen("# user module"); return problem && saved; });
     observations.push({...seen, unexpected});
     await page.close();
