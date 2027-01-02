@@ -5,6 +5,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.net.ConnectException;
 import java.net.Proxy;
@@ -24,6 +25,19 @@ import javax.net.ssl.TrustManagerFactory;
 // Native transport only. The address and trust anchor come from the signed APK.
 final class UpdateClient {
     private static final int LIMIT = 32 * 1024 * 1024;
+    private volatile boolean cancelled;
+    private volatile HttpsURLConnection connection;
+
+    void cancel() {
+        cancelled = true;
+        HttpsURLConnection current = connection;
+        // Disconnect can block, and interrupt alone need not wake a socket read.
+        if (current != null) new Thread(current::disconnect, "Haenix disconnect").start();
+    }
+
+    private void checkCancelled() throws InterruptedIOException {
+        if (cancelled || Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+    }
 
     // Only fixed, local text is safe to show in the update dialog.
     static final class InvalidResponse extends IOException {
@@ -81,7 +95,8 @@ final class UpdateClient {
         }
     }
 
-    static boolean fetch(String address, InputStream certificate, File installed, File target) throws Exception {
+    boolean fetch(String address, InputStream certificate, File installed, File target) throws Exception {
+        checkCancelled();
         KeyStore pins = KeyStore.getInstance(KeyStore.getDefaultType());
         pins.load(null, null);
         pins.setCertificateEntry("pc", CertificateFactory.getInstance("X.509").generateCertificate(certificate));
@@ -100,20 +115,23 @@ final class UpdateClient {
         try {
             return request(url, tls, proof, target);
         } catch (Unreachable e) {
+            checkCancelled();
             if (!(e.getCause() instanceof ConnectException)) throw e;
             Thread.sleep(750);
             return request(url, tls, proof, target);
         }
     }
 
-    private static boolean request(URL url, SSLContext tls, String proof, File target) throws Exception {
+    private boolean request(URL url, SSLContext tls, String proof, File target) throws Exception {
         HttpsURLConnection request = (HttpsURLConnection) url.openConnection(Proxy.NO_PROXY);
         request.setSSLSocketFactory(tls.getSocketFactory());
         request.setInstanceFollowRedirects(false);
         request.setUseCaches(false);
         request.setConnectTimeout(5000);
         request.setReadTimeout(12000);
+        connection = request;
         try {
+            checkCancelled();
             request.setRequestProperty("X-Haenix-Base", proof);
             request.setRequestProperty("Accept-Encoding", "identity");
             int status;
@@ -121,10 +139,12 @@ final class UpdateClient {
             try {
                 request.connect();
                 connected = true;
+                checkCancelled();
                 status = request.getResponseCode();
             } catch (SocketException | SocketTimeoutException e) {
                 throw new Unreachable(url.getHost(), proof, e, connected);
             }
+            checkCancelled();
             if (status == 204) return false;
             if (status == 403) throw new InvalidResponse("The PC recognized this build but blocked this network. Join the PC’s Wi-Fi or run delivery in T3 with your VPN address or subnet, then try again.");
             if (status == 404) throw new InvalidResponse("The PC declined this build. Install the latest Wi-Fi build from the T3 browser link once.");
@@ -139,14 +159,18 @@ final class UpdateClient {
             }
             return true;
         } finally {
+            connection = null;
             request.disconnect();
         }
     }
 
-    private static String digest(String algorithm, InputStream input, OutputStream output, long remaining) throws Exception {
+    private String digest(String algorithm, InputStream input, OutputStream output, long remaining) throws Exception {
         MessageDigest hash = MessageDigest.getInstance(algorithm);
         byte[] buffer = new byte[32768];
-        for (int count; (count = input.read(buffer)) != -1;) {
+        while (true) {
+            checkCancelled();
+            int count = input.read(buffer);
+            if (count == -1) break;
             remaining -= count;
             if (remaining < 0) throw new IOException("Oversized update");
             hash.update(buffer, 0, count);

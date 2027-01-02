@@ -36,13 +36,17 @@ public final class MainActivity extends Activity {
     private Updates updates;
     private String state = "", back = "";
     private boolean canImport;
+    private Uri pendingImport;
     private byte[] pending;
     boolean busy;
 
     @Override protected void onCreate(Bundle previous) {
         super.onCreate(previous);
         library = new AtomicFile(new File(getFilesDir(), "haenix.nix"));
-        if (previous != null) pending = previous.getByteArray("export");
+        if (previous != null) {
+            pending = previous.getByteArray("export");
+            pendingImport = previous.getParcelable("import");
+        }
         if (Updates.isWifiBuild(this)) updates = new Updates(this);
         screen = new NativeScreen(this, updates != null);
         if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -114,8 +118,20 @@ public final class MainActivity extends Activity {
         catch (JSONException e) { screen.failure("Could not read this action."); }
     }
 
+    // Android may deliver the picker result before the recreated editor's first frame.
+    // Only the newly loaded library can tell us whether importing is still safe.
+    private void importWhenReady() {
+        if (busy || pendingImport == null) return;
+        if (!canImport) {
+            pendingImport = null;
+            screen.failure("Import requires an empty library with no draft. Your file is unchanged.");
+            return;
+        }
+        run("import", pendingImport);
+    }
+
     private void run(String event, Uri source) {
-        if (busy || (source != null && !canImport)) return;
+        if (busy) return;
         busy = true;
         screen.busy(true);
         String previous = source == null ? state : "";
@@ -150,9 +166,11 @@ public final class MainActivity extends Activity {
                     state = frame.optString("state");
                     back = frame.optString("back");
                     canImport = frame.optBoolean("canImport");
+                    if (source != null) pendingImport = null;
                     busy = false;
                     screen.busy(false);
                     screen.show(frame);
+                    importWhenReady();
                 });
             } catch (Exception | LinkageError e) {
                 fail(source != null ? "Choose a saved Haenix library up to 64 KiB." :
@@ -164,6 +182,7 @@ public final class MainActivity extends Activity {
     private void fail(String message) {
         runOnUiThread(() -> {
             if (isDestroyed()) return;
+            pendingImport = null;
             busy = false;
             screen.busy(false);
             screen.failure(message);
@@ -218,6 +237,7 @@ public final class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         if (pending != null) state.putByteArray("export", pending);
+        if (pendingImport != null) state.putParcelable("import", pendingImport);
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
@@ -225,12 +245,13 @@ public final class MainActivity extends Activity {
         if (code == Updates.SOURCE && updates != null) { updates.resumeInstall(); return; }
         if (code != EXPORT && code != IMPORT) return;
         byte[] bytes = pending;
-        pending = null;
+        if (code == EXPORT) pending = null;
         if (result != RESULT_OK) return;
         Uri uri = data == null ? null : data.getData();
         if (uri == null || !"content".equals(uri.getScheme())) { screen.failure("Select a document in Files."); return; }
         if (code == IMPORT) {
-            run("import", uri);
+            pendingImport = uri;
+            importWhenReady();
             return;
         }
         if (bytes == null) { screen.failure("Export interrupted. Try again."); return; }

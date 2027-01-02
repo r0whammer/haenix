@@ -27,13 +27,21 @@ import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import javax.net.ssl.SSLException;
 
 public final class Updates {
     static final int SOURCE = 2;
+    // A new activity or a quick retry must wait for the previous transfer's cleanup.
+    private static final ExecutorService DOWNLOADS = Executors.newSingleThreadExecutor(
+        task -> new Thread(task, "Haenix update"));
     private final Activity activity;
     private File waiting;
     private AlertDialog dialog;
+    private UpdateClient active;
+    private Future<?> transfer;
 
     Updates(Activity owner) { activity = owner; }
 
@@ -50,25 +58,44 @@ public final class Updates {
     }
 
     void check() {
-        if (dialog != null && dialog.isShowing()) return;
+        if (active != null || waiting != null || (dialog != null && dialog.isShowing())) return;
+        UpdateClient client = new UpdateClient();
         AlertDialog progress = new AlertDialog.Builder(activity).setTitle("Wi-Fi update")
             .setMessage("Checking your PC for a newer build…")
             .setNegativeButton("Cancel", null).show();
         dialog = progress;
-        new Thread(() -> {
+        active = client;
+        progress.setOnDismissListener(d -> cancel(client));
+        transfer = DOWNLOADS.submit(() -> {
             try {
                 File file = File.createTempFile("haenix-", ".apk", activity.getCacheDir());
-                download(file, progress);
+                download(client, file, progress);
             } catch (Exception e) {
+                if (Thread.currentThread().isInterrupted()) return;
                 String socket = e instanceof UpdateClient.Unreachable ? checkSocket() : null;
                 activity.runOnUiThread(() -> {
-                    if (progress.isShowing()) {
-                        progress.dismiss();
-                        showFailure(e, socket);
-                    }
+                    if (finish(client, progress)) showFailure(e, socket);
                 });
             }
-        }, "Haenix update").start();
+        });
+    }
+
+    private void cancel(UpdateClient client) {
+        if (active != client) return;
+        active = null;
+        client.cancel();
+        transfer.cancel(true);
+        transfer = null;
+    }
+
+    // Only the current request can replace the progress dialog or offer an APK.
+    private boolean finish(UpdateClient client, AlertDialog progress) {
+        if (active != client) return false;
+        active = null;
+        transfer = null;
+        if (activity.isDestroyed() || !progress.isShowing()) return false;
+        progress.dismiss();
+        return true;
     }
 
     // Test the app's own ability to create a TCP socket. No bind, connect
@@ -158,7 +185,7 @@ public final class Updates {
         dialog = prompt.show();
     }
 
-    private void download(File file, AlertDialog progress) throws Exception {
+    private void download(UpdateClient client, File file, AlertDialog progress) throws Exception {
         boolean keep = false;
         try {
             boolean downloaded;
@@ -166,26 +193,21 @@ public final class Updates {
                  InputStream cert = activity.getAssets().open("update.cer")) {
                 byte[] address = new byte[16];
                 int size = host.read(address);
-                downloaded = UpdateClient.fetch(new String(address, 0, size, StandardCharsets.US_ASCII), cert,
+                downloaded = client.fetch(new String(address, 0, size, StandardCharsets.US_ASCII), cert,
                     new File(activity.getApplicationInfo().sourceDir), file);
             }
+            if (Thread.currentThread().isInterrupted()) return;
             PackageManager pm = activity.getPackageManager();
             int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
             PackageInfo current = pm.getPackageInfo(activity.getPackageName(), flags);
             PackageInfo next = downloaded ? pm.getPackageArchiveInfo(file.getPath(), flags) : null;
             if (downloaded && (next == null || !current.packageName.equals(next.packageName) ||
                     !Arrays.equals(signers(current), signers(next)))) {
-                activity.runOnUiThread(() -> {
-                    if (!progress.isShowing()) return;
-                    progress.dismiss();
-                    message("Update rejected", "The package or signing key does not match this installation.");
-                });
-                return;
+                throw new UpdateClient.InvalidResponse("The package or signing key does not match this installation.");
             }
             keep = true;
             activity.runOnUiThread(() -> {
-                if (!progress.isShowing()) { file.delete(); return; }
-                progress.dismiss();
+                if (!finish(client, progress)) { file.delete(); return; }
                 if (next == null || version(next) <= version(current)) {
                     file.delete();
                     message("No newer build", "Installed version " + current.versionName);
@@ -298,6 +320,7 @@ public final class Updates {
     }
 
     void close() {
+        if (active != null) cancel(active);
         if (dialog != null) dialog.dismiss();
         discard();
     }
