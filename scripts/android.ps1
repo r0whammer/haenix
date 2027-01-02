@@ -5,6 +5,7 @@ param(
     [string] $Jdk = "$Sdk\jdk-17",
     [switch] $Deliver,
     [string] $Address,
+    [string] $DeviceAddress,
     [string] $NodePath
 )
 $ErrorActionPreference = 'Stop'
@@ -73,6 +74,11 @@ function Get-AndroidInputs {
 }
 
 if ($Deliver) {
+    if ($DeviceAddress -and ($DeviceAddress -notmatch '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)' -or
+            $DeviceAddress -notmatch '^([0-9]{1,3}\.){3}[0-9]{1,3}$' -or
+            ([Net.IPAddress]::Parse($DeviceAddress)).ToString() -cne $DeviceAddress)) {
+        throw 'DeviceAddress must be a single private IPv4 address.'
+    }
     if (!$NodePath) { $NodePath = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source }
     $node = Get-Item -LiteralPath $NodePath
     $signature = Get-AuthenticodeSignature -LiteralPath $node.FullName
@@ -212,7 +218,8 @@ if ($Deliver) {
             } catch { Write-Warning 'Skipping an unreadable browser registration.' }
         }
     }
-    $credentials | & $node.FullName scripts/android-delivery.mjs `
-        $network.IPAddress $network.PrefixLength $revision $destination $digest $tls
+    $deliveryArgs = @($network.IPAddress, $network.PrefixLength, $revision, $destination, $digest, $tls)
+    if ($DeviceAddress) { $deliveryArgs += $DeviceAddress }
+    $credentials | & $node.FullName scripts/android-delivery.mjs @deliveryArgs
     if ($LASTEXITCODE -ne 0) { throw 'Android delivery stopped unexpectedly.' }
 }

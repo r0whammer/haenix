@@ -14,6 +14,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.system.ErrnoException;
+import android.system.Os;
 import android.system.OsConstants;
 import android.widget.Toast;
 
@@ -46,23 +47,38 @@ public final class Updates {
                 File file = File.createTempFile("haenix-", ".apk", activity.getCacheDir());
                 download(file, progress);
             } catch (Exception e) {
+                String socket = e instanceof UpdateClient.Unreachable ? checkSocket() : null;
                 activity.runOnUiThread(() -> {
                     if (progress.isShowing()) {
                         progress.dismiss();
-                        showFailure(e);
+                        showFailure(e, socket);
                     }
                 });
             }
         }, "Haenix update").start();
     }
 
-    private void showFailure(Exception error) {
+    // Test the app's own ability to create a TCP socket. No bind, connect
+    // or traffic. A shell or browser test runs under a different Android UID.
+    static String checkSocket() {
+        try {
+            Os.close(Os.socket(OsConstants.AF_INET6, OsConstants.SOCK_STREAM, 0));
+            return "OK";
+        } catch (ErrnoException e) {
+            String name = OsConstants.errnoName(e.errno);
+            return name == null ? "errno " + e.errno : name;
+        } catch (SecurityException e) {
+            return "denied";
+        }
+    }
+
+    private void showFailure(Exception error, String socket) {
         if (error instanceof UpdateClient.InvalidResponse) {
             message("Update rejected", error.getMessage());
         } else if (error instanceof SSLException) {
             message("Secure connection failed", "Check the date and time on both devices. If the PC certificate changed, install once from the new T3 browser link.");
         } else if (error instanceof UpdateClient.Unreachable) {
-            offerBrowser((UpdateClient.Unreachable) error);
+            offerBrowser((UpdateClient.Unreachable) error, socket);
         } else if (error instanceof SocketTimeoutException || error instanceof SocketException) {
             message("Download interrupted", "The connection closed during the transfer. Tap Wi-Fi update to try again.");
         } else if (error instanceof SecurityException) {
@@ -72,9 +88,9 @@ public final class Updates {
         }
     }
 
-    private void offerBrowser(UpdateClient.Unreachable failure) {
+    private void offerBrowser(UpdateClient.Unreachable failure, String socket) {
         Throwable cause = failure.getCause();
-        String code = cause.getClass().getSimpleName();
+        String code = failure.socketCode();
         for (Throwable t = cause; t != null; t = t.getCause()) {
             if (t instanceof SSLException || t instanceof java.security.cert.CertificateException) {
                 message("Secure connection failed", "Could not verify the PC. Check its certificate and both device clocks.");
@@ -93,8 +109,14 @@ public final class Updates {
             case "ETIMEDOUT": case "SocketTimeoutException": reason = "The PC took too long to respond."; break;
             default: reason = "Haenix could not connect to the PC.";
         }
+        if ("EPERM".equals(socket) || "EACCES".equals(socket) || "denied".equals(socket)) {
+            reason = "Android blocked Haenix from opening a network socket. Save your edits and restart the phone once if you upgraded from the offline app.";
+        } else if ("EMFILE".equals(socket) || "ENFILE".equals(socket)) {
+            reason = "Android ran out of open files. Save your edits and restart Haenix.";
+        }
+        String detail = "Android " + Build.VERSION.RELEASE + " · " + failure.stage + " " + code + " · socket " + socket;
         dialog = new AlertDialog.Builder(activity).setTitle("PC connection failed")
-            .setMessage(reason + " (" + code + ")\n\nWait for Ready in T3. On trusted Wi-Fi, you can download the APK in your browser instead. This link uses unencrypted HTTP. Open the file and choose Update.")
+            .setMessage(reason + "\n\n" + detail + "\n\nOn trusted Wi-Fi, you can use your browser instead. The download uses unencrypted HTTP. Open the file and choose Update.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Use browser", (d, i) -> {
                 try {

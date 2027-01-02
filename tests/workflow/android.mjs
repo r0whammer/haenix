@@ -3,6 +3,7 @@ import { createHash, createHmac } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { get } from "node:https";
+import { get as download } from "node:http";
 import { shareApk } from "../../scripts/android-delivery.mjs";
 
 // Generate a temporary test identity entirely in memory. No production keys or devices.
@@ -23,8 +24,8 @@ function updateHost(out, bytes) {
     return target + "/" + createHmac("sha256", key(value)).update(target).digest("hex") + "/Haenix.apk";
   };
   writeFileSync(registry, [previous,current].map(value => createHash("sha256").update(value).digest("hex")).join("\n"));
-  const request = (port, base, onHeaders) => new Promise((resolve, reject) => {
-    get({hostname:"127.0.0.1", port, path:"/update", ca, agent:false, headers:{"X-Haenix-Base":base}}, res => {
+  const request = (port, base, onHeaders, localAddress) => new Promise((resolve, reject) => {
+    get({hostname:"127.0.0.1", port, path:"/update", ca, agent:false, localAddress, headers:{"X-Haenix-Base":base}}, res => {
       if (onHeaders) {
         res.pause();
         onHeaders().then(() => res.resume(), reject);
@@ -40,6 +41,16 @@ function updateHost(out, bytes) {
     previous, current, revoked, request, reports, ticket};
 }
 
+function fromDevice(url, localAddress) {
+  return new Promise((resolve, reject) => {
+    download(url, {localAddress, agent:false}, res => {
+      res.resume();
+      res.on("end", () => resolve(res.statusCode));
+      res.on("error", reject);
+    }).on("error", reject);
+  });
+}
+
 async function delivery(browser, out) {
   // Stand in for a signed APK with a binary of comparable size. No signing key in CI.
   const bytes = readFileSync(out + "/mobile/editor.wasm");
@@ -52,6 +63,24 @@ async function delivery(browser, out) {
   const page = await browser.newPage({viewport:{width:360,height:740}, isMobile:true, hasTouch:true});
   const seen = {};
   try {
+    const phone = "127.0.0.2", neighbor = "127.0.0.3";
+    seen.device = [await fromDevice(downloadUrl, phone)];
+    const routed = await shareApk({...options, deviceAddress:phone, tls:{...host.tls, report:undefined}});
+    try {
+      for (const device of [phone, neighbor]) {
+        seen.device.push(await fromDevice(routed.downloadUrl, device),
+          (await host.request(routed.updatePort, host.current, null, device)).status,
+          await fromDevice(host.ticket(routed.browserPort, host.current), device));
+      }
+      seen.device.push(await fromDevice(routed.url + "/unknown", phone),
+        (await host.request(routed.updatePort, options.digest, null, phone)).status,
+        await fromDevice(host.ticket(routed.browserPort, "unknown"), phone));
+    } finally { routed.stop(); }
+    seen.invalid = 0;
+    for (const deviceAddress of ["0.0.0.0", "203.0.113.5", "192.168.0.0/16", "::1"]) {
+      try { (await shareApk({...options, address:"192.168.1.3", deviceAddress})).stop(); }
+      catch (error) { if (error.message === "Expected one private device IPv4 address.") seen.invalid++; }
+    }
     writeFileSync(apk, "other checkout");
     seen.current = (await host.request(updatePort, host.current)).status;
     seen.checksum = (await host.request(updatePort, options.digest)).status;

@@ -35,11 +35,38 @@ final class UpdateClient {
     static final class Unreachable extends IOException {
         private final String address;
         private final String proof;
+        final String stage;
 
-        Unreachable(String address, String proof, IOException cause) {
+        Unreachable(String address, String proof, IOException cause, boolean connected) {
             super(cause);
             this.address = address;
             this.proof = proof;
+            this.stage = failedStage(cause, connected);
+        }
+
+        // Android's Socket.createImpl can replace the original IOException
+        // with a bare SocketException. Never show raw exception text or traces.
+        private static String failedStage(IOException cause, boolean connected) {
+            if (connected) return "response";
+            for (StackTraceElement frame : cause.getStackTrace()) {
+                String type = frame.getClassName();
+                if (type.equals("java.net.Socket") && frame.getMethodName().equals("createImpl")) return "socket";
+                if (type.contains(".conscrypt.") || type.startsWith("javax.net.ssl.")) return "TLS";
+            }
+            return "connect";
+        }
+
+        String socketCode() {
+            String message = getCause().getMessage();
+            if (message != null) {
+                for (String code : new String[] {"EPERM", "EACCES", "EMFILE", "ENFILE", "ENETUNREACH",
+                        "EHOSTUNREACH", "ECONNREFUSED", "ECONNRESET", "EPIPE", "ETIMEDOUT"}) {
+                    if (message.contains("failed: " + code + " (")) return code;
+                }
+                if ("Socket is closed".equalsIgnoreCase(message) || "Socket closed".equalsIgnoreCase(message))
+                    return "closed";
+            }
+            return getCause().getClass().getSimpleName();
         }
 
         String browserUrl() throws Exception {
@@ -90,10 +117,13 @@ final class UpdateClient {
             request.setRequestProperty("X-Haenix-Base", proof);
             request.setRequestProperty("Accept-Encoding", "identity");
             int status;
+            boolean connected = false;
             try {
+                request.connect();
+                connected = true;
                 status = request.getResponseCode();
             } catch (SocketException | SocketTimeoutException e) {
-                throw new Unreachable(url.getHost(), proof, e);
+                throw new Unreachable(url.getHost(), proof, e, connected);
             }
             if (status == 204) return false;
             if (status == 404) throw new InvalidResponse("The PC declined this build. Install the latest Wi-Fi build from the T3 browser link once.");

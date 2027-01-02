@@ -37,8 +37,14 @@ function browserFallback({address, peers, expires, bytes, file, known, current, 
     const host = address + ":" + req.socket.localPort;
     const path = /^\/download\/(\d{13})\/([a-f0-9]{64})\/Haenix\.apk$/.exec(req.url);
     const now = Date.now();
-    if (!path || now >= expires || !peers.check(req.socket.remoteAddress) || req.headers.host !== host ||
+    if (!path || now >= expires || req.headers.host !== host ||
         !["GET", "HEAD"].includes(req.method)) return refuse();
+    if (!peers.check(req.socket.remoteAddress)) {
+      report("Browser request outside the delivery network.");
+      res.writeHead(404, {"Connection":"close", "Cache-Control":"no-store"})
+        .end("Your device is outside the delivery network. Join the PC's Wi-Fi or include the device's private VPN address when starting delivery.");
+      return;
+    }
     const issued = Number(path[1]);
     if (issued < started || issued > now + 5000 || now - issued > 120000) return refuse();
     const data = "http://" + host + "/download/" + path[1];
@@ -46,6 +52,7 @@ function browserFallback({address, peers, expires, bytes, file, known, current, 
     const match = keys.find(([, key]) => timingSafeEqual(createHmac("sha256", key).update(data).digest(), ticket));
     if (!match) return refuse();
     if (match[0] === current) {
+      if (req.method === "GET") report("Browser confirmed this build is current.");
       sendFile(req, res, Buffer.from('<meta name="viewport" content="width=device-width"><h2>Haenix is up to date.</h2>You can close this tab.'));
       return;
     }
@@ -74,7 +81,9 @@ async function publishUpdate({tls, address, peers, bytes, digest, expires, file}
     const base = /^[a-f0-9]{128}$/.test(proof) ? fingerprint(proof) : null;
     if (Date.now() >= expires || !peers.check(req.socket.remoteAddress) || req.method !== "GET" ||
         req.url !== "/update" || !known.has(base)) {
-      report("Request refused. Check that this device has a Wi-Fi build from this PC.");
+      if (!peers.check(req.socket.remoteAddress)) report("Secure request outside the delivery network.");
+      else if (!base) report("Secure request missing the installed APK proof.");
+      else report("Request refused. Check that this device has a Wi-Fi build from this PC.");
       res.writeHead(404).end();
       return;
     }
@@ -136,7 +145,7 @@ async function publishUpdate({tls, address, peers, bytes, digest, expires, file}
   return {release, port:server.address().port, browserPort:browser?.address().port};
 }
 
-export async function shareApk({address, prefix, revision, apk, digest, tls}, lifetime = 2 * 60 * 60 * 1000) {
+export async function shareApk({address, prefix, deviceAddress, revision, apk, digest, tls}, lifetime = 2 * 60 * 60 * 1000) {
   // PowerShell selects a physical Private network. Never widen it to a wildcard.
   const local = [["10.", 8], ["172.", 12], ["192.168.", 16], ["127.0.0.1", 32]];
   const network = local.find(([start]) => address.startsWith(start));
@@ -146,6 +155,16 @@ export async function shareApk({address, prefix, revision, apk, digest, tls}, li
   }
   const peers = new BlockList();
   peers.addSubnet(address, prefix);
+  // A routed phone (for example, a VPN peer) can be outside the adapter
+  // subnet. Opt in to one exact address, preserving all build/link checks.
+  if (deviceAddress !== undefined) {
+    const privatePeer = /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(deviceAddress);
+    const loopbackTest = address === "127.0.0.1" && deviceAddress.startsWith("127.");
+    if (!isIPv4(deviceAddress) || !(address === "127.0.0.1" ? loopbackTest : privatePeer)) {
+      throw new Error("Expected one private device IPv4 address.");
+    }
+    peers.addAddress(deviceAddress);
+  }
   // Another checkout can replace the shared output after the build lock is released.
   const bytes = readFileSync(apk);
   if (!/^[a-f0-9]{10,64}(-local)?$/.test(revision) ||
@@ -194,16 +213,17 @@ export async function shareApk({address, prefix, revision, apk, digest, tls}, li
 }
 
 if (import.meta.main) {
-  const [, , address, prefix, revision, apk, digest, store] = process.argv;
+  const [, , address, prefix, revision, apk, digest, store, deviceAddress] = process.argv;
   const [passphrase, ...registrations] = readFileSync(0, "utf8").trim().split(/\r?\n/);
   const browserKeys = registrations.filter(line => /^[a-f0-9]{64} [A-Za-z0-9+/]{43}=$/.test(line))
     .map(line => [line.slice(0, 64), Buffer.from(line.slice(65), "base64")]);
   const tls = {port:43871, registry:store + ".builds", pfx:readFileSync(store + ".p12"),
     passphrase, browserPort:43872, browserKeys, report:message => console.log("Wi-Fi update: " + message)};
-  const {url, downloadUrl, until, stop, updatePort} = await shareApk({address, prefix:Number(prefix), revision, apk, digest, tls});
+  const {url, downloadUrl, until, stop, updatePort} = await shareApk({address, prefix:Number(prefix), deviceAddress, revision, apk, digest, tls});
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   if (updatePort) console.log("\nReady. Open Haenix on the same Wi-Fi and tap Wi-Fi update.");
+  if (deviceAddress) console.log("This delivery also allows one configured private device address.");
   console.log("\nFirst install or missing the update button? Open this link in Chrome:");
   console.log(downloadUrl);
   console.log("\nInstallation instructions: " + url);

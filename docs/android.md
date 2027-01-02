@@ -51,6 +51,13 @@ check the PC network address and connectivity to port 43871. For a secure
 connection failure, check both device clocks and the PC certificate. Leave
 certificate warnings in the browser without continuing.
 
+On a connection failure, the dialog shows the Android version, the stage
+that failed and the socket error. Haenix also creates and closes a local
+TCP socket without sending traffic. A final `socket OK` means Android
+allowed socket creation, which is only the first step. A final `socket EPERM`
+or `socket EACCES` means Android denied even that step. Check the app's
+network restrictions. Keep Haenix installed to preserve the library.
+
 The equivalent PowerShell command is
 
 ```powershell
@@ -94,6 +101,13 @@ that address's registry and browser key file before the next build. Previously
 installed copies will then need the new browser link. Protect the separate
 Wi-Fi certificate store and the Android signing key. The network process
 never receives the signing key.
+
+The default delivery policy accepts only devices on the PC's subnet.
+For a trusted phone routed through a VPN, append `-DeviceAddress` and its
+current private IPv4 address to the delivery command. This admits one
+additional address for that run. The PC still binds only to its private
+adapter. Both update methods and the first link keep their authentication
+checks. Verify the address again if the phone reconnects or changes networks.
 
 If several adapters qualify, append `-Address` and the PC's private IPv4
 address. To select an existing Windows Node.js installation, append
@@ -160,7 +174,9 @@ APK from a loopback server. It checks the original bytes survive another
 build and rejects a stale digest, missing link, unrelated file and POST.
 A temporary TLS identity exercises updates for earlier, current and
 unrecognized builds. The browser fallback checks cover a current build,
-expired, future, invalid and revoked links, and a busy port. Blood checks
+expired, future, invalid and revoked links, and a busy port. The network
+test permits a single routed phone, rejects its neighbor and verifies that
+the additional address still needs valid links and proofs. Blood checks
 the terminal messages and compares all three downloads to the original bytes.
 The editor checks then use offline Chromium with all requests intercepted.
 They exercise touch input, keyboard submission, Back in a nested confirmation, the two catalogs,
