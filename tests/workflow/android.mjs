@@ -1,5 +1,5 @@
 // Exercise delivery on loopback, then feed the packaged editor to offline Chromium.
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { get } from "node:https";
@@ -15,6 +15,13 @@ function updateHost(out, bytes) {
   const proof = value => createHash("sha512").update(value).digest("hex");
   const registry = out + "/builds";
   const previous = proof("old test package"), current = proof(bytes);
+  const revoked = proof("revoked package");
+  const key = value => createHash("sha256").update("haenix-browser-v1:" + value).digest();
+  const browserKeys = [previous, current, revoked].map(value => [createHash("sha256").update(value).digest("hex"), key(value)]);
+  const ticket = (port, value, skew = 0) => {
+    const target = "http://127.0.0.1:" + port + "/download/" + (Date.now() + 1000*skew);
+    return target + "/" + createHmac("sha256", key(value)).update(target).digest("hex") + "/Haenix.apk";
+  };
   writeFileSync(registry, [previous,current].map(value => createHash("sha256").update(value).digest("hex")).join("\n"));
   const request = (port, base, onHeaders) => new Promise((resolve, reject) => {
     get({hostname:"127.0.0.1", port, path:"/update", ca, agent:false, headers:{"X-Haenix-Base":base}}, res => {
@@ -29,7 +36,8 @@ function updateHost(out, bytes) {
     }).on("error", reject);
   });
   const reports = [];
-  return {tls:{pfx, passphrase:"", port:0, registry, report:message => reports.push(message)}, previous, current, request, reports};
+  return {tls:{pfx, passphrase:"", port:0, registry, report:message => reports.push(message), browserKeys, browserPort:0},
+    previous, current, revoked, request, reports, ticket};
 }
 
 async function delivery(browser, out) {
@@ -40,7 +48,7 @@ async function delivery(browser, out) {
     digest:createHash("sha256").update(bytes).digest("hex")};
   writeFileSync(apk, bytes);
   const host = updateHost(out, bytes);
-  const {url, downloadUrl, stop, updatePort} = await shareApk({...options, tls:host.tls});
+  const {url, downloadUrl, stop, updatePort, browserPort} = await shareApk({...options, tls:host.tls});
   const page = await browser.newPage({viewport:{width:360,height:740}, isMobile:true, hasTouch:true});
   const seen = {};
   try {
@@ -48,6 +56,23 @@ async function delivery(browser, out) {
     seen.current = (await host.request(updatePort, host.current)).status;
     seen.checksum = (await host.request(updatePort, options.digest)).status;
     seen.unknown = (await host.request(updatePort, createHash("sha512").update("unknown").digest("hex"))).status;
+    const fallback = host.ticket(browserPort, host.previous);
+    const file = await page.request.get(fallback, {maxRedirects:0});
+    seen.fallback = file.status();
+    seen.fallbackName = file.headers()["content-disposition"];
+    writeFileSync(out + "/fallback.apk", await file.body());
+    const upToDate = await page.request.get(host.ticket(browserPort, host.current));
+    seen.already = (await upToDate.text()).includes("Haenix is up to date");
+    seen.denied = [];
+    for (const link of [host.ticket(browserPort, host.previous, -125), host.ticket(browserPort, host.previous, 65),
+      host.ticket(browserPort, "bad"), host.ticket(browserPort, host.revoked), fallback + "?extra"]) {
+      seen.denied.push((await page.request.get(link)).status());
+    }
+    seen.denied.push((await page.request.post(fallback)).status());
+    // Another listener on the browser port must not disable native updates.
+    const busy = await shareApk({...options, apk:out + "/mobile/editor.wasm", tls:{...host.tls, browserPort}});
+    try { seen.nativeOnly = !busy.browserPort && (await host.request(busy.updatePort, host.current)).status === 204; }
+    finally { busy.stop(); }
     // Publish a new build on the same port while the previous client is still reading.
     const newer = await host.request(updatePort, host.previous, async () => {
       const next = readFileSync(apk);
@@ -55,8 +80,13 @@ async function delivery(browser, out) {
       const proof = createHash("sha512").update(next).digest("hex");
       writeFileSync(registry, readFileSync(registry, "ascii") + "\n" + createHash("sha256").update(proof).digest("hex"));
       const replacement = await shareApk({...options, digest:createHash("sha256").update(next).digest("hex"),
-        tls:{...host.tls, port:updatePort}});
-      try { seen.handoff = (await host.request(replacement.updatePort, proof)).status; }
+        tls:{...host.tls, port:updatePort, browserPort}});
+      try {
+        seen.handoff = (await host.request(replacement.updatePort, proof)).status;
+        seen.denied.push((await page.request.get(fallback)).status());
+        const fresh = await page.request.get(host.ticket(replacement.browserPort, host.previous));
+        seen.replacedLink = (await fresh.body()).equals(next);
+      }
       finally { replacement.stop(); }
     });
     writeFileSync(out + "/updated.apk", newer.bytes);

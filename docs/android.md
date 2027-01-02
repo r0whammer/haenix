@@ -33,7 +33,12 @@ Use `-Sdk` and `-Jdk` for other locations. See [tool and catalog notices](../THI
    Haenix can request installations. If you trust this PC and device policy
    permits it, allow Haenix as a source, return and confirm Android's prompt.
    If Android restarts Haenix, tap **Wi-Fi update** again.
-5. Press **Ctrl+C** in the terminal when finished. Both the link and the
+5. If the PC connection fails, note the error code. On trusted Wi-Fi,
+   tap **Use browser** to open the latest build without copying a link.
+   Open the downloaded APK and choose **Update**. Already on that build?
+   The browser confirms it. If your app lacks this button, install a recent
+   Wi-Fi build once using the link from step 3.
+6. Press **Ctrl+C** in the terminal when finished. Both the link and the
    update service expire after two hours. There is no background polling,
    wireless debugging or automatic installation.
 
@@ -43,7 +48,8 @@ change. The terminal reports a refused request, a failed secure connection,
 an up-to-date app or a sent APK without printing request data. A sent APK
 still needs verification and approval on the device. If nothing appears,
 check the PC network address and connectivity to port 43871. For a secure
-connection failure, check both device clocks and the PC certificate.
+connection failure, check both device clocks and the PC certificate. Leave
+certificate warnings in the browser without continuing.
 
 The equivalent PowerShell command is
 
@@ -62,13 +68,29 @@ on TCP port 43871. It trusts the PC address and certificate embedded at build
 time. The most recent Wi-Fi build takes over this port across branches.
 Older browser links still serve their original files. If the address or
 certificate changes, install once from the new browser link. If the network
-blocks port 43871, the browser link is still available.
+blocks port 43871, the direct browser link is still available.
+
+**Use browser** launches the device browser only on request after a
+connection error. It does not retry certificate, checksum or package
+verification failures in the browser. The separate HTTP listener on TCP
+port 43872 accepts a link for up to two minutes from the device timestamp.
+It rejects timestamps earlier than the current delivery or more than five
+seconds ahead of the PC. Keep both clocks synchronized. The browser
+receives a direct download, without a redirect to the two-hour link.
+This uses the same trusted-network assumption as the first download.
+Anyone on the subnet who sees the unencrypted link can reuse it during
+that window. Keep the installed app and use Android's **Update** prompt.
+If the browser port is busy, the native check and first link still work.
 
 Anyone retaining a Wi-Fi APK can request later builds on that subnet while
 delivery is running. The client proves possession using a digest of the
 installed APK over TLS. The PC keeps fingerprints in the local
-`wifi-<address>.builds` file. To revoke all previous downloads, stop
-delivery and remove that address's registry before the next build. Previously
+`wifi-<address>.builds` file. Each new build also derives a separate
+browser key from its APK. Windows protects these keys with DPAPI in
+`wifi-<address>.browser`. Browser links carry a time-bound HMAC of the
+destination and timestamp. The server considers keys only for builds
+in the registry. To revoke all previous downloads, stop delivery and remove
+that address's registry and browser key file before the next build. Previously
 installed copies will then need the new browser link. Protect the separate
 Wi-Fi certificate store and the Android signing key. The network process
 never receives the signing key.
@@ -137,8 +159,9 @@ The [D15 browser exercise](../tests/workflow/android.mjs) downloads a synthetic
 APK from a loopback server. It checks the original bytes survive another
 build and rejects a stale digest, missing link, unrelated file and POST.
 A temporary TLS identity exercises updates for earlier, current and
-unrecognized builds. Blood checks the terminal messages and compares both
-downloads to the original bytes.
+unrecognized builds. The browser fallback checks cover a current build,
+expired, future, invalid and revoked links, and a busy port. Blood checks
+the terminal messages and compares all three downloads to the original bytes.
 The editor checks then use offline Chromium with all requests intercepted.
 They exercise touch input, keyboard submission, Back in a nested confirmation, the two catalogs,
 resizing, review, two saves, reload and refusal to replace an unrecognized
@@ -155,12 +178,16 @@ the native export button. This was a launch check only. Both Chromium runs
 used assets extracted from that APK. They matched a clean build byte for byte.
 The Android 15 tablet emulator timed out before installation. Tablet startup
 in WebView and export through the Android document picker remain unverified.
-The Wi-Fi build from `6fd4965` opened on Android but one update check
-reported “Update unavailable”. The original cause remains unconfirmed.
+In an isolated test on the Pixel 4a, the updater packaged in `6fd4965`
+downloaded `5e771f3` over Wi-Fi. Android verified the bundled certificate,
+package identity, signer and increasing version. The newer client detected
+the current build. The test left the installed app unchanged.
+On a Pixel 7, Chrome reached both ports used by `5e771f3`, but the app
+reported a connection failure. The cause remains unconfirmed.
 The desktop JVM fetched the newer signed APK with the original client's
 certificate and package. A loopback check reproduced a refused connection,
 verified recovery on retry and rejected a foreign certificate and bad checksum.
-The Android installation prompt and completion still need device testing.
+The in-app browser button and final installation still need device testing.
 
 On each physical device, record Android and WebView versions and the APK
 hash. Repeat the steps in airplane mode, rotate during a draft, try split

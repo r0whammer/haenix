@@ -13,6 +13,8 @@ import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.system.ErrnoException;
+import android.system.OsConstants;
 import android.widget.Toast;
 
 import java.io.File;
@@ -59,13 +61,49 @@ public final class Updates {
             message("Update rejected", error.getMessage());
         } else if (error instanceof SSLException) {
             message("Secure connection failed", "Check the date and time on both devices. If the PC certificate changed, install once from the new T3 browser link.");
+        } else if (error instanceof UpdateClient.Unreachable) {
+            offerBrowser((UpdateClient.Unreachable) error);
         } else if (error instanceof SocketTimeoutException || error instanceof SocketException) {
-            message("PC connection failed", "On the same Wi-Fi, run Deliver Android APK over Wi-Fi in T3. Leave it open and wait for Ready. If the PC address changed, install once from the new browser link.");
+            message("Download interrupted", "The connection closed during the transfer. Tap Wi-Fi update to try again.");
         } else if (error instanceof SecurityException) {
             message("Access blocked", "Check that Haenix can use your local network in Android settings.");
         } else {
             message("Update check failed", "Could not read or verify the APK. Check available storage and retry.\n\n" + error.getClass().getSimpleName());
         }
+    }
+
+    private void offerBrowser(UpdateClient.Unreachable failure) {
+        Throwable cause = failure.getCause();
+        String code = cause.getClass().getSimpleName();
+        for (Throwable t = cause; t != null; t = t.getCause()) {
+            if (t instanceof SSLException || t instanceof java.security.cert.CertificateException) {
+                message("Secure connection failed", "Could not verify the PC. Check its certificate and both device clocks.");
+                return;
+            }
+            if (t instanceof ErrnoException) {
+                String name = OsConstants.errnoName(((ErrnoException) t).errno);
+                if (name != null) code = name;
+            }
+        }
+        String reason;
+        switch (code) {
+            case "EPERM": case "EACCES": reason = "Android blocked the connection."; break;
+            case "ENETUNREACH": case "EHOSTUNREACH": reason = "Android could not find a route to the PC."; break;
+            case "ECONNREFUSED": case "ConnectException": reason = "The PC refused the connection."; break;
+            case "ETIMEDOUT": case "SocketTimeoutException": reason = "The PC took too long to respond."; break;
+            default: reason = "Haenix could not connect to the PC.";
+        }
+        dialog = new AlertDialog.Builder(activity).setTitle("PC connection failed")
+            .setMessage(reason + " (" + code + ")\n\nWait for Ready in T3. On trusted Wi-Fi, you can download the APK in your browser instead. This link uses unencrypted HTTP. Open the file and choose Update.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Use browser", (d, i) -> {
+                try {
+                    activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(failure.browserUrl()))
+                        .addCategory(Intent.CATEGORY_BROWSABLE));
+                } catch (Exception e) {
+                    message("Browser unavailable", "Open the download link from the latest T3 delivery.");
+                }
+            }).show();
     }
 
     private void download(File file, AlertDialog progress) throws Exception {

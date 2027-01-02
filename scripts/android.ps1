@@ -168,7 +168,19 @@ try {
         # over TLS. Store only a fingerprint of the proof, never the proof.
         $proof = (Get-FileHash -LiteralPath $apk -Algorithm SHA512).Hash.ToLowerInvariant()
         $fingerprint = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::ASCII.GetBytes($proof))
-        Add-Content -LiteralPath "$tls.builds" -Encoding Ascii -Value ([BitConverter]::ToString($fingerprint).Replace('-', ''))
+        $id = [BitConverter]::ToString($fingerprint).Replace('-', '').ToLowerInvariant()
+        # Browser tickets use a separate key, protected at rest by Windows.
+        # No APK proof or long-lived credential goes in a browser URL.
+        try {
+            $browserKey = [Security.Cryptography.SHA256]::Create().ComputeHash(
+                [Text.Encoding]::ASCII.GetBytes("haenix-browser-v1:$proof"))
+            $sealed = ConvertTo-SecureString ([Convert]::ToBase64String($browserKey)) -AsPlainText -Force |
+                ConvertFrom-SecureString
+            Add-Content -LiteralPath "$tls.browser" -Encoding Ascii -Value "$id $sealed"
+        } catch {
+            Write-Warning 'Could not register this build for Use browser. Native updates remain available.'
+        }
+        Add-Content -LiteralPath "$tls.builds" -Encoding Ascii -Value $id
     }
     Write-Host "Built $destination"
     Write-Host "SHA-256 $digest"
@@ -186,7 +198,21 @@ try {
 if ($Deliver) {
     $network = Get-DeliveryNetwork
     $pass = Get-Content -LiteralPath "$tls.dpapi" | ConvertTo-SecureString
-    [Net.NetworkCredential]::new('', $pass).Password | & $node.FullName scripts/android-delivery.mjs `
+    $credentials = @([Net.NetworkCredential]::new('', $pass).Password)
+    try { $registrations = Get-Content -LiteralPath "$tls.browser" }
+    catch {
+        Write-Warning 'Browser registrations unavailable. Continuing with native updates and the direct link.'
+        $registrations = @()
+    }
+    foreach ($line in $registrations) {
+        if ($line -match '^([a-f0-9]{64}) ([a-f0-9]+)$') {
+            try {
+                $key = ConvertTo-SecureString $Matches[2]
+                $credentials += $Matches[1] + ' ' + [Net.NetworkCredential]::new('', $key).Password
+            } catch { Write-Warning 'Skipping an unreadable browser registration.' }
+        }
+    }
+    $credentials | & $node.FullName scripts/android-delivery.mjs `
         $network.IPAddress $network.PrefixLength $revision $destination $digest $tls
     if ($LASTEXITCODE -ne 0) { throw 'Android delivery stopped unexpectedly.' }
 }

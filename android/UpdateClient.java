@@ -8,10 +8,15 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.ConnectException;
 import java.net.Proxy;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.cert.CertificateFactory;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
@@ -23,6 +28,30 @@ final class UpdateClient {
     // Only fixed, local text is safe to show in the update dialog.
     static final class InvalidResponse extends IOException {
         InvalidResponse(String message) { super(message); }
+    }
+
+    // Only connection failures before an HTTP response offer the browser.
+    // Certificate, transfer and APK verification failures remain terminal.
+    static final class Unreachable extends IOException {
+        private final String address;
+        private final String proof;
+
+        Unreachable(String address, String proof, IOException cause) {
+            super(cause);
+            this.address = address;
+            this.proof = proof;
+        }
+
+        String browserUrl() throws Exception {
+            String origin = "http://" + address + ":43872";
+            String path = "/download/" + System.currentTimeMillis();
+            byte[] key = MessageDigest.getInstance("SHA-256").digest(
+                ("haenix-browser-v1:" + proof).getBytes(StandardCharsets.US_ASCII));
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(key, "HmacSHA256"));
+            return origin + path + "/" + hex(mac.doFinal((origin + path).getBytes(StandardCharsets.US_ASCII)))
+                + "/Haenix.apk";
+        }
     }
 
     static boolean fetch(String address, InputStream certificate, File installed, File target) throws Exception {
@@ -43,7 +72,8 @@ final class UpdateClient {
         // Only retry connection refusal. Never retry a rejected certificate or build.
         try {
             return request(url, tls, proof, target);
-        } catch (ConnectException e) {
+        } catch (Unreachable e) {
+            if (!(e.getCause() instanceof ConnectException)) throw e;
             Thread.sleep(750);
             return request(url, tls, proof, target);
         }
@@ -59,7 +89,12 @@ final class UpdateClient {
         try {
             request.setRequestProperty("X-Haenix-Base", proof);
             request.setRequestProperty("Accept-Encoding", "identity");
-            int status = request.getResponseCode();
+            int status;
+            try {
+                status = request.getResponseCode();
+            } catch (SocketException | SocketTimeoutException e) {
+                throw new Unreachable(url.getHost(), proof, e);
+            }
             if (status == 204) return false;
             if (status == 404) throw new InvalidResponse("The PC declined this build. Install the latest Wi-Fi build from the T3 browser link once.");
             long length = request.getContentLengthLong();
@@ -87,8 +122,12 @@ final class UpdateClient {
             if (output != null) output.write(buffer, 0, count);
         }
         if (remaining != 0) throw new IOException("Incomplete update");
+        return hex(hash.digest());
+    }
+
+    private static String hex(byte[] bytes) {
         StringBuilder hex = new StringBuilder();
-        for (byte b : hash.digest()) hex.append(String.format("%02x", b & 255));
+        for (byte b : bytes) hex.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
         return hex.toString();
     }
 }

@@ -1,5 +1,5 @@
 // Windows HTTP adapter for the explicit -Deliver action. No directory serving.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -14,17 +14,62 @@ function* chunks(bytes) {
   for (let offset = 0; offset < bytes.length; offset += size) yield bytes.subarray(offset, offset + size);
 }
 
+function sendFile(req, res, body, file) {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
+  res.setHeader("Content-Type", file ? "application/vnd.android.package-archive" : "text/html; charset=utf-8");
+  res.setHeader("Content-Length", body.length);
+  if (file) res.setHeader("Content-Disposition", 'attachment; filename="' + file + '"');
+  res.end(req.method === "HEAD" ? undefined : body);
+}
+
+// A user can explicitly open the existing browser download from Haenix.
+// Authenticate the short-lived URL without exposing the native update proof
+// or redirecting the browser to a longer-lived link.
+function browserFallback({address, peers, expires, bytes, file, known, current, tls, report}) {
+  const keys = tls.browserKeys.filter(([id]) => known.has(id));
+  const started = Date.now();
+  const server = createServer({headersTimeout:8000, requestTimeout:12000}, (req, res) => {
+    const refuse = () => res.writeHead(404, {"Connection":"close", "Cache-Control":"no-store"})
+      .end("Link unavailable. Check both clocks and tap Wi-Fi update again.");
+    const host = address + ":" + req.socket.localPort;
+    const path = /^\/download\/(\d{13})\/([a-f0-9]{64})\/Haenix\.apk$/.exec(req.url);
+    const now = Date.now();
+    if (!path || now >= expires || !peers.check(req.socket.remoteAddress) || req.headers.host !== host ||
+        !["GET", "HEAD"].includes(req.method)) return refuse();
+    const issued = Number(path[1]);
+    if (issued < started || issued > now + 5000 || now - issued > 120000) return refuse();
+    const data = "http://" + host + "/download/" + path[1];
+    const ticket = Buffer.from(path[2], "hex");
+    const match = keys.find(([, key]) => timingSafeEqual(createHmac("sha256", key).update(data).digest(), ticket));
+    if (!match) return refuse();
+    if (match[0] === current) {
+      sendFile(req, res, Buffer.from('<meta name="viewport" content="width=device-width"><h2>Haenix is up to date.</h2>You can close this tab.'));
+      return;
+    }
+    if (req.method === "GET") report("Browser download requested from Haenix.");
+    sendFile(req, res, bytes, file);
+  });
+  server.maxConnections = 8;
+  server.setTimeout(15000);
+  return server;
+}
+
 // The app knows one PC and pins its TLS certificate. Only clients with a
 // copy of a previously delivered build can request a replacement.
-async function publishUpdate({tls, address, peers, bytes, digest, expires}) {
+async function publishUpdate({tls, address, peers, bytes, digest, expires, file}) {
   // Fixed messages only. Never echo client data, URLs or APK proofs.
   const report = tls.report ?? (() => {});
   const builds = () => readFileSync(tls.registry, "ascii").trim().toLowerCase().split(/\r?\n/);
   const fingerprint = proof => createHash("sha256").update(proof).digest("hex");
   const current = fingerprint(createHash("sha512").update(bytes).digest("hex"));
   const known = new Set(builds());
+  const requested = new WeakSet();
   const server = createSecureServer({pfx:tls.pfx, passphrase:tls.passphrase, minVersion:"TLSv1.2",
     handshakeTimeout:8000, headersTimeout:8000, requestTimeout:12000}, (req, res) => {
+    requested.add(req.socket);
     const proof = req.headers["x-haenix-base"];
     const base = /^[a-f0-9]{128}$/.test(proof) ? fingerprint(proof) : null;
     if (Date.now() >= expires || !peers.check(req.socket.remoteAddress) || req.method !== "GET" ||
@@ -44,6 +89,9 @@ async function publishUpdate({tls, address, peers, bytes, digest, expires}) {
       error => report(error ? "Download interrupted." : "APK sent. Check the device for confirmation."));
   });
   server.on("tlsClientError", () => report("Secure connection failed before the update request."));
+  server.on("secureConnection", socket => socket.once("close", () => {
+    if (!requested.has(socket)) report("Secure connection closed before the update request.");
+  }));
   server.maxConnections = 8;
   server.setTimeout(15000);
   // Allow the preceding action to release the update port. Its one-time
@@ -59,17 +107,33 @@ async function publishUpdate({tls, address, peers, bytes, digest, expires}) {
       await delay(250);
     }
   }
+  let browser;
+  if (tls.browserKeys?.length) {
+    try {
+      browser = browserFallback({address, peers, expires, bytes, file, known, current, tls, report});
+      browser.listen(tls.browserPort, address);
+      await once(browser, "listening");
+    } catch {
+      browser?.close();
+      browser = undefined;
+      report("Use browser is unavailable. The direct link and secure updates still work.");
+    }
+  }
   const release = (drain = false) => {
     clearInterval(watch);
     if (drain) report("A newer delivery took over Wi-Fi updates. This browser link still serves the original build.");
     server.close();
-    if (!drain) server.closeAllConnections();
+    browser?.close();
+    if (!drain) {
+      server.closeAllConnections();
+      browser?.closeAllConnections();
+    }
   };
   const watch = setInterval(() => {
     try { if (builds().at(-1) !== current) release(true); }
     catch { release(); }
   }, 1000).unref();
-  return {release, port:server.address().port};
+  return {release, port:server.address().port, browserPort:browser?.address().port};
 }
 
 export async function shareApk({address, prefix, revision, apk, digest, tls}, lifetime = 2 * 60 * 60 * 1000) {
@@ -106,22 +170,14 @@ export async function shareApk({address, prefix, revision, apk, digest, tls}, li
       res.writeHead(404, {"Connection":"close"}).end();
       return;
     }
-    const body = download ? bytes : page;
-    res.setHeader("Cache-Control", "private, no-store");
-    res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
-    res.setHeader("Content-Type", download ? "application/vnd.android.package-archive" : "text/html; charset=utf-8");
-    res.setHeader("Content-Length", body.length);
-    if (download) res.setHeader("Content-Disposition", 'attachment; filename="' + file + '"');
-    res.end(req.method === "HEAD" ? undefined : body);
+    sendFile(req, res, download ? bytes : page, download ? file : null);
   });
   server.maxConnections = 16;
   server.listen(0, address);
   await once(server, "listening");
   let update;
   if (tls) {
-    try { update = await publishUpdate({tls, address, peers, bytes, digest:digest.toLowerCase(), expires}); }
+    try { update = await publishUpdate({tls, address, peers, bytes, digest:digest.toLowerCase(), expires, file}); }
     catch (error) {
       console.error("In-app update unavailable. Use the browser link.", error.code || error.message);
     }
@@ -134,13 +190,16 @@ export async function shareApk({address, prefix, revision, apk, digest, tls}, li
   }
   const timer = setTimeout(stop, lifetime).unref();
   const origin = "http://" + address + ":" + server.address().port;
-  return {url:origin + root, downloadUrl:origin + path, until, stop, updatePort:update?.port};
+  return {url:origin + root, downloadUrl:origin + path, until, stop, updatePort:update?.port, browserPort:update?.browserPort};
 }
 
 if (import.meta.main) {
   const [, , address, prefix, revision, apk, digest, store] = process.argv;
+  const [passphrase, ...registrations] = readFileSync(0, "utf8").trim().split(/\r?\n/);
+  const browserKeys = registrations.filter(line => /^[a-f0-9]{64} [A-Za-z0-9+/]{43}=$/.test(line))
+    .map(line => [line.slice(0, 64), Buffer.from(line.slice(65), "base64")]);
   const tls = {port:43871, registry:store + ".builds", pfx:readFileSync(store + ".p12"),
-    passphrase:readFileSync(0, "utf8").trim(), report:message => console.log("Wi-Fi update: " + message)};
+    passphrase, browserPort:43872, browserKeys, report:message => console.log("Wi-Fi update: " + message)};
   const {url, downloadUrl, until, stop, updatePort} = await shareApk({address, prefix:Number(prefix), revision, apk, digest, tls});
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
