@@ -1,18 +1,38 @@
 # Haenix on Android
 
-Install the same local development APK on a phone and tablet. The launcher
-opens the configuration editor in Android System WebView. The Blood core
-and the package and settings catalogs run on the device, even with the PC
-asleep. Each installation has **one independent library**. The native Wi-Fi
-update button contacts your PC only when tapped. It never sends your library.
+Install the same local development APK on an ARM64 Android phone and tablet
+running Android 9 or later. Blood defines the screens, forms, navigation,
+drafts and review decisions. The Android host draws native SDK controls,
+runs Blood on a worker through JNI and handles files and system dialogs.
+Both catalogs work offline. The APK contains no JavaScript, HTML, WebAssembly,
+WebView or React Native. Each device has **one independent library**.
+
+## Upgrading from the WebView app
+
+1. **Before installing**, review and save your work on each device. In the
+   old app, tap **Export saved** and keep the resulting `haenix.nix` in Files.
+2. Install the update over the old app. Keep Haenix installed. The native
+   build leaves the old WebView storage alone and cannot read it directly.
+3. In the empty native editor, tap **Import saved library**, select the
+   exported file and confirm. Check the configuration and **Preview**.
+   Import accepts one recognized library up to 64 KiB. It validates the
+   contents before making a private copy and never updates the original.
+   Import is unavailable if you already have a saved library or draft.
+4. Keep the export as a backup. The updated catalogs can reject
+   [previously supported settings](explorer.md#reopening-older-libraries).
+   If that happens, keep the original and edit a copy with a compatible build.
 
 ## Windows build requirements
 
 Use a trusted checkout on x64 Windows with Ubuntu x86-64 in WSL, Git and
 flake-enabled Nix. The [build script](../scripts/android.ps1) uses the
-installed Windows Android SDK in `%LOCALAPPDATA%\Android\Sdk`, platform 35
-revision 2, Build Tools 35.0.0 and JDK 17 in `jdk-17` under the SDK.
-Use `-Sdk` and `-Jdk` for other locations. See [tool and catalog notices](../THIRD_PARTY_NOTICES.md#android-development-build).
+installed Windows Android SDK in `%LOCALAPPDATA%\Android\Sdk`, platform `android-37.2`
+revision 2, Build Tools 37.0.0 and JDK 17 in `jdk-17` under the SDK.
+Use `-Sdk` and `-Jdk` for other locations. In Ubuntu install the Linux x86-64
+[Android NDK r30](https://developer.android.com/ndk/downloads) at
+`$HOME/Android/Sdk/ndk/30.0.16248370` or set `ANDROID_NDK_HOME` in the
+WSL login environment. The locked flake supplies Blood 0.0.30.
+See [tool and catalog notices](../THIRD_PARTY_NOTICES.md#android-development-build).
 
 ## Download over Wi-Fi
 
@@ -58,6 +78,10 @@ TCP socket without sending traffic. A final `socket OK` means Android
 allowed socket creation, which is only the first step. A final `socket EPERM`
 or `socket EACCES` means Android denied even that step. The PC will see no
 request. Keep Haenix installed to preserve the library.
+
+On Android 17 and later, allow [local network access](https://developer.android.com/privacy-and-security/local-network-permission)
+when tapping **Wi-Fi update**. If you declined, open **App info → Permissions**
+and check **Nearby devices**. Offline editing needs no network access.
 
 On [GrapheneOS](https://grapheneos.org/features#network-permission-toggle),
 save your edits before changing permissions. Android may restart Haenix.
@@ -170,7 +194,7 @@ policy if installation is blocked.
 
 Both actions verify signing, alignment and the exact permission list.
 The USB build requests no permissions and has no updater. Wi-Fi builds
-request only `INTERNET` and `REQUEST_INSTALL_PACKAGES`. The updater checks
+request `INTERNET`, `ACCESS_LOCAL_NETWORK` and `REQUEST_INSTALL_PACKAGES`. The updater checks
 the transfer checksum, package name, signing identity and increasing version
 before requesting [Android installation](https://developer.android.com/reference/android/content/pm/PackageInstaller.Session).
 Both actions print the APK SHA-256 and signer fingerprint. Keep the
@@ -178,31 +202,30 @@ development keystore and Windows-protected password in the local build
 directory private. Rebuilding under the same Windows account reuses that
 signer. This workflow is for local builds only.
 
-The manifest targets Android 15 and requires Android 8.0 or later. Use an
-up-to-date Android System WebView with WebAssembly and CSS `light-dark()` support.
+The manifest targets Android 17. For a separate offline test installation,
+run `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/android.ps1 -TestCopy`.
+It builds **Haenix Test** (`io.github.r0whammer.haenix.test`) in
+`%LOCALAPPDATA%\Haenix\Android\Haenix-test.apk`. This test package has
+independent storage and cannot deliver updates.
 
-1. Open **Haenix** from the launcher. Tap the configuration name to rename it.
-   Add **Essentials**, select a time zone and tap **Review**. Check the Nix
-   changes, tick the confirmation and tap **Accept and save**.
-2. Tap **Export saved** in the Android toolbar to create a copy through the
-   [system picker](https://developer.android.com/training/data-storage/shared/documents-files#create-file).
-   This exports the last save, excluding subsequent edits. Choose local
-   storage to keep it offline. Transfer the file to an empty desktop folder
-   to continue editing there.
+1. Open **Haenix**. Use **Library** to rename the initial configuration.
+   Add **Essentials**, choose a time zone and tap **Apply**.
+2. Select **Review**. Check the changes and Nix diff. Tap **Save library**
+   at the bottom and **Continue**. Reopen Haenix to check the saved setting.
+3. **Files → Export saved** sends the last saved bytes to the Android
+   [document picker](https://developer.android.com/training/data-storage/shared/documents-files#create-file).
+   Choose local storage to keep it offline. Copy it to an empty folder on
+   the desktop to continue there. Keep secrets out of the library.
 
-Swipe the editor tabs sideways on a narrow screen. Back dismisses a dialog,
-leaves a secondary view or backgrounds the editor. Save before closing.
-Rotation and split-screen resizing keep the live editor. Android can
-terminate background processes, discarding unsaved work. **Uninstalling or
-clearing app storage removes the library. Export a copy first.**
+Use **More** on narrow screens to open the other sections. Back dismisses
+a dialog, returns to the editor or backgrounds the app. Save before closing
+or updating. Android may discard drafts when terminating a process.
+**Uninstalling or clearing app storage removes the library.**
 
-Keep secrets out of the configuration. The app stores the reviewed Nix text
-in private WebView storage. The WebView blocks network loads and has no
-broad file access or native JS bridge. Local [HTTPS asset interception](https://developer.android.com/develop/ui/views/layout/webapps/load-local-content)
-accepts only the bundled editor paths. Export uses a native button and a new
-document chosen by the user. Opening existing documents, directory sharing,
-SSH, Mosh, Nix evaluation, VMs and deployment require another host. Setup
-JSON can be copied and pasted.
+The app stores reviewed Nix text in a private file and compares the saved
+bytes again before replacing it. The updater contacts the PC on demand
+and never sends your library. You can copy and paste setup JSON. Folder
+sharing, SSH, Mosh, Nix evaluation, VMs and deployment need another host.
 
 ## Verification
 
@@ -219,22 +242,26 @@ It rejects adjacent networks, invalid ranges, bad links and revoked builds.
 A recognized build outside the delivery network gets an empty HTTP 403 response.
 An unrecognized build still gets HTTP 404. Blood checks
 the terminal messages and compares all three downloads to the original bytes.
-The editor checks then use offline Chromium with all requests intercepted.
-They exercise touch input, keyboard submission, Back in a nested confirmation, the two catalogs,
-resizing, review, two saves, reload and refusal to replace an unrecognized
-file. They cover worker execution and local fallback. Blood compares both saved
-files with the proposals and with each other. The desktop Nix runtime evaluates
-the first save as a NixOS module. Blood checks the resulting time zone, user
-account and printing setting. This is separate from the [PR review pilot](engineering/android-review.md).
+The browser exercise compiles the same Blood entry point to WebAssembly
+for testing only. An offline Chromium adapter replays the Blood controls at
+360 and 1024 pixels. Checks cover navigation, both catalogs, user creation,
+undo and redo, review, cancellation, two saves, reopening and refusal of an
+unrecognized file. Blood compares both saved files with the proposals and
+with each other. Desktop Nix evaluates the first save. Blood checks its
+time zone, user and printing setting. Native widget layout, Android lifecycle
+and permissions require separate device checks.
 
 ### Local device checks
 
-The signed development APK from `f366e00` installed on a physical Pixel 4a
-running Android 13. The offline editor opened in landscape and displayed
-the native export button. This was a launch check only. Both Chromium runs
-used assets extracted from that APK. They matched a clean build byte for byte.
-The Android 15 tablet emulator timed out before installation. Tablet startup
-in WebView and export through the Android document picker remain unverified.
+On a physical Pixel 4a running Android 13, a separate **Haenix Test** app
+added Essentials, chose Europe/Berlin in the native spinner, reviewed the
+diff, confirmed the save and retained the setting after a forced relaunch.
+Both offline catalog screens opened. Updating the test package to the build
+from `0f5f4d6` retained that setting. The signed test APK had SHA-256
+`f5b208dfe48e02474a757ccb2f601a4904e1f845972bc9d9c1dd959c3970c3cb`.
+The original installation was left alone.
+
+The following transfer evidence predates the native UI migration.
 In an isolated test on the Pixel 4a, the updater packaged in `6fd4965`
 downloaded `5e771f3` over Wi-Fi. Android verified the bundled certificate,
 package identity, signer and increasing version. The newer client detected
@@ -251,7 +278,7 @@ included in delivery, the PC sent the signed `1e8fa17` APK through the
 native updater and the user confirmed the update worked. The App info
 shortcut still needs device testing.
 
-On each physical device, record Android and WebView versions and the APK
+On each physical device, record the Android version, CPU architecture and the APK
 hash. Repeat the steps in airplane mode, rotate during a draft, try split
 screen and Back, check the keyboard and system bars, then relaunch and
 compare exported bytes with the saved file. Test cancellation, TalkBack,

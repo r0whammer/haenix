@@ -41,14 +41,18 @@ and the two graphical catalogs below. [Asset packaging](scripts/android-assets.s
 includes the Blood release's three notice files and both catalogs' MIT
 credits in `assets/notices.txt`. The launcher adapts Haenix's [own mark](web/mark.svg).
 
-The build uses [SDK Platform 35](https://developer.android.com/tools/releases/platforms)
-revision 2 and [Build Tools 35.0.0](https://developer.android.com/tools/releases/build-tools)
+The build uses [SDK Platform 37.2](https://developer.android.com/tools/releases/platforms)
+revision 2 and [Build Tools 37.0.0](https://developer.android.com/tools/releases/build-tools)
 under the [Android SDK terms](https://developer.android.com/studio#terms), including
-the components listed in `build-tools/35.0.0/NOTICE.txt`. The tested
+the components listed in `build-tools/37.0.0/NOTICE.txt`. The tested
 [Temurin JDK](https://adoptium.net/temurin/releases/?version=17) was
 17.0.21.1+2 (GPL v2 with Classpath exception, see `legal/java.base/LICENSE`).
-These are build tools. Android supplies System WebView. The APK bundles
-no JDK, AndroidX library, SDK or browser runtime.
+The [Android NDK r30](https://developer.android.com/ndk/downloads)
+(30.0.16248370 for Linux x86-64) supplies Clang and the ARM64 linker.
+See the NDK's NOTICE and NOTICE.toolchain. These tools are installed separately.
+The app uses Android framework widgets. Its own adapter draws on the design of
+[Blood Native standalone](https://github.com/erkamyaman/blood-native/tree/a646914a31dc358779a226ef25539e18e63555cb/standalone)
+(MIT, Erkam Yaman, 2026). Haenix ships no code or assets from that project.
 
 ## Graphical option catalog
 

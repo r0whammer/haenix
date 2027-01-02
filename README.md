@@ -4,7 +4,9 @@ Haenix is an early-stage project for creating, understanding, and deploying NixO
 
 ## Open Haenix
 
-On an **Android phone or tablet**, use the [offline Android app](docs/android.md).
+On an **ARM64 Android phone or tablet**, use the [native Blood editor](docs/android.md).
+**Upgrading from the WebView app?** Use **Export saved** before installing
+the native build. Then choose **Import saved library** in the empty editor.
 Choose **Deliver Android APK over Wi-Fi** in T3 Code to build the current
 checkout. Install from the browser link once. For later builds, tap
 **Wi-Fi update** inside Haenix and confirm with Android. For a build

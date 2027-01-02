@@ -2,12 +2,42 @@
 
 Reviewed [upstream 0dcae5e](https://github.com/anomalyco/blood/tree/0dcae5ee85d9eefcf4204f1474747be670412dad) and tested the [v0.0.23 Linux x86-64 release](https://github.com/anomalyco/blood/releases/tag/v0.0.23). The release tag resolved to f3fc22cb0beab5bef698feaf274a7d472deb61af. Development HEAD and the binary release differ. Treat the checked-in experiments as the compatibility gate.
 
-## Android WebView
+## Native Android on Blood 0.0.30
+
+The [0.0.30 release](https://github.com/anomalyco/blood/releases/tag/v0.0.30)
+at `c28f09053cb2fdabfd3bd6ee6aa8222ad3614309` (Linux compiler `b47e811c`,
+store `0a10e4f8`) can compile the composer for Android ARM64.
+[Blood Native's standalone project](https://github.com/erkamyaman/blood-native/tree/a646914a31dc358779a226ef25539e18e63555cb/standalone)
+demonstrates the split between Blood and native widgets. We inspected the
+standalone README, Android build and bridge and implemented a small adapter
+for the existing Haenix activity. We use no Expo dependency or upstream
+source files. The mobile package declares no system capabilities. Blood
+uses a fresh MemFs per call and receives only the prior state, library,
+chosen event, two catalogs and a distinct writable buffer.
+
+To reproduce in Ubuntu x86-64 with the [Android toolchain](../android.md#windows-build-requirements),
+run `out=$(mktemp -d)` and then
+`nix develop -c bash scripts/android-assets.sh "$out/assets"`.
+The script compiles with `--emit staticlib --target android-arm64` and a
+generated C header. NDK Clang links the JNI entry point into
+`$out/lib/arm64-v8a/libhaenix.so`. The five inputs and output are direct
+buffers owned by the Android worker for the duration of a call. A zero
+result fails the action before any write. The complete root package
+runs the unit suite because some host tests need system capabilities.
+Running `blood check` on the restricted Android manifest with every source
+copied in also checks those unrelated tests and reports missing capabilities.
+Build only the exported Android entry point and keep the manifest restricted.
+
+The browser test uses `--browser-test` to compile the same entry point
+separately. The old `--export-memory` linker flag is unnecessary on 0.0.30.
+See [device evidence](../android.md#local-device-checks) for actual ARM64 testing.
+
+## Historical Android WebView check
 
 On Ubuntu x86-64, Blood 0.0.23 (304e45c1, store ce5d0f30) lists Android
 outside its native static library targets in `blood guide ffi`. The locked
 Wasm toolchain supports the full configuration editor. Run
-`nix develop -c bash scripts/android-assets.sh /tmp/new-haenix-assets`
+`nix develop -c bash scripts/android-assets.sh /tmp/new-haenix-assets --browser-test`
 with a fresh output path. The [export](../../android/editor.blood) takes
 five byte slices and one disjoint output slice. The caller refreshes
 memory views after allocations, calls the module constructors once and
