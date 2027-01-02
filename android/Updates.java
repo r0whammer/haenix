@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
@@ -35,6 +36,18 @@ public final class Updates {
     private AlertDialog dialog;
 
     Updates(Activity owner) { activity = owner; }
+
+    // A per-app Network switch can block a Wi-Fi build. Keep the button
+    // available for recovery, but never show it on the offline build.
+    static boolean isWifiBuild(Context context) {
+        try {
+            String[] permissions = context.getPackageManager()
+                .getPackageInfo(context.getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions;
+            return permissions != null && Arrays.asList(permissions).contains("android.permission.INTERNET");
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
 
     void check() {
         if (dialog != null && dialog.isShowing()) return;
@@ -109,23 +122,40 @@ public final class Updates {
             case "ETIMEDOUT": case "SocketTimeoutException": reason = "The PC took too long to respond."; break;
             default: reason = "Haenix could not connect to the PC.";
         }
-        if ("EPERM".equals(socket) || "EACCES".equals(socket) || "denied".equals(socket)) {
-            reason = "Android blocked Haenix from opening a network socket. Save your edits and restart the phone once if you upgraded from the offline app.";
+        boolean blocked = "EPERM".equals(socket) || "EACCES".equals(socket) || "denied".equals(socket);
+        if (blocked) {
+            reason = "Android blocked network access before Haenix could reach your PC. In App info, open Permissions. If Network is listed, allow it and tap Wi-Fi update again.";
         } else if ("EMFILE".equals(socket) || "ENFILE".equals(socket)) {
             reason = "Android ran out of open files. Save your edits and restart Haenix.";
         }
-        String detail = "Android " + Build.VERSION.RELEASE + " · " + failure.stage + " " + code + " · socket " + socket;
-        dialog = new AlertDialog.Builder(activity).setTitle("PC connection failed")
-            .setMessage(reason + "\n\n" + detail + "\n\nOn trusted Wi-Fi, you can use your browser instead. The download uses unencrypted HTTP. Open the file and choose Update.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Use browser", (d, i) -> {
+        String detail = "Android " + Build.VERSION.RELEASE + " · " + failure.stage + " " + code;
+        if (!"socket".equals(failure.stage) || !code.equals(socket)) detail += " · socket " + socket;
+        AlertDialog.Builder prompt = new AlertDialog.Builder(activity)
+            .setTitle(blocked ? "Network access blocked" : "PC connection failed")
+            .setMessage(reason + "\n\n" + detail + "\n\nOn trusted Wi-Fi, you can download the APK in your browser over unencrypted HTTP. Open it and choose Update.")
+            .setNegativeButton("Cancel", null);
+        DialogInterface.OnClickListener browser = (d, i) -> {
+            try {
+                activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(failure.browserUrl()))
+                    .addCategory(Intent.CATEGORY_BROWSABLE));
+            } catch (Exception e) {
+                message("Browser unavailable", "Open the download link from the latest T3 delivery.");
+            }
+        };
+        if (blocked) {
+            prompt.setNeutralButton("Use browser", browser);
+            prompt.setPositiveButton("App info", (d, i) -> {
                 try {
-                    activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(failure.browserUrl()))
-                        .addCategory(Intent.CATEGORY_BROWSABLE));
-                } catch (Exception e) {
-                    message("Browser unavailable", "Open the download link from the latest T3 delivery.");
+                    activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + activity.getPackageName())));
+                } catch (RuntimeException e) {
+                    message("App info unavailable", "Long-press the Haenix icon and open App info, then Permissions.");
                 }
-            }).show();
+            });
+        } else {
+            prompt.setPositiveButton("Use browser", browser);
+        }
+        dialog = prompt.show();
     }
 
     private void download(File file, AlertDialog progress) throws Exception {

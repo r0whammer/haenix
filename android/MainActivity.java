@@ -68,8 +68,7 @@ public final class MainActivity extends Activity {
         export.setEnabled(pending == null);
         export.setOnClickListener(v -> exportSaved());
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        if (getPackageManager().checkPermission("android.permission.INTERNET", getPackageName())
-                == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (Updates.isWifiBuild(this)) {
             updates = new Updates(this);
             Button update = new Button(this, null, android.R.attr.borderlessButtonStyle);
             update.setText("Wi-Fi update");

@@ -55,8 +55,15 @@ On a connection failure, the dialog shows the Android version, the stage
 that failed and the socket error. Haenix also creates and closes a local
 TCP socket without sending traffic. A final `socket OK` means Android
 allowed socket creation, which is only the first step. A final `socket EPERM`
-or `socket EACCES` means Android denied even that step. Check the app's
-network restrictions. Keep Haenix installed to preserve the library.
+or `socket EACCES` means Android denied even that step. The PC will see no
+request. Keep Haenix installed to preserve the library.
+
+On [GrapheneOS](https://grapheneos.org/features#network-permission-toggle),
+tap **App info** in the blocked network dialog or long-press the Haenix
+icon and open **App info**. For in-app updates, choose **Permissions →
+Network → Allow**, then return to Haenix and tap **Wi-Fi update** again.
+This grants network access to Haenix in that profile. You can leave it
+off and keep editing offline. Other Android versions may omit the switch.
 
 The equivalent PowerShell command is
 
@@ -198,12 +205,15 @@ In an isolated test on the Pixel 4a, the updater packaged in `6fd4965`
 downloaded `5e771f3` over Wi-Fi. Android verified the bundled certificate,
 package identity, signer and increasing version. The newer client detected
 the current build. The test left the installed app unchanged.
-On a Pixel 7, Chrome reached both ports used by `5e771f3`, but the app
-reported a connection failure. The cause remains unconfirmed.
+On a Pixel 7 running GrapheneOS 17, Chrome reached the PC but `5a6cf8f`
+reported `EPERM` while creating a socket. Allowing Haenix's Network
+permission fixed the native check. The PC recognized the installed build
+over HTTPS and returned the current-build response through a private VPN.
 The desktop JVM fetched the newer signed APK with the original client's
 certificate and package. A loopback check reproduced a refused connection,
 verified recovery on retry and rejected a foreign certificate and bad checksum.
-The in-app browser button and final installation still need device testing.
+The browser fallback worked on the Pixel 7. The App info shortcut and
+final installation through the native updater still need device testing.
 
 On each physical device, record Android and WebView versions and the APK
 hash. Repeat the steps in airplane mode, rotate during a draft, try split
