@@ -30,11 +30,20 @@ public final class MainActivity extends Activity {
     private static native int render(ByteBuffer saved, ByteBuffer state, ByteBuffer event,
         ByteBuffer packages, ByteBuffer options, ByteBuffer output);
 
+    // Only WORKER updates the session. Retain the completed Blood frame, never
+    // an Activity, a View or a multi-megabyte draft in the saved-state Bundle.
+    private static final class EditorSession {
+        JSONObject frame;
+        byte[] baseline;
+        boolean imported;
+    }
+
+    private EditorSession session;
     private AtomicFile library;
     private ByteBuffer packages, options, output;
     private NativeScreen screen;
     private Updates updates;
-    private String state = "", back = "";
+    private String back = "";
     private boolean canImport;
     private Uri pendingImport;
     private byte[] pending;
@@ -42,6 +51,8 @@ public final class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle previous) {
         super.onCreate(previous);
+        session = (EditorSession) getLastNonConfigurationInstance();
+        if (session == null) session = new EditorSession();
         library = new AtomicFile(new File(getFilesDir(), "haenix.nix"));
         if (previous != null) {
             pending = previous.getByteArray("export");
@@ -53,6 +64,8 @@ public final class MainActivity extends Activity {
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
         run("", null);
     }
+
+    @Override public Object onRetainNonConfigurationInstance() { return session; }
 
     private void goBack() {
         if (screen.closeSidebar()) return;
@@ -113,7 +126,8 @@ public final class MainActivity extends Activity {
     }
 
     void submit(String event, JSONArray values) {
-        if (busy) return;
+        // A delayed callback from the old window cannot edit the retained session.
+        if (busy || isFinishing() || isDestroyed()) return;
         try { run(new JSONObject().put("event", event).put("values", values).toString(), null); }
         catch (JSONException e) { screen.failure("Could not read this action."); }
     }
@@ -134,16 +148,24 @@ public final class MainActivity extends Activity {
         if (busy) return;
         busy = true;
         screen.busy(true);
-        String previous = source == null ? state : "";
         WORKER.execute(() -> {
             try {
+                byte[] baseline = saved();
+                boolean restoring = event.isEmpty() && session.frame != null;
+                if (restoring && Arrays.equals(session.baseline, baseline)) {
+                    // Repaint only. Never replay the event, write or document read.
+                    display(session.frame, session.imported, false);
+                    return;
+                }
+                String previous = source == null && !event.isEmpty() && session.frame != null
+                    ? session.frame.getString("state") : "";
                 if (output == null) {
                     System.loadLibrary("haenix");
                     packages = direct(read(getAssets().open("packages.bin"), 4194304));
                     options = direct(read(getAssets().open("options.bin"), 4194304));
                     output = ByteBuffer.allocateDirect(16777216);
                 }
-                byte[] input = saved();
+                byte[] input = baseline;
                 if (source != null) {
                     if (input.length != 0) throw new IOException();
                     input = read(getContentResolver().openInputStream(source), LIMIT);
@@ -157,25 +179,34 @@ public final class MainActivity extends Activity {
                 JSONObject frame = new JSONObject(UTF_8.decode(output).toString());
                 if (frame.has("error")) { fail(frame.getString("error")); return; }
                 String write = frame.getString("write");
+                frame.remove("write");
                 if (!write.isEmpty()) {
                     if (source != null) throw new IOException();
-                    persist(input, write.getBytes(UTF_8));
+                    baseline = write.getBytes(UTF_8);
+                    persist(input, baseline);
                 }
-                runOnUiThread(() -> {
-                    if (isDestroyed()) return;
-                    state = frame.optString("state");
-                    back = frame.optString("back");
-                    canImport = frame.optBoolean("canImport");
-                    if (source != null) pendingImport = null;
-                    busy = false;
-                    screen.busy(false);
-                    screen.show(frame);
-                    importWhenReady();
-                });
+                session.baseline = baseline;
+                session.imported = source != null;
+                session.frame = frame;
+                display(frame, session.imported, restoring);
             } catch (Exception | LinkageError e) {
                 fail(source != null ? "Choose a saved Haenix library up to 64 KiB." :
                     "Could not complete the editor action. Check storage and reopen your saved library.");
             }
+        });
+    }
+
+    private void display(JSONObject frame, boolean imported, boolean changed) {
+        runOnUiThread(() -> {
+            if (isDestroyed()) return;
+            back = frame.optString("back");
+            canImport = frame.optBoolean("canImport");
+            if (imported || changed) pendingImport = null;
+            busy = false;
+            screen.busy(false);
+            screen.show(frame);
+            if (changed) screen.failure("The saved library changed. Haenix reopened it without restoring the previous session.");
+            else importWhenReady();
         });
     }
 
